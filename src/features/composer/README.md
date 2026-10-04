@@ -21,6 +21,7 @@ and rejects programmatic submission.
 | `Composer.tsx` | Form, textarea, images, slash-commands, send/stop, assembly |
 | `composer.css` | All composer styles |
 | `composer-images.ts` | Image paste, resize, compress (`maxComposerImages` = 4) |
+| `composer-focus.ts` | `canAutoFocusComposer` guard: automatic focus (agent settled, session switch) never steals a text selection or another typing target |
 | `composer-utils.ts` | Label/token formatting, command detection, local `compact`/`name` command fallbacks, draft loading, `isObject` |
 | `selects/ComposerSelect.tsx` | Lightweight non-modal select menu with tone-based icons |
 | `selects/AgentSelect.tsx` | Agent picker — derives label from options, calls `onAgentChange` |

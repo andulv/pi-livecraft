@@ -58,6 +58,7 @@ import type {
 import { isObject } from '../shared/is-object.ts'
 import { placeholderSessionTitle } from '../shared/session-title.ts'
 import { ChatTopBar } from './features/composer/status-bar/ChatTopBar.tsx'
+import { canAutoFocusComposer } from './features/composer/composer-focus.ts'
 import { Composer } from './features/composer/Composer.tsx'
 import { ToastStack, type Toast } from './features/notifications/ToastStack.tsx'
 import {
@@ -1083,7 +1084,7 @@ function LivecraftProjectApp(
       const selected = sessionId === selectedIdRef.current
       if (selected && event.type === 'agent_settled') void refreshSessionQuotas(sessionId, true)
       handlePiEvent(sessionId, event, sequence)
-      if (selected && event.type === 'agent_settled')
+      if (selected && event.type === 'agent_settled' && canAutoFocusComposer())
         setFocusComposerRequest((current) => current + 1)
     },
     [
@@ -1236,6 +1237,10 @@ function LivecraftProjectApp(
   const handleComposerAgentChange = useCallback(
     (agent: string) => activateAgent(selectedId, agent),
     [activateAgent, selectedId],
+  )
+  const handleComposerRequestAgentOptions = useCallback(
+    () => fetchAgentOptions(selectedId),
+    [fetchAgentOptions, selectedId],
   )
   /** Executes a composer command and synchronizes capabilities affected by it. */
   const handleComposerCommand = useCallback(async (command: JsonObject) => {
@@ -1817,7 +1822,7 @@ function LivecraftProjectApp(
                       agentOptionsLoading={Boolean(agentOptionsLoading[selectedSession.id])}
                       selectedAgent={selectedSession.activeAgent ?? ''}
                       onAgentChange={handleComposerAgentChange}
-                      onRequestAgentOptions={() => fetchAgentOptions(selectedSession.id)}
+                      onRequestAgentOptions={handleComposerRequestAgentOptions}
                       onCommand={handleComposerCommand}
                       commands={snapshot.commands}
                       agentLoading={snapshotSessionId !== selectedSession.id}

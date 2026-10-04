@@ -16,6 +16,7 @@ import type {
   SessionSnapshot,
   SessionSummary,
 } from '../../../shared/types.ts'
+import { canAutoFocusComposer } from './composer-focus.ts'
 import { maxComposerImages, prepareComposerImage, type ComposerImage } from './composer-images.ts'
 import {
   composerDraftKey,
@@ -213,9 +214,13 @@ export const Composer = memo(function Composer({
     if (promptSave && !promptSaveDialogRef.current?.open) promptSaveDialogRef.current?.showModal()
   }, [promptSave])
 
+  // A remount (session switch) replays the last request, so treat it as automatic focus.
+  const mountFocusRequestRef = useRef(focusRequest)
   // oxlint-disable react-hooks/exhaustive-deps
   useEffect(() => {
-    if ((focusRequest ?? 0) > 0) textareaRef.current?.focus()
+    if ((focusRequest ?? 0) === 0) return
+    if (focusRequest === mountFocusRequestRef.current && !canAutoFocusComposer()) return
+    textareaRef.current?.focus()
   }, [focusRequest])
 
   useEffect(() => {
