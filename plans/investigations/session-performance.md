@@ -522,6 +522,41 @@ profile. Repeat C0 under `npm run start` and report both numbers. Do not attribu
 development-only cost to application code, and do not claim an improvement by comparing a
 production run against the development baseline.
 
+#### C6 re-baseline, measured 2026-10-04
+
+Setup: shared software-rendered Chrome (restarted before the run), revision 49b804a plus two
+later styling commits, backend and manager untouched since 2026-10-03 (uptime ~2 days). The
+production bundle was built with `npx vite build` and served by the running backend from
+`dist/` on port 43121 — the same bundle `npm run start` would serve, without restarting
+anything the plan protects. The probe (`PerformanceObserver` longtask and event entries at a
+16 ms threshold, `MutationObserver` batches) ran in the page; raw scripts were kept outside
+Git. Workload: one fresh session and a 286-message clone of a real session (the original file
+was never opened for writing and its hash is unchanged), one prompt each on
+`openai-codex:gpt-6-luna` (2 tool calls, 27–51 s streaming) and `fireworks:glm-5p3-flash`,
+typing into the composer throughout. Background sessions were live, as in ordinary use.
+
+| Build × workload | Blocked | Long tasks | Median | Max | Slow key events, median/max |
+|---|---|---|---|---|---|
+| Dev, idle 31 s | 0.4 % | 2 | 66 ms | 66 ms | — |
+| Prod, idle 31 s | 0 % | 0 | — | — | — |
+| Dev, short session, luna | 2.3 % | 11 | 59 ms | 227 ms | 24 / 56 ms |
+| Prod, short session, luna | 0 % | 0 | — | — | 24 / 24 ms |
+| Dev, 286 messages, luna | 3.9 % | 22 | 67 ms | 161 ms | 24 / 56 ms |
+| Prod, 286 messages, luna | 0 % | 0 | — | — | 24 / 32 ms |
+| Dev, 286 messages, glm-flash | 4.6 % | 35 | 60 ms | 267 ms | 24 / 64 ms |
+| Prod, 286 messages, glm-flash | 0.5 % | 2 | 74 ms | 74 ms | 24 / 56 ms |
+
+Input-to-processing delay stayed at a 0 ms median everywhere (max 39 ms dev, 26 ms prod), so
+composer typing lag during streaming is no longer observable in the production build; the
+user-visible lag came from the development build and from the composer `memo` defect fixed in
+49b804a (an inline callback prop forced a full composer re-render every frame).
+
+Conclusion: both builds meet the C8 targets on this workload — worst case 4.6 % blocked and a
+267 ms maximum long task in development, 0.5 % and 74 ms in production, on a 286-message
+session. The workload is lighter than C0's (2 tool calls versus 61), so tool-heavy turns remain
+the case to re-check if streaming regresses. The C7 gate does not open: the ownership move is
+not justified by current measurements.
+
 ### C7. Decision gate before narrowing the render blast radius
 
 `useConversationRuntime` is called in `src/App.tsx`, so each streamed commit re-renders the
