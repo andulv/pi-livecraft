@@ -13,8 +13,20 @@ import { measureOperation, safeOperationDetail } from './features/diagnostics/op
 
 const activeChildren = new Set<ChildProcessWithoutNullStreams>()
 
-/** Dedicated Pi profile directory for isolated prompts so model/thinking defaults never leak into the user's main config. */
-export const ISOLATED_AGENT_DIR = join(homedir(), '.pi', 'livecraft-isolated')
+/**
+ * Dedicated Pi profile directory for isolated prompts so model/thinking defaults never leak into
+ * the user's main config. Integration tests point it at a temporary profile through
+ * `PI_LIVECRAFT_ISOLATED_AGENT_DIR` so runs do not follow the developer's own defaults.
+ */
+export const ISOLATED_AGENT_DIR = process.env.PI_LIVECRAFT_ISOLATED_AGENT_DIR
+  ?? join(homedir(), '.pi', 'livecraft-isolated')
+
+/**
+ * Pi built-in extensions an isolated process keeps even with extension discovery disabled. The
+ * llama.cpp extension registers the provider whose models a running llama.cpp router publishes,
+ * so routing prompts through such a server needs it.
+ */
+const isolatedBuiltinExtensions = ['builtin:llama.cpp'] as const
 
 /** Skill files every persistent session loads; keep in sync with pi-skills/. */
 const persistentSkillPaths = [
@@ -80,6 +92,7 @@ export class PiProcess extends EventEmitter {
         '--no-skills',
         '--no-prompt-templates',
         '--no-themes',
+        ...isolatedBuiltinExtensions.flatMap((name) => ['--extension', name]),
         ...(options.includeContextFiles === false ? ['--no-context-files'] : []),
         '--thinking',
         options.thinkingLevel ?? 'off',

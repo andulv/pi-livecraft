@@ -32,6 +32,7 @@ Costs are per request. "Cache" means server-side unless stated otherwise.
 | Session environment (`GET /api/environment`, refresh) | `server/features/session-environment/` | `GET`: manager `list`; refresh: a `/livecraft-environment` prompt command | One report per session; one refresh in flight per session | New report events from Pi |
 | Workspace files and directories | `server/workspace-file.ts`, `listDirectories` in `backend.ts` | one `readdir`, or one `readFile` of at most 2 MiB of text (binary content refused) or 25 MiB of allow-listed raw media | None | — |
 | Pi processes | `server/manager.ts`, `server/pi-process.ts` | one `pi --mode rpc` per new session beyond the pool, per temporary rename, and per isolated prompt | Process pool rules in the [manager lifecycle](/docs/MANAGER-LIFECYCLE.md#pi-process-allocation) | — |
+| Isolated prompt profile (`.pi/livecraft-isolated`) | `server/run-isolated-prompt.ts` | one `readFile` of the profile's `settings.json` per prompt that names no model; `get_available_models` polled every 400 ms for at most 20 s while Pi discovers providers | Profile directory setup is memoised per manager run | — |
 
 ## Triggers
 

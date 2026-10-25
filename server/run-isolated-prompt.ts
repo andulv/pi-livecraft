@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ISOLATED_AGENT_DIR, PiProcess } from './pi-process.ts'
 import { assistantText, cheapestAvailableModel } from './prompt-improvement.ts'
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+
+/**
+ * Pi registers providers contributed by built-in extensions — for example the provider whose
+ * models a running llama.cpp router publishes — some seconds after the process starts, so
+ * `set_model` for such a provider must wait for discovery instead of racing it.
+ */
+const modelDiscoveryTimeoutMs = 20_000
+const modelDiscoveryIntervalMs = 400
 
 /** Lazy-init promise so concurrent isolated prompts share a single directory setup. */
 let isolatedDirReady: Promise<void> | undefined
@@ -46,7 +54,7 @@ export interface RunIsolatedPromptOptions {
   systemPrompt?: string
   /** Thinking level: 'off', 'low', 'medium', or 'high' (defaults to 'off'). */
   thinkingLevel?: string
-  /** Model to use. When omitted, the cheapest available model is auto-selected. */
+  /** Model to use. When omitted, the isolated profile's default model is used, falling back to the cheapest available. */
   model?: { provider: string; modelId: string }
   /** Extension paths to load. Omit to disable all extensions. */
   extensions?: string[]
@@ -84,18 +92,15 @@ export async function runIsolatedPrompt(
   })
 
   try {
-    if (options.model) {
-      await pi.request({
-        type: 'set_model',
-        provider: options.model.provider,
-        modelId: options.model.modelId,
-      })
-    } else {
-      const available = await pi.request({ type: 'get_available_models' })
-      const cheapest = cheapestAvailableModel(available)
-      if (!cheapest) throw new Error('No model is available to run the prompt')
-      await pi.request({ type: 'set_model', provider: cheapest.provider, modelId: cheapest.id })
-    }
+    const choice = await selectModel(pi, {
+      requested: options.model,
+      profileDefault: options.model ? undefined : await isolatedProfileDefaultModel(),
+    })
+    await pi.request({
+      type: 'set_model',
+      provider: choice.provider,
+      modelId: choice.modelId,
+    })
 
     const settled = waitForPiEvent(pi, 'agent_settled')
     await Promise.all([
@@ -119,6 +124,108 @@ export async function runIsolatedPrompt(
     await pi.terminate()
   }
 }
+
+/** Model identity as listed by Pi's `get_available_models`. */
+interface AvailableModel {
+  provider: string
+  modelId: string
+}
+
+/** The model chosen for a disposable process, with the rule that selected it. */
+export interface IsolatedModelChoice extends AvailableModel {
+  /** `requested` = caller-supplied, `profile` = the isolated profile's default model, `cheapest` = last resort. */
+  source: 'requested' | 'profile' | 'cheapest'
+}
+
+/** Returns the models Pi has listed so far; empty while extension providers are still discovering. */
+export function availableModels(response: JsonObject | undefined): AvailableModel[] {
+  if (!response || !isObject(response.data) || !Array.isArray(response.data.models)) return []
+  return response
+    .data
+    .models
+    .filter(
+      (model): model is JsonObject =>
+        isObject(model) && typeof model.id === 'string' && typeof model.provider === 'string',
+    )
+    .map((model) => ({ provider: String(model.provider), modelId: String(model.id) }))
+}
+
+/**
+ * Selects the model for a disposable Pi process: the caller's request wins, then the isolated
+ * profile's own default model, then the cheapest listed model. Returns `undefined` when a wanted
+ * model is not listed yet, which means provider discovery is still in flight.
+ */
+export function selectIsolatedModel(
+  response: JsonObject | undefined,
+  wanted: { requested?: AvailableModel; profileDefault?: AvailableModel },
+): IsolatedModelChoice | undefined {
+  const target = wanted.requested ?? wanted.profileDefault
+  if (target) {
+    const listed = availableModels(response)
+      .some((model) => model.provider === target.provider && model.modelId === target.modelId)
+    return listed ? { ...target, source: wanted.requested ? 'requested' : 'profile' } : undefined
+  }
+
+  const cheapest = cheapestAvailableModel(response ?? {})
+  return cheapest
+    ? { provider: cheapest.provider, modelId: cheapest.id, source: 'cheapest' }
+    : undefined
+}
+
+/** Reads the isolated profile's default model so auxiliary work uses what the user configured for it. */
+async function isolatedProfileDefaultModel(): Promise<AvailableModel | undefined> {
+  try {
+    const settings: unknown = JSON.parse(
+      await readFile(join(ISOLATED_AGENT_DIR, 'settings.json'), 'utf8'),
+    )
+    if (
+      !isObject(settings)
+      || typeof settings.defaultModel !== 'string'
+      || typeof settings.defaultProvider !== 'string'
+    ) {
+      return undefined
+    }
+
+    return { provider: settings.defaultProvider, modelId: settings.defaultModel }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Waits out provider discovery, then resolves the model to set. A caller-supplied model must be
+ * listed or the prompt fails; a missing profile default degrades to the cheapest listed model.
+ */
+async function selectModel(
+  pi: PiProcess,
+  wanted: { requested?: AvailableModel; profileDefault?: AvailableModel },
+): Promise<IsolatedModelChoice> {
+  const deadline = Date.now() + modelDiscoveryTimeoutMs
+  let response: JsonObject | undefined
+  for (;;) {
+    response = await pi.request({ type: 'get_available_models' })
+    const choice = selectIsolatedModel(response, wanted)
+    if (choice) return choice
+    if (Date.now() >= deadline) break
+    await new Promise((resolve) => setTimeout(resolve, modelDiscoveryIntervalMs))
+  }
+
+  if (!wanted.requested) {
+    const fallback = selectIsolatedModel(response, {})
+    if (fallback) return fallback
+  }
+
+  const target = wanted.requested ?? wanted.profileDefault
+  const providers = [...new Set(availableModels(response).map((model) => model.provider))].sort()
+  throw new Error(
+    target
+      ? `Model ${target.provider}/${target.modelId} is unavailable to the isolated Pi process. Providers listed: ${
+        providers.join(', ') || 'none'
+      }.`
+      : 'No model is available to run the prompt',
+  )
+}
+
 /** Waits for a terminal Pi event while bounding failures from a stalled disposable process. */
 function waitForPiEvent(pi: PiProcess, type: string): Promise<void> {
   return new Promise((resolve, reject) => {

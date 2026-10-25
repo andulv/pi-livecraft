@@ -28,7 +28,7 @@ server/manager.ts   (resolves cwd from session, delegates)
     ▼
 server/run-isolated-prompt.ts
     │  PiProcess(isolated: true, PI_CODING_AGENT_DIR=<home>/.pi/livecraft-isolated, ...)
-    │  → set_model (or auto-select cheapest)
+    │  → poll get_available_models until the wanted model is listed (≤ 20 s), then set_model
     │  → prompt
     │  → wait agent_settled
     │  → get_messages → extract assistant text
@@ -52,10 +52,22 @@ const text: string = await runPrompt(sessionId, options)
 | `prompt` | `string` | **required** | The prompt sent to the model |
 | `systemPrompt` | `string` | `undefined` | System prompt for the disposable session |
 | `thinkingLevel` | `string` | `'off'` | `'off'`, `'low'`, `'medium'`, or `'high'` |
-| `model` | `{ provider, modelId }` | auto (cheapest) | Model to use; omit for cheapest available |
+| `model` | `{ provider, modelId }` | profile default, else cheapest | Model to use; see [Model selection](#model-selection) |
 | `extensions` | `string[]` | `undefined` | Extension paths to load; omit to disable all |
 | `tools` | `string[]` | `undefined` | Tool names to load; omit to disable all |
 | `includeContextFiles` | `boolean` | `true` | Whether Pi loads `AGENTS.md`/`CLAUDE.md` from parent directories. Set `false` to disable automatic context and provide your own via `systemPrompt`. |
+
+### Model selection
+
+When `model` is omitted, the disposable process uses the default model recorded in its own profile
+(`settings.json` → `defaultProvider`/`defaultModel`), and falls back to the cheapest listed model
+only when that default is unavailable. Point the isolated profile's default at a cheap local model
+to keep auxiliary work off the model you are conversing with.
+
+Pi registers extension-provided providers, such as the llama.cpp provider that publishes a running
+router's models, only some seconds after the process starts. The runner therefore polls
+`get_available_models` for up to 20 seconds until the wanted model is listed instead of racing
+discovery; a requested `model` that never appears fails with the providers Pi did list.
 
 ## Examples
 

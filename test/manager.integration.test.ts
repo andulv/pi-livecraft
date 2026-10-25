@@ -767,16 +767,18 @@ test('restarts an exited Pi session when reopening it', { timeout: 10_000 }, asy
   }
 })
 
-test('improves a prompt with the cheapest isolated model', { timeout: 10_000 }, async () => {
+test('improves a prompt with the isolated profile default model', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
   const port = 45_000 + (process.pid % 10_000)
   await writeFakePi(directory)
+  const profile = await writeIsolatedProfile(directory, 'cheap')
   const manager = spawn(process.execPath, ['server/manager.ts'], {
     cwd: process.cwd(),
     env: {
       ...process.env,
       PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
       PI_LIVECRAFT_MANAGER_PORT: String(port),
+      PI_LIVECRAFT_ISOLATED_AGENT_DIR: profile,
     },
     stdio: 'ignore',
   })
@@ -805,13 +807,16 @@ test('improves a prompt with the cheapest isolated model', { timeout: 10_000 }, 
 test('improves a prompt with a direction preset', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
   const port = 45_000 + (process.pid % 10_000)
-  await writeFakePi(directory)
+  // The profile default is the costlier model, so selecting it proves the profile default wins over the cheapest fallback.
+  await writeFakePi(directory, false, false, 'expensive')
+  const profile = await writeIsolatedProfile(directory, 'expensive')
   const manager = spawn(process.execPath, ['server/manager.ts'], {
     cwd: process.cwd(),
     env: {
       ...process.env,
       PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
       PI_LIVECRAFT_MANAGER_PORT: String(port),
+      PI_LIVECRAFT_ISOLATED_AGENT_DIR: profile,
     },
     stdio: 'ignore',
   })
@@ -842,6 +847,7 @@ async function writeFakePi(
   directory: string,
   emitStartupEvent = false,
   emitSwitchEvent = false,
+  expectedIsolatedModel = 'cheap',
 ): Promise<void> {
   const source = `#!/usr/bin/env node
 import readline from 'node:readline'
@@ -870,14 +876,19 @@ const expectedExtensions = ${
 const extensionPaths = process.argv.flatMap((argument, index) =>
   argument === '--extension' ? [process.argv[index + 1]] : []
 )
-const extensionIndex = process.argv.indexOf('--extension')
 if (isolated) {
   const agentDir = process.env.PI_CODING_AGENT_DIR
   if (!agentDir || !agentDir.includes('livecraft-isolated')) throw new Error('PI_CODING_AGENT_DIR must point to an isolated profile, got ' + agentDir)
   for (const flag of ['--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-context-files']) {
     if (!process.argv.includes(flag)) throw new Error('Missing isolation flag: ' + flag)
   }
-  if (extensionIndex !== -1) throw new Error('Invalid isolated extension')
+  // The built-in llama.cpp extension is the only one an isolated process may load: it registers
+  // the provider whose models a running llama.cpp router publishes.
+  const unexpectedExtensions = extensionPaths.filter((path) => path !== 'builtin:llama.cpp')
+  if (unexpectedExtensions.length > 0) {
+    throw new Error('Invalid isolated extension: ' + JSON.stringify(unexpectedExtensions))
+  }
+  if (!extensionPaths.includes('builtin:llama.cpp')) throw new Error('Missing built-in provider extension')
   if (process.argv[process.argv.indexOf('--thinking') + 1] !== 'off') throw new Error('Thinking is enabled')
   const systemPrompt = process.argv[process.argv.indexOf('--system-prompt') + 1]
   if (!systemPrompt.includes('task editor')) throw new Error('Missing task editor system prompt')
@@ -952,7 +963,9 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     ] } }))
     return
   }
-  if (isolated && command.type === 'set_model' && command.modelId !== 'cheap') throw new Error('Wrong model selected')
+  if (isolated && command.type === 'set_model' && command.modelId !== ${
+    JSON.stringify(expectedIsolatedModel)
+  }) throw new Error('Wrong model selected')
   if (isolated && command.type === 'prompt') {
     if (command.message !== '<user_prompt>\\nFix it\\n</user_prompt>') throw new Error('Prompt was not delimited')
     console.log(JSON.stringify({ type: 'response', id: command.id, success: true }))
@@ -1003,6 +1016,17 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const path = join(directory, 'pi')
   await writeFile(path, source)
   await chmod(path, 0o755)
+}
+
+/** Writes an isolated Pi profile whose default model is `defaultModelId`, keeping prompts independent of the developer's profile. */
+async function writeIsolatedProfile(directory: string, defaultModelId: string): Promise<string> {
+  const profile = join(directory, 'livecraft-isolated-profile')
+  await mkdir(profile, { recursive: true })
+  await writeFile(
+    join(profile, 'settings.json'),
+    JSON.stringify({ defaultProvider: 'test', defaultModel: defaultModelId }),
+  )
+  return profile
 }
 
 function fakePiBin(directory: string): string {
