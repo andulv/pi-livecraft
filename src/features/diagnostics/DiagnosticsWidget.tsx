@@ -242,10 +242,12 @@ function OperationsGroup(
                 .slice(0, counterRows)
                 .map(([operation, totals]) => ({
                   label: operation,
-                  title: `${operation} · ${totals.failures} failed of ${totals.count}`,
+                  title: `${operation} · ${totals.count} calls · average `
+                    + `${Math.round(totals.totalMs / totals.count)} ms · max ${totals.maxMs} ms · `
+                    + `${totals.failures} failed`,
                   tone: budgetTone(totals.maxMs, slowOperationMs, slowOperationMs * 4),
-                  value: `${totals.count} · ${formatDuration(totals.totalMs / totals.count)} avg`
-                    + ` / ${formatDuration(totals.maxMs)} max`
+                  value: `${totals.count} · ${Math.round(totals.totalMs / totals.count)}`
+                    + `/${totals.maxMs} ms`
                     + (totals.failures > 0 ? ` · ${totals.failures} failed` : ''),
                 }))}
             />
