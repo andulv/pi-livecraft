@@ -25,4 +25,11 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 - `git/` renders the workspace sidebar's Git tab; `quotas/`, `session-environment/`, `session-index/`, `session-analysis/`, and `terminal/` each keep their rendering and local state within their directory.
 - Their README files name the data owner, invariants, backend counterpart when one exists, and focused tests.
 
+## Runtime diagnostics
+
+- `debug/` holds the shell, primitives, polling, and formatting shared by every diagnostics panel. See [debug panels](/src/features/debug/README.md).
+- `diagnostics/` shows the backend's and manager's operation ledgers, snapshot stages, and stability windows. See [backend diagnostics](/server/features/diagnostics/README.md).
+- `pi-processes/` shows every Pi process the manager owns, its memory and CPU cost, and its RPC calls. See [Pi process panel](/src/features/pi-processes/README.md).
+- `browser/` also renders its runtime panel, which reports the backend-owned browser instances.
+
 Read the [project architecture](/docs/ARCHITECTURE.md) only when a change crosses the frontend, HTTP API, manager, or Pi process boundaries.

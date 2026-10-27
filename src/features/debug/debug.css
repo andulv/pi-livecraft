@@ -1,0 +1,586 @@
+/* Shared shell and primitives for the debug panels (Diagnostics, Browser system, Pi processes).
+   Feature CSS files keep only what is specific to one panel. */
+.debug-header-tools {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+.debug-icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 15px;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.debug-icon-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.debug-icon-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.debug-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  transform: none;
+}
+.debug-icon-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-content {
+  min-width: 0;
+  padding: 2px 14px 20px;
+}
+.debug-error,
+.debug-warning,
+.debug-empty {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.debug-error {
+  border-left: 2px solid var(--danger);
+  padding-left: 8px;
+  color: var(--danger);
+}
+.debug-warning {
+  border-left: 2px solid var(--warning);
+  padding-left: 8px;
+  color: color-mix(in srgb, var(--warning) 65%, var(--ink));
+}
+.debug-empty {
+  color: var(--subtle);
+}
+
+/* Headline numbers: what the panel is holding right now, before any detail. */
+.debug-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.debug-summary > div {
+  min-width: 0;
+}
+.debug-summary b {
+  display: block;
+  color: var(--subtle);
+  font: 700 9px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.debug-summary code {
+  display: block;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--ink);
+  font: 650 12px ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One named block of a panel: a workspace group, a counter group, or an event list. */
+.debug-group {
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.debug-group:last-child {
+  border-bottom: 0;
+}
+.debug-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 9px;
+}
+.debug-group-heading h2,
+.debug-group-heading h3 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-group-heading h3 {
+  flex: 1;
+  color: var(--muted);
+  font: 650 10px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.debug-group-heading h2 + code {
+  display: block;
+  overflow: hidden;
+  color: var(--subtle);
+  font: 9.5px ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-group-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.debug-badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 18px;
+  border-radius: 9px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  color: var(--muted);
+  font: 700 9px ui-monospace, monospace;
+}
+.debug-tag {
+  flex: 0 0 auto;
+  border-radius: 9px;
+  padding: 3px 6px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font: 750 8px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.debug-tag.warn {
+  background: var(--warning-soft);
+  color: color-mix(in srgb, var(--warning) 70%, var(--ink));
+}
+.debug-tag.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.debug-chip {
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 700 9px ui-monospace, monospace;
+  cursor: pointer;
+}
+.debug-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Label/value counters, two columns, monospace values. */
+.debug-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  color: var(--ink);
+  font: 11px/1.5 ui-monospace, monospace;
+}
+.debug-rows span {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-rows code {
+  font: inherit;
+  text-align: right;
+}
+
+/* Headline metric grid inside an expanded item. */
+.debug-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 18px;
+  margin: 0;
+}
+.debug-metrics > div {
+  min-width: 0;
+}
+.debug-metrics dt {
+  margin-bottom: 3px;
+  color: var(--subtle);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.debug-metrics dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 600 11px ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-subheading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font: 650 10px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.debug-table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  color: var(--ink);
+  font: 10.5px/1.5 ui-monospace, monospace;
+  white-space: nowrap;
+}
+.debug-table th {
+  padding: 0 6px 3px 0;
+  color: var(--subtle);
+  font-weight: 600;
+  text-align: left;
+}
+.debug-table td {
+  padding: 1px 6px 1px 0;
+}
+
+.debug-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.debug-events li {
+  overflow: hidden;
+  padding: 1px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-events code {
+  color: var(--muted);
+  font: 10.5px/1.5 ui-monospace, monospace;
+}
+
+/* One live thing: a Pi process, a browser instance. Expands to its detail. */
+.debug-items {
+  display: grid;
+  gap: 7px;
+}
+.debug-item {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
+}
+.debug-item.current {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+.debug-item summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
+  cursor: pointer;
+  list-style: none;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+}
+.debug-item summary::-webkit-details-marker {
+  display: none;
+}
+.debug-item summary:hover {
+  background: var(--accent-soft);
+}
+.debug-item summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.debug-item summary:active {
+  transform: scale(0.99);
+}
+.debug-item[open] summary {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.debug-item-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.debug-item-name strong,
+.debug-item-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-item-name strong {
+  color: var(--ink);
+  font: 650 11px ui-monospace, monospace;
+}
+.debug-item-name small {
+  color: var(--subtle);
+  font: 9px ui-monospace, monospace;
+}
+.debug-item-metric {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  color: var(--muted);
+  font: 9.5px ui-monospace, monospace;
+  white-space: nowrap;
+}
+.debug-item-metric b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.debug-item-chevron {
+  flex: 0 0 auto;
+  color: var(--subtle);
+  font-size: 15px;
+  transition: transform 180ms ease;
+}
+.debug-item[open] .debug-item-chevron {
+  transform: rotate(90deg);
+}
+.debug-item-body {
+  min-width: 0;
+  padding: 12px 8px 10px;
+}
+
+/* Nested list of owned things: Chrome child processes, RPC commands. */
+.debug-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.debug-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 0;
+}
+.debug-list li + li {
+  border-top: 1px solid var(--panel-line);
+}
+.debug-list-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.debug-list-name strong,
+.debug-list-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-list-name strong {
+  color: var(--ink);
+  font: 600 11px ui-monospace, monospace;
+}
+.debug-list-name small {
+  color: var(--subtle);
+  font: 9px ui-monospace, monospace;
+}
+.debug-list-value {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font: 10px ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+/* Copyable identity: paths, ids, endpoints. */
+.debug-value {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+.debug-value > span {
+  color: var(--subtle);
+  font: 700 9px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.debug-value code {
+  overflow: hidden;
+  color: var(--muted);
+  font: 10px ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-value button {
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+.debug-value button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-value button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.debug-value button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+.debug-values {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+/* Panel footer actions; identical geometry in every debug panel. */
+.debug-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 10px 14px;
+}
+.debug-actions button {
+  min-width: 0;
+  height: 30px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.debug-actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.debug-actions button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.debug-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  transform: none;
+}
+.debug-actions button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+.debug-actions button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--surface);
+}
+.debug-actions button.danger {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--line-strong));
+  color: var(--danger);
+}
+.debug-actions button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
+/* Shared state vocabulary: the same dot reads the same in every panel. */
+.debug-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--subtle);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--subtle) 12%, transparent);
+}
+.debug-dot.live,
+.debug-dot.idle {
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
+}
+.debug-dot.running {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.debug-dot.starting,
+.debug-dot.switching,
+.debug-dot.stopped {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 14%, transparent);
+}
+.debug-dot.crashed,
+.debug-dot.failed {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+/* Budget colours: within, near, or over the documented limit. */
+.debug-within {
+  color: var(--success);
+}
+.debug-near {
+  color: color-mix(in srgb, var(--warning) 70%, var(--ink));
+}
+.debug-over {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .debug-icon-button,
+  .debug-item summary,
+  .debug-item-chevron,
+  .debug-value button,
+  .debug-actions button {
+    transition: none;
+  }
+}

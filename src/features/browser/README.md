@@ -16,11 +16,13 @@ backend; the address bar drives real CDP navigation; an attach strip shows the c
 CDP endpoint that agent browser tooling — Chrome DevTools MCP as the canonical example,
 via `--browserUrl` — attaches to. Humans and agents watch and drive the same browser.
 
-`BrowserDebugWidget.tsx` adds the right-sidebar **Browser system** panel. It polls
-`GET /api/browser/debug` only while mounted and groups every registered browser instance
-by canonical workspace path. Each collapsed instance contains its Chrome subprocesses,
-session/stream counters, endpoint, and profile path. The widget does not join a
-screencast as a viewer.
+`BrowserDebugWidget.tsx` adds the right-sidebar **Browser system** panel. It uses the shared
+debug shell and primitives (`src/features/debug`), polls `GET /api/browser/debug` only while
+mounted, paused, and the document is visible, and groups every registered browser instance
+by canonical workspace path. A summary strip reports instances, viewers, captured frames and
+bytes, and total Chrome processes and CPU time; each collapsed instance contains its Chrome
+subprocesses, session/stream counters, uptime, endpoint, and profile path. The widget does not
+join a screencast as a viewer.
 
 ## Contracts
 

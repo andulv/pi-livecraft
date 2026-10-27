@@ -1,15 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type {
   BrowserInstanceDebugSnapshot,
   BrowserSessionState,
   BrowserSystemDebugSnapshot,
 } from '../../../shared/types.ts'
 import { getBrowserDebugSnapshot, startBrowserSession, stopBrowserSession } from '../../api.ts'
-import { Tooltip } from '../../components/Tooltip.tsx'
+import {
+  DebugActions,
+  DebugGroup,
+  DebugHeader,
+  DebugItem,
+  DebugList,
+  DebugMetrics,
+  DebugSubheading,
+  DebugSummary,
+  DebugValue,
+} from '../debug/DebugPanel.tsx'
+import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
+import { formatBytes, formatCpuTime, formatCount, formatUptime, plural } from '../debug/format.ts'
+import { useDebugSnapshot } from '../debug/useDebugSnapshot.ts'
 import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
 import { primaryBrowserId } from './browser-url.ts'
-import { useDocumentVisible } from './use-document-visible.ts'
 
+/**
+ * Shorter than the other debug panels because the snapshot only reports what Chrome is doing
+ * right now: viewer counts and capture stay current while someone watches the pane.
+ */
 const pollIntervalMs = 2_000
 
 /** Lists all backend-owned browser instances without joining their frame streams. */
@@ -17,45 +33,26 @@ export function BrowserDebugWidget({ onOpenBrowser, workspacePath }: {
   onOpenBrowser: () => void
   workspacePath: string
 }) {
-  const [snapshot, setSnapshot] = useState<BrowserSystemDebugSnapshot | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
+  const load = useCallback(
+    () => getBrowserDebugSnapshot(workspacePath),
+    [workspacePath],
+  )
+  const {
+    data: snapshot,
+    error,
+    paused,
+    refresh,
+    refreshing,
+    sampledAt,
+    setPaused,
+  } = useDebugSnapshot(load, {
+    errorMessage: 'Could not read browser diagnostics.',
+    intervalMs: pollIntervalMs,
+  })
   const [action, setAction] = useState<'start' | 'stop' | null>(null)
-  const [copiedInstance, setCopiedInstance] = useState<string | null>(null)
-  const requestSequenceRef = useRef(0)
-  const documentVisible = useDocumentVisible()
+  const [actionError, setActionError] = useState<string | null>(null)
+  const { copiedKey, copy, copyError } = useCopyFeedback()
   const target = { browserId: primaryBrowserId, workspacePath }
-
-  const refresh = useCallback(async (showProgress = false): Promise<void> => {
-    const sequence = ++requestSequenceRef.current
-    if (showProgress) setRefreshing(true)
-    try {
-      const next = await getBrowserDebugSnapshot(workspacePath)
-      if (sequence !== requestSequenceRef.current) return
-      setSnapshot(next)
-      setError(null)
-    } catch (cause) {
-      if (sequence !== requestSequenceRef.current) return
-      setError(cause instanceof Error ? cause.message : 'Could not read browser diagnostics.')
-    } finally {
-      if (showProgress) setRefreshing(false)
-    }
-  }, [workspacePath])
-
-  useEffect(() => {
-    // Polling pauses while the document is hidden; each poll opens a short-lived
-    // CDP connection per live instance, so an unwatched app stays silent.
-    if (!documentVisible) return
-    void refresh(true)
-    const timer = window.setInterval(() => void refresh(), pollIntervalMs)
-    return () => window.clearInterval(timer)
-  }, [documentVisible, refresh])
-
-  useEffect(() => {
-    if (!copiedInstance) return
-    const timer = setTimeout(() => setCopiedInstance(null), 1_500)
-    return () => clearTimeout(timer)
-  }, [copiedInstance])
 
   const currentWorkspacePath = snapshot?.currentWorkspacePath ?? workspacePath
   const currentInstance = snapshot
@@ -71,57 +68,40 @@ export function BrowserDebugWidget({ onOpenBrowser, workspacePath }: {
     (total, workspace) => total + workspace.instances.length,
     0,
   ) ?? 0
-  const workspaceCount = snapshot?.workspaces.length ?? 0
   const subtitle = snapshot
-    ? `${instanceCount} browser${instanceCount === 1 ? '' : 's'} · ${workspaceCount} workspace${
-      workspaceCount === 1 ? '' : 's'
-    }`
+    ? `${plural(instanceCount, 'browser')} · ${plural(snapshot.workspaces.length, 'workspace')}`
     : 'Reading runtime state…'
 
   async function changeCurrentSession(nextAction: 'start' | 'stop'): Promise<void> {
     setAction(nextAction)
-    setError(null)
+    setActionError(null)
     try {
       if (nextAction === 'start') await startBrowserSession(target)
       else await stopBrowserSession(target)
-      await refresh()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `Could not ${nextAction} the browser.`)
+      setActionError(
+        cause instanceof Error ? cause.message : `Could not ${nextAction} the browser.`,
+      )
     } finally {
       setAction(null)
-    }
-  }
-
-  async function copyEndpoint(
-    instance: BrowserInstanceDebugSnapshot,
-    instanceWorkspacePath: string,
-  ): Promise<void> {
-    const endpoint = instance.status.endpoint
-    if (!endpoint) return
-    try {
-      await navigator.clipboard.writeText(endpoint)
-      setCopiedInstance(instanceKey(instanceWorkspacePath, instance.browserId))
-    } catch {
-      setError('Could not copy the CDP endpoint.')
+      await refresh(true)
     }
   }
 
   return (
     <WidgetLayout
       footer={
-        <div className='browser-debug-actions'>
+        <DebugActions>
           <button
             className={live ? 'danger' : 'primary'}
             disabled={unavailable}
             onClick={() => void changeCurrentSession(live ? 'stop' : 'start')}
             type='button'
           >
-            {action === 'start'
+            {action === 'start' || starting
               ? 'Starting…'
               : action === 'stop'
               ? 'Stopping…'
-              : starting
-              ? 'Starting…'
               : live
               ? 'Stop current'
               : 'Start current'}
@@ -129,64 +109,101 @@ export function BrowserDebugWidget({ onOpenBrowser, workspacePath }: {
           <button className={live ? 'primary' : undefined} onClick={onOpenBrowser} type='button'>
             Open pane
           </button>
-        </div>
+        </DebugActions>
       }
       header={
-        <>
-          <div>
-            <strong>Browser system</strong>
-            <span aria-live='polite'>{subtitle}</span>
-          </div>
-          <Tooltip label='Refresh'>
-            <button
-              aria-label='Refresh browser diagnostics'
-              className='browser-debug-refresh'
-              disabled={refreshing}
-              onClick={() => void refresh(true)}
-              type='button'
-            >
-              ↻
-            </button>
-          </Tooltip>
-        </>
+        <DebugHeader
+          intervalMs={pollIntervalMs}
+          onRefresh={() => void refresh(true)}
+          onPauseChange={setPaused}
+          paused={paused}
+          refreshing={refreshing}
+          sampledAt={sampledAt}
+          subtitle={subtitle}
+          title='Browser system'
+        />
       }
     >
-      <div aria-busy={refreshing} className='browser-debug-content'>
-        {error && <p className='browser-debug-error' role='alert'>{error}</p>}
+      <div aria-busy={refreshing} className='debug-content'>
+        {error && <p className='debug-error' role='alert'>{error}</p>}
+        {actionError && <p className='debug-error' role='alert'>{actionError}</p>}
+        {copyError && <p className='debug-error' role='alert'>{copyError}</p>}
         {!snapshot
-          ? !error && <p className='browser-debug-empty'>Reading browser diagnostics…</p>
+          ? !error && <p className='debug-empty'>Reading browser diagnostics…</p>
           : snapshot.workspaces.length === 0
-          ? <p className='browser-debug-empty'>No browser instances are registered.</p>
-          : snapshot.workspaces.map((workspace) => (
-            <section
-              className='browser-debug-section browser-debug-workspace'
-              key={workspace.workspacePath}
-            >
-              <div className='browser-debug-workspace-heading'>
-                <div>
-                  <h2>{workspaceName(workspace.workspacePath)}</h2>
-                  <code title={workspace.workspacePath}>{workspace.workspacePath}</code>
-                </div>
-                {workspace.workspacePath === currentWorkspacePath && <small>Current</small>}
-                <span>{workspace.instances.length}</span>
-              </div>
-              <div className='browser-debug-instances'>
-                {workspace.instances.map((instance) => (
-                  <BrowserInstanceDetails
-                    copied={copiedInstance
-                      === instanceKey(workspace.workspacePath, instance.browserId)}
-                    current={workspace.workspacePath === currentWorkspacePath
-                      && instance.browserId === primaryBrowserId}
-                    instance={instance}
-                    key={instance.browserId}
-                    onCopy={() => void copyEndpoint(instance, workspace.workspacePath)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          ? <p className='debug-empty'>No browser instances are registered.</p>
+          : (
+            <>
+              <SystemSummary snapshot={snapshot} />
+              {snapshot.workspaces.map((workspace) => (
+                <DebugGroup
+                  badge={workspace.instances.length}
+                  current={workspace.workspacePath === currentWorkspacePath}
+                  key={workspace.workspacePath}
+                  path={workspace.workspacePath}
+                  title={workspaceName(workspace.workspacePath)}
+                >
+                  <div className='debug-items'>
+                    {workspace.instances.map((instance) => (
+                      <BrowserInstanceDetails
+                        copied={copiedKey
+                          === instanceKey(workspace.workspacePath, instance.browserId)}
+                        current={workspace.workspacePath === currentWorkspacePath
+                          && instance.browserId === primaryBrowserId}
+                        instance={instance}
+                        key={instance.browserId}
+                        onCopy={() =>
+                          copy(
+                            instanceKey(workspace.workspacePath, instance.browserId),
+                            instance.status.endpoint,
+                          )}
+                      />
+                    ))}
+                  </div>
+                </DebugGroup>
+              ))}
+            </>
+          )}
       </div>
     </WidgetLayout>
+  )
+}
+
+/** Memory, capture, and process totals across every registered instance. */
+function SystemSummary({ snapshot }: { snapshot: BrowserSystemDebugSnapshot }) {
+  const instances = snapshot.workspaces.flatMap((workspace) => workspace.instances)
+  const processes = instances.flatMap((instance) => instance.processes)
+  const live = instances.filter((instance) => instance.status.state === 'live')
+  const viewers = instances.reduce((total, instance) => total + instance.viewerCount, 0)
+  const cpuSeconds = processes.reduce((total, process) => total + process.cpuTimeSeconds, 0)
+  const bytesSampled = instances.some((instance) => instance.capturedBytes > 0)
+  return (
+    <DebugSummary
+      cells={[
+        { label: 'Instances', value: `${live.length} live / ${instances.length}` },
+        { label: 'Viewers', value: String(viewers) },
+        {
+          label: 'Frames',
+          value: formatCount(
+            instances.reduce((total, instance) => total + instance.capturedFrames, 0),
+          ),
+        },
+        {
+          label: 'Captured',
+          title: 'Screencast bytes since each instance started',
+          tone: bytesSampled ? '' : 'debug-near',
+          value: formatBytes(
+            instances.reduce((total, instance) => total + instance.capturedBytes, 0),
+          ),
+        },
+        { label: 'Processes', value: plural(processes.length, 'process') },
+        {
+          label: 'CPU total',
+          title: 'Cumulative CPU time reported by Chrome across all processes',
+          value: formatCpuTime(cpuSeconds),
+        },
+      ]}
+    />
   )
 }
 
@@ -201,108 +218,66 @@ function BrowserInstanceDetails({ copied, current, instance, onCopy }: {
     (total, process) => total + process.cpuTimeSeconds,
     0,
   )
+  const uptimeMs = instance.startedAt === undefined ? undefined : Date.now() - instance.startedAt
   return (
-    <details className={`browser-debug-instance${current ? ' current' : ''}`}>
-      <summary>
-        <span
-          aria-hidden='true'
-          className={`browser-debug-state-dot ${instance.status.state}`}
-        />
-        <span className='browser-debug-instance-name'>
-          <strong>
-            {instance.browserId === primaryBrowserId ? 'Main browser' : instance.browserId}
-          </strong>
-          <small>
-            {stateLabel(instance.status.state)} · PID {instance.rootPid ?? '—'} · {processCount}
-            {' '}
-            process{processCount === 1 ? '' : 'es'}
-          </small>
-        </span>
-        <span
-          className='browser-debug-instance-cpu'
-          title='Total cumulative CPU time reported by Chrome'
-        >
-          {formatCpuTime(totalCpuTime)}
-        </span>
-        <span aria-hidden='true' className='browser-debug-instance-chevron'>›</span>
-      </summary>
-      <div className='browser-debug-instance-body'>
-        {instance.status.error && (
-          <p className='browser-debug-error' role='status'>{instance.status.error}</p>
-        )}
-        <dl className='browser-debug-metrics'>
-          <Metric label='Viewers' value={instance.viewerCount.toString()} />
-          <Metric label='Frames' value={formatCount(instance.capturedFrames)} />
-          <Metric label='Captured' value={formatBytes(instance.capturedBytes)} />
-          <Metric
-            label='Viewport'
-            value={instance.status.viewport
+    <DebugItem
+      current={current}
+      meta={`${stateLabel(instance.status.state)} · PID ${instance.rootPid ?? '—'} · ${
+        plural(processCount, 'process')
+      }${uptimeMs === undefined ? '' : ` · up ${formatUptime(uptimeMs)}`}`}
+      metric={formatCpuTime(totalCpuTime)}
+      metricHint='Total cumulative CPU time reported by Chrome'
+      state={instance.status.state}
+      title={instance.browserId === primaryBrowserId ? 'Main browser' : instance.browserId}
+    >
+      {instance.status.error && <p className='debug-error' role='status'>{instance.status.error}
+      </p>}
+      <DebugMetrics
+        items={[
+          { label: 'Viewers', value: String(instance.viewerCount) },
+          { label: 'Frames', value: formatCount(instance.capturedFrames) },
+          { label: 'Captured', value: formatBytes(instance.capturedBytes) },
+          {
+            label: 'Viewport',
+            value: instance.status.viewport
               ? `${instance.status.viewport.width}×${instance.status.viewport.height}`
-              : '—'}
+              : '—',
+          },
+          {
+            label: 'Uptime',
+            value: uptimeMs === undefined ? '—' : formatUptime(uptimeMs),
+          },
+          {
+            label: 'Capture state',
+            value: stateLabel(instance.status.state),
+          },
+        ]}
+      />
+      <DebugSubheading badge={processCount} text='Processes' />
+      {instance.processError && <p className='debug-warning'>{instance.processError}</p>}
+      {processCount > 0
+        ? (
+          <DebugList
+            items={instance.processes.map((process) => ({
+              key: String(process.pid),
+              meta: `PID ${process.pid}${process.pid === instance.rootPid ? ' · root' : ''}`,
+              title: processTypeLabel(process.type),
+              value: formatCpuTime(process.cpuTimeSeconds),
+            }))}
           />
-        </dl>
-        <div className='browser-debug-heading browser-debug-process-heading'>
-          <h3>Processes</h3>
-          <span>{processCount}</span>
-        </div>
-        {instance.processError && <p className='browser-debug-warning'>{instance.processError}</p>}
-        {instance.processes.length > 0
-          ? (
-            <ul className='browser-debug-processes'>
-              {instance.processes.map((process) => (
-                <li key={process.pid}>
-                  <span aria-hidden='true' className='browser-debug-process-mark' />
-                  <span className='browser-debug-process-name'>
-                    <strong>{processTypeLabel(process.type)}</strong>
-                    <small>
-                      PID {process.pid}
-                      {process.pid === instance.rootPid ? ' · root' : ''}
-                    </small>
-                  </span>
-                  <span
-                    className='browser-debug-process-cpu'
-                    title='Cumulative CPU time reported by Chrome'
-                  >
-                    {formatCpuTime(process.cpuTimeSeconds)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )
-          : <p className='browser-debug-empty'>No Chrome processes are running.</p>}
-        <div className='browser-debug-runtime'>
-          <DebugValue label='URL' value={instance.status.url} />
-          <DebugValue label='Profile' value={instance.profilePath} />
-          <div className='browser-debug-value'>
-            <span>CDP endpoint</span>
-            <div>
-              <code title={instance.status.endpoint}>{instance.status.endpoint ?? '—'}</code>
-              <button disabled={!instance.status.endpoint} onClick={onCopy} type='button'>
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          </div>
-        </div>
+        )
+        : <p className='debug-empty'>No Chrome processes are running.</p>}
+      <div className='debug-values'>
+        <DebugValue label='URL' value={instance.status.url} />
+        <DebugValue label='Profile' value={instance.profilePath} />
+        <DebugValue
+          copied={copied}
+          label='CDP endpoint'
+          onCopy={onCopy}
+          value={instance.status.endpoint}
+        />
       </div>
-    </details>
-  )
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd title={value}>{value}</dd>
-    </div>
-  )
-}
-
-function DebugValue({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className='browser-debug-value'>
-      <span>{label}</span>
-      <code title={value}>{value ?? '—'}</code>
-    </div>
+    </DebugItem>
   )
 }
 
@@ -330,24 +305,4 @@ function processTypeLabel(type: string): string {
     .filter(Boolean)
     .map((part) => `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`)
     .join(' ')
-}
-
-function formatCpuTime(seconds: number): string {
-  if (seconds < 0.01) return '<10ms'
-  if (seconds < 1) return `${Math.round(seconds * 1_000)}ms`
-  if (seconds < 60) return `${seconds.toFixed(1)}s`
-  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1_024) return `${bytes} B`
-  if (bytes < 1_024 ** 2) return `${(bytes / 1_024).toFixed(1)} KB`
-  if (bytes < 1_024 ** 3) return `${(bytes / 1_024 ** 2).toFixed(1)} MB`
-  return `${(bytes / 1_024 ** 3).toFixed(1)} GB`
-}
-
-function formatCount(value: number): string {
-  return new Intl.NumberFormat('en', { notation: value >= 10_000 ? 'compact' : 'standard' }).format(
-    value,
-  )
 }
