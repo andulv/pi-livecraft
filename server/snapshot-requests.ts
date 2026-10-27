@@ -1,6 +1,7 @@
 import type { JsonObject, SnapshotRpcWaits } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { modelDependency, type MetadataCache } from './features/session-metadata/metadata-cache.ts'
+import { loadSessionHistory, type SessionHistoryCache } from './session-history.ts'
 
 export interface SnapshotRpcMeasurements {
   waitsMs: SnapshotRpcWaits
@@ -12,6 +13,7 @@ export async function loadSnapshotRequests(
   sessionId: string,
   command: (sessionId: string, request: JsonObject) => Promise<JsonObject>,
   metadata: MetadataCache,
+  histories: SessionHistoryCache,
   measurement: SnapshotRpcMeasurements = { waitsMs: {} },
 ) {
   async function measure<T>(name: keyof SnapshotRpcWaits, load: () => Promise<T>): Promise<T> {
@@ -26,9 +28,8 @@ export async function loadSnapshotRequests(
     }
   }
 
-  const [state, entries, stats, modelsResult, commandsResult, forkResult] = await Promise.all([
+  const [state, stats, modelsResult, commandsResult, forkResult] = await Promise.all([
     measure('state', () => command(sessionId, { type: 'get_state' })),
-    measure('entries', () => command(sessionId, { type: 'get_entries' })),
     measure('stats', () => command(sessionId, { type: 'get_session_stats' })),
     measure('models', () =>
       metadata.load(
@@ -40,12 +41,23 @@ export async function loadSnapshotRequests(
         `commands:${sessionId}`,
         async () => arrayData(await command(sessionId, { type: 'get_commands' }), 'commands'),
       )),
+    // Forkable-message ids name the entry ids the conversation is rebuilt from, so the history
+    // read waits for them; the metadata cache serves this RPC on every warm snapshot.
     measure('fork', () =>
       metadata.load(
         `fork:${sessionId}`,
         async () => arrayData(await command(sessionId, { type: 'get_fork_messages' }), 'messages'),
       )),
   ])
+  const forkEntryIds = new Set(
+    forkResult.value.flatMap((message) =>
+      typeof message.entryId === 'string' ? [message.entryId] : []
+    ),
+  )
+  const history = await measure(
+    'entries',
+    () => loadSessionHistory(sessionId, command, histories, forkEntryIds),
+  )
   const stateData = objectData(state)
   const thinkingResult = await measure('thinking', () =>
     metadata.load(
@@ -57,11 +69,9 @@ export async function loadSnapshotRequests(
         ),
       modelDependency(stateData?.model),
     ))
-  const entriesData = objectData(entries)
   return {
     stateData,
-    entries: arrayData(entries, 'entries'),
-    leafId: entriesData?.leafId,
+    history,
     stats: objectData(stats),
     models: modelsResult.value,
     commands: commandsResult.value,

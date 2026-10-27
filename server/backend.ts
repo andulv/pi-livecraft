@@ -71,12 +71,8 @@ import {
   resolveWorkspaceFilePath,
   WorkspaceFileError,
 } from './workspace-file.ts'
-import {
-  activeSessionMessages,
-  LiveSessionEvents,
-  sliceSnapshotDelta,
-  snapshotCursor,
-} from './session-snapshot.ts'
+import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session-snapshot.ts'
+import { SessionHistoryCache } from './session-history.ts'
 import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-requests.ts'
 import { AppLog, slowSnapshotThresholdMs } from './features/app-log/app-log.ts'
 import { loadPromptTemplates, savePromptTemplate } from './prompt-templates.ts'
@@ -120,6 +116,7 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
   if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
 }
 const metadata = new MetadataCache()
+const histories = new SessionHistoryCache()
 const browsers = new BrowserService()
 process.once('exit', () => {
   appLog.shutdown('exit')
@@ -150,6 +147,7 @@ manager.on('event', (event: ManagerEvent) => {
   environment.receiveManagerEvent(event)
   if (event.event === 'session_exited' || event.event === 'session_reassigned') {
     metadata.dropSession(event.sessionId)
+    histories.dropSession(event.sessionId)
     liveSessionEvents.delete(event.sessionId)
   }
   if (event.event === 'pi' && isObject(event.data)) {
@@ -167,6 +165,7 @@ manager.on('connected', () => {
   appLog.manager('connected')
   managerRuntime.connected()
   metadata.clear()
+  histories.clear()
   broadcast({ kind: 'event', event: 'manager_connected', sessionId: '' })
   void quotas.restoreFromIdleSession()
   void environment.restoreFromIdleSession()
@@ -175,6 +174,7 @@ manager.on('disconnected', () => {
   appLog.manager('disconnected')
   managerRuntime.disconnected()
   metadata.clear()
+  histories.clear()
   broadcast({ kind: 'event', event: 'manager_disconnected', sessionId: '' })
 })
 managerRuntime.start()
@@ -873,7 +873,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const rpcMeasurement: SnapshotRpcMeasurements = { waitsMs: {} }
     let loaded: Awaited<ReturnType<typeof loadSnapshotRequests>>
     try {
-      loaded = await loadSnapshotRequests(sessionId, piCommand, metadata, rpcMeasurement)
+      loaded = await loadSnapshotRequests(sessionId, piCommand, metadata, histories, rpcMeasurement)
     } catch (error) {
       appLog.snapshotFailure(
         rpcMeasurement.failedCommand,
@@ -889,12 +889,10 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
     const {
       stateData,
-      entries,
-      leafId,
+      history,
       stats,
       models,
       commands,
-      forkMessages,
       thinkingLevels,
       cacheHits,
     } = loaded
@@ -904,13 +902,8 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     }
     const rpcMs = Math.round((performance.now() - snapshotStartedAt) * 100) / 100
     const commandList = commands
-    const forkEntryIds = new Set(
-      forkMessages.flatMap((message) =>
-        typeof message.entryId === 'string' ? [message.entryId] : []
-      ),
-    )
     const buildStartedAt = performance.now()
-    const messages = activeSessionMessages(entries, leafId, forkEntryIds)
+    const messages = history.messages
     const buildMs = Math.round((performance.now() - buildStartedAt) * 100) / 100
     const templatesStartedAt = performance.now()
     const templatesResult = await metadata.load(
@@ -929,8 +922,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
         models,
         thinkingLevels,
         responseControls: responseControlsReport(
-          entries,
-          leafId,
+          history.controls,
           stateData?.model,
           commandList.some((command) => command.name === 'livecraft-response-controls'),
         ),
@@ -962,8 +954,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       models,
       thinkingLevels,
       responseControls: responseControlsReport(
-        entries,
-        leafId,
+        history.controls,
         stateData?.model,
         commandList.some((command) => command.name === 'livecraft-response-controls'),
       ),

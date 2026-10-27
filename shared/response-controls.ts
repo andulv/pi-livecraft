@@ -83,17 +83,17 @@ export function latestResponseControlsState(
 
 /**
  * Builds the composer-facing report from data the session snapshot already holds:
- * the capability check needs the current model and the extension's registration,
- * the overrides come from the newest state entry on the active branch.
+ * the capability check needs the current model and the extension's registration;
+ * the overrides come from the newest state entry on the active branch, which the
+ * session history carries across snapshots.
  */
 export function responseControlsReport(
-  entries: readonly unknown[],
-  leafId: unknown,
+  state: ResponseControlsState,
   model: unknown,
   extensionRegistered: boolean,
 ): ResponseControlsReport {
   if (!extensionRegistered || !supportsResponseControls(model)) return { supported: false }
-  return { supported: true, ...latestResponseControlsState(entries, leafId) }
+  return { supported: true, ...state }
 }
 
 export interface ResponseControlsCommand {

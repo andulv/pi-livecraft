@@ -2,8 +2,12 @@ import {
   assistantMessageAfterEvent,
   assistantMessageInEvent,
 } from '../shared/assistant-message-stream.ts'
-import type { ConversationMessage, JsonObject } from '../shared/types.ts'
+import type { ConversationMessage, JsonObject, ResponseControlsState } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+import {
+  parseResponseControlsState,
+  responseControlsProtocol,
+} from '../shared/response-controls.ts'
 
 export interface SequencedPiEvent {
   data: JsonObject
@@ -75,12 +79,91 @@ export class LiveSessionEvents {
   }
 }
 
+/**
+ * Incremental conversation state for one session: the visible history plus what the next
+ * `get_entries since` read needs to extend it without re-reading the whole session file.
+ * Pi records reasoning-effort switches and response-control overrides as separate entries, so
+ * the level and the controls in effect at the cursor are carried alongside the messages.
+ */
+export interface SessionHistory {
+  /** Pi entry id naming the end of the chain `messages` covers; the durable `since` cursor. */
+  cursor: string
+  messages: ConversationMessage[]
+  thinkingLevel: string
+  controls: ResponseControlsState
+  /** Approximate characters the messages carry, used only to bound retained memory. */
+  bytes: number
+}
+
 /** Rebuilds the active conversation without dropping messages hidden from Pi by compaction. */
 export function activeSessionMessages(
   entries: JsonObject[],
   leafId: unknown,
   forkEntryIds: ReadonlySet<string> = new Set(),
 ): ConversationMessage[] {
+  return messagesFromChain(activeChainEntries(entries, leafId), forkEntryIds, '').messages
+}
+
+/** Builds the history a session starts its incremental reads from, after a full entry read. */
+export function sessionHistoryFromEntries(
+  entries: JsonObject[],
+  leafId: unknown,
+  forkEntryIds: ReadonlySet<string> = new Set(),
+): SessionHistory {
+  const derived = messagesFromChain(activeChainEntries(entries, leafId), forkEntryIds, '')
+  return {
+    cursor: typeof leafId === 'string' ? leafId : '',
+    messages: derived.messages,
+    thinkingLevel: derived.thinkingLevel,
+    controls: derived.controls ?? {},
+    bytes: derived.bytes,
+  }
+}
+
+/**
+ * Extends a history with the entries Pi returned for `since: history.cursor`. Returns null when
+ * the active chain no longer continues from that cursor, which is how a fork, a tree move, or a
+ * compaction that rewires the branch is detected and answered with a fresh full read.
+ */
+export function extendSessionHistory(
+  history: SessionHistory,
+  tailEntries: JsonObject[],
+  leafId: unknown,
+  forkEntryIds: ReadonlySet<string> = new Set(),
+): SessionHistory | null {
+  if (typeof leafId !== 'string' || !history.cursor) return null
+  const entriesById = new Map(
+    tailEntries.flatMap((entry) =>
+      typeof entry.id === 'string' ? [[entry.id, entry] as const] : []
+    ),
+  )
+  const appended: JsonObject[] = []
+  const visited = new Set<string>()
+  let id: string | null = leafId
+  let anchored = false
+  while (id !== null && !visited.has(id)) {
+    visited.add(id)
+    const entry = entriesById.get(id)
+    if (!entry) {
+      anchored = id === history.cursor
+      break
+    }
+    appended.push(entry)
+    id = typeof entry.parentId === 'string' ? entry.parentId : null
+  }
+  if (!anchored) return null
+  const derived = messagesFromChain(appended.reverse(), forkEntryIds, history.thinkingLevel)
+  return {
+    cursor: leafId,
+    messages: appended.length ? [...history.messages, ...derived.messages] : history.messages,
+    thinkingLevel: derived.thinkingLevel,
+    controls: derived.controls ?? history.controls,
+    bytes: history.bytes + derived.bytes,
+  }
+}
+
+/** Walks the entry tree from the leaf to its root, oldest entry first. */
+function activeChainEntries(entries: JsonObject[], leafId: unknown): JsonObject[] {
   if (typeof leafId !== 'string') return []
   const entriesById = new Map(
     entries.flatMap((entry) => typeof entry.id === 'string' ? [[entry.id, entry] as const] : []),
@@ -88,7 +171,6 @@ export function activeSessionMessages(
   const activeEntries: JsonObject[] = []
   const visited = new Set<string>()
   let id: string | null = leafId
-  let thinkingLevel: string | undefined
   while (id && !visited.has(id)) {
     visited.add(id)
     const entry = entriesById.get(id)
@@ -96,26 +178,74 @@ export function activeSessionMessages(
     activeEntries.push(entry)
     id = typeof entry.parentId === 'string' ? entry.parentId : null
   }
-  return visibleSessionMessages(
-    activeEntries.reverse().flatMap((entry) => {
+  return activeEntries.reverse()
+}
+
+/**
+ * Derives the visible messages of one active chain, oldest entry first, starting from the
+ * thinking level the caller carries in. `controls` stays undefined until the chain records a
+ * response-controls entry, so an extension can tell "no entry" from "entry cleared the state".
+ */
+function messagesFromChain(
+  chain: JsonObject[],
+  forkEntryIds: ReadonlySet<string>,
+  thinkingLevelIn: string,
+): {
+  messages: ConversationMessage[]
+  thinkingLevel: string
+  controls?: ResponseControlsState
+  bytes: number
+} {
+  let thinkingLevel = thinkingLevelIn
+  let controls: ResponseControlsState | undefined
+  let bytes = 0
+  const messages = visibleSessionMessages(
+    chain.flatMap((entry) => {
       // Pi records reasoning-effort switches as separate entries; assistant messages
       // themselves do not carry the level they ran with.
       if (entry.type === 'thinking_level_change') {
         if (typeof entry.thinkingLevel === 'string') thinkingLevel = entry.thinkingLevel
         return []
       }
+      if (entry.type === 'custom' && entry.customType === responseControlsProtocol) {
+        controls = parseResponseControlsState(entry.data)
+        return []
+      }
       return messageFromEntry(entry, forkEntryIds).map((message) => {
+        bytes += estimateMessageBytes(message)
         const stamped = {
           ...(typeof entry.id === 'string' ? { entryId: entry.id } : {}),
           ...message,
         }
-        return message.role === 'assistant' && thinkingLevel !== undefined
+        return message.role === 'assistant' && thinkingLevel !== ''
             && message.thinkingLevel === undefined
           ? { ...stamped, thinkingLevel }
           : stamped
       })
     }),
   )
+  return { messages, thinkingLevel, controls, bytes }
+}
+
+/**
+ * Cheap proxy for the payload a message carries, counted without serializing it. It only has to
+ * be stable enough to bound how many rebuilt conversations the backend retains.
+ */
+function estimateMessageBytes(message: JsonObject): number {
+  let bytes = 0
+  for (const value of Object.values(message)) bytes += estimateValueBytes(value)
+  return bytes
+}
+
+function estimateValueBytes(value: unknown): number {
+  if (typeof value === 'string') return value.length
+  if (Array.isArray(value)) {
+    return value.reduce<number>((total, item) => total + estimateValueBytes(item), 0)
+  }
+  if (isObject(value)) {
+    return Object.values(value).reduce<number>((total, item) => total + estimateValueBytes(item), 0)
+  }
+  return 8
 }
 
 /** Keeps messages useful to the interface without exposing hidden custom messages. */

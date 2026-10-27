@@ -95,12 +95,13 @@ test('reports support only when the extension is registered and the model qualif
       data: { verbosity: 'low' },
     },
   ]
-  assert.deepEqual(responseControlsReport(entries, 'a', model(), true), {
+  const state = latestResponseControlsState(entries, 'a')
+  assert.deepEqual(responseControlsReport(state, model(), true), {
     supported: true,
     verbosity: 'low',
   })
-  assert.deepEqual(responseControlsReport(entries, 'a', model(), false), { supported: false })
-  assert.deepEqual(responseControlsReport(entries, 'a', model({ provider: 'openrouter' }), true), {
+  assert.deepEqual(responseControlsReport(state, model(), false), { supported: false })
+  assert.deepEqual(responseControlsReport(state, model({ provider: 'openrouter' }), true), {
     supported: false,
   })
 })

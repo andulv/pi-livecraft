@@ -31,7 +31,7 @@ caches rarely-changing metadata, while state, entries, and stats remain fresh:
 | Command | Returns |
 |---|---|
 | `get_state` | Current model, thinking level, streaming status, session name |
-| `get_entries` | Entries used by the backend to rebuild the visible active conversation |
+| `get_entries` | Entries used by the backend to rebuild the visible active conversation; `"since": "<entry id>"` returns only entries appended after that durable cursor, which is how a warm snapshot avoids re-reading the session |
 | `get_available_models` | `Model[]` — id, provider, cost, context window, input types |
 | `get_available_thinking_levels` | Thinking levels the current model supports |
 | `get_commands` | Available extensions, prompt templates, and skills |

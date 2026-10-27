@@ -14,6 +14,22 @@ here; the policy table is the contract — code changes to the policy update thi
 | Fork messages | `fork:<sessionId>` | `get_fork_messages` RPC | none observable | manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + lifecycle hooks |
 | Prompt templates | `templates:<sessionId>` | `loadPromptTemplates` disk read | template files | `savePromptTemplate` invalidates the `templates:` prefix; manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + save route + lifecycle hooks |
 
+## Conversation history cache
+
+`server/session-history.ts` keeps one more per-session value that the metadata cache cannot hold:
+the rebuilt conversation, so a warm snapshot does not ask Pi for the whole session file.
+
+| Item | Key | Source | Dependencies | Invalidation triggers | Fallback expiry | Acceptable stale | Max retained | Cleanup owner |
+|---|---|---|---|---|---|---|---|---|
+| Conversation history | session id | `get_entries` full read, then `get_entries since <entry id>` | Pi entry ids are append-only and durable for the life of the session file | session exit/reassignment; manager disconnect/reconnect; a tail whose active chain does not walk back to the stored cursor (fork, tree move, compaction); an entry id Pi rejects | none — the tail read is current Pi data | none | 8 sessions and 96 MiB of conversation payload (LRU) | cache LRU + lifecycle hooks in `server/backend.ts` |
+
+- The stored cursor is the `leafId` of the last read; the next read takes entries strictly after it,
+  walks them back from the new leaf, and appends only when that walk reaches the cursor.
+- Thinking level and response-controls state are carried across the cursor because Pi records them
+  as separate entries that can sit before it.
+- A rejected cursor, an unresolvable chain, or a missing cursor is not an error: the loader reads the
+  full entry list again and replaces the history.
+
 Not cached: `get_state`, `get_entries`, `get_session_stats` — they must stay fresh
 (plan B4.1). Nothing here reduces Pi-side `get_entries` reads.
 
