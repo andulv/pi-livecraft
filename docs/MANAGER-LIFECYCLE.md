@@ -4,7 +4,7 @@ The manager owns every `pi --mode rpc` process and must survive frontend and bac
 
 ## Responsibilities
 
-- `server/manager.ts` owns Pi processes, exposes the local JSON Lines protocol, and authoritatively accepts or rejects a restart.
+- `server/manager.ts` owns Pi processes, exposes the local JSON Lines protocol, and authoritatively accepts or rejects a restart. It also answers `pi_processes` with every Pi child it spawned — pid, start time, the session each currently serves, pool state, and per-session Pi RPC totals — and names the children no session claims; that read touches no Pi process.
 - `server/manager-supervisor.ts` starts one manager and replaces it only after the reserved restart exit code. It does not relaunch crashes.
 - `server/manager-runtime.ts` computes the deterministic SHA-256 revision of the declared runtime.
 - `server/manager-runtime-monitor.ts` runs with the backend, watches that runtime, publishes `manager_status`, and coordinates restart requests.

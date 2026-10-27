@@ -196,6 +196,7 @@ export interface ManagerRequest {
     | 'status'
     | 'restart'
     | 'diagnostics'
+    | 'pi_processes'
   sessionId?: string
   cwd?: string
   name?: string
@@ -471,6 +472,72 @@ export interface OperationsSnapshot {
   /** Keyed by `route ← cause`. */
   triggers: Record<string, OperationTrigger>
   recent: OperationEntry[]
+}
+
+/** OS counters read where the process runs; absent when sampling is unavailable. */
+export interface ProcessResourceUsage {
+  /** Resident set size in bytes, from the OS process table. */
+  rssBytes?: number
+  /** Cumulative user plus system CPU time in seconds. */
+  cpuSeconds?: number
+}
+
+/** One Pi RPC command family counted for one managed session since its process started. */
+export interface PiProcessRpcTotals {
+  command: string
+  count: number
+  totalMs: number
+  maxMs: number
+}
+
+/** One Pi process the manager owns, described by the session it currently serves. */
+export interface PiProcessRecord extends ProcessResourceUsage {
+  pid: number
+  /** When this Pi process started; it outlives the session it serves after a reuse. */
+  startedAt: number
+  sessionId: string
+  sessionName: string
+  cwd: string
+  sessionPath?: string
+  status: SessionSummary['status']
+  /** A session is being switched into this process. */
+  switching: boolean
+  inFlightRequests: number
+  pendingUiRequests: number
+  bufferedEvents: number
+  /** When the process last became free of session work; the pool reuses only long-idle ones. */
+  idleSince?: number
+  /** Times this process was reassigned to another session instead of starting a new one. */
+  switches: number
+  rpcTotals: PiProcessRpcTotals[]
+}
+
+/** A Pi child the manager spawned that serves no session: transient or leaked. */
+export interface PiChildRecord extends ProcessResourceUsage {
+  pid: number
+  startedAt: number
+  cwd: string
+  /** `isolated` is an expected short-lived prompt process; `unattached` is not. */
+  kind: 'isolated' | 'unattached'
+}
+
+/** The manager's Pi process inventory, before the backend adds OS counters. */
+export interface PiProcessInventory {
+  sampledAt: number
+  processes: PiProcessRecord[]
+  children: PiChildRecord[]
+  /** Pi processes this manager started since it began serving. */
+  spawned: number
+  /** Sessions that moved onto an existing process instead of starting one. */
+  reused: number
+  /** Pi processes this manager terminated. */
+  closed: number
+}
+
+/** What the Pi process panel reads: the inventory plus per-pid memory and CPU. */
+export interface PiProcessSnapshot extends PiProcessInventory {
+  /** Why memory and CPU are absent, e.g. an unsupported platform. */
+  sampleError?: string
 }
 
 export interface OpenAiQuotaWindow {

@@ -48,6 +48,11 @@ import {
   type SnapshotStageMeasurement,
 } from './features/diagnostics/diagnostics.ts'
 import { StabilityMonitor } from './features/diagnostics/stability.ts'
+import {
+  parsePiProcessInventory,
+  unavailablePiProcessSnapshot,
+  withProcessUsage,
+} from './features/pi-processes/process-snapshot.ts'
 import { createRequestGuard, isJsonContentType } from './request-guard.ts'
 import { WebSocketServer } from 'ws'
 import { attachViewerSocket } from './features/browser/viewer-socket.ts'
@@ -86,6 +91,8 @@ import {
   type JsonObject,
   type ManagerEvent,
   type OperationsSnapshot,
+  type PiProcessInventory,
+  type PiProcessSnapshot,
   type SessionSnapshot,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
@@ -310,6 +317,12 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       200,
       diagnostics.snapshotState(await readManagerOperations(), stability.snapshotState()),
     )
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/pi-processes') {
+    diagnostics.request('pi-processes')
+    sendJson(response, 200, await readPiProcessSnapshot())
     return
   }
 
@@ -1338,6 +1351,20 @@ async function readManagerOperations(): Promise<OperationsSnapshot | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Reads the manager's Pi process inventory and adds OS memory and CPU counters. The short
+ * timeout bounds the poll when the manager is unreachable or predates the `pi_processes` action.
+ */
+async function readPiProcessSnapshot(): Promise<PiProcessSnapshot> {
+  let inventory: PiProcessInventory | null = null
+  try {
+    inventory = parsePiProcessInventory(await manager.request({ action: 'pi_processes' }, 1_500))
+  } catch {
+    inventory = null
+  }
+  return inventory ? await withProcessUsage(inventory) : unavailablePiProcessSnapshot()
 }
 
 function logProviderFailure(sessionId: string, event: JsonObject): void {

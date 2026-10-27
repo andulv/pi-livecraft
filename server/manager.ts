@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { JsonLineDecoder, encodeJsonLine } from './jsonl.ts'
-import { PiProcess, terminateAllPiProcesses } from './pi-process.ts'
+import { PiProcess, terminateAllPiProcesses, trackedPiChildren } from './pi-process.ts'
 import { movePiSession } from './pi-session-move.ts'
 import {
   generateProjectMap,
@@ -25,6 +25,10 @@ import type {
   ManagerEvent,
   ManagerRequest,
   ManagerResponse,
+  PiChildRecord,
+  PiProcessInventory,
+  PiProcessRecord,
+  PiProcessRpcTotals,
   SessionSummary,
 } from '../shared/types.ts'
 
@@ -64,7 +68,21 @@ interface ManagedSession {
   switching: boolean
   bufferedEvents: JsonObject[]
   idleSince: number | undefined
+  /** Times this Pi process was reassigned to another session instead of starting a new one. */
+  switches: number
+  /** Pi RPC latency per command, counted for as long as this process serves sessions. */
+  rpcTotals: Map<string, RpcTotals>
 }
+
+interface RpcTotals {
+  count: number
+  totalMs: number
+  maxMs: number
+}
+
+let piProcessesSpawned = 0
+let piProcessesReused = 0
+let piProcessesClosed = 0
 
 const server = createServer((socket) => {
   clients.add(socket)
@@ -168,7 +186,8 @@ async function executeRequest(socket: Socket, value: ManagerRequest): Promise<vo
     } else if (value.action === 'list') {
       await refreshSessionActivity()
       data = listSessions()
-    } else if (value.action === 'create') data = await createSession(value)
+    } else if (value.action === 'pi_processes') data = piProcessInventory()
+    else if (value.action === 'create') data = await createSession(value)
     else if (value.action === 'open') data = await openSession(value)
     else if (value.action === 'close') data = await closeSession(value)
     else if (value.action === 'rename') data = await renameSession(value)
@@ -304,6 +323,7 @@ async function closeSession(request: ManagerRequest): Promise<{ closed: true }> 
   if (session.summary.status === 'exited') return { closed: true }
 
   await session.pi.terminate()
+  piProcessesClosed += 1
   if ((session.summary.status as SessionSummary['status']) !== 'exited') {
     session.summary.status = 'exited'
     broadcast({
@@ -400,7 +420,11 @@ async function startSession(summary: SessionSummary): Promise<void> {
       && hasBeenIdleLongEnough(session)
     )
     : undefined
-  if (reusable && await reuseSession(reusable, summary)) return
+  if (reusable && await reuseSession(reusable, summary)) {
+    piProcessesReused += 1
+    reusable.switches += 1
+    return
+  }
 
   const pi = new PiProcess(summary.cwd, summary.id, summary.sessionPath)
   const session: ManagedSession = {
@@ -412,7 +436,10 @@ async function startSession(summary: SessionSummary): Promise<void> {
     switching: false,
     bufferedEvents: [],
     idleSince: undefined,
+    switches: 0,
+    rpcTotals: new Map(),
   }
+  piProcessesSpawned += 1
 
   sessions.set(summary.id, session)
   pi.on('event', (event: JsonObject) => handlePiEvent(session, event))
@@ -551,11 +578,77 @@ async function requestPi(
   timeoutMs?: number,
 ): Promise<JsonObject> {
   session.inFlightRequests += 1
+  const startedAt = Date.now()
+  const commandName = typeof command.type === 'string' ? command.type : 'unknown'
   try {
-    return await session.pi.request(command, timeoutMs)
+    const response = await session.pi.request(command, timeoutMs)
+    recordRpcTotal(session, commandName, Date.now() - startedAt)
+    return response
+  } catch (error) {
+    recordRpcTotal(session, commandName, Date.now() - startedAt)
+    throw error
   } finally {
     session.inFlightRequests -= 1
   }
+}
+
+function recordRpcTotal(session: ManagedSession, command: string, durationMs: number): void {
+  const totals = session.rpcTotals.get(command) ?? { count: 0, totalMs: 0, maxMs: 0 }
+  totals.count += 1
+  totals.totalMs += durationMs
+  totals.maxMs = Math.max(totals.maxMs, durationMs)
+  session.rpcTotals.set(command, totals)
+}
+
+/**
+ * Every Pi process this manager owns, described by the session it currently serves, plus the Pi
+ * children it spawned that no session claims. Memory and CPU are added by the backend, which
+ * reads the OS process table.
+ */
+function piProcessInventory(): PiProcessInventory {
+  const claimed = new Set<number>()
+  const processes: PiProcessRecord[] = [...sessions.values()].map((session) => {
+    const pid = session.pi.child.pid
+    if (pid !== undefined) claimed.add(pid)
+    return {
+      pid: pid ?? 0,
+      startedAt: session.pi.startedAt,
+      sessionId: session.summary.id,
+      sessionName: session.summary.name,
+      cwd: session.summary.cwd,
+      sessionPath: session.summary.sessionPath,
+      status: session.summary.status,
+      switching: session.switching,
+      inFlightRequests: session.inFlightRequests,
+      pendingUiRequests: session.pendingUi.size,
+      bufferedEvents: session.bufferedEvents.length,
+      idleSince: session.idleSince,
+      switches: session.switches,
+      rpcTotals: rpcTotalsFor(session),
+    }
+  })
+  const children: PiChildRecord[] = trackedPiChildren()
+    .filter((child) => !claimed.has(child.pid))
+    .map((child) => ({
+      pid: child.pid,
+      startedAt: child.startedAt,
+      cwd: child.cwd,
+      kind: child.kind === 'isolated' ? 'isolated' : 'unattached',
+    }))
+  return {
+    sampledAt: Date.now(),
+    processes,
+    children,
+    spawned: piProcessesSpawned,
+    reused: piProcessesReused,
+    closed: piProcessesClosed,
+  }
+}
+
+function rpcTotalsFor(session: ManagedSession): PiProcessRpcTotals[] {
+  return [...session.rpcTotals.entries()]
+    .map(([command, totals]) => ({ command, ...totals }))
+    .sort((left, right) => right.count - left.count)
 }
 
 /** Rewrites a draft in a disposable, tool-free Pi process without touching the active session. */
@@ -734,6 +827,7 @@ function isManagerRequest(value: unknown): value is ManagerRequest {
     || value.action === 'command'
     || value.action === 'improve_prompt' || value.action === 'run_prompt'
     || value.action === 'status' || value.action === 'restart' || value.action === 'diagnostics'
+    || value.action === 'pi_processes'
 }
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)

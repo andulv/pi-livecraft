@@ -14,6 +14,26 @@ import { measureOperation, safeOperationDetail } from './features/diagnostics/op
 const activeChildren = new Set<ChildProcessWithoutNullStreams>()
 
 /**
+ * Identity of every Pi child this process spawned, kept for as long as it lives. The manager
+ * compares it with the sessions that claim a child: a `session` child no session claims is a
+ * leak, and an `isolated` child is an expected short-lived prompt process.
+ */
+export interface PiChildIdentity {
+  pid: number
+  cwd: string
+  kind: 'session' | 'isolated'
+  /** When the OS started the child, from the moment `PiProcess` was constructed. */
+  startedAt: number
+}
+
+const childIdentities = new Map<number, PiChildIdentity>()
+
+/** Snapshot of the live Pi children, for diagnostics that outlive the manager's session map. */
+export function trackedPiChildren(): PiChildIdentity[] {
+  return [...childIdentities.values()]
+}
+
+/**
  * Dedicated Pi profile directory for isolated prompts so model/thinking defaults never leak into
  * the user's main config. Integration tests point it at a temporary profile through
  * `PI_LIVECRAFT_ISOLATED_AGENT_DIR` so runs do not follow the developer's own defaults.
@@ -68,6 +88,8 @@ interface PiProcessOptions {
 
 export class PiProcess extends EventEmitter {
   readonly child: ChildProcessWithoutNullStreams
+  /** When the OS started this child, which outlives the session it serves after a reuse. */
+  readonly startedAt = Date.now()
   readonly #pending = new Map<string, PendingRequest>()
   #stderr = ''
 
@@ -127,6 +149,14 @@ export class PiProcess extends EventEmitter {
       windowsHide: true,
     })
     activeChildren.add(this.child)
+    if (this.child.pid !== undefined) {
+      childIdentities.set(this.child.pid, {
+        pid: this.child.pid,
+        cwd,
+        kind: options.isolated ? 'isolated' : 'session',
+        startedAt: this.startedAt,
+      })
+    }
     // Counts each started Pi process; the duration is OS spawn latency only, while Pi's
     // startup time appears in its first `pi-rpc` request.
     const child = this.child
@@ -158,10 +188,12 @@ export class PiProcess extends EventEmitter {
     })
     this.child.on('error', (error) => {
       activeChildren.delete(this.child)
+      this.#forgetChild()
       this.#fail(error)
     })
     this.child.on('exit', (code, signal) => {
       activeChildren.delete(this.child)
+      this.#forgetChild()
       const detail = this.#stderr.trim()
       this.#fail(
         new Error(`Pi exited (${signal ?? code ?? 'unknown'})${detail ? `: ${detail}` : ''}`),
@@ -197,6 +229,11 @@ export class PiProcess extends EventEmitter {
   send(command: JsonObject): void {
     if (!this.child.stdin.writable) throw new Error('Pi RPC input is closed')
     this.child.stdin.write(encodeJsonLine(command))
+  }
+
+  /** Drops this child from the process-wide identity registry once it is gone. */
+  #forgetChild(): void {
+    if (this.child.pid !== undefined) childIdentities.delete(this.child.pid)
   }
 
   /** Stops Pi gracefully before force-killing an unresponsive child. */

@@ -32,6 +32,7 @@ Costs are per request. "Cache" means server-side unless stated otherwise.
 | Session environment (`GET /api/environment`, refresh) | `server/features/session-environment/` | `GET`: manager `list`; refresh: a `/livecraft-environment` prompt command | One report per session; one refresh in flight per session | New report events from Pi |
 | Workspace files and directories | `server/workspace-file.ts`, `listDirectories` in `backend.ts` | one `readdir`, or one `readFile` of at most 2 MiB of text (binary content refused) or 25 MiB of allow-listed raw media | None | — |
 | Pi processes | `server/manager.ts`, `server/pi-process.ts` | one `pi --mode rpc` per new session beyond the pool, per temporary rename, and per isolated prompt | Process pool rules in the [manager lifecycle](/docs/MANAGER-LIFECYCLE.md#pi-process-allocation) | — |
+| Pi process inventory (`GET /api/pi-processes`) | manager `pi_processes` + `server/features/pi-processes/process-snapshot.ts` | 1 manager RPC that touches no Pi process, then two `/proc` reads per live pid for memory and CPU; absent on non-Linux, reported as `sampleError` | None; the panel polls while it is open | A Pi child spawns, exits, or is reassigned to another session |
 | Isolated prompt profile (`.pi/livecraft-isolated`) | `server/run-isolated-prompt.ts` | one `readFile` of the profile's `settings.json` per prompt that names no model; `get_available_models` polled every 400 ms for at most 20 s while Pi discovers providers | Profile directory setup is memoised per manager run | — |
 
 ## Triggers
@@ -56,7 +57,7 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 | Quota or environment reports arrive from Pi, or the widgets load or act | `quotas:mount`, `quotas:manual`, `quotas:status-report`, `quotas:after-reset`, `environment:manual`, `environment:status-report` | Cached reports; a refresh sends one prompt command to an idle session. |
 | Files panel first opens in a workspace, folder first expands, or Explorer Refresh | — | Per tab: root listing on first open; one listing per first expansion (cached across panel switches and collapse/expand); Refresh rereads root and loaded surviving folders, following fresh parents. Failed reads retain old listings. |
 | A workspace file becomes active or Viewer Refresh | — | Per tab: one text or raw-media read; no per-path content cache. Requests abort on deactivation; caller-cancellable GETs bypass frontend in-flight sharing. Refresh keeps the displayed content until replacement, marking it potentially outdated on failure. View preferences persist; Git diff snapshots do not refresh. |
-| Diagnostics or browser-debug widget open | — | Polls every 5 s (diagnostics; also reads the manager ledger) or every 2 s while visible (browser debug). |
+| Diagnostics, browser-debug, or Pi-process widget open | — | Polls every 5 s (diagnostics; also reads the manager ledger) or every 5 s for the Pi process inventory (one manager RPC plus `/proc` reads per pid), or every 2 s while visible (browser debug). |
 
 ## Long-lived connections
 
