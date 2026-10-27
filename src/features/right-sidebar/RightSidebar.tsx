@@ -20,6 +20,7 @@ import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
 import { BrowserDebugWidget } from '../browser/BrowserDebugWidget.tsx'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
+import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
 import { WidgetLayout } from './WidgetLayout.tsx'
 
@@ -212,6 +213,7 @@ export function RightSidebar({
             {activeWidget === 'browser' && (
               <BrowserDebugWidget onOpenBrowser={onOpenBrowser} workspacePath={workspacePath} />
             )}
+            {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
           </section>
         </div>
@@ -291,6 +293,18 @@ export function RightSidebar({
               type='button'
             >
               <BrowserSystemIcon />
+            </button>
+          </Tooltip>
+          <Tooltip label='Pi processes'>
+            <button
+              aria-controls={activeWidget === 'pi-processes' ? 'pi-processes-panel' : undefined}
+              aria-expanded={activeWidget === 'pi-processes'}
+              aria-label={`${activeWidget === 'pi-processes' ? 'Collapse' : 'Expand'} Pi processes`}
+              className='rail-tab'
+              onClick={() => onWidgetSelect('pi-processes')}
+              type='button'
+            >
+              <PiProcessesIcon />
             </button>
           </Tooltip>
           <Tooltip label={quotaSummary?.label ?? 'Quotas'}>
@@ -418,6 +432,28 @@ function BrowserSystemIcon() {
   )
 }
 
+/** Process tree marking the Pi process panel. */
+function PiProcessesIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='16'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='16'
+    >
+      <rect height='5' rx='1' width='6' x='9' y='2.5' />
+      <rect height='5' rx='1' width='6' x='3' y='16.5' />
+      <rect height='5' rx='1' width='6' x='15' y='16.5' />
+      <path d='M12 7.5v4M6 16.5v-3h12v3' />
+    </svg>
+  )
+}
+
 function panelLabel(activeWidget: RightWidget | null): string {
   return activeWidget === 'index'
     ? 'Session index'
@@ -427,6 +463,8 @@ function panelLabel(activeWidget: RightWidget | null): string {
     ? 'Provider quotas'
     : activeWidget === 'browser'
     ? 'Browser system'
+    : activeWidget === 'pi-processes'
+    ? 'Pi processes'
     : activeWidget === 'diagnostics'
     ? 'Diagnostics'
     : 'Session environment'

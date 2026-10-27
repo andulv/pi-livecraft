@@ -26,6 +26,7 @@ import type {
   JsonObject,
   ManagerEvent,
   PromptTemplate,
+  PiProcessSnapshot,
   QuotaSnapshot,
   RecentSession,
   DiagnosticsSnapshot,
@@ -530,6 +531,11 @@ export async function getQuotas(cause: RequestCause): Promise<QuotaSnapshot> {
 
 export async function getDiagnostics(): Promise<DiagnosticsSnapshot> {
   return request<DiagnosticsSnapshot>('/api/diagnostics')
+}
+
+/** Every Pi process the manager owns, with memory and CPU read from the OS process table. */
+export async function getPiProcessSnapshot(): Promise<PiProcessSnapshot> {
+  return request<PiProcessSnapshot>('/api/pi-processes')
 }
 
 export async function refreshQuotas(

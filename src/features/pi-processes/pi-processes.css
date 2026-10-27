@@ -1,0 +1,5 @@
+/* Only what the shared debug shell does not already express: one full-width action per process. */
+.pi-process-actions {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px 0 0;
+}

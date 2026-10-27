@@ -1602,7 +1602,7 @@ function LivecraftProjectApp(
   const rightPanelVisible = activeRightWidget === 'index'
     || activeRightWidget === 'quotas' || activeRightWidget === 'environment'
     || activeRightWidget === 'browser' || activeRightWidget === 'analysis'
-    || activeRightWidget === 'diagnostics'
+    || activeRightWidget === 'pi-processes' || activeRightWidget === 'diagnostics'
 
   if (projectDiscoveryError) {
     return (
