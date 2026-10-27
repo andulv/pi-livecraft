@@ -547,6 +547,84 @@ test('closes a Pi session without deleting its manager summary', { timeout: 10_0
   }
 })
 
+test(
+  'reports every Pi process, its pool state, and its RPC counters',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+      },
+      stdio: 'ignore',
+    })
+    const client = await connectManager(port)
+    try {
+      const opened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Reportable',
+        sessionPath: join(directory, 'reportable.jsonl'),
+      })
+      const inventory = await client.request('pi_processes', {})
+      assert.equal(inventory.ok, true)
+      if (!isObject(inventory.data) || !Array.isArray(inventory.data.processes)) {
+        throw new Error('Invalid process inventory')
+      }
+      assert.equal(inventory.data.processes.length, 1)
+      const record = inventory.data.processes[0]
+      assert.ok(isObject(record))
+      assert.equal(record.sessionId, sessionId(opened))
+      assert.equal(record.sessionName, 'Reportable')
+      assert.ok(Number.isInteger(record.pid) && (record.pid as number) > 0)
+      assert.equal(record.status, 'idle')
+      assert.equal(record.cwd, process.cwd())
+      assert.equal(record.switching, false)
+      assert.equal(record.inFlightRequests, 0)
+      assert.equal(record.switches, 0)
+      assert.ok(typeof record.idleSince === 'number')
+      // Opening a session always performs one get_state, so the ledger cannot be empty.
+      assert.ok(
+        Array.isArray(record.rpcTotals)
+          && record.rpcTotals.some((row: unknown) =>
+            isObject(row) && row.command === 'get_state'
+            && typeof row.count === 'number' && row.count >= 1
+          ),
+      )
+
+      assert.equal(inventory.data.spawned, 1)
+      assert.equal(inventory.data.reused, 0)
+      assert.equal(inventory.data.closed, 0)
+      // The session claims its own child, so nothing is reported as unattached.
+      assert.deepEqual(inventory.data.children, [])
+
+      const exited = client.waitForEvent(
+        (event) => event.event === 'session_exited' && event.sessionId === sessionId(opened),
+      )
+      await client.request('close', { sessionId: sessionId(opened) })
+      await exited
+      const afterClose = await client.request('pi_processes', {})
+      if (!isObject(afterClose.data) || !Array.isArray(afterClose.data.processes)) {
+        throw new Error('Invalid process inventory')
+      }
+      const closedProcess = afterClose.data.processes[0]
+      assert.ok(isObject(closedProcess))
+      assert.equal(closedProcess.status, 'exited')
+      assert.equal(afterClose.data.closed, 1)
+      // The exited child leaves the process registry, so it is not an unattached leak either.
+      assert.deepEqual(afterClose.data.children, [])
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
+
 test('renames a persisted session through Pi RPC', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
   const port = 45_000 + (process.pid % 10_000)
