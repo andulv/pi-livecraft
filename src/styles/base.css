@@ -147,8 +147,16 @@ button:disabled, select:disabled {
 .workspace {
   position: relative;
   display: grid;
+  /* The conversation column stops at its content width (900px reading measure +
+     28px minimum side padding + scrollbar gutter); the file pane absorbs the
+     remaining space, so dragging the separator past that point grows the pane
+     instead of manufacturing gutter. */
   grid-template-columns:
-    minmax(0, 1fr) clamp(280px, var(--file-pane-share, 50%), 75%);
+    minmax(
+      0,
+      min(960px, 100% - clamp(280px, var(--file-pane-share, 50%), 75%))
+    )
+    minmax(280px, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;

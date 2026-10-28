@@ -1,6 +1,8 @@
 export const defaultWorkspaceSidebarWidth = 360
 export const minWorkspaceSidebarWidth = 220
-export const maxWorkspaceSidebarWidth = 480
+// Matches the right sidebar's upper bound: folder trees, long paths, and plan
+// rows need room, and the conversation/file pane keep their own minimums.
+export const maxWorkspaceSidebarWidth = 720
 
 export function clampWorkspaceSidebarWidth(width: number): number {
   if (!Number.isFinite(width)) return defaultWorkspaceSidebarWidth
