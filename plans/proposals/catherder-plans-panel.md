@@ -2,7 +2,7 @@
 
 Status: **proposal** — no implementation is authorized by this document.
 
-Interactive mockup: [`plans/mockups/plans-panel.html`](../mockups/plans-panel.html) — dynamic tab strip with one tab per added folder and a More dropdown, plan overview card above the folder tree, current-plan pin, changed-since-seen dots, "Add folder to sidebar" from the Files tree, and click-through into the existing file pane.
+Interactive mockup: [`plans/mockups/plans-panel.html`](../mockups/plans-panel.html) — dynamic tab strip with one tab per added folder and a More dropdown, a single-plan status/progress card above that folder's tree, progress tab badge, "Add folder to sidebar" from the Files tree, and click-through into the existing file pane.
 
 ## Problem
 
@@ -13,10 +13,11 @@ Two candidate answers were considered — generic folder pinning, and plan-aware
 ## Decisions taken
 
 - **One sidebar tab per added folder.** The workspace sidebar tab strip (`sessions | files | git`) becomes dynamic: Sessions, Files, then one tab per folder the user added, then Git. A folder tab is a subview of the same tree the Files browser shows, rooted at that folder.
-- **Plan support is an attachment, not a tab type.** When the folder behind a tab is recognised as a catherder plans root, that tab additionally renders a plan overview card above the tree. Non-plan folders get the listing only. There is no "Plans" concept in the UI beyond "a folder that happens to be a plans root".
+- **Plan support is an attachment, and it describes ONE plan.** The folder behind a tab is recognised as a **single plan folder** (`.catherder/plans/planNNN-<slug>/`). When it is, the tab renders a status/progress card for **that plan and its tasks** above the tree. No plan list, no plan picker, no search, no status filters — those belong to the Files browser, not to a tab about one plan. Non-plan folders get the listing only.
+- **Multiple plan tabs are allowed.** Pinning two plan folders gives two independent cards; each tab badge shows that plan's task progress (`2/4`) and takes the alert treatment when the plan changed since the user last looked.
 - **Naming:** the action is **"Add folder to sidebar"**, not "pin". "Pin" already means pinning a preview tab in the viewer pane (`FileExplorer.onPinFile` → `viewerState.handlePinTab('file:…')`); reusing the word would set the wrong expectation.
 - **Overflow:** folder tabs share the strip with the fixed tabs and are partitioned by available width — the widest-fitting prefix stays visible, the rest collapse into a keyboard-accessible More dropdown, reusing the width-partition pattern already used for worktree cards (`src/features/workspace/workspace-navigation.ts`). Folder tabs are capped (trial: 6).
-- **Auto-add:** when project discovery finds a plans root, its tab is created on first run for that workspace. Otherwise the most useful tab in the feature starts hidden behind a manual step.
+- **Auto-add:** when project discovery finds a plans root, the tab for its most recently updated non-archived plan folder is created on first run for that workspace, so the current plan is one click away without hunting through `.catherder/plans`.
 - Parsing depth: **frontmatter plus `implementation.md` task table and acceptance-criteria checkboxes**. No body/step excerpts. Read-only: no status write-back, no editing, no new viewer.
 
 ## Format contract observed in the wild
@@ -47,18 +48,18 @@ Every tracked doc carries YAML frontmatter with `type`, `description`, `status`,
 ## Architecture
 
 ```
-.catherder/plans/**  ──scan──▶  server/features/plans/{plans,parse}.ts
+.catherder/plans/planNNN-*/**  ──read──▶  server/features/plans/{plans,parse}.ts
                                       │  GET /api/plans?cwd=&path=
                                       ▼
                               server/backend.ts  (route only)
                                       ▼
                   shared/types.ts  (PlanBundle, PlanSummary, PlanDoc, FolderTab)
                                       ▼
-                                 src/api.ts  getPlans(cwd, path), getFolderTabs / setFolderTabs
+                                 src/api.ts  getPlan(cwd, path), getFolderTabs / setFolderTabs
                                       ▼
       WorkspaceSidebar.tsx (dynamic tab strip) ──▶ folder tab panel
                                       │                    │
-                          FileExplorer(rootPath)   PlanOverview.tsx (plans roots only)
+                          FileExplorer(rootPath)   PlanCard.tsx (plan folders only)
                                       │ single click on any file
                                       ▼
                         App.tsx viewerState.handleOpenFile ──▶ FileContentPane (existing tabs)
@@ -69,9 +70,9 @@ No Pi process involvement, no manager change, no database, no frontend router, n
 ### 1. Backend capability — `server/features/plans/`
 
 - `plans.ts`
-  - `getPlans(cwd, path)`: for a folder already known to be a tab root, decide whether it is a plans root (`.catherder/plans`, `plans/`, `.pi/plans`, or a directory whose children match `planNNN-*/` with `planNNN-*.md` docs). If it is not, return `null` and the tab renders the plain listing.
-  - `getPlans(cwd)`: list the plans root once; for each `planNNN-*` directory read only the frontmatter block of its docs (bounded head read, stop at the closing `---`), never the body. Skip `archive/` into a separate `archived` count unless `?archived=1`. Return plan summaries, plus root-level `backlog.md` / `followup.md` / `backlogs/*.md` as ordinary entries.
-  - Cost discipline: the scan is O(plan folders × doc count) frontmatter reads. Add the endpoint to the `docs/DATA-FLOW.md` catalog with its trigger list, and key any reuse on directory mtime so repeated refreshes during a tool burst do not re-read unchanged frontmatter.
+  - `getPlan(cwd, path)`: decide whether **one** folder is a plan folder — its name matches `planNNN-<slug>` and it contains `planNNN*.md` docs or a `tasks/` directory. If it is, read only the frontmatter block of its docs and task files (bounded head read, stop at the closing `---`), never the body, and return one `PlanBundle`. If it is not, return `null` and the tab renders the plain listing.
+  - `findActivePlan(cwd)`: for auto-add only — the newest non-archived plan folder under a plans root (`.catherder/plans`, `plans/`, `.pi/plans`). One directory listing plus the newest `updated` of each candidate's own frontmatter; it never becomes a plan list in the UI.
+  - Cost discipline: the read is O(docs + task files) frontmatter reads for **one** plan, not a scan of every plan in the project. Add the endpoint to the `docs/DATA-FLOW.md` catalog with its trigger list, and key any reuse on directory mtime so repeated refreshes during a tool burst do not re-read unchanged frontmatter.
 - `parse.ts` — pure, no I/O, the tested core:
   - `parseFrontmatter(text)` → `{ type, description, status, created, updated }` using the existing `yaml` package; malformed or missing frontmatter degrades to `status: 'unknown'`, never throws.
   - `parseTaskTable(markdown)` → `[{ status, title, taskPath }]` from the `## Tasks` table; `parseAcceptanceCriteria(markdown)` → `{ done, total }` from `- [ ]` / `- [x]` under an "Acceptance Criteria" heading.
@@ -82,7 +83,7 @@ No Pi process involvement, no manager change, no database, no frontend router, n
   GET /api/plans?cwd=&path=
   ```
 
-  Resolve `cwd` through the existing `resolveWorkingDirectory` boundary; `path` is resolved through the same workspace-path guard `/api/files/list` uses, so a plans read can never escape the workspace. Types go in `shared/types.ts`.
+  Resolve `cwd` through the existing `resolveWorkingDirectory` boundary and `path` through the same workspace-path guard `/api/files/list` uses, so a plan read can never escape the workspace. Types go in `shared/types.ts`.
 - Folder tabs persist server-side (`server/features/plans/folder-tabs.ts`) keyed by canonical workspace path, because a tab must survive a different browser and must be resolvable before the tree loads. Store `{ workspacePath, tabs: [{ path, label }] }`, bounded (trial: 6 per workspace), validated on read, each path resolved through `resolveWorkspaceFilePath`. `GET`/`POST /api/folder-tabs?cwd=`.
 
 ### 2. Frontend — dynamic tab strip and folder tabs
@@ -92,19 +93,21 @@ No Pi process involvement, no manager change, no database, no frontend router, n
 - `FileExplorer.tsx` gains one prop, `rootPath` (default `''`). `listWorkspaceFiles(cwd, path)` already takes a relative path, so a folder-rooted listing is path prefixing, not a second explorer. Each folder tab owns its own explorer instance, so listings, expansion, selection, filter, and scroll survive tab switches the way the Files explorer survives panel switches today. Only the active root refreshes; hidden roots get a dirty flag and refresh on activation.
 - "Add folder to sidebar" is a folder-row action in the Files tree, writing through `src/api.ts`. The label avoids "pin", which already means pinning a viewer tab.
 
-### 3. Plan overview component (attached to plan-root tabs)
+### 3. Plan card component (attached to single-plan tabs)
 
-`src/features/plans/PlanOverview.tsx` + `plans.css` render above the tree in a plans-root tab, collapsed to a one-line status strip when the user collapses it:
+`src/features/plans/PlanCard.tsx` + `plans.css` render above the folder tree in a plan-folder tab, collapsed to a one-line status strip when the user collapses it. Everything on it is about **this** plan:
 
-- Status counts (`4 in progress · 0 blocked · 1 ready · 3 + 85 done`), the current plan line, and a "changed since you looked" list that jumps to and expands that plan in the tree below.
-- Filter chips and a sort select (`Recently updated` default) filter the tree, which is the ordinary folder tree: `planNNN-*` directories expand into their docs and task files, each row carrying its own status pill and `updated`. **Single click calls the existing `onOpenFile` prop** — the file opens in the existing `FileContentPane` tab strip, so Markdown rendering, raw/rendered toggle, pin-on-double-click, zoom, and refresh come for free. No new viewer component.
-- **Current plan**: one per workspace, persisted. Auto-guess = newest `updated` among non-archived plans; the user can set it explicitly from a plan row. Its task progress becomes the tab badge.
-- **Changed-since-you-looked**: last-seen newest `updated` per plan path in the per-workspace record; a newer value puts a dot on the plan row and an alert count on the tab. Opening its docs marks it seen.
+- Plan number, `description` as title, plan status pill, task progress bar with `done/total`, acceptance-criteria count from the implementation doc (`5/9`), and the newest `updated` across the plan's files.
+- Blocked / in-progress task lines, and a **Next task** row naming the first unfinished task with its status pill; clicking it opens that task file.
+- Shortcuts to the implementation and spec documents.
+- No plan list, no filter chips, no sort, no search box. The tree below is the ordinary folder tree (`planNNN-spec.md`, `planNNN-implementation.md`, `tasks/` expanding into task files), and each task row carries its own status pill and `updated`. **Single click calls the existing `onOpenFile` prop** — the file opens in the existing `FileContentPane` tab strip, so Markdown rendering, raw/rendered toggle, pin-on-double-click, zoom, and refresh come for free. No new viewer component.
+- **Tab badge** = that plan's `done/total` task count, with the `.alert` treatment while the plan has changed since the user last looked.
+- **Changed-since-you-looked**: the last-seen newest `updated` for that plan folder persists in the per-workspace record; a newer value puts a dot on the card and alerts the tab badge. Opening one of its documents marks it seen. This is the whole answer to "what moved since I last looked at this plan".
 
 ### 4. State, persistence, refresh
 
-- Panel-local state (expansion, filter, sort) lives in the panel; tab order, current plan, and last-seen stamps persist server-side with the folder tabs or in `pi-livecraft.` localStorage keys, version-checked and defensive, registered in the Livecraft reset registry the way `workspace-viewer-state.ts` is.
-- Current-plan and last-seen logic lives in `src/features/plans/plan-focus.ts` (pure, no React) so it is unit-testable like `workspace-viewer-state.ts`.
+- Panel-local state (folder expansion, card collapse) lives in the panel; tab order and last-seen stamps persist server-side with the folder tabs or in `pi-livecraft.` localStorage keys, version-checked and defensive, registered in the Livecraft reset registry the way `workspace-viewer-state.ts` is.
+- Rollup and seen logic lives in `src/features/plans/plan-rollup.ts` (pure, no React) so it is unit-testable like `workspace-viewer-state.ts`.
 - Refresh triggers: workspace switch, explicit Refresh, and the existing debounced tool-burst cascade that already refreshes `workspaceGit`. No polling, no watcher dependency (this stays independent of `workspace-watching-and-freshness.md`; when that lands, its events become one more trigger with no other change).
 - `App.tsx` supplies only `workspacePath`, `onOpenFile`, and the folder-tab callbacks. Tab rendering and plan logic stay in `src/features/plans/` and `src/features/workspace/folder-tabs.ts`.
 
@@ -128,8 +131,8 @@ No Pi process involvement, no manager change, no database, no frontend router, n
 | `server/backend.ts` | Add `GET /api/plans`, `GET`/`POST /api/folder-tabs` |
 | `shared/types.ts` | Add `PlanBundle`, `PlanSummary`, `PlanDoc`, `FolderTab` |
 | `src/api.ts` | Add `getPlans`, `getFolderTabs`, `setFolderTabs` |
-| `src/features/plans/PlanOverview.tsx` + `plans.css` | Create — overview card attached to plan-root tabs |
-| `src/features/plans/plan-focus.ts` | Create — pure current-plan / seen / rollup logic |
+| `src/features/plans/PlanCard.tsx` + `plans.css` | Create — single-plan status/progress card |
+| `src/features/plans/plan-rollup.ts` | Create — pure rollup, status precedence, seen stamps |
 | `src/features/workspace/folder-tabs.ts` | Create — pure tab order, cap, and width partition |
 | `src/features/workspace/WorkspaceSidebar.tsx` | Dynamic tab strip, More dropdown, folder panels |
 | `src/features/files/FileExplorer.tsx` | `rootPath` prop, "Add folder to sidebar" row action |
@@ -140,16 +143,16 @@ No Pi process involvement, no manager change, no database, no frontend router, n
 
 - `test/plans-parse.test.ts` — frontmatter variants, old `planNNN.md` layout, missing `tasks/`, malformed YAML, status rollup precedence, task-table and checkbox extraction.
 - `test/folder-tabs.test.ts` — order and cap, label derivation, inline-versus-dropdown partition at sidebar widths 220/360/480 px, persistence round-trip, auto-add on plans-root detection.
-- `test/plan-focus.test.ts` — current-plan selection, explicit set, changed-since-seen detection, persistence round-trip.
+- `test/plan-rollup.test.ts` — rollup precedence, next-task selection, changed-since-seen detection, persistence round-trip.
 - Visual verification in the workspace's shared browser (load the `livecraft-browser` skill): tab appears only in plan projects, accordion expansion, single click opening in the file pane, badge counts, light/dark themes, narrow widths.
 - `npm run typecheck`, `npm run lint`, `npm run format:check -- <touched paths>`, `npm test -- test/plans-parse.test.ts test/plan-focus.test.ts`.
 
 ## Ship order
 
 1. Folder-tab store, dynamic strip, More dropdown, and `FileExplorer({ rootPath })`. This is the whole new mechanism; nothing plan-specific depends on it afterwards.
-2. Plans recognition, `parse.ts`, `GET /api/plans`, and the overview card above the tree. Clicking rows into the existing file pane lands the main value here.
-3. Current plan, changed-since-seen dots and tab badge, auto-add on plans-root detection.
-4. Task-table and acceptance-criteria extraction, archive filtering, per-root dirty flags for hidden tabs.
+2. `parse.ts`, plan-folder recognition, `GET /api/plans?cwd=&path=`, and the plan card above the folder tree. Clicking rows into the existing file pane lands the main value here.
+3. Tab badge progress, changed-since-seen dot, auto-add of the active plan's tab.
+4. Task-table and acceptance-criteria extraction, per-root dirty flags for hidden tabs.
 
 The one real risk is step 1: several live folder explorers in one sidebar at 220 px, each holding its own listing state. Measure tab-switch latency and memory on a worktree with a large tree before building on it; if N live explorers are too expensive, keep only the active root mounted and restore the others' expansion state from the persisted record.
 

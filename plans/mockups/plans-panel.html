@@ -333,6 +333,7 @@
     }
     .workspace-view-tabs button {
       display: inline-flex;
+      flex: 0 1 auto;
       align-items: center;
       gap: 5px;
       min-width: 0;
@@ -461,6 +462,70 @@
 
     .overview-changed button:hover {
       color: var(--accent-hover);
+      .overview-title {
+        color: var(--ink);
+        font-size: 12.5px;
+        line-height: 1.35;
+      }
+      .overview-status .blocked-line {
+        color: var(--danger);
+      }
+      .overview-next {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        padding: 5px 7px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--surface);
+        color: var(--muted);
+        font-size: 11.5px;
+        text-align: left;
+      }
+      .overview-next b {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ink);
+        font-weight: 650;
+      }
+      .overview-next:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent-hover);
+      }
+      .overview-next:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .overview-actions {
+        display: flex;
+        gap: 5px;
+      }
+      .overview-actions button {
+        height: 26px;
+        padding: 0 9px;
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        background: var(--surface);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 650;
+      }
+      .overview-actions button:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent-hover);
+      }
+      .overview-actions button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .task-row.indented {
+        padding-left: 26px;
+      }
     }
 
     .tree-label {
@@ -1727,16 +1792,22 @@
 
     const FILES_STUB = [
       { name: '.catherder', pinned: true },
+      { name: 'plan186-chat-steering-and-queued-followups', pinned: true },
       { name: 'src', pinned: false },
       { name: 'docs', pinned: true },
       { name: 'tests', pinned: false },
     ]
 
     const state = {
-      tab: 'plans',
+      tab: 'plan186',
       moreOpen: false,
       folderTabs: [
-        { id: 'plans', label: 'Plans', path: '.catherder/plans', plan: true },
+        {
+          id: 'plan186',
+          label: 'plan186',
+          path: '.catherder/plans/plan186-chat-steering-and-queued-followups',
+          plan: 186,
+        },
         { id: 'backlogs', label: 'Backlogs', path: '.catherder/backlogs' },
         { id: 'specs', label: 'specs', path: 'docs/specs' },
       ],
@@ -1746,6 +1817,7 @@
       expanded: new Set([186]),
       focused: 186,
       seen: new Set(),
+      tasksOpen: new Set([186]),
       openFiles: [
         '.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-spec.md',
       ],
@@ -2073,66 +2145,174 @@
     }
 
     /* Folder tab for a plans root: overview card above, folder tree below. */
+    /* A folder tab whose folder is ONE plan: status/progress for that plan,
+       then the folder's own files. No plan list, no search, no filters. */
     function renderPlans() {
-      const list = filteredPlans()
-      const changed = PLANS.filter((p) =>
-        p.changed && !state.seen.has(p.number)
-      )
-      const focused = PLANS.find((p) => p.number === state.focused)
-      const c = counts()
-      const html = [
-        `<div class="overview-card">
-          <div class="overview-head"><b>Plan overview</b><span class="spacer"></span>
-            <button class="icon-button" id="plansRefresh" type="button" title="Refresh" aria-label="Refresh plans">&#10227;</button>
-          </div>
-          <div class="overview-status">
-            <span><b>${c['in-progress']}</b> in progress</span>
-            <span><b>${c.blocked}</b> blocked</span>
-            <span><b>${c.ready}</b> ready</span>
-            <span><b>${c.completed} + ${ARCHIVED_COUNT}</b> done</span>
-          </div>
-          ${
-          focused
-            ? `<div class="overview-changed"><button type="button" data-open-focus="${focused.number}">
-                <span class="pill ${planStatus(focused)}">current</span>
-                <span class="n">${esc(focused.title)}</span>
-                <span class="stamp">${rollup(focused).done}/${
-              rollup(focused).total
-            }</span></button></div>`
-            : ''
-        }
-          ${
-          changed.length
-            ? `<div class="overview-changed">${
-              changed
-                .map(
-                  (p) =>
-                    `<button type="button" data-open-focus="${p.number}">
-                    <span class="changed-dot"></span>
-                    <span class="n">${p.number} ${esc(p.title)}</span>
-                    <span class="stamp">${ago(p.updated)}</span></button>`,
-                )
-                .join('')
-            }</div>`
-            : ''
-        }
-        </div>`,
-        `<div class="tree-label">Folder tree <code>.catherder/plans</code></div>`,
-        `<div class="plans-section">`,
-        list.length
-          ? list.map((p) => planRow(p)).join('')
-          : '<div class="empty">No plans match this filter.</div>',
-        '</div>',
-      ]
+      const folder = state.folderTabs.find((f) => f.id === state.tab)
+      const plan = PLANS.find((pl) => pl.number === folder?.plan)
       const scroll = document.querySelector('#plansScroll')
-      if (scroll) scroll.innerHTML = html.join('')
+      if (!plan || !scroll) return
+      const r = rollup(plan)
+      const status = planStatus(plan)
+      const unread = plan.changed && !state.seen.has(plan.number)
+      const blocked = plan.tasks.filter((t) => t.status === 'blocked')
+      const active = plan.tasks.filter((t) => t.status === 'in-progress')
+      const next = plan.tasks.find((t) => !DONE.has(t.status))
+      const impl = plan.docs.find((d) => d.kind === 'implementation')
+        ?? plan.docs[0]
+      scroll.innerHTML = `
+        <div class="overview-card">
+          <div class="overview-head">
+            <span class="pill ${status}">${status}</span>
+            <b>Plan ${plan.number}</b>
+            <span class="spacer"></span>
+            ${
+        unread
+          ? '<span class="changed-dot" title="changed since you last looked"></span>'
+          : ''
+      }
+          </div>
+          <div class="overview-title">${esc(plan.title)}</div>
+          <div class="overview-status">
+            <span class="progress">
+              <span class="bar">
+                <i class="${
+        r.total && r.done === r.total ? '' : 'partial'
+      }" style="width:${r.pct}%"></i>
+              </span>
+              ${r.done}/${r.total} tasks
+            </span>
+            ${
+        plan.criteria
+          ? `<span>${plan.criteria.done}/${plan.criteria.total} criteria</span>`
+          : ''
+      }
+            <span>updated ${ago(plan.updated)}</span>
+          </div>
+          ${
+        active.length || blocked.length
+          ? `<div class="overview-status">
+              ${
+            active.length
+              ? `<span>In progress: ${
+                esc(
+                  active
+                    .map((t) => t.name.split(' ')[0])
+                    .join(', '),
+                )
+              }</span>`
+              : ''
+          }
+              ${
+            blocked.length
+              ? `<span class="blocked-line">Blocked: ${
+                esc(
+                  blocked
+                    .map((t) => t.name.split(' ')[0])
+                    .join(', '),
+                )
+              }</span>`
+              : ''
+          }
+            </div>`
+          : ''
+      }
+          ${
+        next
+          ? `<button class="overview-next" type="button" data-open="${
+            esc(next.path)
+          }" data-plan="${plan.number}" data-kind="task" data-name="${
+            esc(next.name)
+          }" data-status="${next.status}" data-updated="${next.updated}">
+              Next task: <b>${
+            esc(next.name)
+          }</b><span class="pill ${next.status}">${next.status}</span></button>`
+          : '<div class="overview-status">All tasks done.</div>'
+      }
+          ${
+        impl
+          ? `<div class="overview-actions">
+              <button type="button" data-open="${
+            esc(impl.path)
+          }" data-plan="${plan.number}" data-kind="implementation" data-name="${
+            esc(impl.name)
+          }" data-status="${
+            impl.status ?? 'active'
+          }" data-updated="${impl.updated}">Implementation</button>
+              <button type="button" data-open="${
+            esc(plan.docs.find((d) => d.kind === 'spec')?.path ?? impl.path)
+          }" data-plan="${plan.number}" data-kind="spec" data-name="spec" data-status="ready" data-updated="${plan.updated}">Spec</button>
+            </div>`
+          : ''
+      }
+        </div>
+        <div class="tree-label" title="${
+        esc(folder.path)
+      }">Folder contents</div>
+        <div class="plans-section">${planTreeRows(plan)}</div>`
       const note = document.querySelector('#scanNote')
-      if (note)
-        note.textContent = `scanned ${
-          PLANS.length + ARCHIVED_COUNT
-        } plans · 4 ms`
-      renderChips()
+      if (note) {
+        note.textContent = `${
+          plan.docs.length + plan.tasks.length + 1
+        } files · frontmatter parsed`
+      }
+      renderTabs()
     }
+
+    function planTreeRows(plan) {
+      const open = state.tasksOpen.has(plan.number)
+      const docs = plan.docs.map(
+        (d) =>
+          `<div class="doc-row ${
+            state.activeFile === d.path ? 'active' : ''
+          }" role="button" tabindex="0"
+            data-open="${
+            esc(d.path)
+          }" data-plan="${plan.number}" data-kind="${d.kind}" data-name="${
+            esc(d.name)
+          }" data-status="${d.status ?? 'ready'}" data-updated="${d.updated}">
+          <span class="doc-icon">${
+            d.kind === 'spec' ? '▤' : d.kind === 'implementation' ? '▦' : '❭'
+          }</span>
+          <span class="doc-name"><b>${esc(d.name)}</b></span>
+          <span class="stamp">${ago(d.updated)}</span>
+          ${d.changed ? '<span class="changed-dot"></span>' : '<span></span>'}
+        </div>`,
+      )
+      const dir =
+        `<div class="folder-row" role="button" tabindex="0" data-taskdir="${plan.number}" aria-expanded="${open}">
+          <span class="doc-icon">${open ? '▾' : '▸'}</span>
+          <span class="doc-name"><b>tasks</b></span>
+          <span class="stamp">${plan.tasks.length} files</span><span></span>
+        </div>`
+      const tasks = open
+        ? plan
+          .tasks
+          .map(
+            (t) =>
+              `<div class="task-row indented" role="button" tabindex="0"
+              data-open="${
+                esc(t.path)
+              }" data-plan="${plan.number}" data-kind="task" data-name="${
+                esc(t.name)
+              }" data-status="${t.status}" data-updated="${t.updated}">
+            <span class="task-icon">${
+                DONE.has(t.status)
+                  ? '✔'
+                  : t.status === 'in-progress'
+                  ? '▶'
+                  : '◻'
+              }</span>
+            <span class="task-name"><b>${esc(t.name)}</b></span>
+            <span class="pill ${t.status}">${t.status}</span>
+            <span class="stamp" title="${t.updated}">${ago(t.updated)}</span>
+          </div>`,
+          )
+          .join('')
+        : ''
+      return docs.join('') + dir + tasks
+    }
+
     /* ── file pane ── */
     let openDoc = null
 
@@ -2198,6 +2378,16 @@
     /* ── tab strip: fixed tabs + one tab per added folder + overflow ── */
     const VISIBLE_FOLDER_TABS = 2
 
+    function planBadge(f) {
+      const plan = PLANS.find((p) => p.number === f.plan)
+      if (!plan) return null
+      const r = rollup(plan)
+      return {
+        text: `${r.done}/${r.total}`,
+        alert: plan.changed && !state.seen.has(plan.number),
+      }
+    }
+
     function tabButton(tab) {
       const selected = state.tab === tab.id
       return `<button aria-selected="${selected}" data-tab-id="${tab.id}" role="tab" type="button">
@@ -2231,8 +2421,8 @@
           tabButton({
             ...f,
             folder: true,
-            badge: f.plan ? PLANS.filter((p) => !isArchived(p)).length : null,
-            badgeAlert: f.plan && unread > 0,
+            badge: planBadge(f)?.text ?? null,
+            badgeAlert: planBadge(f)?.alert ?? false,
           })
         ),
         overflow.length
@@ -2248,12 +2438,10 @@
                       } <code style="color:var(--subtle);font-size:10px">${
                         esc(f.path)
                       }</code>${
-                        f.plan
-                          ? `<small${unread > 0 ? ' class="alert"' : ''}>${
-                            PLANS
-                              .filter((p) => !isArchived(p))
-                              .length
-                          }</small>`
+                        planBadge(f)
+                          ? `<small${
+                            planBadge(f).alert ? ' class="alert"' : ''
+                          }>${planBadge(f).text}</small>`
                           : ''
                       }</button>`,
                   )
@@ -2317,18 +2505,17 @@
       const folder = state.folderTabs.find((f) => f.id === state.tab)
       if (folder?.plan) {
         panel.innerHTML = `<div class="panel-toolbar">
-            <input type="search" id="planFilter" placeholder="Filter plans and tasks" aria-label="Filter plans" value="${
-          esc(state.filter)
-        }">
-            <select id="planSort" aria-label="Sort plans" style="height:30px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-raised);color:var(--ink);font:inherit;font-size:12px;padding:0 6px">
-              <option value="updated">Recently updated</option><option value="number">Plan number</option><option value="progress">Least done</option>
-            </select>
-          </div><div class="chips" id="chips"></div><div class="panel-scroll" id="plansScroll"></div>
-          <div class="note"><code>.catherder/plans</code><span style="flex:1"></span><span id="scanNote"></span></div>`
-        panel.querySelector('#planSort').value = state.sort
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px">${
+          esc(folder.path)
+        }</span>
+            <button class="icon-button" id="plansRefresh" type="button" title="Refresh plan" aria-label="Refresh plan">⟳</button>
+          </div>
+          <div class="panel-scroll" id="plansScroll"></div>
+          <div class="note"><code>plan folder</code><span style="flex:1"></span><span id="scanNote"></span></div>`
         renderPlans()
         return
       }
+
       if (folder) {
         panel.innerHTML = folderPanel(folder)
         return
@@ -2520,7 +2707,8 @@
         state.folderTabs = state.folderTabs.filter(
           (f) => f.id !== closeTab.dataset.closetab,
         )
-        if (state.tab === closeTab.dataset.closetab) state.tab = 'plans'
+        if (state.tab === closeTab.dataset.closetab)
+          state.tab = state.folderTabs[0]?.id ?? 'files'
         renderTabPanels()
         return
       }
@@ -2550,14 +2738,31 @@
         })
         return
       }
+      const taskDir = event.target.closest('[data-taskdir]')
+      if (taskDir) {
+        const n = Number(taskDir.dataset.taskdir)
+        if (state.tasksOpen.has(n)) state.tasksOpen.delete(n)
+        else state.tasksOpen.add(n)
+        renderPlans()
+        return
+      }
       const addFolder = event.target.closest('[data-addfolder]')
       if (addFolder) {
         const name = addFolder.dataset.addfolder
         const id = name.replace(/[^a-z0-9]/gi, '').toLowerCase()
+        const planMatch = /^plan(\d+)/i.exec(name)
         const existing = state.folderTabs.find((f) => f.id === id)
-        if (existing)
+        if (existing) {
           state.folderTabs = state.folderTabs.filter((f) => f.id !== id)
-        else state.folderTabs.push({ id, label: name, path: name })
+        } else {
+          const tab = {
+            id,
+            label: planMatch ? name.split('-')[0] : name,
+            path: planMatch ? `.catherder/plans/${name}` : name,
+          }
+          if (planMatch) tab.plan = Number(planMatch[1])
+          state.folderTabs.push(tab)
+        }
         state.tab = existing ? 'files' : id
         renderTabPanels()
       }
