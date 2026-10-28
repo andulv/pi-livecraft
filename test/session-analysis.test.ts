@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   analyzeSession,
+  countFailedToolCalls,
   buildSessionAnalysisPrompt,
 } from '../src/features/session-analysis/session-analysis.ts'
 
@@ -265,4 +266,33 @@ test('prépare un prompt borné sans transmettre les sorties des outils', () => 
   assert.doesNotMatch(prompt, /costlyRequests|topRequest/)
   assert.doesNotMatch(prompt, /Inspecte la session/)
   assert.doesNotMatch(prompt, /secret tool output/)
+})
+
+test('counts failed tool calls for the rail badge with the same attribution as the panel', () => {
+  const messages = [
+    { role: 'user', timestamp: 1, content: 'Go.' },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'toolCall', id: 'a', name: 'bash', arguments: {} },
+        { type: 'toolCall', id: 'b', name: 'read', arguments: {} },
+      ],
+    },
+    { role: 'toolResult', toolCallId: 'a', toolName: 'bash', content: [], isError: true },
+    { role: 'toolResult', toolCallId: 'b', toolName: 'read', content: [], isError: false },
+    // A second result for one call must not double-count it.
+    { role: 'toolResult', toolCallId: 'a', toolName: 'bash', content: [], isError: true },
+  ]
+  assert.equal(countFailedToolCalls(messages), 1)
+
+  const liveExecution = {
+    id: 'c',
+    name: 'bash',
+    args: {},
+    status: 'running' as const,
+    result: { toolCallId: 'c', toolName: 'bash', content: [], isError: true },
+  }
+  assert.equal(countFailedToolCalls(messages, [liveExecution]), 2)
+  assert.equal(countFailedToolCalls([], [liveExecution]), 1)
+  assert.equal(countFailedToolCalls([]), 0)
 })

@@ -1,6 +1,8 @@
-# Session index widget
+# Messages panel (session index)
 
-Session index is a compact navigation list for the selected Pi conversation. It shows only user messages, in chronological order, so requests remain easy to scan without assistant output or tool activity obscuring them.
+Messages (widget id `index`, directory `session-index/`) is a compact navigation list for the
+selected Pi conversation. It shows only user messages, in chronological order, so requests remain
+easy to scan without assistant output or tool activity obscuring them.
 
 Each user message opens a turn. The entry also keeps the **final assistant response** of that turn as a muted, single-line preview — preferring its first Markdown heading, otherwise its first meaningful line — so a turn stays recognizable without listing every assistant message, tool call, or tool result. Turns still in progress (no assistant text yet) show no preview. Clicking an entry scrolls to and highlights the user message; the assistant response remains directly below it in the conversation.
 

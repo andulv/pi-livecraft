@@ -142,7 +142,10 @@ import {
   updateThemeColor,
   type ThemeVariable,
 } from './features/settings/themes.ts'
-import { analyzeSession } from './features/session-analysis/session-analysis.ts'
+import {
+  analyzeSession,
+  countFailedToolCalls,
+} from './features/session-analysis/session-analysis.ts'
 import type { ConversationNavigationTarget } from './features/conversation/conversation-navigation.ts'
 import './features/commands/commands.css'
 
@@ -1357,6 +1360,11 @@ function LivecraftProjectApp(
   )
   const analysisAvailable = selectedSession !== undefined
     && snapshotSessionId === selectedSession.id
+  // The rail badge stays current without the analysis panel's full pass over the snapshot.
+  const sessionToolFailures = useMemo(
+    () => analysisAvailable ? countFailedToolCalls(snapshot.messages, toolExecutions) : 0,
+    [analysisAvailable, snapshot.messages, toolExecutions],
+  )
   const sessionAnalysis = useMemo(() =>
     !analysisAvailable || activeRightWidget !== 'analysis'
       ? null
@@ -1986,6 +1994,7 @@ function LivecraftProjectApp(
         sessionCommands={snapshot.commands}
         sessionState={snapshot.state}
         sessionStats={snapshot.stats}
+        sessionToolFailures={sessionToolFailures}
         width={rightSidebarWidth}
         workspacePath={workspacePath}
         onEnvironmentRefresh={() => refreshSessionEnvironment(selectedId)}

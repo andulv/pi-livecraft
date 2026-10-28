@@ -120,7 +120,7 @@ export function BrowserDebugWidget({ onOpenBrowser, workspacePath }: {
           refreshing={refreshing}
           sampledAt={sampledAt}
           subtitle={subtitle}
-          title='Browser system'
+          title='Browser processes'
         />
       }
     >

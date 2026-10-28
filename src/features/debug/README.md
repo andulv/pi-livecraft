@@ -2,7 +2,7 @@
 
 Shared shell, primitives, polling, and formatting for the panels that explain what the running
 application is doing: [Diagnostics](/src/features/diagnostics/DiagnosticsWidget.tsx), the
-[Browser system](/src/features/browser/BrowserDebugWidget.tsx) panel, and the
+[Browser processes](/src/features/browser/BrowserDebugWidget.tsx) panel, and the
 [Pi process](/src/features/pi-processes/README.md) panel. Nothing here owns data; each panel reads
 its own endpoint and decides which numbers matter.
 

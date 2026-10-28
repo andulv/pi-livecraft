@@ -42,6 +42,7 @@ export function RightSidebar({
   sessionRequestDurations,
   sessionState,
   sessionStats,
+  sessionToolFailures,
   quotas,
   shubAgentName,
   width,
@@ -67,6 +68,7 @@ export function RightSidebar({
   sessionRequestDurations: ReadonlyMap<number, number>
   sessionState: JsonObject | null
   sessionStats: SessionStats | null
+  sessionToolFailures: number
   quotas: QuotaSnapshot | null
   shubAgentName?: string
   width: number
@@ -87,6 +89,15 @@ export function RightSidebar({
       environment && environment.tools.length > 0 ? ` · ${environment.tools.length} tools` : ''
     }`
     : 'Session context'
+  // Every rail tab states the same way: the panel it opens, then one data sentence when it has one.
+  const analysisTooltip = sessionToolFailures > 0
+    ? `Session analysis · ${sessionToolFailures} failed tool call${
+      sessionToolFailures === 1 ? '' : 's'
+    }`
+    : 'Session analysis'
+  const quotaTooltip = quotaSummary
+    ? `Quotas · ${quotaSummary.label}${quotaSummary.stale ? ' · data is stale' : ''}`
+    : 'Provider quotas'
 
   /** Installs temporary listeners needed for panel pointer resizing. */
   function startResize(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -220,36 +231,34 @@ export function RightSidebar({
       )}
       <div className='right-sidebar-rail'>
         <div aria-label='Current session' className='right-sidebar-rail-group' role='group'>
-          <Tooltip label='Session index'>
+          <Tooltip label='Messages'>
             <button
               aria-controls={activeWidget === 'index' ? 'index-panel' : undefined}
               aria-expanded={activeWidget === 'index'}
-              aria-label={activeWidget === 'index'
-                ? 'Collapse session index'
-                : 'Expand session index'}
+              aria-label={activeWidget === 'index' ? 'Collapse messages' : 'Expand messages'}
               className='rail-tab'
               onClick={() => onWidgetSelect('index')}
               type='button'
             >
-              <span aria-hidden='true'>☷</span>
+              <MessagesIcon />
             </button>
           </Tooltip>
           {analysisAvailable && (
-            <Tooltip label='Session analysis'>
+            <Tooltip label={analysisTooltip}>
               <button
                 aria-controls={activeWidget === 'analysis' ? 'analysis-panel' : undefined}
                 aria-expanded={activeWidget === 'analysis'}
-                aria-label={activeWidget === 'analysis'
-                  ? 'Collapse session analysis'
-                  : 'Expand session analysis'}
+                aria-label={`${
+                  activeWidget === 'analysis' ? 'Collapse' : 'Expand'
+                } session analysis${
+                  sessionToolFailures > 0 ? `. ${sessionToolFailures} failed tool calls` : ''
+                }`}
                 className='rail-tab'
                 onClick={() => onWidgetSelect('analysis')}
                 type='button'
               >
-                <span aria-hidden='true'>∑</span>
-                {analysis && analysis.failedToolCalls > 0 && (
-                  <small>{analysis.failedToolCalls}</small>
-                )}
+                <AnalysisIcon />
+                {sessionToolFailures > 0 && <small className='alert'>{sessionToolFailures}</small>}
               </button>
             </Tooltip>
           )}
@@ -264,35 +273,42 @@ export function RightSidebar({
               onClick={() => onWidgetSelect('environment')}
               type='button'
             >
-              <span
-                aria-hidden='true'
-                className={`context-rail-value ${contextStats.contextClass}`}
-              >
+              <span aria-hidden='true' className={`rail-tab-face ${contextStats.contextClass}`}>
                 <ContextRailIcon />
-                {contextHasUsage && (
-                  <>
-                    <span className='context-rail-tokens'>{contextStats.contextTokens}</span>
-                    <span className='context-rail-meter'>
-                      <small>{contextStats.contextPercent}</small>
-                      <progress max={100} value={contextStats.contextPercentValue ?? 0} />
-                    </span>
-                  </>
-                )}
+                {contextHasUsage
+                  && (
+                    <progress
+                      className='rail-tab-meter'
+                      max={100}
+                      value={contextStats.contextPercentValue ?? 0}
+                    />
+                  )}
               </span>
             </button>
           </Tooltip>
         </div>
         <div aria-label='Global' className='right-sidebar-rail-group' role='group'>
-          <Tooltip label='Browser system'>
+          <Tooltip label={quotaTooltip}>
             <button
-              aria-controls={activeWidget === 'browser' ? 'browser-panel' : undefined}
-              aria-expanded={activeWidget === 'browser'}
-              aria-label={`${activeWidget === 'browser' ? 'Collapse' : 'Expand'} browser system`}
+              aria-controls={activeWidget === 'quotas' ? 'quotas-panel' : undefined}
+              aria-expanded={activeWidget === 'quotas'}
+              aria-label={`${activeWidget === 'quotas' ? 'Collapse' : 'Expand'} quotas${
+                quotaSummary ? `. ${quotaSummary.label}` : ''
+              }`}
               className='rail-tab'
-              onClick={() => onWidgetSelect('browser')}
+              onClick={() => onWidgetSelect('quotas')}
               type='button'
             >
-              <BrowserSystemIcon />
+              <span aria-hidden='true' className='rail-tab-face'>
+                <QuotaRailIcon />
+                {quotaSummary && (
+                  <span className='rail-tab-value'>
+                    <span>{quotaSummary.value}</span>
+                    {quotaSummary.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
+                  </span>
+                )}
+              </span>
+              {quotaSummary?.stale && <small className='warn'>!</small>}
             </button>
           </Tooltip>
           <Tooltip label='Pi processes'>
@@ -307,22 +323,16 @@ export function RightSidebar({
               <PiProcessesIcon />
             </button>
           </Tooltip>
-          <Tooltip label={quotaSummary?.label ?? 'Quotas'}>
+          <Tooltip label='Browser processes'>
             <button
-              aria-controls={activeWidget === 'quotas' ? 'quotas-panel' : undefined}
-              aria-expanded={activeWidget === 'quotas'}
-              aria-label={`${activeWidget === 'quotas' ? 'Collapse' : 'Expand'} quota panel${
-                quotaSummary ? `. ${quotaSummary.label}` : ''
-              }`}
+              aria-controls={activeWidget === 'browser' ? 'browser-panel' : undefined}
+              aria-expanded={activeWidget === 'browser'}
+              aria-label={`${activeWidget === 'browser' ? 'Collapse' : 'Expand'} browser processes`}
               className='rail-tab'
-              onClick={() => onWidgetSelect('quotas')}
+              onClick={() => onWidgetSelect('browser')}
               type='button'
             >
-              <span aria-hidden='true' className='quota-rail-value'>
-                <span>{quotaSummary?.value ?? '%'}</span>
-                {quotaSummary?.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
-              </span>
-              {quotaSummary?.stale && <small>!</small>}
+              <BrowserProcessesIcon />
             </button>
           </Tooltip>
           <Tooltip label='Diagnostics'>
@@ -353,18 +363,78 @@ export function RightSidebar({
   )
 }
 
+/** Stacked request lines: the session's user messages, newest navigation. */
+function MessagesIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <path d='M7 6.5h14M7 12h14M7 17.5h9' />
+      <path d='M3.4 6.5h.01M3.4 12h.01M3.4 17.5h.01' />
+    </svg>
+  )
+}
+
+/** Bars over a baseline: per-request costs and failures. */
+function AnalysisIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <path d='M3.5 20.5h17' />
+      <path d='M7 20.5v-5.5M12 20.5V5.5M17 20.5v-8.5' />
+    </svg>
+  )
+}
+
+/** Gauge: how much of the provider's window is used. */
+function QuotaRailIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <path d='M4.6 18.2a9.2 9.2 0 1 1 14.8 0' />
+      <path d='M12 12.7 15.8 8.4' />
+    </svg>
+  )
+}
+
 function SettingsIcon() {
   return (
     <svg
       aria-hidden='true'
       fill='none'
-      height='16'
+      height='17'
       stroke='currentColor'
       strokeLinecap='round'
       strokeLinejoin='round'
       strokeWidth='1.5'
       viewBox='0 0 24 24'
-      width='16'
+      width='17'
     >
       <path d='M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z' />
       <path d='m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.9 1.9 0 0 0-3.2 1.3v.2a2 2 0 1 1-4 0v-.2a1.9 1.9 0 0 0-3.2-1.3l.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.9 1.9 0 0 0 2.2 12a1.9 1.9 0 0 0 1.2-3.2l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.9 1.9 0 0 0 3.2-1.3v-.2a2 2 0 1 1 4 0v.2a1.9 1.9 0 0 0 3.2 1.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.9 1.9 0 0 0 20.8 12a1.9 1.9 0 0 0-1.4 3Z' />
@@ -378,13 +448,13 @@ function DiagnosticsIcon() {
     <svg
       aria-hidden='true'
       fill='none'
-      height='16'
+      height='17'
       stroke='currentColor'
       strokeLinecap='round'
       strokeLinejoin='round'
-      strokeWidth='1.8'
+      strokeWidth='1.7'
       viewBox='0 0 24 24'
-      width='16'
+      width='17'
     >
       <path d='M3 12h4l2.5-6 4 12 2.5-6h5' />
     </svg>
@@ -397,13 +467,13 @@ function ContextRailIcon() {
     <svg
       aria-hidden='true'
       fill='none'
-      height='12'
+      height='15'
       stroke='currentColor'
       strokeLinecap='round'
       strokeLinejoin='round'
       strokeWidth='1.8'
       viewBox='0 0 24 24'
-      width='12'
+      width='15'
     >
       <path d='M12 3 2.5 8.5 12 14l9.5-5.5L12 3z' />
       <path d='M4 12.8 12 17.4l8-4.6' />
@@ -412,18 +482,19 @@ function ContextRailIcon() {
   )
 }
 
-function BrowserSystemIcon() {
+/** Browser window with a process mark: the workspace's shared browser processes. */
+function BrowserProcessesIcon() {
   return (
     <svg
       aria-hidden='true'
       fill='none'
-      height='18'
+      height='17'
       stroke='currentColor'
       strokeLinecap='round'
       strokeLinejoin='round'
       strokeWidth='1.7'
       viewBox='0 0 24 24'
-      width='18'
+      width='17'
     >
       <rect height='15' rx='2' width='19' x='2.5' y='4.5' />
       <path d='M2.5 8.5h19M6 6.5h.01M9 6.5h.01' />
@@ -444,7 +515,7 @@ function PiProcessesIcon() {
       strokeLinejoin='round'
       strokeWidth='1.7'
       viewBox='0 0 24 24'
-      width='16'
+      width='17'
     >
       <rect height='5' rx='1' width='6' x='9' y='2.5' />
       <rect height='5' rx='1' width='6' x='3' y='16.5' />
@@ -456,13 +527,13 @@ function PiProcessesIcon() {
 
 function panelLabel(activeWidget: RightWidget | null): string {
   return activeWidget === 'index'
-    ? 'Session index'
+    ? 'Messages'
     : activeWidget === 'analysis'
     ? 'Session analysis'
     : activeWidget === 'quotas'
     ? 'Provider quotas'
     : activeWidget === 'browser'
-    ? 'Browser system'
+    ? 'Browser processes'
     : activeWidget === 'pi-processes'
     ? 'Pi processes'
     : activeWidget === 'diagnostics'

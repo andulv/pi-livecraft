@@ -130,7 +130,7 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: 48px;
+  height: 44px;
   border: 0;
   border-bottom: 1px solid var(--line);
   padding: 0;
@@ -166,6 +166,47 @@
   box-shadow: none;
   transform: none;
 }
+/* One status line below an icon: a value or a meter. The icon stays primary. */
+.rail-tab-face {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.rail-tab-face svg {
+  display: block;
+}
+.rail-tab-value {
+  display: flex;
+  gap: 3px;
+  color: var(--muted);
+  font: 700 9.5px/1 ui-monospace, monospace;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+.rail-tab-value > span + span {
+  color: var(--subtle);
+}
+.rail-tab-meter {
+  width: 22px;
+  height: 3px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+}
+.rail-tab-meter::-webkit-progress-bar {
+  border-radius: inherit;
+  background: var(--line);
+}
+.rail-tab-meter::-webkit-progress-value {
+  border-radius: inherit;
+  background: currentColor;
+}
+.rail-tab-meter::-moz-progress-bar {
+  border-radius: inherit;
+  background: currentColor;
+}
+/* A count or a warning that the tab is worth opening. */
 .rail-tab small {
   position: absolute;
   top: 5px;
@@ -176,12 +217,19 @@
   height: 14px;
   border-radius: 9px;
   padding: 0 3px;
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-  font: 8px ui-sans-serif, system-ui, sans-serif;
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface));
+  color: var(--muted);
+  font: 700 8px/1 ui-sans-serif, system-ui, sans-serif;
+}
+.rail-tab small.warn {
+  background: var(--warning);
+  color: var(--surface);
+}
+.rail-tab small.alert {
+  background: var(--danger);
+  color: var(--surface);
 }
 .rail-tab[aria-expanded="true"] small {
-  background: var(--surface);
   box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
 }
 @keyframes right-sidebar-content-in {

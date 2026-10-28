@@ -1,10 +1,10 @@
 export const rightWidgetDefinitions = [
-  { id: 'index', label: 'Session index' },
+  { id: 'index', label: 'Messages' },
   { id: 'analysis', label: 'Session analysis' },
-  { id: 'quotas', label: 'Quotas' },
   { id: 'environment', label: 'Session environment' },
-  { id: 'browser', label: 'Browser system' },
+  { id: 'quotas', label: 'Quotas' },
   { id: 'pi-processes', label: 'Pi processes' },
+  { id: 'browser', label: 'Browser processes' },
   { id: 'diagnostics', label: 'Diagnostics' },
 ] as const
 
@@ -14,7 +14,7 @@ export function isRightWidget(value: string | null): value is RightWidget {
   return rightWidgetDefinitions.some(({ id }) => id === value)
 }
 
-/** Restores the saved panel, defaulting to the always-available session index. */
+/** Restores the saved panel, defaulting to the always-available message list. */
 export function readActiveRightWidget(
   value: string | null,
   legacyGitSidebarCollapsed: string | null,

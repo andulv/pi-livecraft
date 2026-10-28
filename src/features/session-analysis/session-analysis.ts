@@ -97,6 +97,39 @@ const emptyUsage = (): MessageUsage => ({
   output: 0,
 })
 
+/**
+ * Counts failed tool calls without building the per-request breakdown, following the same
+ * attribution as `analyzeSession`: a call counts once, taking its result from the session history
+ * or from a live execution. The rail badge needs a number on every snapshot; only the open analysis
+ * panel pays for the full analysis. Call extraction reuses the per-message cache, so unchanged
+ * history costs one comparison per message.
+ */
+export function countFailedToolCalls(
+  messages: readonly JsonObject[],
+  executions: readonly ToolExecution[] = [],
+): number {
+  const results = new Map<string, boolean>()
+  for (const message of messages) {
+    const result = toolResultInMessage(message)
+    if (result) results.set(result.toolCallId, result.isError)
+  }
+  const counted = new Set<string>()
+  let failed = 0
+  for (const message of messages) {
+    for (const call of toolCallsInMessage(message)) {
+      if (counted.has(call.id)) continue
+      counted.add(call.id)
+      if (results.get(call.id)) failed += 1
+    }
+  }
+  for (const execution of executions) {
+    if (counted.has(execution.id)) continue
+    counted.add(execution.id)
+    if (results.get(execution.id) || execution.result?.isError === true) failed += 1
+  }
+  return failed
+}
+
 /** Reconstructs assistant turns, user cycles, and their calls from Pi's public contract. */
 export function analyzeSession(
   messages: JsonObject[],
@@ -232,7 +265,8 @@ export function analyzeSession(
     turnCount: turnCosts.length,
     averageToolCallsPerTurn: turnCosts.length ? totalToolCalls / turnCosts.length : 0,
     totalToolCalls,
-    failedToolCalls: toolCalls.filter((call) => call.isError).length,
+    // One definition of a failed call, shared with the rail badge so both read the same number.
+    failedToolCalls: countFailedToolCalls(messages, telemetry.toolExecutions ?? []),
     contextPercent: finiteNumber(stats?.contextUsage?.percent),
     tokens,
     tokensAvailable: statsTokens !== null || attributionAvailable,

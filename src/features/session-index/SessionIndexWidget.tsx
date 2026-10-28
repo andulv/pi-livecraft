@@ -39,7 +39,7 @@ export function SessionIndexWidget(
     <WidgetLayout
       header={
         <div>
-          <strong>Session index</strong>
+          <strong>Messages</strong>
           <span>{subtitle}</span>
         </div>
       }
