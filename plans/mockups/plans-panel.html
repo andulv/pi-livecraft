@@ -1,0 +1,2313 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Pi Livecraft — Plans panel mockup</title>
+    <style>
+    /* Tokens copied from src/styles/base.css */
+    :root {
+      --canvas: #fafafc;
+      --surface: #ffffff;
+      --ink: #1d2924;
+      --accent: #23776d;
+      --secondary: #6851a4;
+      --success: #28734b;
+      --warning: #b8860b;
+      --danger: #a13f37;
+
+      --surface-raised: color-mix(in srgb, var(--surface) 92%, var(--canvas));
+      --sidebar: color-mix(in srgb, var(--canvas) 96%, var(--ink));
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 12%, var(--canvas));
+      --panel-line: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+      --line-strong: color-mix(in srgb, var(--ink) 20%, var(--canvas));
+      --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--ink));
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --secondary-soft: color-mix(
+        in srgb,
+        var(--secondary) 10%,
+        var(--surface)
+      );
+      --success-soft: color-mix(in srgb, var(--success) 13%, var(--surface));
+      --warning-soft: color-mix(in srgb, var(--warning) 13%, var(--surface));
+      --warning-weak: color-mix(in srgb, var(--warning) 55%, var(--muted));
+      --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+      --shadow: 0 12px 30px rgb(0 0 0 / 7%);
+      --shadow-soft: 0 4px 14px rgb(0 0 0 / 5%);
+      color-scheme: light;
+    }
+    [data-theme="dark"] {
+      --canvas: #171c1a;
+      --surface: #1e2422;
+      --ink: #dde3e0;
+      --accent: #4fb9ab;
+      --secondary: #9d91d4;
+      --success: #59ba7c;
+      --warning: #d6aa45;
+      --danger: #e26e63;
+      --surface-raised: color-mix(in srgb, var(--surface) 92%, var(--canvas));
+      --sidebar: color-mix(in srgb, var(--canvas) 90%, var(--ink));
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 12%, var(--canvas));
+      --panel-line: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+      --line-strong: color-mix(in srgb, var(--ink) 20%, var(--canvas));
+      --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--ink));
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --secondary-soft: color-mix(
+        in srgb,
+        var(--secondary) 10%,
+        var(--surface)
+      );
+      --success-soft: color-mix(in srgb, var(--success) 13%, var(--surface));
+      --warning-soft: color-mix(in srgb, var(--warning) 13%, var(--surface));
+      --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+      --shadow: 0 8px 24px rgb(0 0 0 / 24%);
+      --shadow-soft: 0 3px 10px rgb(0 0 0 / 18%);
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 13px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
+
+    /* ── mockup chrome ── */
+    .mock-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .mock-bar h1 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .mock-bar p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .mock-bar .spacer {
+      flex: 1;
+    }
+    .mock-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mock-actions button,
+    .mock-actions select {
+      height: 26px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      padding: 0 9px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      transition:
+        border-color 180ms ease,
+        background 180ms ease,
+        color 180ms ease,
+        transform 180ms ease;
+    }
+    .mock-actions button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .mock-actions button:focus-visible,
+    .mock-actions select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .mock-actions button[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .stage {
+      padding: 16px;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 356px minmax(0, 1fr) 430px;
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas:
+        "top top top"
+        "side main pane";
+      min-height: 660px;
+      max-width: 1500px;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--canvas);
+      box-shadow: var(--shadow);
+    }
+    @media (max-width: 1180px) {
+      .app {
+        grid-template-columns: 330px minmax(0, 1fr);
+        grid-template-areas: "top top" "side main";
+      }
+      .file-pane {
+        display: none;
+      }
+    }
+    .topbar {
+      grid-area: top;
+    }
+    .sidebar {
+      grid-area: side;
+    }
+    .main {
+      grid-area: main;
+    }
+    .file-pane {
+      grid-area: pane;
+    }
+
+    /* ── project top bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .topbar .mark {
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .topbar .project {
+      font-weight: 700;
+    }
+    .worktree {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .worktree.active {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .worktree b {
+      font-weight: 700;
+    }
+
+    /* ── sidebar shell ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+      padding: 10px;
+      border-right: 1px solid var(--line);
+      background: var(--sidebar);
+    }
+    .pinned-sessions {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .pinned-sessions .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      padding: 4px 6px;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .pinned-sessions .row span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pin-icon {
+      flex: 0 0 auto;
+      color: var(--secondary);
+    }
+
+    .sidebar-list-heading {
+      display: flex;
+      align-items: flex-end;
+      min-height: 24px;
+    }
+    .workspace-view-tabs {
+      display: flex;
+      gap: 3px;
+      min-width: 0;
+    }
+    .workspace-view-tabs button {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      height: 26px;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-bottom: 0;
+      border-radius: 7px 7px 0 0;
+      padding: 0 8px;
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      transition:
+        background 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease;
+    }
+    .workspace-view-tabs button:hover:not([aria-selected="true"]) {
+      background: var(--surface-raised);
+      color: var(--accent-hover);
+    }
+    .workspace-view-tabs button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .workspace-view-tabs button[aria-selected="true"] {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .workspace-view-tabs button small {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      min-width: 15px;
+      height: 15px;
+      border-radius: 8px;
+      padding: 0 4px;
+      background: color-mix(in srgb, var(--ink) 9%, transparent);
+      color: var(--muted);
+      font: 650 10px/1 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0;
+    }
+    .workspace-view-tabs button[aria-selected="true"] small {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--accent-hover);
+    }
+    .workspace-view-tabs button small.alert {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .view-panel {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 0 8px 8px 8px;
+      background: var(--surface);
+    }
+    .panel-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--panel-line);
+    }
+    .panel-toolbar input[type="search"] {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      padding: 0 9px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      background: var(--surface-raised);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+    }
+    .panel-toolbar input[type="search"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .icon-button {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      color: var(--muted);
+      font-size: 15px;
+      transition:
+        border-color 180ms ease,
+        background 180ms ease,
+        color 180ms ease,
+        transform 180ms ease;
+    }
+    .icon-button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .icon-button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .icon-button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .panel-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 0 8px 7px;
+      border-bottom: 1px solid var(--panel-line);
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 7px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface-raised);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      transition:
+        border-color 180ms ease,
+        background 180ms ease,
+        color 180ms ease;
+    }
+    .chip b {
+      font-variant-numeric: tabular-nums;
+    }
+    .chip:hover:not(:disabled) {
+      border-color: var(--line-strong);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .chip:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .chip[aria-pressed="true"] {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 4px;
+      background: currentColor;
+    }
+    .chip .dot[data-tone="in-progress"] {
+      background: var(--warning);
+    }
+    .chip .dot[data-tone="blocked"] {
+      background: var(--danger);
+    }
+    .chip .dot[data-tone="ready"] {
+      background: var(--accent);
+    }
+    .chip .dot[data-tone="completed"] {
+      background: var(--subtle);
+    }
+    </style>
+  </head>
+  <style>
+  /* ── plans panel ── */
+  .plans-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .plans-section + .plans-section {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--panel-line);
+  }
+  .section-heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 2px 2px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .section-heading b {
+    color: var(--ink);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    font-size: 11px;
+  }
+  .section-heading .spacer {
+    flex: 1;
+  }
+
+  .plan-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    text-align: left;
+    transition: background 180ms ease, border-color 180ms ease;
+  }
+  .plan-row:hover {
+    background: var(--surface-raised);
+    border-color: var(--line);
+  }
+  .plan-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .plan-row.expanded {
+    background: var(--surface-raised);
+    border-color: var(--line);
+  }
+  .plan-row.focused {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+    background: var(--accent-soft);
+  }
+  .plan-chevron {
+    flex: 0 0 auto;
+    width: 12px;
+    color: var(--subtle);
+    font-size: 10px;
+    transition: transform 180ms ease;
+  }
+  .plan-row.expanded .plan-chevron {
+    transform: rotate(90deg);
+  }
+  .plan-number {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    min-width: 30px;
+    height: 18px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--muted);
+    font: 700 10px/1 ui-monospace, monospace;
+    letter-spacing: 0.02em;
+  }
+  .plan-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .plan-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-weight: 650;
+    font-size: 12.5px;
+  }
+  .plan-title span.t {
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .plan-title .plan-number {
+    align-self: center;
+  }
+  .plan-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 7px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .plan-meta .progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .bar {
+    position: relative;
+    flex: 0 0 auto;
+    width: 42px;
+    height: 4px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    overflow: hidden;
+  }
+  .bar i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: block;
+    background: var(--success);
+  }
+  .bar i.partial {
+    background: var(--warning);
+  }
+  .plan-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+  .changed-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 5px;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .row-action {
+    display: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .plan-row:hover .row-action,
+  .plan-row.expanded .row-action,
+  .folder-row:hover .row-action {
+    display: grid;
+  }
+  .row-action:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+  }
+  .row-action:focus-visible {
+    display: grid;
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .row-action.pinned {
+    display: grid;
+    color: var(--secondary);
+    border-color: color-mix(in srgb, var(--secondary) 40%, var(--line-strong));
+    background: var(--secondary-soft);
+  }
+
+  .pill {
+    min-width: max-content;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    height: 17px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--muted);
+    font: 700 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pill.in-progress {
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+    background: var(--warning-soft);
+    color: var(--warning-weak);
+  }
+  .pill.active {
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+    background: var(--warning-soft);
+    color: var(--warning-weak);
+  }
+  .pill.blocked {
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .pill.ready {
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+  }
+  .pill.implemented, .pill.reviewed {
+    border-color: color-mix(in srgb, var(--success) 35%, var(--line));
+    background: var(--success-soft);
+    color: var(--success);
+  }
+  .pill.completed {
+    color: var(--subtle);
+  }
+  .pill.not-started {
+    color: var(--muted);
+  }
+  .pill.unknown {
+    color: var(--warning-weak);
+  }
+
+  .plan-children {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0 6px 22px;
+  }
+  .doc-row, .task-row, .folder-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    text-align: left;
+    color: var(--muted);
+    transition:
+      background 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease;
+  }
+  .doc-row:hover, .task-row:hover, .folder-row:hover {
+    background: var(--accent-soft);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  .doc-row:focus-visible, .task-row:focus-visible, .folder-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .doc-row.active, .task-row.active {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  .task-row, .doc-row, .folder-row {
+    gap: 6px;
+  }
+  .task-row .stamp {
+    display: none;
+  }
+  .doc-icon, .task-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    color: var(--subtle);
+    font-size: 12px;
+  }
+  .doc-name, .task-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .doc-name b, .task-name b {
+    color: var(--ink);
+    font-weight: 650;
+  }
+  .stamp {
+    flex: 0 0 auto;
+    color: var(--subtle);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .group-label {
+    padding: 5px 6px 1px;
+    color: var(--subtle);
+    font: 700 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .criteria {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .empty {
+    padding: 10px 6px;
+    color: var(--subtle);
+    font-size: 12px;
+  }
+  .note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 6px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .note code {
+    font: 11px/1.4 ui-monospace, monospace;
+    color: var(--subtle);
+  }
+
+  /* ── main conversation stub ── */
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--canvas);
+  }
+  .main-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .msg .who {
+    color: var(--subtle);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .msg p {
+    margin: 0;
+  }
+  .msg.assistant p {
+    color: var(--ink);
+  }
+  .msg code {
+    font: 12px/1.5 ui-monospace, monospace;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 4px;
+  }
+  .composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 16px 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--subtle);
+  }
+
+  /* ── file content pane ── */
+  .file-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .file-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 6px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+  .file-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 240px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--line-strong);
+    border-bottom: 0;
+    border-radius: 7px 7px 0 0;
+    background: var(--surface-raised);
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .file-tab.active {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+    color: var(--accent-hover);
+  }
+  .file-tab span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-content-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--panel-line);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .file-content-header b {
+    color: var(--ink);
+    font-size: 12px;
+  }
+  .file-content-header .spacer {
+    flex: 1;
+  }
+  .file-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+  .md h1 {
+    margin: 0 0 10px;
+    font-size: 17px;
+  }
+  .md h2 {
+    margin: 16px 0 6px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  .md p {
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .md ul {
+    margin: 0 0 8px;
+    padding-left: 18px;
+  }
+  .md li {
+    margin: 2px 0;
+  }
+  .md .fm {
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-raised);
+    color: var(--muted);
+    font: 11px/1.6 ui-monospace, monospace;
+  }
+  .md table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 10px;
+    font-size: 12px;
+  }
+  .md th, .md td {
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    text-align: left;
+  }
+  .md th {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tasklist {
+    list-style: none;
+    padding-left: 0;
+  }
+  .tasklist li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tick {
+    color: var(--success);
+  }
+  </style>
+
+  <body>
+    <div class="mock-bar">
+      <h1>Plans panel — interactive mockup</h1>
+      <p>
+        Fourth workspace sidebar tab. Click plan rows to expand, click any doc
+        or task to open it in the existing file pane.
+      </p>
+      <span class="spacer"></span>
+      <div class="mock-actions">
+        <button id="themeToggle" type="button">Dark / light</button>
+        <button id="simulateRefresh" type="button">Simulate agent write</button>
+        <button id="resetSeen" type="button">Reset seen state</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="app">
+        <div class="topbar">
+          <span class="mark">Pi Livecraft</span>
+          <span class="project">catherder-dev</span>
+          <span class="worktree active"><b>Main checkout</b> main</span>
+          <span class="worktree"><b>plan186</b> feat/steering</span>
+        </div>
+
+        <aside class="sidebar">
+          <div class="pinned-sessions">
+            <div class="row">
+              <span class="pin-icon">◆</span><span>Router runtime
+                rewrite</span>
+            </div>
+            <div class="row">
+              <span class="pin-icon">◆</span><span>Drive skill v2
+                review</span>
+            </div>
+          </div>
+
+          <div class="sidebar-list-heading workspace-view-heading">
+            <div
+              aria-label="Workspace view"
+              class="workspace-view-tabs"
+              role="tablist"
+            >
+              <button
+                aria-selected="false"
+                id="tab-sessions"
+                role="tab"
+                type="button"
+              >
+                Sessions<small>4</small>
+              </button>
+              <button
+                aria-selected="false"
+                id="tab-files"
+                role="tab"
+                type="button"
+              >
+                Files
+              </button>
+              <button
+                aria-selected="true"
+                id="tab-plans"
+                role="tab"
+                type="button"
+              >
+                Plans<small id="plansBadge">12</small>
+              </button>
+              <button
+                aria-selected="false"
+                id="tab-git"
+                role="tab"
+                type="button"
+              >
+                Git<small>3</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="view-panel" id="plansPanel">
+            <div class="panel-toolbar">
+              <input
+                type="search"
+                id="planFilter"
+                placeholder="Filter plans and tasks"
+                aria-label="Filter plans"
+              >
+              <select
+                id="planSort"
+                aria-label="Sort plans"
+                style="height: 30px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface-raised); color: var(--ink); font: inherit; font-size: 12px; padding: 0 6px"
+              >
+                <option value="updated">Recently updated</option>
+                <option value="number">Plan number</option>
+                <option value="progress">Least done</option>
+              </select>
+              <button
+                class="icon-button"
+                id="plansRefresh"
+                type="button"
+                title="Refresh plans"
+                aria-label="Refresh plans"
+              >
+                ⟳
+              </button>
+            </div>
+            <div class="chips" id="chips"></div>
+            <div class="panel-scroll" id="plansScroll"></div>
+            <div class="note">
+              <code>.catherder/plans</code><span
+                class="spacer"
+                style="flex: 1"
+              ></span><span id="scanNote">scanned 97 plans · 4 ms</span>
+            </div>
+          </div>
+        </aside>
+
+        <section class="main">
+          <div class="main-scroll">
+            <div class="msg">
+              <span class="who">You</span><p>
+                Continue plan186. Which tasks are left?
+              </p>
+            </div>
+            <div class="msg assistant">
+              <span class="who">Pi · plan186 steering</span><p>
+                Two of four tasks remain: <code
+                >task186-03-steer-affordance.md</code> and <code
+                >task186-04-held-queue-on-interrupt.md</code>. The spec changed
+                since I last read it — <code>updated: 2026-09-16</code>.
+              </p>
+            </div>
+            <div class="msg assistant">
+              <span class="who">Pi</span><p>
+                Wrote <code
+                >.catherder/plans/plan186-chat-steering-and-queued-followups/tasks/task186-02-wire-message-injecting-chat-client.md</code>.
+              </p>
+            </div>
+          </div>
+          <div class="composer">Message the agent…</div>
+        </section>
+
+        <section class="file-pane">
+          <div class="file-tabs" id="fileTabs"></div>
+          <div class="file-content-header">
+            <b id="fileHeaderName">plan186-spec.md</b>
+            <span class="spacer"></span>
+            <span id="fileHeaderPath"
+            >.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-spec.md</span>
+            <button
+              class="icon-button"
+              type="button"
+              title="Refresh file"
+              aria-label="Refresh file"
+            >
+              ⟳
+            </button>
+          </div>
+          <div class="file-content md" id="fileContent"></div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+    'use strict'
+
+    const NOW = new Date('2026-09-18T09:00:00+02:00').getTime()
+    const DAY = 86_400_000
+
+    /* Mirrors the shape server/features/plans/plans.ts would return. */
+    const PLANS = [
+      {
+        number: 186,
+        slug: 'chat-steering-and-queued-followups',
+        title:
+          'Queued follow-up messages during a running turn, and mid-run steering',
+        status: 'ready',
+        updated: '2026-09-16T11:28:00',
+        changed: true,
+        docs: [
+          {
+            kind: 'spec',
+            name: 'plan186-spec.md',
+            path:
+              '.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-spec.md',
+            status: 'ready',
+            updated: '2026-09-16T11:28:00',
+            changed: true,
+          },
+          {
+            kind: 'prompt',
+            name: 'plan186-prompt.md',
+            path:
+              '.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-prompt.md',
+            status: null,
+            updated: '2026-09-09T20:54:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '186-01 ordered, editable queue for follow-up messages',
+            path: '…/tasks/task186-01-queued-followup-turns.md',
+            status: 'not-started',
+            updated: '2026-09-12T00:15:00',
+          },
+          {
+            name: '186-02 wire MAF MessageInjectingChatClient',
+            path: '…/tasks/task186-02-wire-message-injecting-chat-client.md',
+            status: 'in-progress',
+            updated: '2026-09-17T16:40:00',
+          },
+          {
+            name: '186-03 the steer affordance',
+            path: '…/tasks/task186-03-steer-affordance.md',
+            status: 'not-started',
+            updated: '2026-09-12T00:15:00',
+          },
+          {
+            name: '186-04 held queue on cancellation or failure',
+            path: '…/tasks/task186-04-held-queue-on-interrupt.md',
+            status: 'not-started',
+            updated: '2026-09-12T00:15:00',
+          },
+        ],
+        criteria: { done: 0, total: 9 },
+      },
+      {
+        number: 182,
+        slug: 'openai-provider-compaction',
+        title:
+          'OpenAI provider-owned compaction and correct local integration gaps',
+        status: 'active',
+        updated: '2026-09-08T12:43:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan182-implementation.md',
+            path:
+              '.catherder/plans/plan182-openai-provider-compaction/plan182-implementation.md',
+            status: 'active',
+            updated: '2026-09-08T12:43:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan182-spec.md',
+            path:
+              '.catherder/plans/plan182-openai-provider-compaction/plan182-spec.md',
+            status: 'ready',
+            updated: '2026-09-07T13:36:00',
+            changed: false,
+          },
+          {
+            kind: 'prompt',
+            name: 'plan182-prompt.md',
+            path:
+              '.catherder/plans/plan182-openai-provider-compaction/plan182-prompt.md',
+            status: null,
+            updated: '2026-09-07T13:36:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '182-01 adapter contract',
+            path: '…/task182-01-adapter-contract.md',
+            status: 'implemented',
+            updated: '2026-09-08T10:20:00',
+          },
+          {
+            name: '182-02 provider modes',
+            path: '…/task182-02-provider-modes.md',
+            status: 'implemented',
+            updated: '2026-09-08T11:30:00',
+          },
+          {
+            name: '182-03 local integration',
+            path: '…/task182-03-local-integration.md',
+            status: 'implemented',
+            updated: '2026-09-08T12:10:00',
+          },
+          {
+            name: '182-04 session continuity',
+            path: '…/task182-04-session-continuity.md',
+            status: 'implemented',
+            updated: '2026-09-08T13:10:00',
+          },
+          {
+            name: '182-05 diagnostics',
+            path: '…/task182-05-diagnostics.md',
+            status: 'implemented',
+            updated: '2026-09-07T17:28:00',
+          },
+          {
+            name: '182-06 documentation',
+            path: '…/task182-06-documentation.md',
+            status: 'implemented',
+            updated: '2026-09-07T17:55:00',
+          },
+          {
+            name: '182-07 acceptance',
+            path: '…/task182-07-acceptance.md',
+            status: 'in-progress',
+            updated: '2026-09-08T12:43:00',
+          },
+        ],
+        criteria: { done: 5, total: 9 },
+      },
+      {
+        number: 176,
+        slug: 'css-cleanup',
+        title: 'css-cleanup (no documents yet)',
+        status: 'unknown',
+        updated: '2026-08-17T09:12:00',
+        changed: false,
+        docs: [],
+        tasks: [],
+        criteria: null,
+      },
+      {
+        number: 175,
+        slug: 'google-drive-filespace-transfer',
+        title:
+          'Download and upload Google Drive files with filespace path resolution',
+        status: 'active',
+        updated: '2026-08-16T15:12:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan175-implementation.md',
+            path:
+              '.catherder/plans/plan175-google-drive-filespace-transfer/plan175-implementation.md',
+            status: 'active',
+            updated: '2026-08-16T15:12:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan175-spec.md',
+            path:
+              '.catherder/plans/plan175-google-drive-filespace-transfer/plan175-spec.md',
+            status: 'ready',
+            updated: '2026-08-16T15:12:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '175-01 filespace transfer path resolution',
+            path: '…/task175-01-filespace-path-resolution.md',
+            status: 'not-started',
+            updated: '2026-08-16T14:39:00',
+          },
+          {
+            name: '175-02 files-download script',
+            path: '…/task175-02-files-download.md',
+            status: 'not-started',
+            updated: '2026-08-16T14:39:00',
+          },
+          {
+            name: '175-03 files-upload script',
+            path: '…/task175-03-files-upload.md',
+            status: 'not-started',
+            updated: '2026-08-16T14:39:00',
+          },
+          {
+            name: '175-04 guidance and verification',
+            path: '…/task175-04-guidance-verification.md',
+            status: 'not-started',
+            updated: '2026-08-16T14:39:00',
+          },
+        ],
+        criteria: { done: 0, total: 6 },
+      },
+      {
+        number: 174,
+        slug: 'google-login-scope-consent',
+        title:
+          'Login-screen Google capability checkboxes and granted-scope persistence',
+        status: 'completed',
+        updated: '2026-08-16T13:26:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan174-implementation.md',
+            path:
+              '.catherder/plans/plan174-google-login-scope-consent/plan174-implementation.md',
+            status: 'completed',
+            updated: '2026-08-16T13:26:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan174-spec.md',
+            path:
+              '.catherder/plans/plan174-google-login-scope-consent/plan174-spec.md',
+            status: 'ready',
+            updated: '2026-08-16T01:02:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '174-01 scope catalog',
+            path: '…/task174-01.md',
+            status: 'completed',
+            updated: '2026-08-16T13:26:00',
+          },
+          {
+            name: '174-02 login endpoint capabilities',
+            path: '…/task174-02.md',
+            status: 'completed',
+            updated: '2026-08-16T13:26:00',
+          },
+          {
+            name: '174-03 login checkboxes',
+            path: '…/task174-03.md',
+            status: 'completed',
+            updated: '2026-08-16T13:26:00',
+          },
+          {
+            name: '174-07 Drive UI gating',
+            path: '…/task174-07.md',
+            status: 'completed',
+            updated: '2026-08-16T13:26:00',
+          },
+        ],
+        criteria: { done: 7, total: 7 },
+      },
+      {
+        number: 173,
+        slug: 'model-database-resilience',
+        title: 'Resilient bundled model metadata and background refresh',
+        status: 'active',
+        updated: '2026-08-15T18:09:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan173-implementation.md',
+            path:
+              '.catherder/plans/plan173-model-database-resilience/plan173-implementation.md',
+            status: 'active',
+            updated: '2026-08-15T18:09:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan173-spec.md',
+            path:
+              '.catherder/plans/plan173-model-database-resilience/plan173-spec.md',
+            status: 'ready',
+            updated: '2026-08-15T14:53:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '173-01 bundled catalog safe parsing',
+            path: '…/task173-01.md',
+            status: 'completed',
+            updated: '2026-08-15T18:09:00',
+          },
+          {
+            name: '173-02 background catalog refresh',
+            path: '…/task173-02.md',
+            status: 'implemented',
+            updated: '2026-08-15T17:55:00',
+          },
+          {
+            name: '173-03 catalog recovery logging',
+            path: '…/task173-03.md',
+            status: 'implemented',
+            updated: '2026-08-15T18:20:00',
+          },
+          {
+            name: '173-04 daily snapshot refresh job',
+            path: '…/task173-04.md',
+            status: 'reviewed',
+            updated: '2026-08-15T18:09:00',
+          },
+        ],
+        criteria: { done: 3, total: 4 },
+      },
+      {
+        number: 171,
+        slug: 'chat-inputbox-refresh',
+        title: 'Compact ChatViewPanel composer and configuration footer',
+        status: 'active',
+        updated: '2026-08-13T00:59:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan171-implementation.md',
+            path:
+              '.catherder/plans/plan171-chat-inputbox-refresh/plan171-implementation.md',
+            status: 'active',
+            updated: '2026-08-12T22:48:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan171-spec.md',
+            path:
+              '.catherder/plans/plan171-chat-inputbox-refresh/plan171-spec.md',
+            status: 'ready',
+            updated: '2026-08-13T00:56:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '171-01 compact AgentPicker footer',
+            path: '…/task171-01.md',
+            status: 'completed',
+            updated: '2026-08-13T00:06:00',
+          },
+          {
+            name: '171-02 recompose turn-entry surface',
+            path: '…/task171-02.md',
+            status: 'reviewed',
+            updated: '2026-08-13T00:14:00',
+          },
+          {
+            name: '171-03 quiet toolbar and Diagnostics',
+            path: '…/task171-03.md',
+            status: 'reviewed',
+            updated: '2026-08-13T00:21:00',
+          },
+          {
+            name: '171-04 container-query responsiveness',
+            path: '…/task171-04.md',
+            status: 'reviewed',
+            updated: '2026-08-13T00:59:00',
+          },
+        ],
+        criteria: { done: 4, total: 6 },
+      },
+      {
+        number: 172,
+        slug: 'terminal-style-api-diagnostics',
+        title: 'Quiet terminal-style API request diagnostics',
+        status: 'active',
+        updated: '2026-08-13T18:50:00',
+        changed: false,
+        docs: [
+          {
+            kind: 'implementation',
+            name: 'plan172-implementation.md',
+            path:
+              '.catherder/plans/plan172-terminal-style-api-diagnostics/plan172-implementation.md',
+            status: 'active',
+            updated: '2026-08-13T18:50:00',
+            changed: false,
+          },
+          {
+            kind: 'spec',
+            name: 'plan172-spec.md',
+            path:
+              '.catherder/plans/plan172-terminal-style-api-diagnostics/plan172-spec.md',
+            status: 'ready',
+            updated: '2026-08-13T18:50:00',
+            changed: false,
+          },
+        ],
+        tasks: [
+          {
+            name: '172-01 API event log markup',
+            path: '…/task172-01.md',
+            status: 'not-started',
+            updated: '2026-08-13T18:50:00',
+          },
+          {
+            name: '172-02 inline context composition',
+            path: '…/task172-02.md',
+            status: 'not-started',
+            updated: '2026-08-13T18:50:00',
+          },
+          {
+            name: '172-03 visual verification',
+            path: '…/task172-03.md',
+            status: 'not-started',
+            updated: '2026-08-13T18:50:00',
+          },
+        ],
+        criteria: { done: 0, total: 3 },
+      },
+    ]
+
+    const ARCHIVED_COUNT = 85
+
+    const BACKLOG = [
+      {
+        name: 'backlog.md',
+        path: '.catherder/backlog.md',
+        updated: '2026-09-11T10:02:00',
+      },
+      {
+        name: 'followup.md',
+        path: '.catherder/plans/followup.md',
+        updated: '2026-09-14T08:31:00',
+      },
+      {
+        name: '2026-09-15-failed-turn-review-and-carry.md',
+        path: '.catherder/backlogs/2026-09-15-failed-turn-review-and-carry.md',
+        updated: '2026-09-15T19:20:00',
+      },
+    ]
+
+    const PINNED_FOLDERS = [
+      {
+        path: '.catherder/backlogs',
+        entries: [
+          {
+            name: 'agent-turn-continue-and-stop-with-summary.md',
+            updated: '2026-09-16T12:04:00',
+            changed: true,
+          },
+          {
+            name: '2026-09-15-failed-turn-review-and-carry.md',
+            updated: '2026-09-15T19:20:00',
+            changed: false,
+          },
+          {
+            name: 'google-auth-identity-login.md',
+            updated: '2026-09-02T11:10:00',
+            changed: false,
+          },
+        ],
+      },
+    ]
+
+    const FILES_STUB = [
+      { name: '.catherder', pinned: true },
+      { name: 'src', pinned: false },
+      { name: 'docs', pinned: true },
+      { name: 'tests', pinned: false },
+    ]
+
+    const state = {
+      tab: 'plans',
+      filter: '',
+      sort: 'updated',
+      chip: 'all',
+      expanded: new Set([186]),
+      focused: 186,
+      seen: new Set(),
+      openFiles: [
+        '.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-spec.md',
+      ],
+      activeFile:
+        '.catherder/plans/plan186-chat-steering-and-queued-followups/plan186-spec.md',
+      pinned: new Map(PINNED_FOLDERS.map((f) => [f.path, f])),
+      pinnedFiles: new Map(FILES_STUB.map((f) => [f.name, f.pinned])),
+    }
+
+    /* ── helpers ── */
+    const $ = (sel) => document.querySelector(sel)
+    const esc = (s) =>
+      String(s).replace(
+        /[&<>"']/g,
+        (
+          c,
+        ) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          '\'': '&#39;',
+        }[c]),
+      )
+    const ago = (iso) => {
+      const d = NOW - new Date(iso + '+02:00').getTime()
+      if (d < DAY) return 'today'
+      if (d < 2 * DAY) return 'yesterday'
+      if (d < 30 * DAY) return `${Math.round(d / DAY)}d ago`
+      return `${Math.round(d / (30 * DAY))}mo ago`
+    }
+    const DONE = new Set(['completed', 'reviewed', 'implemented'])
+    const rollup = (p) => {
+      const done = p.tasks.filter((t) => DONE.has(t.status)).length
+      return {
+        done,
+        total: p.tasks.length,
+        pct: p.tasks.length ? Math.round((done / p.tasks.length) * 100) : 0,
+      }
+    }
+    const planStatus = (p) => {
+      if (p.tasks.some((t) => t.status === 'blocked')) return 'blocked'
+      if (p.tasks.some((t) => t.status === 'in-progress')) return 'in-progress'
+      if (p.tasks.length && p.tasks.every((t) => DONE.has(t.status)))
+        return 'completed'
+      if (p.status === 'unknown') return 'unknown'
+      return p.status
+    }
+    const isArchived = (p) => planStatus(p) === 'completed'
+
+    function docStub(doc, plan) {
+      const p = PLANS.find((x) => x.number === plan) ?? plan
+      if (doc.kind === 'task') {
+        return `<div class="fm">type: task\nstatus: ${doc.status}\nupdated: ${doc.updated}</div>
+      <h1>Task ${doc.name}</h1><h2>Objective</h2><p>Deliver the task scope and prove it with the checks named in the plan implementation document.</p>
+      <h2>Steps</h2><ul class="tasklist"><li><span class="tick">✔</span> Inspect the current shape</li><li><span class="tick">✔</span> Implement the smallest change</li><li>◻ Verify and record evidence</li></ul>`
+      }
+      if (doc.kind === 'implementation') {
+        return `<div class="fm">type: plan-implementation\nstatus: ${doc.status}\nupdated: ${doc.updated}</div>
+      <h1>Plan ${p.number} Implementation</h1><h2>1. Tasks</h2>
+      <table><tr><th>Status</th><th>Task</th></tr>${
+          p
+            .tasks
+            .map((t) =>
+              `<tr><td><code>${t.status}</code></td><td>${
+                esc(t.name)
+              }</td></tr>`
+            )
+            .join('')
+        }</table>
+      <h2>3. Acceptance criteria</h2><ul class="tasklist">${
+          Array
+            .from({ length: p.criteria?.total ?? 0 }, (_, i) =>
+              `<li><span class="${
+                i < (p
+                    .criteria
+                    ?.done ?? 0)
+                  ? 'tick'
+                  : ''
+              }">${
+                i < (p
+                    .criteria
+                    ?.done ?? 0)
+                  ? '✔'
+                  : '◻'
+              }</span> Criterion ${i + 1}</li>`)
+            .join('')
+        }</ul>`
+      }
+      if (doc.kind === 'spec') {
+        return `<div class="fm">type: plan-spec\nstatus: ${doc.status}\nupdated: ${doc.updated}</div>
+      <h1>Plan ${p.number} Spec</h1><h2>1. Goal</h2><p>${esc(p.title)}.</p>
+      <h2>2. Context / why</h2><p>The current behaviour is wrong in a specific, reproducible way. This document fixes the contract before any task touches code.</p>
+      <h2>3. Scope</h2><ul><li>Included: the contract and its enforcement point.</li><li>Excluded: new providers, large refactors.</li></ul>`
+      }
+      return `<div class="fm">updated: ${doc.updated}</div><h1>${
+        esc(doc.name)
+      }</h1><p>Prompt handed to the agent when the plan starts.</p>`
+    }
+    </script>
+
+    <script>
+    'use strict'
+
+    /* ── chips ── */
+    function counts() {
+      const active = PLANS.filter((p) => !isArchived(p))
+      const c = {
+        all: PLANS.length,
+        'in-progress': active
+          .filter((p) => ['in-progress', 'active'].includes(planStatus(p)))
+          .length,
+        blocked: active.filter((p) => planStatus(p) === 'blocked').length,
+        ready: active
+          .filter((p) => ['ready', 'unknown'].includes(planStatus(p)))
+          .length,
+        completed: PLANS.filter((p) => isArchived(p)).length,
+        archived: ARCHIVED_COUNT,
+      }
+      return c
+    }
+
+    function renderChips() {
+      const c = counts()
+      const defs = [
+        ['all', 'All', null],
+        ['in-progress', 'In progress', 'in-progress'],
+        ['blocked', 'Blocked', 'blocked'],
+        ['ready', 'Ready', 'ready'],
+        ['completed', 'Done', 'completed'],
+        ['archived', 'Archived', 'completed'],
+      ]
+      $('#chips').innerHTML = defs
+        .map(
+          ([id, label, tone]) =>
+            `<button class="chip" type="button" data-chip="${id}" aria-pressed="${
+              state.chip === id
+            }">${
+              tone ? `<span class="dot" data-tone="${tone}"></span>` : ''
+            }${label} <b>${c[id]}</b></button>`,
+        )
+        .join('')
+      $('#plansBadge').textContent = PLANS.filter((p) => !isArchived(p)).length
+      const unread = unreadCount()
+      $('#plansBadge').classList.toggle('alert', unread > 0)
+      $('#plansBadge').title = unread > 0
+        ? `${unread} plans changed since you last looked`
+        : ''
+    }
+
+    function unreadCount() {
+      let n = 0
+      for (const p of PLANS) if (p.changed && !state.seen.has(p.number)) n += 1
+      return n
+    }
+
+    /* ── plan rows ── */
+    function planRow(p, opts = {}) {
+      const r = rollup(p)
+      const status = planStatus(p)
+      const expanded = state.expanded.has(p.number)
+      const unread = p.changed && !state.seen.has(p.number)
+      const barTone = r.done === r.total && r.total > 0 ? '' : 'partial'
+      return `<div class="plan-row ${expanded ? 'expanded' : ''} ${
+        state.focused === p.number ? 'focused' : ''
+      }"
+      role="button" tabindex="0" data-plan="${p.number}" aria-expanded="${expanded}">
+    <span class="plan-chevron">▶</span>
+    <span class="plan-main">
+      <span class="plan-title"><span class="plan-number">${p.number}</span><span class="t">${
+        esc(p.title)
+      }</span></span>
+      <span class="plan-meta">
+        <span class="pill ${status}">${status}</span>
+        <span class="progress"><span class="bar"><i class="${barTone}" style="width:${r.pct}%"></i></span>${r.done}/${r.total}</span>
+        ${
+        p.criteria
+          ? `<span>${p.criteria.done}/${p.criteria.total} criteria</span>`
+          : ''
+      }
+        <span>${ago(p.updated)}</span>
+      </span>
+    </span>
+    <span class="plan-actions">
+      ${
+        unread
+          ? '<span class="changed-dot" title="changed since you last looked"></span>'
+          : ''
+      }
+      <button class="row-action ${
+        state.focused === p.number ? 'pinned' : ''
+      }" data-focus="${p.number}"
+        title="${
+        state.focused === p.number
+          ? 'Unpin current plan'
+          : 'Pin as current plan'
+      }" aria-label="Pin as current plan">◆</button>
+    </span>
+  </div>
+  ${
+        expanded
+          ? `<div class="plan-children">
+          ${p.docs.length ? `<div class="group-label">Documents</div>` : ''}
+          ${
+            p
+              .docs
+              .map(
+                (d) =>
+                  `<div class="doc-row ${
+                    state.activeFile === d.path ? 'active' : ''
+                  }" role="button" tabindex="0"
+                    data-open="${d.path}" data-plan="${p.number}" data-kind="${d.kind}" data-name="${d.name}" data-status="${
+                    d.status ?? 'ready'
+                  }" data-updated="${d.updated}">
+                <span class="doc-icon">${
+                    d.kind === 'spec'
+                      ? '▤'
+                      : d.kind === 'implementation'
+                      ? '▦'
+                      : '❭'
+                  }</span>
+                <span class="doc-name"><b>${d.name}</b></span>
+                <span class="stamp">${ago(d.updated)}</span>
+                ${
+                    d.changed
+                      ? '<span class="changed-dot"></span>'
+                      : '<span></span>'
+                  }
+              </div>`,
+              )
+              .join('')
+          }
+          ${p.tasks.length ? `<div class="group-label">Tasks</div>` : ''}
+          ${
+            p
+              .tasks
+              .map(
+                (t) =>
+                  `<div class="task-row" role="button" tabindex="0"
+                    data-open="${t.path}" data-plan="${p.number}" data-kind="task" data-name="${t.name}" data-status="${t.status}" data-updated="${t.updated}">
+                <span class="task-icon">${
+                    DONE.has(t.status)
+                      ? '✔'
+                      : t.status === 'in-progress'
+                      ? '▶'
+                      : '◻'
+                  }</span>
+                <span class="task-name"><b>${esc(t.name)}</b></span>
+                <span class="pill ${t.status}">${t.status}</span>
+                <span class="stamp" title="${t.updated}">${
+                    ago(t.updated)
+                  }</span>
+              </div>`,
+              )
+              .join('')
+          }
+          ${
+            !p.docs.length && !p.tasks.length
+              ? '<div class="empty">No plan documents yet.</div>'
+              : ''
+          }
+        </div>`
+          : ''
+      }`
+    }
+
+    function renderPlans() {
+      const q = state.filter.trim().toLowerCase()
+      let list = PLANS.filter((p) => {
+        if (state.chip === 'archived') return false
+        if (state.chip === 'all') return true
+        if (state.chip === 'completed') return isArchived(p)
+        return !isArchived(p)
+          && (state.chip === 'ready'
+            ? ['ready', 'unknown'].includes(planStatus(p))
+            : state.chip === 'blocked'
+            ? planStatus(p) === 'blocked'
+            : ['in-progress', 'active'].includes(planStatus(p)))
+      })
+      if (q) {
+        list = list.filter(
+          (p) =>
+            String(p.number).includes(q)
+            || p.title.toLowerCase().includes(q)
+            || p.tasks.some((t) => t.name.toLowerCase().includes(q))
+            || p.docs.some((d) => d.name.toLowerCase().includes(q)),
+        )
+      }
+      const sorters = {
+        updated: (a, b) => new Date(b.updated) - new Date(a.updated),
+        number: (a, b) => b.number - a.number,
+        progress: (a, b) =>
+          rollup(a).pct - rollup(b).pct
+          || new Date(b.updated) - new Date(a.updated),
+      }
+      list.sort(sorters[state.sort])
+
+      const focused = PLANS.find((p) => p.number === state.focused)
+      const rest = list.filter((p) => p.number !== state.focused)
+
+      const pinned = [...state.pinned.values()]
+      const html = []
+
+      if (pinned.length) {
+        html.push(
+          `<div class="plans-section"><div class="section-heading">Pinned folders</div>`,
+        )
+        for (const f of pinned) {
+          html.push(
+            `<div class="group-label" style="display:flex;align-items:center;gap:6px">
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${
+              esc(f.path)
+            }</span>
+          <button class="row-action" data-unpin-folder="${f.path}" title="Unpin folder" aria-label="Unpin folder">✕</button></div>`,
+          )
+          html.push(
+            f
+              .entries
+              .map(
+                (e) =>
+                  `<div class="folder-row" role="button" tabindex="0" data-open="${f.path}/${e.name}" data-name="${e.name}" data-kind="note" data-status="ready" data-updated="${e.updated}">
+              <span class="doc-icon">▤</span><span class="doc-name"><b>${
+                    esc(e.name)
+                  }</b></span>
+              <span class="stamp">${ago(e.updated)}</span>${
+                    e.changed
+                      ? '<span class="changed-dot"></span>'
+                      : '<span></span>'
+                  }
+            </div>`,
+              )
+              .join(''),
+          )
+        }
+        html.push(`</div>`)
+      }
+
+      if (focused && state.chip === 'all' && !q) {
+        html.push(
+          `<div class="plans-section"><div class="section-heading">Current plan <b>${
+            esc(focused.slug)
+          }</b></div>${planRow(focused, { hideNumber: false })}</div>`,
+        )
+      }
+
+      html.push(
+        `<div class="plans-section"><div class="section-heading">Plans <b>${rest.length} shown</b> · ${ARCHIVED_COUNT} archived not listed</div>`,
+      )
+      html.push(
+        rest.length
+          ? rest.map((p) => planRow(p)).join('')
+          : '<div class="empty">No plans match this filter.</div>',
+      )
+      html.push(`</div>`)
+
+      html.push(
+        `<div class="plans-section"><div class="section-heading">Backlog</div>${
+          BACKLOG
+            .map(
+              (b) =>
+                `<div class="folder-row" role="button" tabindex="0" data-open="${b.path}" data-name="${b.name}" data-kind="note" data-status="ready" data-updated="${b.updated}">
+          <span class="doc-icon">▤</span><span class="doc-name"><b>${
+                  esc(b.name)
+                }</b></span><span class="stamp">${
+                  ago(b.updated)
+                }</span><span></span>
+        </div>`,
+            )
+            .join('')
+        }</div>`,
+      )
+
+      $('#plansScroll').innerHTML = html.join('')
+      $('#scanNote').textContent = `scanned ${
+        PLANS.length + ARCHIVED_COUNT
+      } plans · 4 ms`
+      renderChips()
+    }
+
+    /* ── file pane ── */
+    function renderFilePane() {
+      $('#fileTabs').innerHTML = state
+        .openFiles
+        .map(
+          (path) =>
+            `<span class="file-tab ${
+              path === state.activeFile ? 'active' : ''
+            }">
+          <button type="button" data-tab="${path}">${
+              esc(path.split('/').pop())
+            }</button>
+          ${
+              state.openFiles.length > 1
+                ? `<button type="button" data-close="${path}" aria-label="Close">✕</button>`
+                : ''
+            }
+        </span>`,
+        )
+        .join('')
+      const path = state.activeFile
+      const name = path.split('/').pop()
+      let plan = null
+      for (const p of PLANS) {
+        for (const d of p.docs) {
+          if (d.path === path) {
+            plan = p
+            openDoc = d
+          }
+        }
+        for (const t of p.tasks) {
+          if (t.path === path) {
+            plan = p
+            openDoc = t
+          }
+        }
+      }
+      const fallback = {
+        name,
+        path,
+        kind: 'note',
+        status: 'ready',
+        updated: '2026-09-16T11:28:00',
+      }
+      const doc = openDoc ?? fallback
+      $('#fileHeaderName').textContent = name
+      $('#fileHeaderPath').textContent = path
+      $('#fileContent').innerHTML = docStub(
+        doc,
+        plan ?? {
+          number: name.replace(/\D+|\.md$/g, '') || '—',
+          title: name,
+          tasks: [],
+          criteria: null,
+        },
+      )
+    }
+    let openDoc = null
+
+    /* ── other tabs (stubs) ── */
+    function renderTabPanels() {
+      const panel = $('#plansPanel')
+      document.querySelectorAll('.workspace-view-tabs button').forEach((b) =>
+        b.setAttribute('aria-selected', String(b.id === `tab-${state.tab}`))
+      )
+      if (state.tab === 'plans') {
+        panel.innerHTML = `<div class="panel-toolbar">
+        <input type="search" id="planFilter" placeholder="Filter plans and tasks" aria-label="Filter plans" value="${
+          esc(state.filter)
+        }">
+        <select id="planSort" aria-label="Sort plans" style="height:30px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-raised);color:var(--ink);font:inherit;font-size:12px;padding:0 6px">
+          <option value="updated">Recently updated</option><option value="number">Plan number</option><option value="progress">Least done</option>
+        </select>
+        <button class="icon-button" id="plansRefresh" type="button" title="Refresh plans" aria-label="Refresh plans">⟳</button>
+      </div><div class="chips" id="chips"></div><div class="panel-scroll" id="plansScroll"></div>
+      <div class="note"><code>.catherder/plans</code><span style="flex:1"></span><span id="scanNote"></span></div>`
+        panel.querySelector('#planSort').value = state.sort
+        renderPlans()
+        return
+      }
+      if (state.tab === 'files') {
+        panel.innerHTML =
+          `<div class="panel-toolbar"><input type="search" placeholder="Filter files" aria-label="Filter files">
+        <button class="icon-button" type="button" title="Refresh" aria-label="Refresh">⟳</button></div>
+      <div class="panel-scroll"><div class="group-label">catherder-dev</div>${
+            [...state.pinnedFiles]
+              .map(
+                ([name, pinned]) =>
+                  `<div class="folder-row" role="button" tabindex="0"><span class="doc-icon">▸</span>
+            <span class="doc-name"><b>${esc(name)}</b></span><span></span>
+            <button class="row-action ${
+                    pinned ? 'pinned' : ''
+                  }" data-pinfile="${esc(name)}" title="${
+                    pinned ? 'Unpin folder' : 'Pin folder to Plans'
+                  }" aria-label="Pin folder">◆</button></div>`,
+              )
+              .join('')
+          }
+        <div class="note">Pinned folders appear above the plans list.</div></div>`
+        return
+      }
+      if (state.tab === 'git') {
+        panel.innerHTML =
+          `<div class="panel-scroll"><div class="group-label">Changes</div>${
+            [
+              'plan186-spec.md',
+              'task186-02-wire-message-injecting-chat-client.md',
+              'notes.md',
+            ]
+              .map((f) =>
+                `<div class="folder-row"><span class="doc-icon">M</span><span class="doc-name"><b>${f}</b></span><span class="stamp">+12 −3</span><span></span></div>`
+              )
+              .join('')
+          }</div>`
+        return
+      }
+      panel.innerHTML =
+        `<div class="panel-scroll"><div class="group-label">Sessions</div>${
+          [
+            'Router runtime rewrite',
+            'Drive skill v2 review',
+            'Compaction acceptance',
+            'New session',
+          ]
+            .map((s) =>
+              `<div class="folder-row"><span class="doc-icon">◦</span><span class="doc-name"><b>${s}</b></span><span class="stamp">live</span><span></span></div>`
+            )
+            .join('')
+        }</div>`
+    }
+
+    /* ── events ── */
+    document.addEventListener('click', (event) => {
+      const t = event.target
+      const focus = t.closest('[data-focus]')
+      if (focus) {
+        const n = Number(focus.dataset.focus)
+        state.focused = state.focused === n ? null : n
+        renderPlans()
+        return
+      }
+      const unpin = t.closest('[data-unpin-folder]')
+      if (unpin) {
+        state.pinned.delete(unpin.dataset.unpinFolder)
+        renderPlans()
+        return
+      }
+      const pinfile = t.closest('[data-pinfile]')
+      if (pinfile) {
+        state.pinnedFiles.set(
+          pinfile.dataset.pinfile,
+          !state.pinnedFiles.get(pinfile.dataset.pinfile),
+        )
+        if (
+          state.pinnedFiles.get(pinfile.dataset.pinfile)
+          && !state.pinned.has(pinfile.dataset.pinfile)
+        )
+          state.pinned.set(pinfile.dataset.pinfile, {
+            path: pinfile.dataset.pinfile,
+            entries: [{
+              name: 'README.md',
+              updated: '2026-09-17T09:00:00',
+              changed: false,
+            }],
+          })
+        else if (!state.pinnedFiles.get(pinfile.dataset.pinfile))
+          state.pinned.delete(pinfile.dataset.pinfile)
+        renderTabPanels()
+        return
+      }
+      const chip = t.closest('[data-chip]')
+      if (chip) {
+        state.chip = chip.dataset.chip
+        renderPlans()
+        return
+      }
+      const open = t.closest('[data-open]')
+      if (open) {
+        const path = open.dataset.open
+        if (!state.openFiles.includes(path)) state.openFiles.push(path)
+        state.activeFile = path
+        openDoc = {
+          name: open.dataset.name,
+          path,
+          kind: open.dataset.kind,
+          status: open.dataset.status,
+          updated: open.dataset.updated,
+        }
+        const planNumber = Number(open.dataset.plan)
+        if (planNumber) {
+          const p = PLANS.find((x) => x.number === planNumber)
+          if (p) {
+            state.seen.add(planNumber)
+            p.changed = false
+            for (const d of p.docs) if (d.path === path) d.changed = false
+          }
+        }
+        renderFilePane()
+        renderPlans()
+        return
+      }
+      const row = t.closest('[data-plan]')
+      if (row && row.classList.contains('plan-row')) {
+        const n = Number(row.dataset.plan)
+        state.expanded.has(n) ? state.expanded.delete(n) : state.expanded.add(n)
+        state.seen.add(n)
+        const p = PLANS.find((x) => x.number === n)
+        if (p) p.changed = false
+        renderPlans()
+        return
+      }
+      const close = t.closest('[data-close]')
+      if (close) {
+        state.openFiles = state.openFiles.filter((p) =>
+          p !== close.dataset.close
+        )
+        if (state.activeFile === close.dataset.close)
+          state.activeFile = state.openFiles[0] ?? ''
+        renderFilePane()
+        return
+      }
+      const tab = t.closest('[data-tab]')
+      if (tab) {
+        state.activeFile = tab.dataset.tab
+        openDoc = null
+        renderFilePane()
+      }
+    })
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      const el = document.activeElement
+      if (el?.matches('[data-plan], [data-open]')) {
+        event.preventDefault()
+        el.click()
+      }
+    })
+
+    document.addEventListener('input', (event) => {
+      if (event.target.id === 'planFilter') {
+        state.filter = event.target.value
+        renderPlans()
+        document.querySelector('#planFilter')?.focus()
+      }
+      if (event.target.id === 'planSort') {
+        state.sort = event.target.value
+        renderPlans()
+      }
+    })
+
+    $('#themeToggle').addEventListener('click', () => {
+      const root = document.documentElement
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
+    })
+
+    $('#plansPanel').addEventListener('click', (e) => {
+      if (e.target.closest('#plansRefresh'))
+        simulateWrite(PLANS.find((p) => p.number === 175))
+    })
+
+    $('#simulateRefresh').addEventListener('click', () => {
+      const pool = PLANS.filter((p) => !isArchived(p) && p.number !== 186)
+      simulateWrite(pool[Math.floor(Math.random() * pool.length)])
+    })
+
+    function simulateWrite(p) {
+      if (!p) return
+      p.changed = true
+      p.updated = '2026-09-18T08:40:00'
+      state.seen.delete(p.number)
+      if (p.tasks.length) {
+        const t = p.tasks.find((x) => !DONE.has(x.status)) ?? p.tasks[0]
+        t.updated = '2026-09-18T08:40:00'
+        if (p.tasks === p.tasks)
+          t.status = t.status === 'not-started'
+            ? 'in-progress'
+            : t.status
+      }
+      renderPlans()
+    }
+
+    $('#resetSeen').addEventListener('click', () => {
+      state.seen.clear()
+      for (const p of PLANS) p.changed = p.number === 186 || p.number === 175
+      renderPlans()
+    })
+
+    document.querySelectorAll('.workspace-view-tabs button').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.tab = b.id.replace('tab-', '')
+        renderTabPanels()
+      })
+    )
+
+    renderTabPanels()
+    renderFilePane()
+    </script>
+  </body>
+</html>

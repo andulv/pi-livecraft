@@ -2,6 +2,8 @@
 
 Status: **proposal** — no implementation is authorized by this document.
 
+Interactive mockup: [`plans/mockups/plans-panel.html`](../mockups/plans-panel.html) — sidebar tab, plan/task status rollup, current-plan pin, changed-since-seen dots, pinned folders, and click-through into the existing file pane.
+
 ## Problem
 
 Catherder-style projects keep work in `.catherder/plans/planNNN-<slug>/` folders (97 plan folders in the reference project). Reading a plan today means clicking through the Files tree: `.catherder` → `plans` → the one plan you are working on → `tasks/` → one task file, every time, and the tree gives no signal about which plan is active or which files changed since you last looked.
