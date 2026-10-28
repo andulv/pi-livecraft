@@ -4,6 +4,9 @@ import type {
 } from '../../../shared/types.ts'
 import { browserDebugPortFor } from '../../../shared/browser-port.ts'
 import { BrowserSession } from './browser-session.ts'
+import { measureOperation } from '../diagnostics/operations.ts'
+
+const debugSampleTtlMs = 2_000
 
 const browserIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
 
@@ -16,12 +19,16 @@ export function parseBrowserId(value: unknown): string | null {
 export class BrowserService {
   readonly #workspaces = new Map<string, Map<string, BrowserSession>>()
   readonly #createSession: (debugPortBase: number) => BrowserSession
+  readonly #now: () => number
+  #debugSample: { promise: Promise<BrowserSystemDebugSnapshot>; expiresAt: number } | undefined
 
   constructor(
     createSession: (debugPortBase: number) => BrowserSession = (debugPortBase) =>
       new BrowserSession({ debugPortBase }),
+    now: () => number = () => performance.now(),
   ) {
     this.#createSession = createSession
+    this.#now = now
   }
 
   /** Returns the stable session object for one workspace and browser ID. */
@@ -35,6 +42,7 @@ export class BrowserService {
     if (!session) {
       session = this.#createSession(browserDebugPortFor(workspacePath, browserId))
       workspace.set(browserId, session)
+      this.#debugSample = undefined
     }
     return session
   }
@@ -46,11 +54,32 @@ export class BrowserService {
     if (!workspace || !session) return
     await session.stop()
     workspace.delete(browserId)
+    this.#debugSample = undefined
     if (workspace.size === 0) this.#workspaces.delete(workspacePath)
   }
 
+  /** Shares CDP sampling across tabs, including slow in-flight reads, then reuses it for 2 s. */
+  debugSnapshot(): Promise<BrowserSystemDebugSnapshot> {
+    if (this.#debugSample && this.#now() < this.#debugSample.expiresAt)
+      return this.#debugSample.promise
+    const sample = {
+      promise: measureOperation('browser-debug', 'sample', () => this.#sampleDebugSnapshot()),
+      expiresAt: Infinity,
+    }
+    this.#debugSample = sample
+    void sample.promise.then(
+      () => {
+        sample.expiresAt = this.#now() + debugSampleTtlMs
+      },
+      () => {
+        if (this.#debugSample === sample) this.#debugSample = undefined
+      },
+    )
+    return sample.promise
+  }
+
   /** Returns all registered instances for the installation, grouped by workspace. */
-  async debugSnapshot(): Promise<BrowserSystemDebugSnapshot> {
+  async #sampleDebugSnapshot(): Promise<BrowserSystemDebugSnapshot> {
     const workspaces = await Promise.all(
       [...this.#workspaces.entries()]
         .sort(([left], [right]) => left.localeCompare(right))
@@ -80,6 +109,7 @@ export class BrowserService {
 
   /** Stops every registered Chrome instance and keeps the registry reusable. */
   async stopAll(): Promise<void> {
+    this.#debugSample = undefined
     await Promise.all(
       [...this.#workspaces.values()].flatMap((workspace) =>
         [...workspace.values()].map((session) => session.stop())

@@ -1,5 +1,6 @@
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+import { performanceRecorder } from './features/diagnostics/performance.ts'
 import {
   extendSessionHistory,
   sessionHistoryFromEntries,
@@ -82,16 +83,23 @@ export async function loadSessionHistory(
   const cached = cache.get(sessionId)
   if (cached?.cursor) {
     const tail = await readTail(command, sessionId, cached.cursor)
+    if (tail) performanceRecorder.count('history-tail-entries', tail.entries.length)
     const extended = tail
       ? extendSessionHistory(cached, tail.entries, tail.leafId, forkEntryIds)
       : null
     if (extended) {
+      performanceRecorder.count('history-incremental')
       cache.set(sessionId, extended)
       return extended
     }
+    performanceRecorder.count(tail ? 'history-chain-reset' : 'history-cursor-rejected')
+  } else {
+    performanceRecorder.count('history-cold')
   }
   const full = await command(sessionId, { type: 'get_entries' })
-  const history = sessionHistoryFromEntries(entriesOf(full), leafIdOf(full), forkEntryIds)
+  const entries = entriesOf(full)
+  performanceRecorder.count('history-full-entries', entries.length)
+  const history = sessionHistoryFromEntries(entries, leafIdOf(full), forkEntryIds)
   if (history.cursor) cache.set(sessionId, history)
   return history
 }

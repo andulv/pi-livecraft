@@ -17,8 +17,10 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
   retaining session identifiers in diagnostic entries.
 - **Overhead:** one `Date.now()` plus counter arithmetic per request, and one
   `AsyncLocalStorage` context per request plus map updates per measured operation;
-  serialization only happens when `/api/diagnostics` is polled. No timers and no logging
-  framework; the only I/O is the app-log append for an operation anomaly.
+  serialization only happens when `/api/diagnostics` is polled. Each finished operation and
+  API request also feeds the [performance recorder](performance.ts) — bounded map updates,
+  drained by the existing stability timer, so no extra timer runs. No logging framework; the
+  only I/O is the app-log append for an anomaly or the once-a-minute performance summary.
 - **Content safety:** routes are stored as caller-provided templates (session identifiers
   replaced before recording). Entries carry counts, durations, byte totals, modes, and ok
   flags — never request bodies, tool output, prompts, or file paths.
@@ -35,13 +37,22 @@ never per frame). The last 60 windows (ten minutes) appear as `stability` in
 since backend start.
 
 The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms),
-`stream-pressure` (open streams reach six, logged once per episode), `sse-close` (every
+`stream-pressure` (open **events** streams reach six, logged once per episode), `sse-close` (every
 `/api/events` closure with its lifetime and whether the server finished it or the transport
 closed), `browser-state` (an instance changed state between windows), and
 `browser-activity` (one capture summary per minute that had a viewer or frame). The
 stream threshold is Chrome's limit of six HTTP/1.1 connections per origin, shared by all
-tabs; because the gauge counts every client, it is an upper bound for one browser. See
+tabs; only events streams hold one of those connections, so browser and terminal viewers
+(WebSockets, outside the pool) are counted in `byKind` but never raise the signal. Because
+the gauge still counts every client, it is an upper bound for one browser. See
 [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
+
+The sampler also drains the [performance recorder](performance.ts) once a minute. When the
+minute had any work (or event-loop delay of at least 200 ms) it writes one
+`performance-summary` to the app log: per-trigger request and operation latency, work
+counters, worst event-loop delay, resident and heap bytes, the cost of logging itself, and
+suppressed client reports. Unlike the anomaly signals it is a baseline — the denominator for
+the slow outliers — rather than a threshold crossing.
 
 ## Operation ledger
 
@@ -57,6 +68,7 @@ large operation count.
 | backend | `manager-rpc` | `ManagerClient.request` (round trip, including the manager's work) | manager action, or `command:<type>` for Pi commands |
 | backend | `session-store` | `listRecentPiSessions` (whole scan), `loadPiSession` (one file) | `list-recent`, `load` |
 | backend | `prompt-templates` | `loadPromptTemplates` | `load` |
+| backend | `browser-debug` | `BrowserService.debugSnapshot` (one shared CDP sampling of every instance) | `sample` |
 | manager | `pi-rpc` | `PiProcess.request` (every Pi RPC, including the manager's own `get_state` reconciliation and isolated prompts) | Pi command type |
 | manager | `pi-process` | `PiProcess` constructor (one per started `pi --mode rpc`; duration is spawn latency only) | `session` or `isolated` |
 | manager | `project-map` | `generateProjectMap` for prompt improvement | `scan` |
@@ -89,7 +101,7 @@ large operation count.
 - **Persisted anomalies** (to the [app log](/server/features/app-log/README.md)):
   `slow-operation` (≥ 1000 ms), `operation-burst` (once per 10 s window when one kind reaches
   its threshold: Git 40, manager RPC 120, session store 20, prompt templates 20, Pi RPC 150,
-  Pi processes 6, project maps 5) and `request-fanout` (one request performing ≥ 20
+  Pi processes 6, project maps 5, diagrams 20, browser debug 20) and `request-fanout` (one request performing ≥ 20
   operations). Each line carries `process` (`backend` or `manager`). The manager sends its
   anomalies as `operation_anomaly` events; the backend validates them, keeps only known
   fields, writes them as the app log's single writer, and never broadcasts them over SSE.
@@ -109,5 +121,6 @@ it once at its chokepoint with `measureOperation(kind, detail, run)`, adding a k
 Focused coverage: `test/stability.test.ts` (stream pressure, closures, lag, browser
 capture), `test/diagnostics.test.ts` (counters, ring bounds, payload shape),
 `test/operations.test.ts` (attribution, cause and origin validation, anomaly parsing, slow,
-burst, and fan-out reports), and the `attributes Pi processes and RPCs to the forwarded
+burst, and fan-out reports), `test/performance.test.ts` (windowed summary, latency buckets,
+key overflow), and the `attributes Pi processes and RPCs to the forwarded
 request origin` case in `test/manager.integration.test.ts`.

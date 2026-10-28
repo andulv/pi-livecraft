@@ -134,6 +134,59 @@ test('uncaught entries carry truncated message and stack', () => {
   assert.ok((line.stack?.length ?? 0) > 0)
 })
 
+test('performance summaries record baselines and the cost of logging', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
+  const log = new AppLog(path)
+  log.performance({
+    windowMs: 60_000,
+    requests: {
+      'git \u2190 git:tool-end': {
+        count: 3,
+        failures: 1,
+        totalMs: 9,
+        maxMs: 5,
+        buckets: [1, 2, 0, 0],
+      },
+    },
+    operations: {},
+    work: { 'session-metadata-hit': 10 },
+    loopMaxMs: 120,
+  })
+  const line = JSON.parse(readFileSync(path, 'utf8').trim()) as Record<string, unknown>
+  assert.equal(line.kind, 'performance-summary')
+  assert.equal(line.process, 'backend')
+  assert.equal(line.windowMs, 60_000)
+  assert.equal(line.loopMaxMs, 120)
+  assert.deepEqual(line.work, { 'session-metadata-hit': 10 })
+  assert.equal(typeof line.rssBytes, 'number')
+  assert.equal(typeof line.heapUsedBytes, 'number')
+  // The summary reports earlier append cost; this first write had none before it.
+  assert.deepEqual(line.logWrites, { count: 0, failures: 0, totalMs: 0, maxMs: 0 })
+  assert.equal(line.clientSuppressed, 0)
+})
+
+test('client cap resets each minute instead of blinding the run, and records suppression', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
+  let now = 0
+  const log = new AppLog(path, () => now)
+  for (let index = 0; index < appLogClientEntryCap; index += 1) {
+    assert.equal(log.client({ source: 'window-error', message: `x${index}` }), true)
+  }
+  assert.equal(log.client({ source: 'window-error', message: 'over the cap' }), false)
+
+  now = 60_000
+  assert.equal(log.client({ source: 'sse-drop', message: 'next minute', suppressed: 4 }), true)
+  const lines = readFileSync(path, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(lines.filter((line) => line.kind === 'client-cap').length, 1)
+  assert.deepEqual(lines.at(-1), {
+    t: lines.at(-1).t,
+    kind: 'client',
+    source: 'sse-drop',
+    message: 'next minute',
+    suppressed: 4,
+  })
+})
+
 test('operation anomalies keep their log kind and name the operation family separately', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
   const log = new AppLog(path)

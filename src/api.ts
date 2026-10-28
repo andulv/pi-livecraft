@@ -42,6 +42,7 @@ import type {
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { requestCauseHeader } from '../shared/types.ts'
+import { ClientLogLimit } from './features/diagnostics/client-log-limit.ts'
 
 /**
  * Names the trigger of a backend request whose work is expensive (Git processes, session
@@ -55,6 +56,7 @@ function causeHeaders(cause: RequestCause): Record<string, string> {
 }
 
 const viewId = crypto.randomUUID().slice(0, 8)
+const clientLogLimit = new ClientLogLimit()
 let lastManagerMessageAt: number | undefined
 let managerStream: EventSource | undefined
 
@@ -862,11 +864,11 @@ function subscribeBrowserSocket(
     }
     ws.onclose = ({ code }) => {
       trackedStreams.delete(ws)
+      if (disposed) return
       void postClientLog(
         'sse-drop',
         `browser socket closed (code ${code}); ${connectionLoad()}`,
       )
-      if (disposed) return
       // Input produced while disconnected is dropped, never queued for replay.
       socket = undefined
       browserSocketSenders.delete(key)
@@ -1003,11 +1005,11 @@ export function subscribeTerminalOutput(
     }
     ws.onclose = ({ code }) => {
       trackedStreams.delete(ws)
+      if (disposed) return
       void postClientLog(
         'sse-drop',
         `terminal socket closed (code ${code}); ${connectionLoad()}`,
       )
-      if (disposed) return
       socket = undefined
       const delay = retryMs + Math.floor(Math.random() * 100)
       retryMs = Math.min(retryMs * 2, 30_000)
@@ -1133,20 +1135,27 @@ async function performRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** Posts one bounded client entry to the backend app log; failures are silent by design. */
 export async function postClientLog(source: ClientLogSource, message: string): Promise<void> {
+  const boundedMessage = `view=${viewId} ${message}`.slice(0, 500)
+  const suppressed = clientLogLimit.start(source, boundedMessage)
+  if (suppressed === undefined) return
   try {
     // Raw fetch, not request(): reporting must not recurse through failure reporting.
     await fetch('/api/client-log', {
       method: 'POST',
+      signal: AbortSignal.timeout(5_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(
         {
           source,
-          message: `view=${viewId} ${message}`.slice(0, 500),
+          message: boundedMessage,
+          ...(suppressed > 0 ? { suppressed } : {}),
         } satisfies ClientLogRequestBody,
       ),
     })
   } catch {
-    // An unreachable backend drops the entry; the next successful report covers the gap.
+    // An unreachable backend drops the entry; it is never queued or replayed.
+  } finally {
+    clientLogLimit.finish()
   }
 }
 

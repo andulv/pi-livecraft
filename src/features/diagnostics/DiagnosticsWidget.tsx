@@ -24,9 +24,9 @@ const pollIntervalMs = 5_000
 const slowOperationMs = 1_000
 const eventLoopNearMs = 50
 const eventLoopOverMs = 150
-/** Chrome allows six HTTP/1.1 connections per origin, and every open stream holds one. */
-const streamNear = 5
-const streamOver = 6
+/** Only events streams use the HTTP pool; Chrome allows six HTTP/1.1 connections per origin. */
+const eventStreamNear = 5
+const eventStreamOver = 6
 const counterRows = 10
 const stageRows = 8
 const eventRows = 12
@@ -96,7 +96,8 @@ export function DiagnosticsWidget() {
 /** The numbers that decide whether anything below them is worth reading. */
 function SummaryStrip({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
   const latest = snapshot.stability.recent.at(-1)
-  const openStreams = openStreamCount(snapshot.stability.streams)
+  const streams = snapshot.stability.streams
+  const openStreams = openStreamCount(streams)
   const worstLoopMs = snapshot.stability.recent.reduce(
     (worst, window) => Math.max(worst, window.loopMaxMs),
     0,
@@ -126,12 +127,13 @@ function SummaryStrip({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
         },
         {
           label: 'Open streams',
-          title:
-            'Events, browser frame sockets, and terminals across all clients; Chrome allows six connections per origin',
-          tone: budgetTone(openStreams, streamNear, streamOver),
-          value: `${openStreams} (e${snapshot.stability.streams['events']}/w${
-            snapshot.stability.streams['browser-socket']
-          }/t${snapshot.stability.streams['terminal']}) · peak ${snapshot.stability.peakStreams}`,
+          title: 'Events streams hold an HTTP connection and are the only ones that can starve the '
+            + 'six-per-origin pool; browser and terminal viewers are WebSockets, outside it. '
+            + 'The tone judges events only; the breakdown and peak count every client.',
+          tone: budgetTone(streams['events'], eventStreamNear, eventStreamOver),
+          value: `${openStreams} (e${streams['events']}/w${streams['browser-socket']}/t${
+            streams['terminal']
+          }) · peak ${snapshot.stability.peakStreams}`,
         },
         {
           label: `Operations over ${slowOperationMs} ms`,

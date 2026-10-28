@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BrowserService, parseBrowserId } from '../server/features/browser/browser-service.ts'
+import { BrowserSession } from '../server/features/browser/browser-session.ts'
 import {
   browserDebugPortBase,
   browserDebugPortFor,
@@ -58,4 +59,38 @@ test('keeps stable browser sessions per workspace and browser ID', async () => {
   await service.remove(workspaceA, 'second')
   const afterRemove = await service.debugSnapshot()
   assert.deepEqual(afterRemove.workspaces[0].instances.map(({ browserId }) => browserId), ['main'])
+})
+
+test('shares concurrent browser-debug sampling across tabs and reuses it for two seconds', async () => {
+  const idle = await new BrowserSession().debugSnapshot()
+  let now = 0
+  let calls = 0
+  let gate = Promise.resolve()
+  const service = new BrowserService(() => {
+    const session = new BrowserSession()
+    session.debugSnapshot = async () => {
+      calls += 1
+      await gate
+      return idle
+    }
+    return session
+  }, () => now)
+  service.session('/workspace', 'main')
+
+  let release!: () => void
+  gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const first = service.debugSnapshot()
+  const second = service.debugSnapshot()
+  release()
+  await Promise.all([first, second])
+  assert.equal(calls, 1) // concurrent callers shared one CDP sampling
+
+  await service.debugSnapshot()
+  assert.equal(calls, 1) // reused within the 2 s window
+
+  now = 2_000
+  await service.debugSnapshot()
+  assert.equal(calls, 2) // a fresh sampling after the window expires
 })

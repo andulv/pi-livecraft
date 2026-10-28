@@ -376,6 +376,8 @@ export type ClientLogSource =
 export interface ClientLogRequestBody {
   source: ClientLogSource
   message: string
+  /** Reports locally suppressed since the previous send attempt; no queued payloads. */
+  suppressed?: number
 }
 
 export interface DiagnosticsSnapshot {
@@ -393,7 +395,7 @@ export interface DiagnosticsSnapshot {
   stability: StabilitySnapshot
 }
 
-/** Long-lived HTTP streams the backend holds open: one per tab for events, plus viewers. */
+/** Long-lived connections: HTTP SSE for events; WebSockets for browser and terminal viewers. */
 export type StabilityStreamKind = 'events' | 'browser-socket' | 'terminal'
 
 /** One sampling window of backend stability signals. */
@@ -434,6 +436,7 @@ export type OperationKind =
   | 'pi-process'
   | 'project-map'
   | 'diagram'
+  | 'browser-debug'
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {

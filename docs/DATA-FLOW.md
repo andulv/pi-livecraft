@@ -34,6 +34,7 @@ Costs are per request. "Cache" means server-side unless stated otherwise.
 | Rendered diagram (`GET /api/files/diagram`) | `renderWorkspaceDiagram`, `server/features/diagram/` | 1 `reladraw` process; none on a cache hit | SVG per resolved path, keyed by size and mtime (32 files); concurrent renders of one path share one spawn | The diagram's size or mtime changes |
 | Pi processes | `server/manager.ts`, `server/pi-process.ts` | one `pi --mode rpc` per new session beyond the pool, per temporary rename, and per isolated prompt | Process pool rules in the [manager lifecycle](/docs/MANAGER-LIFECYCLE.md#pi-process-allocation) | — |
 | Pi process inventory (`GET /api/pi-processes`) | manager `pi_processes` + `server/features/pi-processes/process-snapshot.ts` | 1 manager RPC that touches no Pi process, then two `/proc` reads per live pid for memory and CPU; absent on non-Linux, reported as `sampleError` | None; the panel polls while it is open | A Pi child spawns, exits, or is reassigned to another session |
+| Browser debug snapshot (`GET /api/browser/debug`) | `BrowserService.debugSnapshot`, `server/features/browser/browser-service.ts` | one short-lived browser-level CDP connection per live instance (`SystemInfo.getProcessInfo`); none when no instance runs | Concurrent samples (across tabs) share one in-flight run; the result is reused for 2 s, measured as the `browser-debug` operation | An instance is added, removed, or the 2 s result expires |
 | Isolated prompt profile (`.pi/livecraft-isolated`) | `server/run-isolated-prompt.ts` | one `readFile` of the profile's `settings.json` per prompt that names no model; `get_available_models` polled every 400 ms for at most 20 s while Pi discovers providers | Profile directory setup is memoised per manager run | — |
 
 ## Triggers
@@ -58,7 +59,7 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 | Quota or environment reports arrive from Pi, or the widgets load or act | `quotas:mount`, `quotas:manual`, `quotas:status-report`, `quotas:after-reset`, `environment:manual`, `environment:status-report` | Cached reports; a refresh sends one prompt command to an idle session. |
 | Files panel first opens in a workspace, folder first expands, or Explorer Refresh | — | Per tab: root listing on first open; one listing per first expansion (cached across panel switches and collapse/expand); Refresh rereads root and loaded surviving folders, following fresh parents. Failed reads retain old listings. |
 | A workspace file becomes active or Viewer Refresh | `files:diagram-preview` (diagram renders only) | Per tab: one text or raw-media read; an active `.reladraw` file additionally requests one diagram render, whose spawn the server cache and in-flight sharing deduplicate. No per-path content cache. Requests abort on deactivation; caller-cancellable GETs bypass frontend in-flight sharing. Refresh keeps the displayed content until replacement, marking it potentially outdated on failure. View preferences persist; Git diff snapshots do not refresh. |
-| Diagnostics, browser-debug, or Pi-process widget open | — | Polls every 5 s (diagnostics; also reads the manager ledger) or every 5 s for the Pi process inventory (one manager RPC plus `/proc` reads per pid), or every 2 s while visible (browser debug). |
+| Diagnostics, browser-debug, or Pi-process widget open | — | Polls every 5 s (diagnostics; also reads the manager ledger) or every 5 s for the Pi process inventory (one manager RPC plus `/proc` reads per pid), or every 2 s while visible (browser debug; tabs share one CDP sampling and reuse it for 2 s). |
 
 ## Long-lived connections
 
@@ -78,6 +79,8 @@ Today only `/api/events` remains on HTTP: one connection per tab, which the pool
 A new long-lived stream therefore needs a strong reason; prefer carrying its events on an
 existing socket. The [stability monitor](/server/features/diagnostics/README.md#stability-monitor)
 reports open streams by kind, and client drop and stall reports include each tab's own load.
+Only events streams hold an HTTP connection, so stream-pressure is raised by them alone;
+browser and terminal viewers are WebSockets outside the pool.
 
 ## Measured hotspots
 

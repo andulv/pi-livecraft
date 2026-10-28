@@ -27,6 +27,7 @@ const operationKinds: readonly OperationKind[] = [
   'pi-process',
   'project-map',
   'diagram',
+  'browser-debug',
 ]
 
 /** Operations at or above this duration are written to the persistent sink. */
@@ -44,6 +45,7 @@ export const operationBurstThresholds: Readonly<Record<OperationKind, number>> =
   'pi-process': 6,
   'project-map': 5,
   'diagram': 20,
+  'browser-debug': 20,
 }
 
 /** Attribution for every operation started while one request is being handled. */
@@ -127,6 +129,7 @@ export class OperationLedger {
   #recent: OperationEntry[] = []
   #sequence = 0
   #sink: OperationAnomalySink | undefined
+  #measurementSink: ((entry: OperationEntry) => void) | undefined
 
   constructor(options: OperationLedgerOptions = {}) {
     this.#now = options.now ?? (() => performance.now())
@@ -136,6 +139,11 @@ export class OperationLedger {
   /** Routes anomalies to persistent storage; until set, they stay in memory only. */
   setSink(sink: OperationAnomalySink): void {
     this.#sink = sink
+  }
+
+  /** Optional backend interval aggregation; the manager keeps only its existing ledger. */
+  setMeasurementSink(sink: (entry: OperationEntry) => void): void {
+    this.#measurementSink = sink
   }
 
   /** Creates the attribution for one request; unusable values become labels. */
@@ -250,6 +258,7 @@ export class OperationLedger {
     totals.totalMs += measurement.durationMs
     totals.maxMs = Math.max(totals.maxMs, durationMs)
     const entry = { sequence: ++this.#sequence, t: Date.now(), ...measurement, durationMs }
+    this.#measurementSink?.(entry)
     this.#recent.push(entry)
     if (this.#recent.length > maxRecentOperations) this.#recent.shift()
     if (durationMs >= slowOperationThresholdMs) {
@@ -317,7 +326,7 @@ export function measureOperation<T>(
 export function operationRouteTemplate(pathname: string): string {
   return pathname
     .replace(/^\/api\//, '')
-    .replace(/sessions\/[^/]+(?=\/)/, 'sessions/:id')
+    .replace(/sessions\/(?!recent$|resolve$|rename$|move$)[^/]+/, 'sessions/:id')
     .replace(/instances\/[^/]+/, 'instances/:id')
 }
 

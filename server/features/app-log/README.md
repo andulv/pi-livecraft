@@ -10,7 +10,7 @@ and work from that evidence instead of simulating heavy usage.
 
 | Kind | Trigger | Fields |
 |---|---|---|
-| `boot` | backend start | `pid`, `previousRun` (`{uptimeMs, clean}` or `'unknown'`) |
+| `boot` | backend start | `pid`, `schemaVersion` (log format, bumped when entry shapes change), `previousRun` (`{uptimeMs, clean}` or `'unknown'`) |
 | `shutdown` | run ends; first write wins | `reason` (`exit` / `crash`), `uptimeMs` |
 | `uncaught` | `uncaughtException` / `unhandledRejection` | `source`, `message`, `stack` |
 | `request-error` | failed HTTP request with status ≥ 500 | `route` (template, e.g. `sessions/:id/snapshot`; fixed routes like `sessions/recent` stay whole), `status`. 4xx validation failures are counted in diagnostics only |
@@ -21,14 +21,15 @@ and work from that evidence instead of simulating heavy usage.
 | `operation-burst` | one operation kind reaches its threshold within 10 s (once per window) | `process`, `operation` (kind), `count`, `windowMs`, `topTriggers` (`route ← cause` with operation counts) |
 | `request-fanout` | one request performed ≥ 20 operations | `process`, `route`, `cause`, `operations`, `byKind`, `durationMs` |
 | `event-loop-lag` | a 10 s window whose worst backend event-loop delay is ≥ 200 ms | `p50Ms`, `p99Ms`, `maxMs`, `windowMs`, `streams` (open by kind), `browserFrames` |
-| `stream-pressure` | open long-lived streams reach 6 (once per episode) | `open`, `byKind` (`events`, `browser-frames`, `terminal`) |
+| `stream-pressure` | open **events** streams reach 6 (once per episode) | `open` (events only), `byKind` (`events`, `browser-socket`, `terminal`) |
 | `sse-close` | an `/api/events` stream closed | `lifetimeMs`, `reason` (`transport-closed` / `server-finished`), `open` (remaining streams by kind) |
 | `browser-state` | a shared-browser instance changed state between samples | `from`, `to` |
 | `browser-activity` | once per minute with any viewer or captured frame | `live`, `maxViewers`, `frames`, `bytes`, `fps`, `durationMs` |
+| `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
 | `snapshot-failure` | one failed Pi snapshot load | first failing RPC name (`rpc`), `durationMs`, `sameSessionInFlight` — no error text |
 | `provider-failure` | Pi provider request failed | `model`, `message` (truncated) |
-| `client` | client POST `/api/client-log` | `source`, `message` |
-| `client-cap` | client cap reached | `note` (once per run) |
+| `client` | client POST `/api/client-log` | `source`, `message`, `suppressed` (reports the tab dropped before this one, when any) |
+| `client-cap` | client cap reached | `note`, `windowMs` (once per minute) |
 
 Client sources: `window-error`, `unhandled-rejection`, `fetch-failure` (network errors
 and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse-drop`,
@@ -74,17 +75,26 @@ loads at the beginning of the RPC phase; they do not identify a session or tab.
   one `app.log.1`, compress neither), which preserves the crash-analysis tail without a
   rotation daemon. Not yet implemented.
 - **Bounds per entry:** client messages ≤ 300 chars (client truncates at 500 first),
-  stacks ≤ 2000 chars, client entries capped at 500 per run with one `client-cap`
-  marker.
+  stacks ≤ 2000 chars. Client reporting is bounded on both ends: the browser
+  ([`client-log-limit.ts`](/src/features/diagnostics/client-log-limit.ts)) holds at most two
+  reports in flight, sends at most twenty per minute, drops duplicates, and attaches the
+  `suppressed` count it dropped; the backend caps 500 stored entries **per minute** (not per
+  run) with one `client-cap` marker, so an error storm cannot blind the log for the rest of
+  the run. Suppressed counts also surface in `performance-summary.clientSuppressed`.
 - **Content-free discipline:** no prompts, payloads, project paths, or Pi session identifiers
   in new diagnostic fields. The view token is random and never persisted across reloads. Client
   exception text is truncated but otherwise verbatim; it may mention file names.
 - **Writes are synchronous appends** so the `exit` and crash handlers complete them;
-  volume is low (errors, lifecycle, slow snapshots). Append failures are swallowed.
+  volume is low (errors, lifecycle, slow snapshots, one summary per active minute). Append
+  failures are swallowed, and the append cost is itself measured and reported in each
+  `performance-summary.logWrites`, so logging that starts to hurt the event loop is visible.
+  Reading the previous run's tail on boot never blocks startup: an unreadable log is ignored.
 - **Crash semantics:** an uncaught exception logs `uncaught`, writes
   `shutdown {reason: 'crash'}`, then rethrows, keeping the terminal stack trace and
   `node --watch` behavior unchanged. The next `boot` reports that run as
   `clean: false`; a `reason: 'exit'` shutdown reports `clean: true`.
 - **Backend restart starts a new segment** — the log itself survives.
 
-Coverage: `test/app-log.test.ts`.
+Coverage: `test/app-log.test.ts`; client-side bounding in
+`test/client-log-limit.test.ts`; the per-minute performance summary in
+`test/performance.test.ts`.

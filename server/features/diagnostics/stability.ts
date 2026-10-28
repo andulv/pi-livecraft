@@ -14,9 +14,9 @@ export const eventLoopLagThresholdMs = 200
 /**
  * Chrome allows six concurrent HTTP/1.1 connections per origin, shared by every tab of one
  * browser profile; requests beyond them queue until a connection frees. Long-lived streams
- * hold their connection, so reaching six open streams can starve ordinary requests
- * (snapshots, Git) indefinitely. The gauge counts every client, so it is an upper bound for
- * any single browser.
+ * hold their connection, so reaching six events streams can starve ordinary requests.
+ * WebSockets do not consume this pool. Counts span clients, so even the events-only gauge
+ * is an upper bound for any single browser, not proof of starvation.
  */
 export const streamPressureThreshold = 6
 /** Browser capture is summarized at most once per this many windows (one minute). */
@@ -61,6 +61,7 @@ export interface StabilityMonitorOptions {
   sampleBrowsers?: () => BrowserCaptureSample[]
   loopDelay?: LoopDelayHistogram
   now?: () => number
+  onSample?: (window: StabilityWindow) => void
 }
 
 interface BrowserTotals {
@@ -81,6 +82,7 @@ export class StabilityMonitor {
   readonly #sampleBrowsers: () => BrowserCaptureSample[]
   readonly #loopDelay: LoopDelayHistogram
   readonly #now: () => number
+  readonly #onSample: ((window: StabilityWindow) => void) | undefined
   readonly #open: Record<StabilityStreamKind, number> = {
     'events': 0,
     'browser-socket': 0,
@@ -99,6 +101,7 @@ export class StabilityMonitor {
     this.#sampleBrowsers = options.sampleBrowsers ?? (() => [])
     this.#loopDelay = options.loopDelay ?? monitorEventLoopDelay({ resolution: 10 })
     this.#now = options.now ?? Date.now
+    this.#onSample = options.onSample
   }
 
   /** Starts sampling; the timer never keeps the process alive. */
@@ -124,14 +127,14 @@ export class StabilityMonitor {
     this.#open[kind] += 1
     const total = this.#totalOpen()
     this.#peakStreams = Math.max(this.#peakStreams, total)
-    if (total >= streamPressureThreshold && !this.#pressureReported) {
+    if (this.#open.events >= streamPressureThreshold && !this.#pressureReported) {
       this.#pressureReported = true
-      this.#sink('stream-pressure', { open: total, byKind: { ...this.#open } })
+      this.#sink('stream-pressure', { open: this.#open.events, byKind: { ...this.#open } })
     }
     response.once('close', () => {
       this.#open[kind] = Math.max(0, this.#open[kind] - 1)
       // Re-arms below the threshold so one sustained episode logs once.
-      if (this.#totalOpen() < streamPressureThreshold - 1) this.#pressureReported = false
+      if (this.#open.events < streamPressureThreshold - 1) this.#pressureReported = false
       if (kind !== 'events') return
       this.#sink('sse-close', {
         lifetimeMs: Math.max(0, this.#now() - openedAt),
@@ -169,6 +172,7 @@ export class StabilityMonitor {
       })
     }
     this.#summarizeBrowserActivity(browser)
+    this.#onSample?.(window)
   }
 
   /** Serializes the recent windows and current stream counts; bounded and content-free. */

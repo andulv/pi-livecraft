@@ -12,6 +12,7 @@ import {
   workspaceSessionDir,
 } from './pi-session-directory.ts'
 import { measureOperation } from './features/diagnostics/operations.ts'
+import { performanceRecorder } from './features/diagnostics/performance.ts'
 
 export { resolvePiSessionDirectory, workspaceSessionDir }
 
@@ -70,8 +71,12 @@ export async function listRecentPiSessions(
   directory = sessionDirectory,
 ): Promise<RecentSession[]> {
   const key = `${directory}\0${cwd}`
+  performanceRecorder.count('session-scan-callers')
   const running = recentScans.get(key)
-  if (running) return running
+  if (running) {
+    performanceRecorder.count('session-scan-shared')
+    return running
+  }
   const scan = measureOperation(
     'session-store',
     'list-recent',
@@ -94,6 +99,7 @@ async function scanRecentPiSessions(cwd: string, directory: string): Promise<Rec
     .filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl'))
     .map((entry) => join(sessionDir, entry.name))
 
+  performanceRecorder.count('session-files-statted', paths.length)
   // A file can disappear between `readdir` and `stat` (Pi replaced or removed it); skip it
   // rather than failing the whole scan.
   const withStats = await Promise.all(paths.map(async (path) => {
@@ -168,7 +174,11 @@ async function readCachedPiSession(
   size: number,
 ): Promise<RecentSession | null> {
   const cached = sessionMetadataCache.get(path)
-  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.session
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+    performanceRecorder.count('session-metadata-hit')
+    return cached.session
+  }
+  performanceRecorder.count('session-metadata-miss')
   const session = await readPiSession(path, mtimeMs)
   sessionMetadataCache.delete(path)
   sessionMetadataCache.set(path, { size, mtimeMs, session })
@@ -383,6 +393,7 @@ function promptTitle(entry: Record<string, unknown>): string | undefined {
 /** Streams a session file from its start until the first ordinary user prompt, within
  *  `PROMPT_SCAN_BYTES`, without holding more than one line in memory. */
 async function findFirstPromptTitle(path: string): Promise<string | undefined> {
+  performanceRecorder.count('session-content-reads')
   const stream = createReadStream(path, { encoding: 'utf8' })
   const lines = createInterface({ input: stream, crlfDelay: Infinity })
   let scanned = 0
@@ -403,6 +414,7 @@ async function findFirstPromptTitle(path: string): Promise<string | undefined> {
   } finally {
     lines.close()
     stream.destroy()
+    performanceRecorder.count('session-content-bytes', stream.bytesRead)
   }
 }
 
@@ -423,7 +435,10 @@ interface ChildSessionUsage {
 async function childSessionUsage(path: string): Promise<ChildSessionUsage | undefined> {
   let content: string
   try {
-    content = await readFile(path, 'utf8')
+    performanceRecorder.count('session-content-reads')
+    const buffer = await readFile(path)
+    performanceRecorder.count('session-content-bytes', buffer.byteLength)
+    content = buffer.toString('utf8')
   } catch {
     return undefined
   }
@@ -452,10 +467,12 @@ async function childSessionUsage(path: string): Promise<ChildSessionUsage | unde
 
 /** Reads a byte range from a file without streaming the full content. */
 async function readChunk(path: string, start: number, length: number): Promise<string> {
+  performanceRecorder.count('session-content-reads')
   const handle = await open(path, 'r')
   try {
     const buffer = Buffer.alloc(length)
     const { bytesRead } = await handle.read(buffer, 0, length, start)
+    performanceRecorder.count('session-content-bytes', bytesRead)
     return buffer.toString('utf8', 0, bytesRead)
   } finally {
     await handle.close()

@@ -48,6 +48,7 @@ import {
   type SnapshotStageMeasurement,
 } from './features/diagnostics/diagnostics.ts'
 import { StabilityMonitor } from './features/diagnostics/stability.ts'
+import { performanceRecorder } from './features/diagnostics/performance.ts'
 import {
   parsePiProcessInventory,
   unavailablePiProcessSnapshot,
@@ -117,10 +118,13 @@ const diagnostics = new DiagnosticsRecorder()
 const appLog = new AppLog(fileURLToPath(new URL('../pi-livecraft-app.log', import.meta.url)))
 appLog.boot(process.pid)
 operationLedger.setSink((anomaly) => appLog.operationAnomaly(anomaly))
+operationLedger.setMeasurementSink((entry) => performanceRecorder.operation(entry))
 
 /** Records one snapshot once in both bounded and persistent diagnostics. */
 function recordSnapshot(stage: SnapshotStageMeasurement): void {
   diagnostics.snapshot(stage)
+  performanceRecorder.count(`snapshot-${stage.mode}`)
+  performanceRecorder.count(`snapshot-${stage.mode}-bytes`, stage.bytes)
   if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
 }
 const metadata = new MetadataCache()
@@ -134,6 +138,10 @@ const terminals = new TerminalService()
 const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
   sampleBrowsers: () => browsers.captureSamples(),
+  onSample: (window) => {
+    const summary = performanceRecorder.sample(window)
+    if (summary) appLog.performance(summary)
+  },
 })
 stability.start()
 process.once('exit', () => {
@@ -209,13 +217,16 @@ process.on('unhandledRejection', (reason: unknown) => {
 })
 
 const server = createServer((request, response) => {
+  const pathname = new URL(request.url ?? '/', `http://${host}`).pathname
+  let ok = true
   const operations = operationLedger.openRequest(
-    operationRouteTemplate(new URL(request.url ?? '/', `http://${host}`).pathname),
+    operationRouteTemplate(pathname),
     request.headers[requestCauseHeader],
   )
   void operationLedger
     .runInRequest(operations, () => route(request, response))
     .catch((error) => {
+      ok = false
       const status = error instanceof HttpError ? error.status : 500
       // The request context already holds the route template: fixed routes such as
       // `sessions/recent` stay whole instead of being masked as `sessions/:id`.
@@ -226,7 +237,18 @@ const server = createServer((request, response) => {
       if (!response.headersSent) sendJson(response, status, { error: errorMessage(error) })
       else response.end()
     })
-    .finally(() => operationLedger.closeRequest(operations))
+    .finally(() => {
+      operationLedger.closeRequest(operations)
+      // Handler latency, not socket transfer time. Streams and static assets are not reads.
+      if (pathname.startsWith('/api/') && pathname !== '/api/events') {
+        performanceRecorder.request(
+          response.statusCode === 404 ? 'not-found' : operations.route,
+          operations.cause,
+          performance.now() - operations.startedAt,
+          ok && response.statusCode < 400,
+        )
+      }
+    })
 })
 
 /** Viewer sockets: binary frames and ordered input for the browser pane. */
@@ -1311,7 +1333,7 @@ function sendJson(response: ServerResponse, status: number, value: unknown): num
   const body = JSON.stringify(value)
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
   response.end(body)
-  return body.length
+  return Buffer.byteLength(body, 'utf8')
 }
 
 /** Maps a file extension to the MIME type served in the HTTP response. */
@@ -1350,6 +1372,8 @@ function isClientLogBody(body: unknown): body is ClientLogRequestBody {
     && typeof body.message === 'string'
     && body.message.trim() !== ''
     && body.message.length <= 500
+    && (body.suppressed === undefined
+      || (Number.isSafeInteger(body.suppressed) && (body.suppressed as number) >= 0))
 }
 
 /**

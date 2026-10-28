@@ -6,14 +6,16 @@ import type {
 
 import type { OperationAnomaly } from '../diagnostics/operations.ts'
 import type { StabilityLogKind } from '../diagnostics/stability.ts'
+import type { PerformanceSummary } from '../diagnostics/performance.ts'
 
-import { appendFileSync, closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, fstatSync, openSync, readSync } from 'node:fs'
 
 /** Tail window used to find the previous run's last log line without reading the whole file. */
 const previousRunTailBytes = 4096
 
-/** Client entries retained per run; further entries are counted and reported once. */
+/** Client entries retained per minute across all tabs; the cap resets without a restart. */
 export const appLogClientEntryCap = 500
+const clientWindowMs = 60_000
 
 export const appLogMaxMessageLength = 300
 export const appLogMaxStackLength = 2000
@@ -69,15 +71,25 @@ export class AppLog {
   readonly #startedAt = Date.now()
   #clientEntries = 0
   #clientCapReported = false
+  #clientWindowStartedAt: number
+  #clientSuppressed = 0
   #shutdownWritten = false
+  readonly #now: () => number
+  #writes = { count: 0, failures: 0, totalMs: 0, maxMs: 0 }
 
-  constructor(path: string) {
+  constructor(path: string, now: () => number = () => performance.now()) {
     this.#path = path
+    this.#now = now
+    this.#clientWindowStartedAt = now()
   }
 
   /** Records backend startup and what is known about the previous run. */
   boot(pid: number): void {
-    this.#write('boot', { pid, previousRun: this.#readPreviousRun() ?? 'unknown' })
+    this.#write('boot', {
+      pid,
+      schemaVersion: 2,
+      previousRun: this.#readPreviousRun() ?? 'unknown',
+    })
   }
 
   /**
@@ -141,6 +153,27 @@ export class AppLog {
     this.#write(anomaly.type, { process, ...anomaly.report })
   }
 
+  /** Keeps fast-work baselines and the cost of logging itself, without another process read. */
+  performance(summary: PerformanceSummary): void {
+    const writes = this.#writes
+    this.#writes = { count: 0, failures: 0, totalMs: 0, maxMs: 0 }
+    const clientSuppressed = this.#clientSuppressed
+    this.#clientSuppressed = 0
+    const { rss, heapUsed } = process.memoryUsage()
+    this.#write('performance-summary', {
+      process: 'backend',
+      ...summary,
+      rssBytes: rss,
+      heapUsedBytes: heapUsed,
+      logWrites: {
+        ...writes,
+        totalMs: Math.round(writes.totalMs * 100) / 100,
+        maxMs: Math.round(writes.maxMs * 100) / 100,
+      },
+      clientSuppressed,
+    })
+  }
+
   /** Records one stability signal (event-loop lag, stream pressure, closures, browser capture). */
   stability(kind: StabilityLogKind, fields: Record<string, unknown>): void {
     this.#write(kind, fields)
@@ -156,15 +189,23 @@ export class AppLog {
   }
 
   /**
-   * Records one client-reported entry. Beyond the per-run cap, entries are counted and
-   * a single `client-cap` marker is written. Returns whether the entry was logged.
+   * Records one client entry, with a resetting rate cap rather than permanent blindness
+   * after an error storm. Suppressed counts are included in the performance summary.
    */
   client(body: ClientLogRequestBody): boolean {
+    const now = this.#now()
+    if (now - this.#clientWindowStartedAt >= clientWindowMs) {
+      this.#clientWindowStartedAt = now
+      this.#clientEntries = 0
+      this.#clientCapReported = false
+    }
     if (this.#clientEntries >= appLogClientEntryCap) {
+      this.#clientSuppressed += 1
       if (!this.#clientCapReported) {
         this.#clientCapReported = true
         this.#write('client-cap', {
-          note: 'client entry cap reached; further entries suppressed this run',
+          note: 'client entry cap reached; further entries suppressed this minute',
+          windowMs: clientWindowMs,
         })
       }
       return false
@@ -173,15 +214,16 @@ export class AppLog {
     this.#write('client', {
       source: body.source,
       message: truncate(body.message, appLogMaxMessageLength),
+      ...(body.suppressed ? { suppressed: body.suppressed } : {}),
     })
     return true
   }
 
   #readPreviousRun(): AppLogPreviousRun | undefined {
-    if (!existsSync(this.#path)) return undefined
-    const handle = openSync(this.#path, 'r')
+    let handle: number | undefined
     try {
-      const size = statSync(this.#path).size
+      handle = openSync(this.#path, 'r')
+      const size = fstatSync(handle).size
       const start = Math.max(0, size - previousRunTailBytes)
       const buffer = Buffer.alloc(size - start)
       readSync(handle, buffer, 0, buffer.length, start)
@@ -189,15 +231,27 @@ export class AppLog {
     } catch {
       return undefined
     } finally {
-      closeSync(handle)
+      if (handle !== undefined) {
+        try {
+          closeSync(handle)
+        } catch {
+          // Even cleanup of an unreadable log must not prevent startup.
+        }
+      }
     }
   }
 
   #write(kind: string, fields: Record<string, unknown>): void {
+    const startedAt = performance.now()
+    this.#writes.count += 1
     try {
       appendFileSync(this.#path, `${JSON.stringify({ t: Date.now(), kind, ...fields })}\n`)
     } catch {
-      // Logging must never break the backend; a failed append is silently dropped.
+      this.#writes.failures += 1
+    } finally {
+      const durationMs = performance.now() - startedAt
+      this.#writes.totalMs += durationMs
+      this.#writes.maxMs = Math.max(this.#writes.maxMs, durationMs)
     }
   }
 }
