@@ -8,7 +8,10 @@ import { Markdown } from '../conversation/Markdown.tsx'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
 import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
-import { classifyWorkspaceFilePreview } from '../../../shared/file-preview.ts'
+import {
+  classifyWorkspaceFilePreview,
+  isRawMediaPreviewKind,
+} from '../../../shared/file-preview.ts'
 import { FilePreviewError, MediaFilePreview, SandboxedMarkupPreview } from './FilePreview.tsx'
 import { maxFilePaneShare, minFilePaneShare } from './file-pane-width.ts'
 import { parseGitDiff } from '../git/git-diff.ts'
@@ -165,7 +168,7 @@ export function FileContentPane({
           }))
           return
         }
-        const media = previewKind === 'image' || previewKind === 'pdf'
+        const media = isRawMediaPreviewKind(previewKind)
         const result = media
           ? await getWorkspaceFileRaw(workspacePath, path, controller.signal)
           : await getWorkspaceFile(workspacePath, path, controller.signal)
@@ -557,7 +560,7 @@ export function FileContentPane({
                 workspacePath={workspacePath}
               />
             )}
-            {(previewKind === 'image' || previewKind === 'pdf')
+            {isRawMediaPreviewKind(previewKind)
               ? activeFile?.url && (
                 <MediaFilePreview
                   kind={previewKind}

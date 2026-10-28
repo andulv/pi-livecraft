@@ -1,4 +1,5 @@
 import { openWorkspaceFile } from '../../api.ts'
+import type { RawMediaPreviewKind } from '../../../shared/file-preview.ts'
 
 /** Renders the active file's blob URL; the pane owns fetching and URL lifetime. */
 export function MediaFilePreview({
@@ -6,15 +7,35 @@ export function MediaFilePreview({
   path,
   url,
 }: {
-  kind: 'image' | 'pdf'
+  kind: RawMediaPreviewKind
   path: string
   url: string
 }) {
   const filename = path.split(/[\\/]/).at(-1) ?? path
   return (
-    <div aria-label={`${filename} preview`} className='file-content-media'>
+    <div aria-label={`${filename} ${kind} preview`} className={`file-content-media ${kind}`}>
       {kind === 'image'
         ? <img alt={filename} src={url} />
+        : kind === 'audio'
+        // Native controls keep seeking possible because the blob is complete in
+        // memory; an unsupported codec shows the element's own error state.
+        ? (
+          <audio
+            aria-label={`${filename} audio player`}
+            controls
+            preload='metadata'
+            src={url}
+          />
+        )
+        : kind === 'video'
+        ? (
+          <video
+            aria-label={`${filename} video player`}
+            controls
+            preload='metadata'
+            src={url}
+          />
+        )
         : (
           <iframe
             referrerPolicy='no-referrer'

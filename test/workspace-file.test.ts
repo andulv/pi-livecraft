@@ -40,6 +40,8 @@ test('refuses binary text reads and serves raw media only from the allow-list', 
     await writeFile(join(directory, 'blob.dat'), Buffer.from([0x61, 0x00, 0x62]))
     await writeFile(join(directory, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
     await writeFile(join(directory, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    await writeFile(join(directory, 'clip.mp3'), Buffer.from([0xff, 0xfb, 0x14]))
+    await writeFile(join(directory, 'demo.webm'), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
     await writeFile(join(outside, 'picture.png'), Buffer.from([0x89]))
 
     await assert.rejects(readWorkspaceFile(directory, 'blob.dat'), workspaceFileErrorWith(415))
@@ -54,6 +56,11 @@ test('refuses binary text reads and serves raw media only from the allow-list', 
     const png = await readWorkspaceRawFile(directory, 'logo.png')
     assert.equal(png.mimeType, 'image/png')
     assert.deepEqual([...png.bytes], [0x89, 0x50, 0x4e, 0x47])
+
+    // Audio and video are served from the same allow-list; the element decides
+    // playability, the route only fixes the MIME type.
+    assert.equal((await readWorkspaceRawFile(directory, 'clip.mp3')).mimeType, 'audio/mpeg')
+    assert.equal((await readWorkspaceRawFile(directory, 'demo.webm')).mimeType, 'video/webm')
   } finally {
     await rm(directory, { recursive: true, force: true })
     await rm(outside, { recursive: true, force: true })

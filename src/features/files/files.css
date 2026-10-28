@@ -409,6 +409,19 @@
   max-height: 100%;
   object-fit: contain;
 }
+/* Video keeps its own surface so letterboxing reads as media, not panel. */
+.file-content-media video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+/* Audio controls stay a compact bar instead of stretching across the pane. */
+.file-content-media audio {
+  width: 100%;
+  max-width: 520px;
+}
 .file-content-media iframe,
 .file-content-iframe {
   flex: 1;

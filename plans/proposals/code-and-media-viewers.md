@@ -1,6 +1,6 @@
 # Code and media viewer specification
 
-Status: **v1 implemented** — media viewers, sandboxed HTML/SVG preview, the raw route, and binary text rejection shipped (2026-10); the CodeMirror code surface, search, and LSP seams remain unimplemented.
+Status: **v1 implemented** — media viewers, sandboxed HTML/SVG preview, the raw route, and binary text rejection shipped (2026-10); audio, video, and the remaining browser-native image formats joined the same blob media path later the same month. The CodeMirror code surface, search, and LSP seams remain unimplemented: the pane still falls back to a plain text area, and the agreed first step for that surface is to reuse the conversation feature's lazily loaded Prism `CodeHighlighter` behind a files-local component, keeping CodeMirror as the later upgrade.
 
 ## Goal
 
@@ -304,7 +304,9 @@ Cache-Control: no-store
 X-Content-Type-Options: nosniff
 ```
 
-The endpoint is GET-only in v1. Range requests, audio, and video are deferred. Adding
+The endpoint is GET-only in v1. Range requests are deferred. Audio and video were
+later added to the same whole-file blob path, so a clip stays bounded by the 25 MiB
+limit and the browser element decides codec playability. Adding
 large streaming media later requires explicit `HEAD`/`Range` semantics and must not be
 silently approximated by loading the complete file into a browser blob.
 
