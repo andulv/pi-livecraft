@@ -1,6 +1,8 @@
 # Project trust UI specification
 
-Status: **proposed** — for review before implementation.
+Status: **proposed** — reviewed 2026-10-28; the Pi trust-API resolution question is
+settled by measurement and the running-process wording is corrected. Ready for
+implementation.
 
 ## Goal
 
@@ -81,8 +83,9 @@ they reduce or remove an authorization. Errors leave the previous UI state intac
 A successful change refreshes trust status for all visible workspaces because changing
 an entry can affect descendants. Show a notice:
 
-> Trust updated. Running Pi sessions keep their current resources; close and reopen a
-> session to apply the change.
+> Trust updated. It applies to Pi processes started after the change. Livecraft keeps
+> up to three live Pi processes per workspace and reassigns an idle one, so an existing
+> session can keep its current resources until its Pi process exits.
 
 Do not offer an automatic restart in this version. Closing an active session is an
 interruption boundary and existing manager restart protections do not apply to an
@@ -108,7 +111,8 @@ For each canonical workspace, return:
 1. the closest saved trust entry, including its path and boolean decision, when one
    exists;
 2. whether that entry is exact or inherited;
-3. Pi's global `defaultProjectTrust` value;
+3. Pi's global `defaultProjectTrust` value, read once per request rather than per
+   workspace;
 4. the effective RPC decision;
 5. whether Pi detects trust-gated project resources for the workspace.
 
@@ -118,10 +122,17 @@ Effective RPC trust is:
 - otherwise trusted only when `defaultProjectTrust` is `always`;
 - otherwise untrusted (`ask` and `never` both reject project resources in RPC mode).
 
-The backend must use Pi's trust implementation rather than reproduce ancestor matching
-or file locking. Pi publicly exports `ProjectTrustStore`,
-`hasTrustRequiringProjectResources`, and `SettingsManager` from
-`@earendil-works/pi-coding-agent`.
+Pi publicly exports `ProjectTrustStore` and `hasTrustRequiringProjectResources` from
+`@earendil-works/pi-coding-agent`. Verified against the installed 1.4.0 package:
+`ProjectTrustStore.get(cwd)` already applies closest-entry matching, and
+`ProjectTrustStore.getEntry(cwd)` returns the owning entry, so the tooltip source is the
+returned path and no ancestor walk is reimplemented. `ProjectTrustStore.set(cwd, null)`
+removes the exact entry, which is the inherited state.
+
+Pi's `SettingsManager` is deliberately **not** imported. `defaultProjectTrust` comes from
+the existing Pi settings reader in `server/features/pi-settings/pi-settings.ts`, which
+already parses the same global `settings.json`; a second Pi settings reader would split
+one ownership.
 
 ### Saved decisions
 
@@ -143,6 +154,12 @@ has no trust mutation or trust reload command.
 The indicator therefore describes the saved policy for the next Pi process, not a
 promise about the current process. This distinction is mandatory in the success notice
 and documentation.
+
+Reopening a session does not by itself apply the change. `docs/MANAGER-LIFECYCLE.md`
+records that the manager keeps three live Pi processes per canonical working directory
+and reassigns only an idle process that has been unused for more than three minutes. A
+reopened session can therefore land on a process that started before the trust change and
+keep its original resources. The notice must describe processes, not sessions.
 
 A possible later enhancement may add `ctx.isProjectTrusted()` to the existing session
 environment report. That would allow the UI to identify a live session whose startup
@@ -174,16 +191,16 @@ path, and returns one status per canonical path:
       "savedDecision": true,
       "savedPath": "/canonical/parent",
       "exact": false,
-      "defaultProjectTrust": "ask",
       "hasTrustRequiringResources": true
     }
-  ]
+  ],
+  "defaultProjectTrust": "ask"
 }
 ```
 
 `savedDecision` and `savedPath` are `null` when no saved entry applies. `exact` is
-`false` in that case. The request should be bounded to the small number of workspaces
-returned by project discovery; the implementation must define and test the limit.
+`false` in that case. The request is bounded to 32 unique paths, which covers every
+workspace one discovered project can contribute; the limit is validated and tested.
 
 ### Change an exact workspace decision
 
@@ -220,16 +237,24 @@ only the closest entry needed to explain the requested workspace.
 ### Pi package resolution decision
 
 Pi Livecraft currently launches a separately installed `pi` executable and does not
-list `@earendil-works/pi-coding-agent` as a local runtime dependency. Before
-implementation, choose and document how the backend imports the public trust APIs from
-the same Pi installation that Livecraft launches. The implementation must avoid a
+list `@earendil-works/pi-coding-agent` as a local runtime dependency. The implementation
+must choose and document how the backend imports the public trust APIs from the same Pi
+installation that Livecraft launches. The implementation must avoid a
 second package version whose trust behavior can diverge from the running executable.
 
-Preferred direction: extend the Pi installation resolver so it can identify the
-package root behind the selected launcher, then dynamically import the public exports
-from that package. If reliable same-installation resolution cannot be provided on all
-supported platforms, stop for review rather than parsing `trust.json` independently or
-silently adding a potentially divergent Pi dependency.
+Settled 2026-10-28. Resolution reuses the machinery already in `server/pi-launcher.ts`,
+whose Windows branch walks from a `pi.cmd` entry to the package root with
+`findPackageJSON` and `realpathSync`. A POSIX resolver does the same from the launcher
+command the manager would spawn, so the imported trust behavior and the launched
+executable cannot be different versions.
+
+The trust symbols are then loaded with
+`await import(pathToFileURL(<root>/dist/index.js))`.
+`dist/index.js` is the package's declared ESM entry, and importing it measures about
+1.9 s on this machine because it pulls `pi-tui`, `quickjs-wasi`, `undici`, and
+`photon-node`. Import it lazily on the first trust request and cache the module for the
+life of the backend process; it must not enter backend startup or the SSE path. A failed
+resolution or import is an unavailable state, never `trusted`.
 
 ## Security and failure handling
 
@@ -256,8 +281,12 @@ mutation as a sensitive local action even though Livecraft listens only on
 4. Add trust-status state and refresh behavior to `useWorkspaceSessions`.
 5. Add the workspace-row indicator, tooltip text, confirmation, menu actions, and
    notifications.
-6. Update the workspace feature README after the behavior ships.
-7. Visually verify the workspace list and menu in light and dark themes, at narrow and
+6. Fill the existing `projectTrusted` field of `PiSettingsSnapshot` from the new
+   capability, so the already-rendered untrusted banner in
+   `src/features/settings/PiSettings.tsx` stops being dead code. It shares the capability
+   result with the sidebar, and the banner keeps showing only an explicit `false`.
+7. Update the workspace feature README after the behavior ships.
+8. Visually verify the workspace list and menu in light and dark themes, at narrow and
    wide sidebar widths, with long branch names and all loading/error states.
 
 Expected implementation files:
@@ -272,8 +301,11 @@ Expected implementation files:
 - `src/features/workspace/WorkspaceSidebar.tsx`
 - `src/features/workspace/workspace.css`
 - `src/features/workspace/README.md`
-- `test/project-trust.test.ts` — new
-- `test/workspace-sidebar.test.ts`
+- `test/project-trust.test.ts` — new, constructing `ProjectTrustStore` against a
+  temporary agent directory so the suite never writes `~/.pi/agent/trust.json`
+- `test/workspace-sidebar.test.ts` — existing file, extended rather than replaced
+- `server/features/pi-settings/pi-settings.ts`, `shared/pi-settings.ts`,
+  `src/features/settings/PiSettings.tsx` — populate the existing `projectTrusted` field
 
 ## Acceptance criteria
 
@@ -282,10 +314,13 @@ Expected implementation files:
 - The user can write trusted, untrusted, and inherited states for the exact workspace.
 - Trusting requires an explicit warning and confirmation.
 - A mutation never closes or restarts a Pi process.
-- The UI clearly says that running sessions retain their current resources.
+- The UI clearly says that already-started Pi processes retain their current resources,
+  including the manager's idle-process reuse that survives a session reopen.
 - Status refresh covers all visible workspaces after a mutation.
 - Backend code uses Pi's lock-safe public trust behavior from the same installation as
-  the launched Pi process.
+  the launched Pi process, imported lazily and cached.
+- The Pi settings tab reports the same trust state as the sidebar instead of leaving
+  `projectTrusted` unset.
 - Invalid input and unavailable or malformed configuration fail closed and surface an
   actionable error.
 - The indicator and actions remain usable with long names, narrow sidebar widths,
