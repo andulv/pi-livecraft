@@ -17,12 +17,14 @@ That matters here specifically. You cannot see the SVG you produced. With auto-l
 reladraw --help
 ```
 
-If that fails, `npx reladraw` works without installing, and `npm install -g reladraw` installs the command.
+If that fails, the diagram is still valid to write and the viewer will render it
+once the tool is there; tell the user to run `npm install -g reladraw`. Do not
+install packages or fetch anything yourself.
 
 ## The loop
 
 1. Write a `.reladraw` file.
-2. `reladraw diagram.reladraw -o diagram.svg` (`-o -` writes to stdout; the default output path is the input with `.svg` in place of its extension).
+2. `reladraw diagram.reladraw -o - > /dev/null` to check it renders (`-o -` writes to stdout; `> /dev/null` discards it). Write an `.svg` file only when the user asks for one.
 3. If it fails, the error names the statement and what is wrong with it. Fix and re-run.
 4. Re-read your own source to confirm the picture says what you meant.
 
@@ -235,11 +237,7 @@ node aside "The worker shares the database / but takes no HTTP traffic." (wrap: 
 
 You are running inside Pi Livecraft: the viewer pane renders any `.reladraw`
 file in the workspace on demand, so the human reads your diagram by opening the
-file — no rendered `.svg` needs to live beside it. Write the file, check it
-renders, and name it in your reply.
-
-To check that a file renders (and to read the error when it does not), render
-to standard output and discard it: `reladraw diagram.reladraw -o - > /dev/null`.
+file. Write the file, check it renders, and name it in your reply.
 
 ## Reference
 
