@@ -30,6 +30,7 @@ import type {
   QuotaSnapshot,
   RecentSession,
   DiagnosticsSnapshot,
+  RenderedDiagram,
   SessionEnvironmentSnapshot,
   SessionSnapshot,
   SessionSnapshotDelta,
@@ -355,6 +356,21 @@ export async function getWorkspaceFileRaw(
     throw new Error(message)
   }
   return response.blob()
+}
+
+/**
+ * Fetches the rendered SVG for a workspace `.reladraw` file. The spawn it can
+ * trigger is attributed to `files:diagram-preview` in the operation ledger.
+ */
+export async function getWorkspaceDiagram(
+  cwd: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<RenderedDiagram> {
+  return request<RenderedDiagram>(
+    `/api/files/diagram?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}`,
+    { headers: causeHeaders('files:diagram-preview'), signal },
+  )
 }
 
 export async function getWorkspaceFilePath(

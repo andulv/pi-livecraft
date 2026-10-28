@@ -160,6 +160,12 @@ export interface WorkspaceFileListing {
   path: string
 }
 
+/** A `.reladraw` file rendered to standalone SVG text by the diagram feature. */
+export interface RenderedDiagram {
+  path: string
+  svg: string
+}
+
 export interface ManagerRuntimeIdentity {
   instanceId: string
   startedAt: string
@@ -427,6 +433,7 @@ export type OperationKind =
   | 'pi-rpc'
   | 'pi-process'
   | 'project-map'
+  | 'diagram'
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {

@@ -76,6 +76,7 @@ import {
   resolveWorkspaceFilePath,
   WorkspaceFileError,
 } from './workspace-file.ts'
+import { DiagramRenderError, renderWorkspaceDiagram } from './features/diagram/render.ts'
 import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session-snapshot.ts'
 import { SessionHistoryCache } from './session-history.ts'
 import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-requests.ts'
@@ -633,6 +634,20 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       response.end(file.bytes)
     } catch (error) {
       if (error instanceof WorkspaceFileError) throw new HttpError(error.status, error.message)
+      throw error
+    }
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/files/diagram') {
+    const cwd = await resolveWorkingDirectory(url.searchParams.get('cwd') ?? '~/.pi')
+    const path = url.searchParams.get('path')
+    if (!path) throw new HttpError(400, 'File path is required')
+    try {
+      sendJson(response, 200, await renderWorkspaceDiagram(cwd, path))
+    } catch (error) {
+      if (error instanceof WorkspaceFileError || error instanceof DiagramRenderError)
+        throw new HttpError(error.status, error.message)
       throw error
     }
     return

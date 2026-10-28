@@ -4,6 +4,7 @@ This directory contains local product capabilities used by `server/backend.ts`. 
 
 - [`app-log/`](/server/features/app-log/README.md) owns the persistent JSONL app log for post-hoc stability analysis and the client error reporting endpoint contract.
 - [`browser/`](/server/features/browser/README.md) owns workspace-scoped livecast Chrome instances and their CDP endpoints for agent tooling.
+- [`diagram/`](/server/features/diagram/README.md) renders workspace `.reladraw` diagrams to SVG for the file viewer.
 - [`extension-settings/`](/server/features/extension-settings/README.md) reads and writes the settings document that Pi extensions publish to Pi's agent directory.
 - [`git/`](/server/features/git/README.md) reads and mutates the selected repository.
 - [`pi-settings/`](/server/features/pi-settings/README.md) reads and writes Pi's own global and project `settings.json` files, shared with the `pi` command line.

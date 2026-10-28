@@ -7,7 +7,7 @@ import {
 import { Markdown } from '../conversation/Markdown.tsx'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
-import { getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
+import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
 import { classifyWorkspaceFilePreview } from '../../../shared/file-preview.ts'
 import { FilePreviewError, MediaFilePreview, SandboxedMarkupPreview } from './FilePreview.tsx'
 import { maxFilePaneShare, minFilePaneShare } from './file-pane-width.ts'
@@ -17,9 +17,17 @@ import type { GitDiffTab } from '../workspace/workspace-viewer-state.ts'
 interface FileState {
   path: string | null
   content: string | null
+  /** Server-rendered SVG for `.reladraw` files; null for every other kind. */
+  rendered: string | null
   url: string | null
   error: string | null
   loading: boolean
+  /** The displayed content predates the latest failed read of this file. */
+  stale: boolean
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
 }
 
 /** Preview-zoom bounds and step, in percent of natural size. */
@@ -96,9 +104,11 @@ export function FileContentPane({
   const [file, setFile] = useState<FileState>({
     path: null,
     content: null,
+    rendered: null,
     url: null,
     error: null,
     loading: false,
+    stale: false,
   })
   const [reload, setReload] = useState(0)
   const [rawByPath, setRawByPath] = useState<Record<string, boolean>>({})
@@ -116,14 +126,45 @@ export function FileContentPane({
     setFile((current) => ({
       path: activePath,
       content: current.path === activePath ? current.content : null,
+      rendered: current.path === activePath ? current.rendered : null,
       url: current.path === activePath ? current.url : null,
       error: null,
       loading: activePath !== null,
+      stale: false,
     }))
     if (!activePath) return
     const path = activePath
     void (async () => {
       try {
+        if (previewKind === 'diagram') {
+          // A diagram needs both its source text and the rendered SVG, and either
+          // read can fail alone, so keep whichever succeeded; the render error is
+          // preferred because it names the statement that is wrong.
+          const [text, diagram] = await Promise.allSettled([
+            getWorkspaceFile(workspacePath, path, controller.signal),
+            getWorkspaceDiagram(workspacePath, path, controller.signal),
+          ])
+          if (controller.signal.aborted) return
+          // Either read can fail alone: keep whichever succeeded, and keep the
+          // previous render across a failed refresh like every other kind does.
+          // The render error is preferred because it names the statement that
+          // is wrong.
+          setFile((current) => ({
+            path,
+            content: text.status === 'fulfilled' ? text.value.content : current.content,
+            rendered: diagram.status === 'fulfilled' ? diagram.value.svg : current.rendered,
+            url: null,
+            error: diagram.status === 'rejected'
+              ? messageOf(diagram.reason)
+              : text.status === 'rejected'
+              ? messageOf(text.reason)
+              : null,
+            loading: false,
+            stale: (text.status === 'rejected' && current.content !== null)
+              || (diagram.status === 'rejected' && current.rendered !== null),
+          }))
+          return
+        }
         const media = previewKind === 'image' || previewKind === 'pdf'
         const result = media
           ? await getWorkspaceFileRaw(workspacePath, path, controller.signal)
@@ -132,9 +173,11 @@ export function FileContentPane({
         setFile({
           path,
           content: result instanceof Blob ? null : result.content,
+          rendered: null,
           url: result instanceof Blob ? URL.createObjectURL(result) : null,
           error: null,
           loading: false,
+          stale: false,
         })
       } catch (cause) {
         if (!controller.signal.aborted)
@@ -142,6 +185,7 @@ export function FileContentPane({
             ...current,
             error: cause instanceof Error ? cause.message : String(cause),
             loading: false,
+            stale: current.content !== null || current.url !== null,
           }))
       }
     })()
@@ -156,8 +200,15 @@ export function FileContentPane({
   const activeFile = activePath && file.path === activePath ? file : undefined
   const activeGitDiff = gitDiffTabs.find((tab) => tab.id === activeGitDiffId)
   // HTML defaults to source: rendering project HTML without its scripts and
-  // relative assets is intentionally incomplete. SVG defaults to preview.
+  // relative assets is intentionally incomplete. SVG and diagrams default to
+  // preview.
   const viewRaw = activePath ? (rawByPath[activePath] ?? previewKind === 'html') : false
+  // Kinds with a header toggle between a rendered view and the source text,
+  // and markup kinds whose rendered view the zoom controls scale.
+  const togglesRenderedView = previewKind === 'markdown' || previewKind === 'html'
+    || previewKind === 'svg' || previewKind === 'diagram'
+  const zoomsRenderedView = previewKind === 'html' || previewKind === 'svg'
+    || previewKind === 'diagram'
   const zoomPercent = activePath ? (zoomByPath[activePath] ?? 100) : 100
   // While the percent field is focused it holds the text being typed; on commit
   // it clears and the field falls back to the effective level.
@@ -411,7 +462,7 @@ export function FileContentPane({
           <div className='file-content'>
             <div className='file-content-header file-preview-header'>
               <span title={activePath}>{activePath}</span>
-              {(previewKind === 'markdown' || previewKind === 'html' || previewKind === 'svg') && (
+              {togglesRenderedView && (
                 <div
                   aria-label={previewKind === 'markdown' ? 'Markdown display' : 'Markup display'}
                   className='file-view-toggle'
@@ -433,7 +484,7 @@ export function FileContentPane({
                   </button>
                 </div>
               )}
-              {(previewKind === 'html' || previewKind === 'svg') && !viewRaw && (
+              {zoomsRenderedView && !viewRaw && (
                 <div aria-label='Preview zoom' className='file-zoom' role='group'>
                   <button
                     aria-label='Zoom out'
@@ -499,7 +550,7 @@ export function FileContentPane({
             )}
             {activeFile?.error && (
               <FilePreviewError
-                message={activeFile.content !== null || activeFile.url
+                message={activeFile.stale
                   ? `Refresh failed; displayed content may be outdated. ${activeFile.error}`
                   : activeFile.error}
                 path={activePath}
@@ -522,6 +573,25 @@ export function FileContentPane({
                         <Markdown renderFrontmatter>{activeFile.content}</Markdown>
                       </div>
                     )
+                    : previewKind === 'diagram'
+                    ? activeFile.rendered !== null
+                      ? (
+                        <SandboxedMarkupPreview
+                          content={activeFile.rendered}
+                          path={activePath}
+                          zoomPercent={zoomPercent}
+                        />
+                      )
+                      : (
+                        // Rendering failed; the error above carries the renderer's
+                        // message, and the source shows the statement it names.
+                        <textarea
+                          aria-label={activePath}
+                          readOnly
+                          spellCheck={false}
+                          value={activeFile.content}
+                        />
+                      )
                     : (
                       <SandboxedMarkupPreview
                         content={activeFile.content}
