@@ -5,7 +5,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 ## Conversation loop
 
 - `workspace/` selects directories and creates, reopens, or switches sessions. See [workspace and sessions](/src/features/workspace/README.md).
-- `files/` browses the selected workspace's files and previews them beside the conversation, rendering Markdown through the shared conversation renderer. See [workspace files](/src/features/files/README.md).
+- `files/` browses the selected workspace's files and previews them beside the conversation, rendering Markdown through the shared conversation renderer; its tree also adds folders as sidebar tabs. See [workspace files](/src/features/files/README.md).
 - `browser/` renders automatically started, workspace-scoped CDP browser livecasts in the viewer pane. See [browser](/src/features/browser/README.md).
 - `terminal/` renders the workspace-scoped embedded shell in a viewer-pane Terminal tab, with ordered input forwarding and resumable output. See [terminal](/src/features/terminal/README.md).
 - `composer/` prepares prompts, images, slash commands, and per-session drafts. See [composer](/src/features/composer/README.md).

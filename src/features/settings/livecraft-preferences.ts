@@ -86,6 +86,12 @@ export const livecraftPreferences: LivecraftPreference[] = [
     section: 'layout',
   },
   {
+    key: 'pi-livecraft.workspace-folder-tabs',
+    label: 'Sidebar folder tabs',
+    description: 'Folders added as sidebar tabs per workspace.',
+    section: 'layout',
+  },
+  {
     key: 'pi-livecraft.workspace-viewer-state',
     label: 'Workspace viewer tabs',
     description: 'Open file tabs, active view, and browser/terminal state per workspace.',

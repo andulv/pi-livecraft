@@ -16,15 +16,21 @@ import {
 } from './file-tree-data.ts'
 
 const PinFileContext = createContext<(path: string) => void>(() => {})
+const AddFolderContext = createContext<((path: string) => void) | null>(null)
 
 export function FileExplorer({
   workspacePath,
+  rootPath = '',
   onOpenFile,
   onPinFile,
+  onAddFolder,
 }: {
   workspacePath: string
+  /** Workspace-relative directory this explorer is rooted at; `''` is the workspace root. */
+  rootPath?: string
   onOpenFile: (path: string) => void
   onPinFile: (path: string) => void
+  onAddFolder?: (path: string) => void
 }) {
   const [directories, setDirectories] = useState<Record<string, DirectoryState>>({})
   const [filter, setFilter] = useState('')
@@ -54,16 +60,16 @@ export function FileExplorer({
     let cancelled = false
     pendingDirectories.current.clear()
     setFilter('')
-    setDirectories({ '': { entries: [], loading: true, error: null } })
-    void listWorkspaceFiles(workspacePath, '')
+    setDirectories({ [rootPath]: { entries: [], loading: true, error: null } })
+    void listWorkspaceFiles(workspacePath, rootPath)
       .then((listing) => {
         if (!cancelled)
-          setDirectories({ '': { entries: listing.entries, loading: false, error: null } })
+          setDirectories({ [rootPath]: { entries: listing.entries, loading: false, error: null } })
       })
       .catch((cause) => {
         if (!cancelled) {
           setDirectories({
-            '': {
+            [rootPath]: {
               entries: [],
               loading: false,
               error: cause instanceof Error ? cause.message : String(cause),
@@ -74,7 +80,7 @@ export function FileExplorer({
     return () => {
       cancelled = true
     }
-  }, [workspacePath])
+  }, [workspacePath, rootPath])
 
   async function loadDirectory(path: string): Promise<void> {
     const requestKey = `${workspacePath}\0${path}`
@@ -154,7 +160,7 @@ export function FileExplorer({
   }
 
   const normalizedFilter = filter.trim().toLocaleLowerCase()
-  const root = directories['']
+  const root = directories[rootPath]
   const nodes = useMemo(
     () => buildFileTree(root?.entries ?? [], directories, normalizedFilter),
     [directories, normalizedFilter, root?.entries],
@@ -208,26 +214,28 @@ export function FileExplorer({
         )}
         {!root?.loading && !root?.error && treeHeight > 0 && (
           <PinFileContext.Provider value={onPinFile}>
-            <Tree<ExplorerNode>
-              aria-label='Workspace files'
-              data={nodes}
-              disableDrag
-              disableDrop
-              disableEdit
-              disableMultiSelection
-              disableSelect={isStatusNode}
-              height={treeHeight}
-              indent={13}
-              onActivate={activateNode}
-              onToggle={loadOnExpand}
-              openByDefault={false}
-              ref={treeRef}
-              renderRow={FileTreeRowContainer}
-              rowHeight={27}
-              width='100%'
-            >
-              {FileTreeRow}
-            </Tree>
+            <AddFolderContext.Provider value={onAddFolder ?? null}>
+              <Tree<ExplorerNode>
+                aria-label='Workspace files'
+                data={nodes}
+                disableDrag
+                disableDrop
+                disableEdit
+                disableMultiSelection
+                disableSelect={isStatusNode}
+                height={treeHeight}
+                indent={13}
+                onActivate={activateNode}
+                onToggle={loadOnExpand}
+                openByDefault={false}
+                ref={treeRef}
+                renderRow={FileTreeRowContainer}
+                rowHeight={27}
+                width='100%'
+              >
+                {FileTreeRow}
+              </Tree>
+            </AddFolderContext.Provider>
           </PinFileContext.Provider>
         )}
       </div>
@@ -256,6 +264,7 @@ function FileTreeRowContainer({ node, attrs, innerRef, children }: RowRendererPr
 
 function FileTreeRow({ node, style }: NodeRendererProps<ExplorerNode>) {
   const onPinFile = useContext(PinFileContext)
+  const onAddFolder = useContext(AddFolderContext)
   const { kind, name, path } = node.data
   const directory = kind === 'directory'
 
@@ -275,6 +284,20 @@ function FileTreeRow({ node, style }: NodeRendererProps<ExplorerNode>) {
         {directory ? (node.isOpen ? '▾' : '▸') : kind === 'file' ? fileIcon(name) : ''}
       </span>
       <span>{name}</span>
+      {directory && onAddFolder && (
+        <button
+          aria-label={`Add ${name} as a sidebar folder tab`}
+          className='file-tree-add'
+          onClick={(event) => {
+            event.stopPropagation()
+            onAddFolder(path)
+          }}
+          title='Add folder to sidebar'
+          type='button'
+        >
+          +
+        </button>
+      )}
     </div>
   )
 }

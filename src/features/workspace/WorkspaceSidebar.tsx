@@ -27,6 +27,15 @@ import type {
 import { resolvePinnedSessions } from './pinned-sessions.ts'
 import { PinnedSessionList } from './PinnedSessionList.tsx'
 import type { Project } from './projects.ts'
+import {
+  addFolderTab,
+  FOLDER_TABS_STORAGE_KEY,
+  readPersistedFolderTabs,
+  removeFolderTab,
+  writePersistedFolderTabs,
+  type FolderTab,
+} from './folder-tabs.ts'
+import { FolderTabPanel } from '../plans/FolderTabPanel.tsx'
 import { sessionIndicator } from './session-indicator.ts'
 import { SessionStatusIndicator } from './SessionStatusIndicator.tsx'
 import { sidebarSessions, type SessionActionTarget } from './sidebar-sessions.ts'
@@ -41,7 +50,13 @@ interface ContextMenuState {
   y: number
 }
 
-type WorkspacePanel = 'sessions' | 'files' | 'git'
+type WorkspacePanel = 'sessions' | 'files' | 'git' | `folder:${string}`
+
+function isPlainWorkspacePanel(
+  value: string,
+): value is Exclude<WorkspacePanel, `folder:${string}`> {
+  return value === 'sessions' || value === 'files' || value === 'git'
+}
 
 interface WorkspaceSidebarProps {
   archivedSessionPaths: readonly string[]
@@ -149,11 +164,41 @@ export function WorkspaceSidebar({
   const [startingNewSession, setStartingNewSession] = useState(false)
   const [openWorkspacePanel, setOpenWorkspacePanel] = useState<WorkspacePanel>('sessions')
   const [filesWorkspace, setFilesWorkspace] = useState<string | null>(null)
+  const [folderTabs, setFolderTabs] = useState<FolderTab[]>([])
   useEffect(() => {
     setFilesWorkspace((previous) =>
       openWorkspacePanel === 'files' ? workspacePath : previous === workspacePath ? previous : null
     )
   }, [openWorkspacePanel, workspacePath])
+  useEffect(() => {
+    // Folder tabs are per workspace; a stored panel for another workspace falls back to sessions.
+    setOpenWorkspacePanel((current) => isPlainWorkspacePanel(current) ? current : 'sessions')
+    setFolderTabs(
+      readPersistedFolderTabs(window.localStorage.getItem(FOLDER_TABS_STORAGE_KEY))[workspacePath]
+        ?? [],
+    )
+  }, [workspacePath])
+  const updateFolderTabs = (update: (tabs: FolderTab[]) => FolderTab[] | null): void => {
+    setFolderTabs((current) => {
+      const next = update(current)
+      if (next === null) return current
+      const stored = readPersistedFolderTabs(window.localStorage.getItem(FOLDER_TABS_STORAGE_KEY))
+      stored[workspacePath] = next
+      window.localStorage.setItem(FOLDER_TABS_STORAGE_KEY, writePersistedFolderTabs(stored))
+      return next
+    })
+  }
+  const addFolder = (path: string): void => {
+    updateFolderTabs((tabs) => addFolderTab(tabs, path))
+    setOpenWorkspacePanel(`folder:${path}`)
+  }
+  const closeFolder = (path: string): void => {
+    updateFolderTabs((tabs) => removeFolderTab(tabs, path))
+    setOpenWorkspacePanel((current) => current === `folder:${path}` ? 'files' : current)
+  }
+  const activeFolderPath = openWorkspacePanel.startsWith('folder:')
+    ? openWorkspacePanel.slice('folder:'.length)
+    : null
   const selectedSessionRef = useRef<HTMLButtonElement>(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)
   const contextMenuTriggerRef = useRef<HTMLButtonElement>(null)
@@ -437,6 +482,20 @@ export function WorkspaceSidebar({
           >
             Files
           </button>
+          {folderTabs.map((tab) => (
+            <button
+              aria-controls={`workspace-folder-panel-${tab.path}`}
+              aria-selected={openWorkspacePanel === `folder:${tab.path}`}
+              id={`workspace-folder-tab-${tab.path}`}
+              key={tab.path}
+              onClick={() => setOpenWorkspacePanel(`folder:${tab.path}`)}
+              role='tab'
+              title={tab.path}
+              type='button'
+            >
+              {tab.label}
+            </button>
+          ))}
           <button
             aria-controls='workspace-git-panel'
             aria-selected={openWorkspacePanel === 'git'}
@@ -651,8 +710,25 @@ export function WorkspaceSidebar({
         >
           <FileExplorer
             key={workspacePath}
+            onAddFolder={addFolder}
             onOpenFile={onOpenFile}
             onPinFile={onPinFile}
+            workspacePath={workspacePath}
+          />
+        </section>
+      )}
+      {activeFolderPath !== null && (
+        <section
+          aria-labelledby={`workspace-folder-tab-${activeFolderPath}`}
+          className='workspace-view-panel'
+          id={`workspace-folder-panel-${activeFolderPath}`}
+          role='tabpanel'
+        >
+          <FolderTabPanel
+            onClose={() => closeFolder(activeFolderPath)}
+            onOpenFile={onOpenFile}
+            onPinFile={onPinFile}
+            path={activeFolderPath}
             workspacePath={workspacePath}
           />
         </section>

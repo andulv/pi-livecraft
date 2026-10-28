@@ -25,6 +25,7 @@ import type {
   GitWorktreeDeletion,
   JsonObject,
   ManagerEvent,
+  PlanBundle,
   PromptTemplate,
   PiProcessSnapshot,
   QuotaSnapshot,
@@ -313,6 +314,13 @@ export async function listWorkspaceFiles(
 ): Promise<WorkspaceFileListing> {
   return request<WorkspaceFileListing>(
     `/api/files/list?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}`,
+  )
+}
+
+/** Reads one plan folder's status summary, or `null` when the folder is not a plan folder. */
+export async function getPlan(cwd: string, path: string): Promise<PlanBundle | null> {
+  return request<PlanBundle | null>(
+    `/api/plans?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}`,
   )
 }
 

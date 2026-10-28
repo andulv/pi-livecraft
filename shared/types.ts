@@ -160,6 +160,37 @@ export interface WorkspaceFileListing {
   path: string
 }
 
+/** One plan document (`planNNN-spec.md`, `planNNN-implementation.md`, …) inside a plan folder. */
+export interface PlanDoc {
+  path: string
+  name: string
+  kind: 'spec' | 'implementation' | 'prompt' | 'plan' | 'other'
+  description?: string
+  status?: string
+  updated?: string
+}
+
+/** One task file (`tasks/taskNNN-MM-*.md`) inside a plan folder. */
+export interface PlanTask {
+  path: string
+  name: string
+  status?: string
+  updated?: string
+}
+
+/** Status and file inventory of ONE catherder plan folder, from its documents' frontmatter. */
+export interface PlanBundle {
+  path: string
+  number?: number
+  title: string
+  status?: string
+  updated?: string
+  doneCount: number
+  totalTasks: number
+  docs: PlanDoc[]
+  tasks: PlanTask[]
+}
+
 /** A `.reladraw` file rendered to standalone SVG text by the diagram feature. */
 export interface RenderedDiagram {
   path: string
