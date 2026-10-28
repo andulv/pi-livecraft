@@ -3,7 +3,7 @@ import test from 'node:test'
 import {
   canHighlightFile,
   maxHighlightedCharacters,
-} from '../src/features/conversation/file-preview.ts'
+} from '../src/features/conversation/code-highlight-budget.ts'
 
 test('skips syntax highlighting above 50,000 characters', () => {
   assert.equal(canHighlightFile('a'.repeat(maxHighlightedCharacters)), true)

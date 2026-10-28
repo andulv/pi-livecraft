@@ -10,6 +10,7 @@ import { TerminalView } from '../terminal/TerminalView.tsx'
 import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
 import {
   classifyWorkspaceFilePreview,
+  hasRenderedPreview,
   isRawMediaPreviewKind,
 } from '../../../shared/file-preview.ts'
 import { FilePreviewError, MediaFilePreview, SandboxedMarkupPreview } from './FilePreview.tsx'
@@ -208,8 +209,7 @@ export function FileContentPane({
   const viewRaw = activePath ? (rawByPath[activePath] ?? previewKind === 'html') : false
   // Kinds with a header toggle between a rendered view and the source text,
   // and markup kinds whose rendered view the zoom controls scale.
-  const togglesRenderedView = previewKind === 'markdown' || previewKind === 'html'
-    || previewKind === 'svg' || previewKind === 'diagram'
+  const togglesRenderedView = hasRenderedPreview(previewKind)
   const zoomsRenderedView = previewKind === 'html' || previewKind === 'svg'
     || previewKind === 'diagram'
   const zoomPercent = activePath ? (zoomByPath[activePath] ?? 100) : 100
@@ -569,7 +569,7 @@ export function FileContentPane({
                 />
               )
               : activeFile && activeFile.content !== null
-                && (previewKind !== 'text' && !viewRaw
+                && (hasRenderedPreview(previewKind) && !viewRaw
                   ? previewKind === 'markdown'
                     ? (
                       <div className='file-content-markdown'>
@@ -681,7 +681,7 @@ function GitDiffView({ after, afterAvailable, before, beforeAvailable, diff, pat
 
 /** Renders a version through the same content dispatch point used by future viewers. */
 function FileVersionView({ content, path }: { content: string; path: string }) {
-  const isMarkdown = /\.(md|markdown)$/i.test(path)
+  const isMarkdown = classifyWorkspaceFilePreview(path) === 'markdown'
   return isMarkdown
     ? (
       <div className='file-content-markdown'>

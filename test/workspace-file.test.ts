@@ -42,12 +42,15 @@ test('refuses binary text reads and serves raw media only from the allow-list', 
     await writeFile(join(directory, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     await writeFile(join(directory, 'clip.mp3'), Buffer.from([0xff, 0xfb, 0x14]))
     await writeFile(join(directory, 'demo.webm'), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+    await writeFile(join(directory, 'table.csv'), 'name,note\nAda,ok')
     await writeFile(join(outside, 'picture.png'), Buffer.from([0x89]))
 
     await assert.rejects(readWorkspaceFile(directory, 'blob.dat'), workspaceFileErrorWith(415))
     // SVG deliberately stays off the raw route: it is previewed as sandboxed text.
     await assert.rejects(readWorkspaceRawFile(directory, 'icon.svg'), workspaceFileErrorWith(415))
     await assert.rejects(readWorkspaceRawFile(directory, 'notes.txt'), workspaceFileErrorWith(415))
+    // Classified kinds stay on the text endpoint; only media bytes are served raw.
+    await assert.rejects(readWorkspaceRawFile(directory, 'table.csv'), workspaceFileErrorWith(415))
     await assert.rejects(
       readWorkspaceRawFile(directory, `../${basename(outside)}/picture.png`),
       workspaceFileErrorWith(403),

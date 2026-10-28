@@ -1,4 +1,9 @@
 import { diffWords } from 'diff'
+import {
+  classifyWorkspaceFilePreview,
+  codeLanguageFor,
+  type CodeLanguage,
+} from '../../../shared/file-preview.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import { toolCallPresentations } from './tool-call-presentations/index.ts'
 import { positiveInteger, type ToolCallPresentation } from './tool-call-presentations/shared.ts'
@@ -8,7 +13,7 @@ export { truncateToolText } from './tool-call-presentations/shared.ts'
 
 export interface ReadContentDisplay {
   kind: 'code' | 'csv' | 'html' | 'markdown' | 'svg' | 'text'
-  language?: string
+  language?: CodeLanguage
 }
 
 export interface ToolEditChange {
@@ -421,35 +426,23 @@ export function readStartingLineNumber(args: unknown): number {
   return positiveInteger(args.offset) ?? 1
 }
 
-/** Determines file rendering from its path extension. */
+/**
+ * Determines file rendering from the shared classifier. Formats the tool card
+ * cannot show — diagrams and raw media — keep the plain text display, and only
+ * `code` carries a language because that is the only kind the card highlights
+ * directly.
+ */
 export function readContentDisplay(args: unknown): ReadContentDisplay {
   const path = toolFilePath(args)
   if (!path) return { kind: 'text' }
 
-  const extension = path.match(/\.([^./]+)$/)?.[1]?.toLowerCase()
-  if (extension === 'csv') return { kind: 'csv' }
-  if (extension === 'md' || extension === 'markdown') return { kind: 'markdown' }
-  if (extension === 'htm' || extension === 'html') return { kind: 'html' }
-  if (extension === 'svg') return { kind: 'svg' }
-
-  const language = extension ? languageByExtension[extension] : undefined
-  return language ? { kind: 'code', language } : { kind: 'text' }
-}
-
-const languageByExtension: Record<string, string> = {
-  bash: 'bash',
-  cjs: 'javascript',
-  cs: 'csharp',
-  css: 'css',
-  fish: 'bash',
-  htm: 'markup',
-  html: 'markup',
-  js: 'javascript',
-  json: 'json',
-  jsx: 'javascript',
-  mjs: 'javascript',
-  sh: 'bash',
-  ts: 'typescript',
-  tsx: 'typescript',
-  zsh: 'bash',
+  const kind = classifyWorkspaceFilePreview(path)
+  if (kind === 'csv' || kind === 'markdown' || kind === 'html' || kind === 'svg') {
+    return { kind }
+  }
+  if (kind === 'code') {
+    const language = codeLanguageFor(path)
+    return language ? { kind: 'code', language } : { kind: 'text' }
+  }
+  return { kind: 'text' }
 }

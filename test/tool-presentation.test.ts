@@ -104,6 +104,7 @@ test('detects CSV, Markdown, HTML and supported code formats read from the repos
     kind: 'code',
     language: 'csharp',
   })
+  assert.deepEqual(readContentDisplay({ path: 'feed.xml' }), { kind: 'code', language: 'markup' })
   assert.deepEqual(readContentDisplay({ path: 'notes.txt' }), { kind: 'text' })
   assert.deepEqual(readContentDisplay({}), { kind: 'text' })
 })

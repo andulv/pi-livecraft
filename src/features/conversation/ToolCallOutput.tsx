@@ -7,7 +7,8 @@ import {
   useState,
   type CSSProperties,
 } from 'react'
-import { canHighlightFile } from './file-preview.ts'
+import { canHighlightFile } from './code-highlight-budget.ts'
+import { codeLanguageFor } from '../../../shared/file-preview.ts'
 import { Markdown } from './Markdown.tsx'
 import { csvSourcePreview, parseCsvPreview, type CsvPreview } from './csv-preview.ts'
 import { ToolCallEditDiff } from './ToolCallEditDiff.tsx'
@@ -250,10 +251,14 @@ export function ToolCallContent({
   const rawContentDisplay = call.name === 'read' || call.name === 'write'
     ? readContentDisplay(call.args)
     : { kind: 'text' as const }
-  const display = rawContentDisplay.kind === 'html' || rawContentDisplay.kind === 'svg'
-    ? ({ kind: 'code' as const, language: 'markup' })
-    : rawContentDisplay.kind === 'markdown'
-    ? ({ kind: 'code' as const, language: 'markdown' })
+  // A rendered kind still shows its own source here, highlighted with that
+  // format's language from the shared classifier.
+  const sourceLanguage = rawContentDisplay.kind === 'html' || rawContentDisplay.kind === 'svg'
+      || rawContentDisplay.kind === 'markdown'
+    ? codeLanguageFor(toolFilePath(call.args) ?? '')
+    : null
+  const display = sourceLanguage
+    ? { kind: 'code' as const, language: sourceLanguage }
     : rawContentDisplay
   if (rawContentDisplay.kind === 'csv')
     return <CsvSourceContent content={content} onCollapse={onCollapse} />

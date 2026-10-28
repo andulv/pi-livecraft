@@ -1,31 +1,11 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { codeLanguageForName } from '../../../shared/file-preview.ts'
 import { CopyablePre } from './CodeBlock.tsx'
 import { parseMarkdownFrontmatter } from './markdown-frontmatter.ts'
 
 const LazyCodeHighlighter = lazy(() => import('./CodeHighlighter'))
-const languageAliases: Record<string, string> = {
-  cs: 'csharp',
-  html: 'markup',
-  js: 'javascript',
-  md: 'markdown',
-  sh: 'bash',
-  shell: 'bash',
-  ts: 'typescript',
-  xml: 'markup',
-  zsh: 'bash',
-}
-const highlightedLanguages = new Set([
-  'bash',
-  'csharp',
-  'css',
-  'javascript',
-  'json',
-  'markdown',
-  'markup',
-  'typescript',
-])
 
 /** Defers syntax highlighting until a fenced block approaches the viewport. */
 function MarkdownCode({
@@ -37,9 +17,9 @@ function MarkdownCode({
 }) {
   const ref = useRef<HTMLElement>(null)
   const [isNearViewport, setIsNearViewport] = useState(false)
-  const rawLanguage = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')?.[1]?.toLowerCase()
-  const language = rawLanguage ? languageAliases[rawLanguage] ?? rawLanguage : undefined
-  const canHighlight = Boolean(language && highlightedLanguages.has(language))
+  const fenceName = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')?.[1]
+  const language = fenceName ? codeLanguageForName(fenceName) : null
+  const canHighlight = language !== null
 
   useEffect(() => {
     if (!canHighlight || isNearViewport) return
