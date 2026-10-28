@@ -252,19 +252,19 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.tool-call-csv-preview {
+.csv-table {
   max-height: 380px;
   overflow: auto;
   padding: 9px 10px 0;
   text-align: left;
 }
-.tool-call-csv-preview table {
+.csv-table table {
   min-width: max-content;
   border-collapse: collapse;
   font: 11px/1.5 ui-monospace, monospace;
 }
-.tool-call-csv-preview th,
-.tool-call-csv-preview td {
+.csv-table th,
+.csv-table td {
   width: 180px;
   max-width: 240px;
   padding: 4px 8px;
@@ -273,17 +273,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tool-call-csv-preview th {
+.csv-table th {
   background: var(--accent-soft);
   color: var(--ink);
   font-weight: 650;
 }
-.tool-call-csv-notice {
+.csv-table-notice {
   margin: 7px 0 9px;
   color: var(--muted);
   font: 10px/1.5 ui-sans-serif, system-ui, sans-serif;
 }
-.tool-call-csv-empty {
+.csv-table-empty {
   margin: 0;
   padding: 9px 10px;
   font: 11px/1.5 ui-monospace, monospace;

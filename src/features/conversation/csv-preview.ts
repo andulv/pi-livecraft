@@ -1,19 +1,66 @@
-export const csvPreviewLimits = {
+/** Bounds a surface accepts for one delimited preview. */
+export interface CsvPreviewLimits {
+  maxCellCharacters: number
+  maxColumns: number
+  maxRows: number
+  maxScanCharacters: number
+  maxSourceCharacters: number
+}
+
+/** The conversation card's bounds: the smallest safe set, shared by its tests. */
+export const csvPreviewLimits: CsvPreviewLimits = {
   maxCellCharacters: 160,
   maxColumns: 8,
   maxRows: 20,
   maxScanCharacters: 64_000,
   maxSourceCharacters: 20_000,
-} as const
+}
 
 export interface CsvPreview {
   rows: string[][]
   truncated: boolean
 }
 
+export interface CsvPreviewOptions {
+  /** Bounds for this surface; the conversation defaults are the smallest safe set. */
+  limits?: CsvPreviewLimits
+  /** Cell separator; sniffed from the first line when omitted. */
+  delimiter?: string
+}
+
+/** Separators a delimited preview can carry, in match order. */
+const csvDelimiters = [',', '\t', ';'] as const
+
+/**
+ * Picks the separator from the first line by counting candidates. A tie keeps
+ * the comma, which is the format the name promises.
+ */
+export function detectCsvDelimiter(content: string): string {
+  const firstLine = content.slice(
+    0,
+    content.indexOf('\n') === -1
+      ? content.length
+      : content.indexOf('\n'),
+  )
+  let best = ','
+  let bestCount = 0
+  for (const delimiter of csvDelimiters) {
+    const count = firstLine.split(delimiter).length - 1
+    if (count > bestCount) {
+      best = delimiter
+      bestCount = count
+    }
+  }
+  return best
+}
+
 /** Parses only the bounded prefix needed to render a safe CSV preview. */
-export function parseCsvPreview(content: string): CsvPreview {
-  const { maxCellCharacters, maxColumns, maxRows, maxScanCharacters } = csvPreviewLimits
+export function parseCsvPreview(
+  content: string,
+  { limits = csvPreviewLimits, delimiter }: CsvPreviewOptions = {},
+): CsvPreview {
+  const { maxCellCharacters, maxColumns, maxRows, maxScanCharacters } = limits
+  const separator = delimiter ?? detectCsvDelimiter(content)
   const rows: string[][] = []
   let index = 0
   let truncated = false
@@ -51,7 +98,7 @@ export function parseCsvPreview(content: string): CsvPreview {
         index++
         continue
       }
-      if (!inQuotes && character === ',') {
+      if (!inQuotes && character === separator) {
         pushCell()
         index++
         continue

@@ -41,11 +41,20 @@ test('maps file extensions and Markdown fence names through one language table',
   assert.equal(codeLanguageForName('kotlin'), null)
 })
 
+test('reaches build files without an extension through their whole name', () => {
+  assert.equal(classifyWorkspaceFilePreview('Dockerfile'), 'code')
+  assert.equal(codeLanguageFor('Dockerfile'), 'docker')
+  assert.equal(codeLanguageFor('Makefile'), 'makefile')
+  assert.equal(codeLanguageFor('.editorconfig'), 'ini')
+  assert.equal(codeLanguageFor('config.TOML'), 'toml')
+  assert.equal(codeLanguageFor('deploy.yaml'), 'yaml')
+})
+
 test('keeps rendered previews apart from source-only and media kinds', () => {
-  for (const kind of ['markdown', 'html', 'svg', 'diagram'] as const) {
+  for (const kind of ['markdown', 'html', 'svg', 'diagram', 'csv'] as const) {
     assert.equal(hasRenderedPreview(kind), true)
   }
-  for (const kind of ['csv', 'code', 'text', 'image', 'pdf', 'audio', 'video'] as const) {
+  for (const kind of ['code', 'text', 'image', 'pdf', 'audio', 'video'] as const) {
     assert.equal(hasRenderedPreview(kind), false)
   }
 })

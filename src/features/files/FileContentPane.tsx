@@ -10,10 +10,18 @@ import { TerminalView } from '../terminal/TerminalView.tsx'
 import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
 import {
   classifyWorkspaceFilePreview,
+  codeLanguageFor,
   hasRenderedPreview,
   isRawMediaPreviewKind,
 } from '../../../shared/file-preview.ts'
-import { FilePreviewError, MediaFilePreview, SandboxedMarkupPreview } from './FilePreview.tsx'
+import { canHighlightFile } from '../conversation/code-highlight-budget.ts'
+import {
+  CodeFilePreview,
+  CsvFilePreview,
+  FilePreviewError,
+  MediaFilePreview,
+  SandboxedMarkupPreview,
+} from './FilePreview.tsx'
 import { maxFilePaneShare, minFilePaneShare } from './file-pane-width.ts'
 import { parseGitDiff } from '../git/git-diff.ts'
 import type { GitDiffTab } from '../workspace/workspace-viewer-state.ts'
@@ -118,6 +126,9 @@ export function FileContentPane({
   const [rawByPath, setRawByPath] = useState<Record<string, boolean>>({})
   const [zoomByPath, setZoomByPath] = useState<Record<string, number>>({})
   const previewKind = activePath ? classifyWorkspaceFilePreview(activePath) : 'text'
+  // Source text highlights with the shared language table, including the raw
+  // mode of markup kinds, whose rendered view is something else entirely.
+  const sourceLanguage = activePath ? codeLanguageFor(activePath) : null
 
   useEffect(() => {
     setRawByPath({})
@@ -467,7 +478,11 @@ export function FileContentPane({
               <span title={activePath}>{activePath}</span>
               {togglesRenderedView && (
                 <div
-                  aria-label={previewKind === 'markdown' ? 'Markdown display' : 'Markup display'}
+                  aria-label={previewKind === 'markdown'
+                    ? 'Markdown display'
+                    : previewKind === 'csv'
+                    ? 'CSV display'
+                    : 'Markup display'}
                   className='file-view-toggle'
                   role='group'
                 >
@@ -476,7 +491,11 @@ export function FileContentPane({
                     onClick={() => setViewRaw(false)}
                     type='button'
                   >
-                    {previewKind === 'markdown' ? 'Markdown' : 'Preview'}
+                    {previewKind === 'markdown'
+                      ? 'Markdown'
+                      : previewKind === 'csv'
+                      ? 'Table'
+                      : 'Preview'}
                   </button>
                   <button
                     aria-pressed={viewRaw}
@@ -595,6 +614,8 @@ export function FileContentPane({
                           value={activeFile.content}
                         />
                       )
+                    : previewKind === 'csv'
+                    ? <CsvFilePreview content={activeFile.content} path={activePath} />
                     : (
                       <SandboxedMarkupPreview
                         content={activeFile.content}
@@ -602,6 +623,13 @@ export function FileContentPane({
                         zoomPercent={zoomPercent}
                       />
                     )
+                  : sourceLanguage !== null && canHighlightFile(activeFile.content)
+                  ? (
+                    <CodeFilePreview
+                      content={activeFile.content}
+                      language={sourceLanguage}
+                    />
+                  )
                   : (
                     <textarea
                       aria-label={activePath}

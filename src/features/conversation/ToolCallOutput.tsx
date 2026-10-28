@@ -9,8 +9,9 @@ import {
 } from 'react'
 import { canHighlightFile } from './code-highlight-budget.ts'
 import { codeLanguageFor } from '../../../shared/file-preview.ts'
+import { CsvTable } from './CsvTable.tsx'
 import { Markdown } from './Markdown.tsx'
-import { csvSourcePreview, parseCsvPreview, type CsvPreview } from './csv-preview.ts'
+import { csvSourcePreview, parseCsvPreview } from './csv-preview.ts'
 import { ToolCallEditDiff } from './ToolCallEditDiff.tsx'
 import {
   parseEditDiff,
@@ -173,36 +174,6 @@ export function ToolCallPreview({
         : plainPreview}
       {showLabel && <span>{remainingLabel}</span>}
     </button>
-  )
-}
-
-/** Renders a bounded CSV table without materializing the complete file in the DOM. */
-function CsvTable({ preview }: { preview: CsvPreview }) {
-  const [header, ...body] = preview.rows
-  if (!header) return <pre className='tool-call-csv-empty'>No CSV rows.</pre>
-
-  return (
-    <div className='tool-call-csv-preview'>
-      <table aria-label='CSV preview'>
-        <thead>
-          <tr>
-            {header.map((cell, index) => <th key={index} scope='col' title={cell}>{cell}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {body.map((row, rowIndex) => (
-            <tr key={rowIndex}>
-              {row.map((cell, columnIndex) => <td key={columnIndex} title={cell}>{cell}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {preview.truncated && (
-        <p className='tool-call-csv-notice'>
-          Preview limited for performance.
-        </p>
-      )}
-    </div>
   )
 }
 

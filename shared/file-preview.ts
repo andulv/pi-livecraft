@@ -12,41 +12,75 @@
 /** Language ids registered by the conversation `CodeHighlighter`. */
 export type CodeLanguage =
   | 'bash'
+  | 'c'
+  | 'cpp'
   | 'csharp'
   | 'css'
+  | 'docker'
+  | 'go'
+  | 'ini'
+  | 'java'
   | 'javascript'
   | 'json'
+  | 'makefile'
   | 'markdown'
   | 'markup'
+  | 'python'
+  | 'rust'
+  | 'sql'
+  | 'toml'
   | 'typescript'
+  | 'yaml'
 
 /**
  * Single lowercase table keyed by path extension, which doubles as the Markdown
  * fence name for the same format. An id outside `CodeLanguage` never reaches the
  * highlighter, so this table is also the allow-list of highlightable languages.
+ * Extensionless build files reach it through their whole name, because a name
+ * without a dot is its own "extension": `Makefile`, `Dockerfile`, `.editorconfig`.
  */
 const codeLanguages: Readonly<Record<string, CodeLanguage>> = Object.freeze({
   bash: 'bash',
+  c: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
   cjs: 'javascript',
   cs: 'csharp',
   csharp: 'csharp',
   css: 'css',
+  cxx: 'cpp',
+  dockerfile: 'docker',
+  editorconfig: 'ini',
+  env: 'ini',
   fish: 'bash',
+  go: 'go',
+  h: 'c',
+  hpp: 'cpp',
   htm: 'markup',
   html: 'markup',
+  ini: 'ini',
+  java: 'java',
   js: 'javascript',
   json: 'json',
   jsx: 'javascript',
+  makefile: 'makefile',
   markdown: 'markdown',
   md: 'markdown',
+  mk: 'makefile',
   mjs: 'javascript',
+  py: 'python',
+  rs: 'rust',
   sh: 'bash',
   shell: 'bash',
+  sql: 'sql',
   svg: 'markup',
+  toml: 'toml',
   ts: 'typescript',
   tsx: 'typescript',
   typescript: 'typescript',
   xml: 'markup',
+  yaml: 'yaml',
+  yml: 'yaml',
   zsh: 'bash',
 })
 
@@ -149,4 +183,5 @@ export function isRawMediaPreviewKind(
  */
 export function hasRenderedPreview(kind: WorkspaceFilePreviewKind): boolean {
   return kind === 'markdown' || kind === 'html' || kind === 'svg' || kind === 'diagram'
+    || kind === 'csv'
 }

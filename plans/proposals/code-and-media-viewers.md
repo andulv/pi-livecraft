@@ -1,6 +1,6 @@
 # Code and media viewer specification
 
-Status: **v1 implemented** — media viewers, sandboxed HTML/SVG preview, the raw route, and binary text rejection shipped (2026-10); audio, video, and the remaining browser-native image formats joined the same blob media path later the same month. The CodeMirror code surface, search, and LSP seams remain unimplemented: the pane still falls back to a plain text area, and the agreed first step for that surface is to reuse the conversation feature's lazily loaded Prism `CodeHighlighter` behind a files-local component, keeping CodeMirror as the later upgrade.
+Status: **v1 implemented; code surface superseded** — media viewers, sandboxed HTML/SVG preview, the raw route, and binary text rejection shipped (2026-10), followed by audio, video, and the remaining browser-native image formats on the same blob media path. Source files now open read-only with syntax highlighting, but on the conversation feature's lazily loaded Prism `CodeHighlighter` (line numbers, wrapped long lines, 50,000-character budget, plain text area above it) rather than CodeMirror, and CSV files gained a bounded table view. In-file search, folding, large-file virtualization, and the LSP seams remain unimplemented; a CodeMirror surface would replace only that one viewer component.
 
 ## Goal
 
@@ -16,7 +16,7 @@ formats from the Livecraft origin.
 
 ## Decisions
 
-- Use **CodeMirror 6** for source and raw-text views.
+- Use **CodeMirror 6** for source and raw-text views. *Superseded during implementation:* the shipped source surface reuses the existing Prism highlighter, which the conversation already lazy-loads and theme-maps; the CodeViewer contract below still describes the seam a CodeMirror surface would fill.
 - Keep the first version **read-only**. Editing, saving, dirty state, and conflict
   handling are separate work.
 - Keep rendered Markdown through the existing shared `Markdown` component. Its raw

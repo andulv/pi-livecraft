@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   csvPreviewLimits,
   csvSourcePreview,
+  detectCsvDelimiter,
   parseCsvPreview,
 } from '../src/features/conversation/csv-preview.ts'
 
@@ -49,4 +50,28 @@ test('bounds the expanded source without changing the copied value', () => {
   assert.equal(preview.text.length, csvPreviewLimits.maxSourceCharacters + 1)
   assert.equal(preview.truncated, true)
   assert.equal(preview.text.startsWith('x'.repeat(csvPreviewLimits.maxSourceCharacters)), true)
+})
+
+test('sniffs tab and semicolon separators, keeping the comma on a tie', () => {
+  assert.deepEqual(parseCsvPreview('name\tnote\nAda\t"tab, inside"').rows, [
+    ['name', 'note'],
+    ['Ada', 'tab, inside'],
+  ])
+  assert.deepEqual(parseCsvPreview('name;note\nAda;ok').rows, [
+    ['name', 'note'],
+    ['Ada', 'ok'],
+  ])
+  assert.equal(detectCsvDelimiter('a,b\tc;d'), ',')
+  assert.equal(detectCsvDelimiter('plain line without separators'), ',')
+  assert.equal(parseCsvPreview('a\tb', { delimiter: ';' }).rows[0]?.length, 1)
+})
+
+test('accepts the wider bounds a full-pane table asks for', () => {
+  const wide = Array.from({ length: 30 }, (_, index) => `c-${index}`).join(',')
+  const preview = parseCsvPreview(wide, {
+    limits: { ...csvPreviewLimits, maxColumns: 40, maxCellCharacters: 400 },
+  })
+
+  assert.equal(preview.rows[0]?.length, 30)
+  assert.equal(preview.truncated, false)
 })

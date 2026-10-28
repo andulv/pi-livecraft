@@ -81,7 +81,7 @@
 }
 .file-tree-row {
   display: grid;
-  grid-template-columns: 14px 17px minmax(0, 1fr);
+  grid-template-columns: 14px 17px minmax(0, 1fr) auto;
   align-items: center;
   width: 100%;
   min-height: 27px;
@@ -98,6 +98,32 @@
     border-color 180ms ease,
     color 180ms ease,
     transform 180ms ease;
+}
+.file-tree-add {
+  display: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+.file-tree-row:hover .file-tree-add,
+.file-tree-add:focus-visible {
+  display: grid;
+}
+.file-tree-add:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.file-tree-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .file-tree-row:hover:not(.loading) {
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
@@ -391,6 +417,56 @@
   font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   tab-size: 2;
   white-space: pre;
+}
+/* Highlighted source keeps the plain area's metrics and surface so switching
+   between source and a rendered view never moves the text block. */
+.file-content-code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-raised);
+}
+.file-content-code-syntax {
+  font:
+    12px/1.55 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace !important;
+}
+.file-content-code-syntax code {
+  background: transparent !important;
+}
+.file-content-code-plain {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 13px 14px;
+  background: transparent;
+  color: var(--ink);
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The pane owns scrolling and width for the shared CSV table, which otherwise
+   sizes itself for the narrow conversation card. */
+.file-content-csv {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--surface-raised);
+}
+.file-content-csv .csv-table {
+  max-height: none;
+  padding: 0;
+}
+.file-content-csv .csv-table th,
+.file-content-csv .csv-table td {
+  width: auto;
+  min-width: 12ch;
+  max-width: min(38ch, 320px);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 /* Media and sandboxed markup previews fill the area below the header. The
    wrapper centers images and lets oversized content scroll instead of
