@@ -283,7 +283,7 @@ function FileTreeRow({ node, style }: NodeRendererProps<ExplorerNode>) {
       <span aria-hidden='true' className={`file-tree-icon ${kind}`}>
         {directory ? (node.isOpen ? '▾' : '▸') : kind === 'file' ? fileIcon(name) : ''}
       </span>
-      <span>{name}</span>
+      <span className='file-tree-name'>{name}</span>
       {directory && onAddFolder && (
         <button
           aria-label={`Add ${name} as a sidebar folder tab`}

@@ -140,7 +140,7 @@
 .file-tree-row:active:not(.loading) {
   transform: scale(0.97);
 }
-.file-tree-row > span:last-child {
+.file-tree-row .file-tree-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
