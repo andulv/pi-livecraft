@@ -172,13 +172,17 @@ async function executeRequest(socket: Socket, value: ManagerRequest): Promise<vo
       if (!supervised || restartExitCode === undefined)
         throw new Error('Pi manager is not supervised')
       if (activeRequests > 0) throw new Error('Active Pi work must settle before restarting')
-      const activePiWork = await refreshSessionActivity()
+      const reconciliation = await refreshSessionActivity()
       const activityStartedDuringCheck = activeRequests > 0
         || [...sessions.values()].some(({ summary }) =>
           summary.status === 'starting' || summary.status === 'running'
         )
-      if (activePiWork || activityStartedDuringCheck)
+      if (reconciliation.anyActive || activityStartedDuringCheck)
         throw new Error('Active Pi work must settle before restarting')
+      // A session whose state could not be read counts as active, never as idle: restarting
+      // must stay fail-closed even though the list no longer fails on the same condition.
+      if (reconciliation.anyUnknown)
+        throw new Error('Session state is unknown; retry once the Pi processes respond')
       restartAccepted = true
       respond(socket, { kind: 'response', id: value.id, ok: true, data: { accepted: true } })
       setImmediate(() => void shutdown(restartExitCode))
@@ -210,18 +214,39 @@ function listSessions(): SessionSummary[] {
   }))
 }
 
-/** Reconciles cached session activity with Pi's live state before reporting or acting on it. */
-async function refreshSessionActivity(): Promise<boolean> {
+/** Outcome of reconciling every live session against Pi's live state. */
+interface SessionActivityReconciliation {
+  /** At least one session reported streaming, compacting, queued messages, or pending UI. */
+  readonly anyActive: boolean
+  /** At least one session could not be reconciled, so its state is unknown rather than idle. */
+  readonly anyUnknown: boolean
+}
+
+/**
+ * Reconciles cached session activity with Pi's live state before reporting or acting on it.
+ * Pi answers RPCs serially per process, so one busy or wedged session must not fail the
+ * others: a session whose `get_state` times out or returns an unusable state is isolated
+ * here and simply keeps its last known summary status. Callers decide what unknown means —
+ * the list reports it as-is, the restart gate treats it as active work.
+ */
+async function refreshSessionActivity(): Promise<SessionActivityReconciliation> {
   const managedSessions = [...sessions.values()].filter(({ summary, switching }) =>
     summary.status !== 'exited' && !switching
   )
-  const activity = await Promise.all(managedSessions.map(async (session) => {
+  const results = await Promise.allSettled(managedSessions.map(async (session) => {
     const running = piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000))
     if (running) markSessionRunning(session)
     else markSessionIdle(session)
     return running || session.pendingUi.size > 0
   }))
-  return activity.some(Boolean)
+  let anyActive = false
+  let anyUnknown = false
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      if (result.value) anyActive = true
+    } else anyUnknown = true
+  }
+  return { anyActive, anyUnknown }
 }
 
 function piHasActiveWork(state: JsonObject): boolean {

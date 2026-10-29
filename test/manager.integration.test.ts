@@ -181,6 +181,59 @@ test('reconciles live Pi work before restarting the manager', { timeout: 10_000 
   }
 })
 
+test('keeps the session list working when one Pi process fails state reconciliation', {
+  timeout: 10_000,
+}, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+  const port = 45_000 + (process.pid % 10_000)
+  await writeFakePi(directory)
+  const manager = spawn(process.execPath, ['server/manager.ts'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+      PI_LIVECRAFT_MANAGER_PORT: String(port),
+      PI_LIVECRAFT_MANAGER_RESTART_EXIT_CODE: '75',
+      PI_LIVECRAFT_MANAGER_RUNTIME_REVISION: 'test-revision',
+      PI_LIVECRAFT_MANAGER_SUPERVISED: '1',
+    },
+    stdio: 'ignore',
+  })
+  const client = await connectManager(port)
+  try {
+    const good = await client.request('open', {
+      cwd: process.cwd(),
+      name: 'Good',
+      sessionPath: join(directory, 'good.jsonl'),
+    })
+    assert.equal(good.ok, true)
+    // A session path containing 'broken' makes the fake Pi answer get_state with an unusable
+    // payload — the same rejection a five-second timeout produces, without waiting it out.
+    const broken = await client.request('open', {
+      cwd: process.cwd(),
+      name: 'Broken',
+      sessionPath: join(directory, 'broken-run.jsonl'),
+    })
+    assert.equal(broken.ok, true)
+
+    const list = await client.request('list', {})
+    assert.equal(list.ok, true, `list must survive one failed session: ${list.error}`)
+    assert.equal(sessionStatus(list, sessionId(good)), 'idle')
+    assert.equal(sessionStatus(list, sessionId(broken)), 'idle')
+
+    // Unknown state must keep the restart gate fail-closed, exactly like the failure it isolates.
+    const restart = await client.request('restart', {})
+    assert.equal(restart.ok, false)
+    assert.match(restart.error ?? '', /unknown/)
+  } finally {
+    client.close()
+    if (manager.exitCode === null) {
+      await stopProcess(manager)
+    }
+    await rm(directory, { force: true, recursive: true })
+  }
+})
+
 test(
   'accepts commands after an event emitted before Pi finishes starting',
   { timeout: 10_000 },
@@ -1069,7 +1122,12 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     console.log(JSON.stringify({ type: 'response', id: command.id, success: true, data: {} }))
     return
   }
-  const data = command.type === 'get_state' ? { sessionFile: sessionPath, sessionName, isStreaming: streaming, isCompacting: false, pendingMessageCount: 0 } : {}
+  const brokenState = sessionPath.includes('broken')
+  const data = command.type === 'get_state'
+    ? (brokenState
+      ? {}
+      : { sessionFile: sessionPath, sessionName, isStreaming: streaming, isCompacting: false, pendingMessageCount: 0 })
+    : {}
   if (command.type === 'get_state' && emitStartupEvent) {
     console.log(JSON.stringify({ type: 'extension_ui_request', method: 'notify', message: 'Starting' }))
     setTimeout(() => console.log(JSON.stringify({ type: 'response', id: command.id, success: true, data })), 100)
