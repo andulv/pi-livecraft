@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import './App.css'
 import {
   commitChanges,
@@ -613,6 +621,13 @@ function LivecraftProjectApp(
         })
     },
   )
+  // Rendering the whole conversation is the app's most expensive work. Feeding it deferred
+  // copies of the streaming inputs lets React keep that reconciliation interruptible, so
+  // keystrokes in the composer are not starved while a large session streams or a snapshot
+  // arrives. The composer and other consumers keep the live values.
+  const deferredMessages = useDeferredValue(snapshot.messages)
+  const deferredLiveMessages = useDeferredValue(liveMessages)
+  const deferredToolExecutions = useDeferredValue(toolExecutions)
   /** Forks from a prompt; `selectAll` marks the seeded draft so delete's text can be removed in one keystroke. */
   const forkConversationFrom = useCallback(
     async (entryId: string, selectAll: boolean): Promise<boolean> => {
@@ -1801,8 +1816,8 @@ function LivecraftProjectApp(
                       agentName={selectedSession.activeAgent}
                       conversationView={conversationView}
                       key={selectedSession.id}
-                      liveMessages={liveMessages}
-                      messages={snapshot.messages}
+                      liveMessages={deferredLiveMessages}
+                      messages={deferredMessages}
                       navigationRequest={conversationNavigation}
                       onError={handleConversationError}
                       onFork={handleForkConversation}
@@ -1816,7 +1831,7 @@ function LivecraftProjectApp(
                       scrollToBottomRequest={scrollToBottomRequest}
                       workingDirectory={selectedSession.cwd}
                       toolDurations={observedToolDurations}
-                      toolExecutions={toolExecutions}
+                      toolExecutions={deferredToolExecutions}
                     />
                   </div>
                   <div className='composer-area'>
