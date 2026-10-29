@@ -1,8 +1,24 @@
 # Session performance: investigation and work plan
 
-This is a specification, not an implementation guide. It is step one of three:
-**performance → logging and observability → stability**. Basic measurements and regression
-checks belong in step one. The later steps must not be prerequisites for a safe change.
+Status: **completed and superseded** — the three steps (performance → logging and
+observability → stability) all shipped. Work order A (measure) is complete; work order B
+delivered delta snapshots (`c2a3bec`), the metadata cache ([`session-metadata`](/server/features/session-metadata/README.md)),
+and the event-subscription fix (`88c19e9`); work order C shipped C1/C4/C5 and the C6
+re-baseline met the C8 targets, so the C7 render-ownership gate never opened. The
+observability and stability handoffs became the [diagnostics](/server/features/diagnostics/README.md)
+and [app log](/server/features/app-log/README.md).
+
+Current behavior and live numbers are authoritative elsewhere: the
+[data-flow contract and measured hotspots](/docs/DATA-FLOW.md), the diagnostics and app-log
+READMEs, and the `performance-summary` counters in `pi-livecraft-app.log`. The still-open
+threads have focused investigations: snapshot cost in
+[large-snapshots](/plans/investigations/large-snapshots.md) and the remaining session-scan
+whole-file reads in [session-scan-reads](/plans/investigations/session-scan-reads.md).
+Deferred and never-needed items below (B3, C2/C3 render tweaks, the session index) require
+new evidence before anyone acts on them.
+
+The original plan is retained below as implementation history; do not treat its work-order
+prose as an active instruction.
 
 ## Goal and scope
 
