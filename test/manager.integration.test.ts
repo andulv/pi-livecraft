@@ -492,6 +492,69 @@ test(
   },
 )
 
+test(
+  'releases idle Pi processes beyond the three-session workspace floor',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+        PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS: '0',
+      },
+      stdio: 'ignore',
+    })
+    const client = await connectManager(port)
+    try {
+      const sessionIds: string[] = []
+      for (let index = 0; index < 5; index += 1) {
+        const opened = await client.request('open', {
+          cwd: process.cwd(),
+          name: `Burst ${index}`,
+          sessionPath: join(directory, `burst-${index}.jsonl`),
+        })
+        assert.equal(opened.ok, true)
+        sessionIds.push(sessionId(opened))
+      }
+
+      const reaped = await client.waitForEvent(
+        (event) =>
+          event.event === 'session_exited'
+          && isObject(event.data)
+          && event.data.reason === 'idle_reaped',
+      )
+      assert.ok(sessionIds.includes(reaped.sessionId))
+
+      let statuses: unknown[] = []
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const listed = await client.request('list', {})
+        statuses = sessionIds.map((id) => sessionStatus(listed, id))
+        if (statuses.filter((status) => status === 'exited').length === 2) break
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      // The workspace keeps its live floor, and the most recently touched sessions survive.
+      assert.equal(statuses.filter((status) => status === 'idle').length, 3)
+      assert.equal(statuses[3], 'idle')
+      assert.equal(statuses[4], 'idle')
+
+      const inventory = await client.request('pi_processes', {})
+      if (!isObject(inventory.data)) throw new Error('Invalid process inventory')
+      assert.equal(inventory.data.closed, 2)
+      // Released children leave the process registry instead of lingering unattached.
+      assert.deepEqual(inventory.data.children, [])
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
+
 test('tracks the new Pi session file after forking', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
   const port = 45_000 + (process.pid % 10_000)

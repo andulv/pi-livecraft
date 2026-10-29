@@ -36,6 +36,9 @@ const host = '127.0.0.1'
 const port = readPort('PI_LIVECRAFT_MANAGER_PORT', 43_120)
 const minimumOpenSessionsPerWorkspace = 3
 const idleReuseAfterMs = readDuration('PI_LIVECRAFT_IDLE_REUSE_AFTER_MS', 3 * 60_000)
+// Idle processes beyond the workspace floor are released after this long. Sessions stay
+// persisted, so a reaped session is reopened on demand exactly like a closed one.
+const idleShutdownAfterMs = readDuration('PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS', 30 * 60_000)
 const clients = new Set<Socket>()
 const sessions = new Map<string, ManagedSession>()
 const openingSessions = new Map<string, Promise<SessionSummary>>()
@@ -50,6 +53,7 @@ const runtimeIdentity = {
 }
 let shuttingDown = false
 let restartAccepted = false
+let reapingIdleSessions = false
 let activeRequests = 0
 
 // The backend owns the app log; manager anomalies reach it as events and are lost only
@@ -109,6 +113,16 @@ server.on('error', (error) => {
 server.listen(port, host, () => {
   console.log(`Pi manager listening on tcp://${host}:${port}`)
 })
+
+// Sweeps the pool for processes that reuse can no longer absorb: bursts leave more live
+// processes than the workspace floor, and nothing else returns them. The timer is unref'd so
+// it never keeps the manager alive by itself.
+setInterval(() => void reapIdleSessions(), idleSweepIntervalMs(idleShutdownAfterMs)).unref()
+
+/** Cadence between pool sweeps: frequent enough to matter, never busier than the horizon. */
+function idleSweepIntervalMs(horizonMs: number): number {
+  return Math.min(60_000, Math.max(1_000, horizonMs))
+}
 
 process.on('SIGINT', () => void shutdown(0))
 process.on('SIGTERM', () => void shutdown(0))
@@ -272,8 +286,17 @@ function markSessionIdle(session: ManagedSession, resetIdleSince = false): void 
   if (resetIdleSince || session.idleSince === undefined) session.idleSince = Date.now()
 }
 
-function hasBeenIdleLongEnough(session: ManagedSession): boolean {
-  return session.idleSince !== undefined && Date.now() - session.idleSince > idleReuseAfterMs
+function hasBeenIdleFor(session: ManagedSession, idleMs: number): boolean {
+  return session.idleSince !== undefined && Date.now() - session.idleSince > idleMs
+}
+
+/** Whether this session's Pi process may be released: idle, unattended, and past the horizon. */
+function canReleaseIdleSession(session: ManagedSession, horizonMs: number): boolean {
+  return session.summary.status === 'idle'
+    && session.pendingUi.size === 0
+    && session.inFlightRequests === 0
+    && !session.switching
+    && hasBeenIdleFor(session, horizonMs)
 }
 
 async function createSession(request: ManagerRequest): Promise<SessionSummary> {
@@ -347,18 +370,75 @@ async function closeSession(request: ManagerRequest): Promise<{ closed: true }> 
   if (!session) throw new Error('Unknown session')
   if (session.summary.status === 'exited') return { closed: true }
 
-  await session.pi.terminate()
-  piProcessesClosed += 1
-  if ((session.summary.status as SessionSummary['status']) !== 'exited') {
+  await stopSession(session, 'closed')
+  return { closed: true }
+}
+
+/**
+ * Reports the session exited, then releases its Pi process. Reporting first keeps the
+ * `session_exited` broadcast single-sourced: the process exit handler sees the session already
+ * exited and stays silent, so the reason the manager chose always reaches the frontend.
+ */
+async function stopSession(session: ManagedSession, reason: string): Promise<void> {
+  if (session.summary.status !== 'exited') {
     session.summary.status = 'exited'
     broadcast({
       kind: 'event',
       event: 'session_exited',
       sessionId: session.summary.id,
-      data: { reason: 'closed' },
+      data: { reason },
     })
   }
-  return { closed: true }
+  await session.pi.terminate()
+  piProcessesClosed += 1
+}
+
+/**
+ * Returns the surplus processes a workspace accumulated during a burst. Each workspace keeps
+ * the same live floor that reuse protects, and the longest-idle processes go first, so the
+ * sessions the user touched most recently are released last.
+ */
+function pickIdleReapableSessions(
+  managedSessions: ManagedSession[],
+  horizonMs: number,
+): ManagedSession[] {
+  const byWorkspace = new Map<string, ManagedSession[]>()
+  for (const session of managedSessions) {
+    if (session.summary.status === 'exited') continue
+    const live = byWorkspace.get(session.summary.cwd) ?? []
+    live.push(session)
+    byWorkspace.set(session.summary.cwd, live)
+  }
+  const reapable: ManagedSession[] = []
+  for (const live of byWorkspace.values()) {
+    const surplus = Math.max(0, live.length - minimumOpenSessionsPerWorkspace)
+    if (surplus === 0) continue
+    reapable.push(
+      ...live
+        .filter((session) => canReleaseIdleSession(session, horizonMs))
+        .sort((left, right) => (left.idleSince ?? 0) - (right.idleSince ?? 0))
+        .slice(0, surplus),
+    )
+  }
+  return reapable
+}
+
+/** One sweep of the pool. Overlapping sweeps are skipped rather than queued. */
+async function reapIdleSessions(): Promise<void> {
+  if (shuttingDown || restartAccepted || reapingIdleSessions) return
+  reapingIdleSessions = true
+  try {
+    for (const session of pickIdleReapableSessions([...sessions.values()], idleShutdownAfterMs)) {
+      try {
+        await stopSession(session, 'idle_reaped')
+      } catch (error) {
+        // One wedged process must not strand the rest of the pool.
+        console.error(`Pi manager could not release an idle process: ${errorMessage(error)}`)
+      }
+    }
+  } finally {
+    reapingIdleSessions = false
+  }
 }
 
 /** Renames through Pi's native RPC, reusing the managed process when the session is live. */
@@ -442,7 +522,7 @@ async function startSession(summary: SessionSummary): Promise<void> {
       && session.pendingUi.size === 0
       && session.inFlightRequests === 0
       && !session.switching
-      && hasBeenIdleLongEnough(session)
+      && hasBeenIdleFor(session, idleReuseAfterMs)
     )
     : undefined
   if (reusable && await reuseSession(reusable, summary)) {

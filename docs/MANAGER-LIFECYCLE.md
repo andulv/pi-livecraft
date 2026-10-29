@@ -16,6 +16,8 @@ Process ownership must not move into the backend: doing so would make backend re
 
 When a session is created or reopened, the manager first keeps three live Pi processes for the same canonical working directory: the first three sessions always start their own process. Once that minimum is reached, it reassigns only an idle process that has remained unused for more than three minutes through Pi's public `new_session` or `switch_session` RPC command. A process is not reusable while it has running work, an in-flight RPC request, pending blocking UI, or recent activity; if no process qualifies, the manager starts another one. The pool may therefore grow beyond three processes during bursts, while the replaced session remains persisted in Pi history and can be reopened later.
 
+The manager also shrinks that burst. Every minute it releases processes that a workspace holds beyond the same three-process floor, taking the longest-idle ones first so the most recently touched sessions survive. A process is released only while its session is idle past `PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS` (default 30 minutes) and has no running work, in-flight RPC request, pending blocking UI, or in-progress switch. Release reports `session_exited` with reason `idle_reaped`, keeps the session record, and leaves the persisted session reopenable exactly as an explicit close does. Set the horizon far into the future to disable the sweep.
+
 ## Runtime revision
 
 `server/manager-runtime-files.json` declares the local value-import graph loaded by `server/manager.ts`. The supervisor calculates its revision immediately before spawning the manager and passes that immutable identity to the child. The backend independently recalculates the same revision when the manifest or a declared file changes.
@@ -46,7 +48,7 @@ The backend emits these states through the `manager_status` SSE event. `canResta
 5. Only that exit code lets the supervisor calculate a fresh revision and start the replacement.
 6. The monitor returns to `current` only after a different manager instance reconnects with the expected revision.
 
-Idle Pi processes are closed by this restart. Their persisted sessions remain in history and can be reopened. Pi is launched directly rather than through an npm command shell, so the manager owns the actual RPC process on every supported platform. If the manager crashes or exits with another code, the supervisor stays alive without relaunching it; restart Pi Livecraft to recover.
+Idle Pi processes are closed by this restart, and long-idle surplus processes are closed continuously by the sweep above. Their persisted sessions remain in history and can be reopened. Pi is launched directly rather than through an npm command shell, so the manager owns the actual RPC process on every supported platform. If the manager crashes or exits with another code, the supervisor stays alive without relaunching it; restart Pi Livecraft to recover.
 
 ## Changing this lifecycle
 
