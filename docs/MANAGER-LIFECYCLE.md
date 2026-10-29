@@ -12,6 +12,10 @@ The manager owns every `pi --mode rpc` process and must survive frontend and bac
 
 Process ownership must not move into the backend: doing so would make backend restarts terminate Pi sessions.
 
+## Which Pi executable
+
+`server/pi-launcher.ts` resolves the executable for every Pi process, and `server/pi-process.ts` is the only spawner. The default is the globally installed `pi` — on native Windows its package entry point behind `pi.cmd`, so RPC arguments never pass through `cmd.exe`. `PI_LIVECRAFT_PI_COMMAND` replaces that executable with another Pi build, for example `PI_LIVECRAFT_PI_COMMAND=pi-bolt` for an ahead-of-time compiled one. The value is used verbatim and spawned without a shell, so on Windows it must name the real binary rather than a `.cmd` shim. The alternate build must speak the same public RPC protocol and accept the launch flags Livecraft passes, and it shares Pi's settings and session directories, so sessions carry over unchanged.
+
 ## Pi process allocation
 
 When a session is created or reopened, the manager first keeps three live Pi processes for the same canonical working directory: the first three sessions always start their own process. Once that minimum is reached, it reassigns only an idle process that has remained unused for more than three minutes through Pi's public `new_session` or `switch_session` RPC command. A process is not reusable while it has running work, an in-flight RPC request, pending blocking UI, or recent activity; if no process qualifies, the manager starts another one. The pool may therefore grow beyond three processes during bursts, while the replaced session remains persisted in Pi history and can be reopened later.

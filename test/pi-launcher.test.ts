@@ -21,6 +21,22 @@ async function npmPiLayout(): Promise<{ root: string; bin: string; cli: string }
   return { root, bin, cli }
 }
 
+test('resolves an alternate Pi executable verbatim on every platform', () => {
+  for (const platform of ['linux', 'darwin', 'win32'] as const) {
+    const invocation = resolvePiLauncher(platform, { PI_LIVECRAFT_PI_COMMAND: ' pi-bolt ' }, ';')
+    assert.deepEqual(invocation, { command: 'pi-bolt', argsPrefix: [] })
+  }
+})
+
+test('keeps the package CLI resolution for a blank PI_LIVECRAFT_PI_COMMAND', async (t) => {
+  const { root, bin, cli } = await npmPiLayout()
+  t.after(() => rm(root, { force: true, recursive: true }))
+  await writeFile(cli, '')
+  const invocation = resolvePiLauncher('win32', { PATH: bin, PI_LIVECRAFT_PI_COMMAND: '  ' }, ';')
+  assert.equal(invocation.command, process.execPath)
+  assert.equal(invocation.argsPrefix[0], cli)
+})
+
 test('resolves the package CLI behind pi.cmd without executing it', async (t) => {
   const { root, bin, cli } = await npmPiLayout()
   t.after(() => rm(root, { force: true, recursive: true }))

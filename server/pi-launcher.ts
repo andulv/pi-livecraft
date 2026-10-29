@@ -4,6 +4,7 @@ import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const piPackage = '@earendil-works/pi-coding-agent'
+const piCommandOverride = 'PI_LIVECRAFT_PI_COMMAND'
 
 export interface PiLauncherInvocation {
   command: string
@@ -15,14 +16,24 @@ interface PiPackageJson {
 }
 
 /**
- * Resolves Pi without executing npm's Windows command shim. On Windows npm installs
- * pi.cmd, but invoking its package CLI with Node keeps every RPC argument out of cmd.exe.
+ * Resolves the executable for every Pi process Livecraft spawns.
+ *
+ * `PI_LIVECRAFT_PI_COMMAND` names another Pi executable on every platform, which is how an
+ * alternate build — for example an ahead-of-time compiled one — replaces the npm-installed
+ * `pi`. The value is used verbatim with no argument prefix because such builds are standalone
+ * executables; on Windows it must therefore name the real binary (`pi-bolt.exe`), not a
+ * `.cmd` shim. It is trusted input: the operator chooses it, and it is spawned without a shell.
+ *
+ * Without an override, Windows resolves Pi's package entry point behind npm's `pi.cmd` shim so
+ * that RPC arguments never pass through `cmd.exe`.
  */
 export function resolvePiLauncher(
   platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   pathDelimiter = delimiter,
 ): PiLauncherInvocation {
+  const override = env[piCommandOverride]?.trim()
+  if (override) return { command: override, argsPrefix: [] }
   if (platform !== 'win32') return { command: 'pi', argsPrefix: [] }
 
   const path = Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1]

@@ -87,6 +87,8 @@ WSL/Linux and native Windows have separate global npm paths: run `npm link` from
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and you should see Livecraft.
 
+To run a different Pi build instead of the npm-installed `pi`, start Livecraft with `PI_LIVECRAFT_PI_COMMAND` set to its executable, for example `PI_LIVECRAFT_PI_COMMAND=pi-bolt npm run dev`. See [manager lifecycle](/docs/MANAGER-LIFECYCLE.md#which-pi-executable) for what that build must provide.
+
 ## What is already in the box
 
 > Everything was designed to be easily navigable, extensible, and craftable by an AI agent, so you can try ideas quickly, just like with Pi!
