@@ -60,7 +60,12 @@ export function FolderTabPanel({
           Couldn't read plan: {planState.message}
         </p>
       )}
-      {planState.kind === 'folder' && planState.plan && <PlanCard plan={planState.plan} />}
+      {planState.kind === 'folder' && planState.plan && (
+        <PlanCard
+          onOpenFile={onOpenFile}
+          plan={planState.plan}
+        />
+      )}
       <FileExplorer
         key={`${workspacePath}\0${path}`}
         onOpenFile={onOpenFile}

@@ -1,17 +1,62 @@
 .plan-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 7px;
+  padding: 9px 10px;
   border-bottom: 1px solid var(--panel-line);
   background: var(--surface-raised);
   min-width: 0;
 }
-.plan-card-head {
+.plan-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.plan-goal {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.plan-doc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.plan-doc-row {
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  min-height: 18px;
+}
+.plan-doc-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.plan-doc-missing {
+  flex: 0 0 auto;
+  color: var(--subtle);
+  font-size: 10.5px;
+  font-style: italic;
+  white-space: nowrap;
 }
 .plan-status {
   flex: 0 0 auto;
@@ -39,7 +84,8 @@
   background: var(--danger-soft);
   color: var(--danger);
 }
-.plan-status.ready {
+.plan-status.ready,
+.plan-status.draft {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
   background: var(--accent-soft);
   color: var(--accent-hover);
@@ -53,56 +99,61 @@
 .plan-status.completed {
   color: var(--subtle);
 }
-.plan-number {
-  flex: 0 0 auto;
-  font-size: 12px;
+.plan-status.unknown {
+  color: var(--warning-weak);
 }
-.plan-updated {
-  flex: 1 0 auto;
-  color: var(--subtle);
-  font-size: 10.5px;
-  text-align: right;
-  white-space: nowrap;
-}
-.plan-title {
+.plan-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 0;
+  padding: 5px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
   min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
 }
-.plan-progress {
+.plan-task-row > button,
+.plan-task-row > div {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
-  color: var(--muted);
-  font-size: 11px;
+  min-height: 24px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11.5px;
+  text-align: left;
 }
-.plan-progress-bar {
-  position: relative;
-  flex: 1 1 auto;
-  height: 4px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
-  overflow: hidden;
+.plan-task-row > button {
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
 }
-.plan-progress-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  display: block;
-  border-radius: 3px;
-  background: var(--success);
+.plan-task-row > button:hover {
+  border-color: var(--line);
+  background: var(--accent-soft);
 }
-.plan-progress-count {
+.plan-task-row > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.plan-task-marker {
   flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
+  width: 12px;
+  color: var(--subtle);
+  font-size: 11px;
+  text-align: center;
+}
+.plan-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .folder-tab-panel {

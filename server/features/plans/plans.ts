@@ -3,16 +3,19 @@ import { basename, isAbsolute, relative, resolve } from 'node:path'
 import type { PlanBundle, PlanDoc, PlanTask } from '../../../shared/types.ts'
 import {
   buildPlanBundle,
-  frontmatterHeadBytes,
-  parseFrontmatterEntries,
+  parseGoalSection,
+  parseTaskTable,
   planDocKind,
+  planFileHeadBytes,
   planFolderNumber,
+  resolveTasks,
+  splitFrontmatter,
 } from './parse.ts'
 
 /**
- * Reads status and file inventory for ONE catherder plan folder, or `null` when the folder is
- * not a plan folder (name must match `planNNN-…` and live inside the workspace). Only the
- * frontmatter head of each document is read, never a document body.
+ * Reads card data for ONE catherder plan folder, or `null` when the folder is not a plan
+ * folder (name must match `planNNN-…` and live inside the workspace). Document bodies are
+ * read as bounded heads only: goal from the spec, task table from the implementation.
  */
 export async function getPlan(
   workspacePath: string,
@@ -32,33 +35,56 @@ export async function getPlan(
   if (planFolderNumber(folderName) === undefined) return null
 
   const { docNames, taskNames } = await listPlanFiles(folder)
-  const docs: PlanDoc[] = await Promise.all(
+  const docHead = new Map<string, string>()
+  await Promise.all(
     docNames.map(async (name) => {
-      const frontmatter = await readFrontmatter(resolve(folder, name))
-      const doc: PlanDoc = {
-        path: workspaceRelative(root, folder, name),
-        name,
-        kind: planDocKind(name),
-        status: frontmatter.status,
-        updated: frontmatter.updated,
-      }
-      if (frontmatter.description) doc.description = frontmatter.description
-      return doc
+      docHead.set(name, await readHead(resolve(folder, name), planFileHeadBytes))
     }),
   )
-  const tasks: PlanTask[] = await Promise.all(
+  const toDoc = (name: string): PlanDoc => {
+    const { entries } = splitFrontmatter(docHead.get(name) ?? '')
+    const doc: PlanDoc = {
+      path: workspaceRelative(root, folder, name),
+      name,
+      kind: planDocKind(name),
+    }
+    if (entries.description) doc.description = entries.description
+    if (entries.status) doc.status = entries.status
+    return doc
+  }
+  const docs = docNames.map(toDoc)
+  const spec = docs.find((doc) => doc.kind === 'spec') ?? null
+  const implementation = docs.find((doc) => doc.kind === 'implementation')
+    ?? docs.find((doc) => doc.kind === 'plan')
+    ?? null
+
+  const goal = spec
+    ? parseGoalSection(splitFrontmatter(docHead.get(spec.name) ?? '').body)
+    : undefined
+  const tableTasks = implementation
+    ? parseTaskTable(splitFrontmatter(docHead.get(implementation.name) ?? '').body)
+    : []
+  const fileTasks: PlanTask[] = await Promise.all(
     taskNames.map(async (name) => {
-      const file = resolve(folder, 'tasks', name)
-      const frontmatter = await readFrontmatter(file)
-      return {
+      const { entries } = splitFrontmatter(
+        await readHead(resolve(folder, 'tasks', name), planFileHeadBytes),
+      )
+      const task: PlanTask = {
+        title: entries.description ?? name.replace(/\.md$/i, ''),
+        status: entries.status,
         path: workspaceRelative(root, folder, `tasks/${name}`),
-        name,
-        status: frontmatter.status,
-        updated: frontmatter.updated,
       }
+      return task
     }),
   )
-  return buildPlanBundle(toPosix(pathFromRoot), folderName, docs, tasks)
+  return buildPlanBundle(
+    toPosix(pathFromRoot),
+    folderName,
+    spec,
+    implementation,
+    goal,
+    resolveTasks(tableTasks, fileTasks),
+  )
 }
 
 function toPosix(path: string): string {
@@ -92,22 +118,17 @@ async function listPlanFiles(
   return { docNames, taskNames }
 }
 
-/** Reads only the leading frontmatter bytes of a Markdown document. */
-async function readFrontmatter(file: string): Promise<Record<string, string>> {
+/** Reads a bounded head of a file; unreadable files read as empty. */
+async function readHead(file: string, bytes: number): Promise<string> {
   try {
     const handle = await open(file, 'r')
     try {
-      const { buffer, bytesRead } = await handle.read(
-        Buffer.alloc(frontmatterHeadBytes),
-        0,
-        frontmatterHeadBytes,
-        0,
-      )
-      return parseFrontmatterEntries(buffer.toString('utf8', 0, bytesRead))
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(bytes), 0, bytes, 0)
+      return buffer.toString('utf8', 0, bytesRead)
     } finally {
       await handle.close()
     }
   } catch {
-    return {}
+    return ''
   }
 }

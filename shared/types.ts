@@ -167,27 +167,28 @@ export interface PlanDoc {
   kind: 'spec' | 'implementation' | 'prompt' | 'plan' | 'other'
   description?: string
   status?: string
-  updated?: string
 }
 
-/** One task file (`tasks/taskNNN-MM-*.md`) inside a plan folder. */
+/** One task of a plan, from the implementation's task table or a task file's frontmatter. */
 export interface PlanTask {
-  path: string
-  name: string
+  title: string
   status?: string
-  updated?: string
+  /** Workspace-relative task file when the row links one. */
+  path?: string
 }
 
-/** Status and file inventory of ONE catherder plan folder, from its documents' frontmatter. */
+/**
+ * Card data for ONE catherder plan folder. `spec`/`implementation` are `null` when that
+ * document does not exist; `tasks` prefers the implementation's task table and falls back to
+ * the `tasks/` directory's frontmatter.
+ */
 export interface PlanBundle {
   path: string
   number?: number
   title: string
-  status?: string
-  updated?: string
-  doneCount: number
-  totalTasks: number
-  docs: PlanDoc[]
+  goal?: string
+  spec: { status?: string } | null
+  implementation: { status?: string } | null
   tasks: PlanTask[]
 }
 

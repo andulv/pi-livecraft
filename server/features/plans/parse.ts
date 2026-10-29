@@ -1,10 +1,10 @@
 import type { PlanBundle, PlanDoc, PlanTask } from '../../../shared/types.ts'
 
-/** Frontmatter head bytes inspected per document; frontmatter lives at the top of the file. */
-export const frontmatterHeadBytes = 8192
-
-/** Task statuses that count as finished work in the progress rollup. */
-const doneStatuses = new Set(['completed', 'reviewed', 'implemented'])
+/**
+ * Head bytes inspected per Markdown file. Frontmatter sits at the top and plan documents carry
+ * their goal and task table early, so a bounded head read covers card data without bodies.
+ */
+export const planFileHeadBytes = 32_768
 
 /** Recognises `planNNN-<slug>` (or bare `planNNN`) directory names and extracts the number. */
 export function planFolderNumber(name: string): number | undefined {
@@ -14,23 +14,19 @@ export function planFolderNumber(name: string): number | undefined {
   return Number.isFinite(number) ? number : undefined
 }
 
-/**
- * Extracts the leading YAML frontmatter entries of a Markdown document without parsing the
- * body. Only flat `key: value` fields are read; malformed or missing frontmatter yields an
- * empty record and never throws.
- */
-export function parseFrontmatterEntries(head: string): Record<string, string> {
+/** Splits a document head into flat frontmatter entries and the body below the block. */
+export function splitFrontmatter(head: string): { entries: Record<string, string>; body: string } {
   const match = /^(?:\uFEFF)?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(
     head,
   )
-  if (!match) return {}
+  if (!match) return { entries: {}, body: head }
   const entries: Record<string, string> = {}
   for (const line of (match[1] ?? '').split(/\r?\n/)) {
     const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line)
     if (!field) continue
     entries[field[1]] = (field[2] ?? '').trim().replace(/^["']|["']$/g, '')
   }
-  return entries
+  return { entries, body: head.slice(match[0].length) }
 }
 
 /** Derives the plan-document kind from its file name. */
@@ -42,43 +38,77 @@ export function planDocKind(name: string): PlanDoc['kind'] {
   return 'other'
 }
 
-/** Progress numbers for the card, counting task files whose frontmatter status is done. */
-export function taskProgress(tasks: PlanTask[]): { doneCount: number; totalTasks: number } {
-  return {
-    doneCount: tasks
-      .filter((task) => task.status !== undefined && doneStatuses.has(task.status))
-      .length,
-    totalTasks: tasks.length,
+/**
+ * Extracts the first paragraph under a `Goal` heading (optionally numbered, as in
+ * `## 1. Goal`) as the card's subtext, or `undefined` when the document has none.
+ */
+export function parseGoalSection(body: string): string | undefined {
+  const heading = /^#{2,6}[ \t]*(?:\d+[.)][ \t]*)?goal\b.*$/im.exec(body)
+  if (!heading) return undefined
+  const lines: string[] = []
+  for (const line of body.slice(heading.index + heading[0].length).split(/\r?\n/)) {
+    if (/^#{1,6}[ \t]/.test(line)) break
+    if (line.trim() === '' && lines.length > 0) break
+    if (line.trim() !== '') lines.push(line.trim())
   }
+  const goal = lines.join(' ').replace(/\s+/g, ' ').trim()
+  return goal === '' ? undefined : goal.slice(0, 400)
 }
 
 /**
- * Assembles one plan's card data: the status comes from the implementation document, falling
- * back to the single-file plan document, then the spec, then any document; `updated` is the
- * newest frontmatter timestamp across all files; the title prefers that status document's
- * `description` frontmatter over the folder name.
+ * Parses the `Tasks` section's `| `status` | [Title](path) |` table rows into tasks, or an
+ * empty list when the document has no task table.
+ */
+export function parseTaskTable(body: string): PlanTask[] {
+  const heading = /^#{2,6}[ \t]*(?:\d+[.)][ \t]*)?tasks?\b.*$/im.exec(body)
+  if (!heading) return []
+  const tasks: PlanTask[] = []
+  for (const line of body.slice(heading.index + heading[0].length).split(/\r?\n/)) {
+    if (/^#{1,6}[ \t]/.test(line)) break
+    if (!/^\s*\|.*\|\s*$/.test(line)) continue
+    if (/^\s*\|[\s|:-]+\|\s*$/.test(line)) continue
+    const cells = line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
+    const status = cells[0]?.replace(/`/g, '').trim()
+    if (!status || !/^[a-z][a-z-]*$/i.test(status) || status.toLowerCase() === 'status') continue
+    const link = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(cells[1] ?? '')
+    tasks.push({
+      title: link ? link[1].trim() : (cells[1] ?? '').replace(/`/g, '').trim(),
+      status: status.toLowerCase(),
+      path: link ? link[2].trim() : undefined,
+    })
+  }
+  return tasks.filter((task) => task.title !== '')
+}
+
+/**
+ * Prefers the implementation document's task table; falls back to the `tasks/` directory's
+ * frontmatter when the table is missing or empty.
+ */
+export function resolveTasks(tableTasks: PlanTask[], fileTasks: PlanTask[]): PlanTask[] {
+  return tableTasks.length > 0 ? tableTasks : fileTasks
+}
+
+/**
+ * Assembles one plan's card data: the title prefers the implementation document's
+ * `description`, then the spec's, then the folder name; the goal is the spec's goal paragraph;
+ * spec and implementation become explicit `null`-when-absent status rows.
  */
 export function buildPlanBundle(
   folderPath: string,
   folderName: string,
-  docs: PlanDoc[],
+  spec: PlanDoc | null,
+  implementation: PlanDoc | null,
+  goal: string | undefined,
   tasks: PlanTask[],
 ): PlanBundle {
-  const byKind = (kind: PlanDoc['kind']) => docs.find((doc) => doc.kind === kind)
-  const statusSource = byKind('implementation') ?? byKind('plan') ?? byKind('spec') ?? docs[0]
-  const updated = [...docs, ...tasks]
-    .map((file) => file.updated ?? '')
-    .filter((stamp) => stamp !== '')
-    .sort()
-    .at(-1)
+  const titleSource = implementation ?? spec
   return {
     path: folderPath,
     number: planFolderNumber(folderName),
-    title: statusSource?.description ?? folderName,
-    status: statusSource?.status,
-    updated,
-    docs,
+    title: titleSource?.description ?? folderName,
+    goal,
+    spec: spec ? { status: spec.status } : null,
+    implementation: implementation ? { status: implementation.status } : null,
     tasks,
-    ...taskProgress(tasks),
   }
 }
