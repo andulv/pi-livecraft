@@ -1222,7 +1222,27 @@ function LivecraftProjectApp(
   const vscodeColor = worktreeColor(project.root, workspacePath, project.color)
   const selectedSessionId = selectedSession?.id
   const selectedSessionStatus = selectedSession?.status
-  const sessionIsLoading = Boolean(selectedSessionId && snapshotSessionId !== selectedSessionId)
+  // A selected session's snapshot can arrive well before its conversation has actually been
+  // rendered and painted: the first paint of even the bounded recent window is real work and
+  // happens behind the deferred values. Until the deferred render catches up with the selected
+  // session's snapshot, keep the loading veil up — otherwise the empty panel flashes a false
+  // "Session ready" while the history renders. The latch is per selection, so later streamed
+  // refreshes (which briefly lag the deferred values) never bring the veil back.
+  const [conversationPainted, setConversationPainted] = useState(false)
+  useEffect(() => {
+    setConversationPainted(false)
+  }, [selectedSessionId])
+  const deferredCaughtUp = deferredMessages === snapshot.messages
+    && deferredToolExecutions === toolExecutions
+  useEffect(() => {
+    if (
+      !conversationPainted && selectedSessionId && snapshotSessionId === selectedSessionId
+      && deferredCaughtUp
+    ) setConversationPainted(true)
+  }, [conversationPainted, deferredCaughtUp, selectedSessionId, snapshotSessionId])
+  const sessionIsLoading = Boolean(
+    selectedSessionId && (snapshotSessionId !== selectedSessionId || !conversationPainted),
+  )
 
   // Manages loading overlay fade-in / fade-out around snapshot refresh.
   useEffect(() => {
@@ -1813,7 +1833,8 @@ function LivecraftProjectApp(
                 conversationView={conversationView}
                 onConversationViewChange={changeConversationView}
               />
-              {(snapshotSessionId === selectedSession.id || loadingPhase === 'exiting') && (
+              {((snapshotSessionId === selectedSession.id && conversationPainted)
+                || loadingPhase === 'exiting') && (
                 <>
                   <div className='conversation-panel'>
                     <Conversation
