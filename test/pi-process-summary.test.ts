@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { PiProcessRecord, PiProcessSnapshot } from '../shared/types.ts'
+import type { LivecraftProcessRecord, PiProcessRecord, PiProcessSnapshot } from '../shared/types.ts'
 import {
   idleReuseAfterMs,
+  livecraftCwdNote,
+  livecraftMeta,
+  livecraftRoleLabel,
+  livecraftState,
+  livecraftTag,
   piProcessMeta,
   piProcessState,
   poolNote,
   rpcRows,
   sessionFileName,
   slowestRpc,
+  summarizeLivecraft,
   summarizePiProcesses,
   workspaceGroups,
 } from '../src/features/pi-processes/pi-process-summary.ts'
@@ -68,6 +74,28 @@ const snapshot: PiProcessSnapshot = {
   spawned: 5,
   reused: 2,
   closed: 1,
+  livecraft: [
+    {
+      pid: 100,
+      parentPid: 99,
+      role: 'manager',
+      startedAt: now - 90_000,
+      executable: '/usr/bin/node-22',
+      entry: '/home/dev/project/server/manager.ts',
+      rssBytes: 60 * 1024 ** 2,
+      cpuSeconds: 4,
+    },
+    {
+      pid: 101,
+      parentPid: 100,
+      role: 'backend',
+      startedAt: now - 80_000,
+      executable: '/usr/bin/node',
+      entry: '/home/dev/project/server/backend.ts',
+      rssBytes: 40 * 1024 ** 2,
+    },
+  ] satisfies LivecraftProcessRecord[],
+  managerRuntime: { state: 'stale', canRestart: true },
 }
 
 test('totals count live, busy, and unsampled processes separately', () => {
@@ -81,6 +109,30 @@ test('totals count live, busy, and unsampled processes separately', () => {
   assert.equal(totals.rssBytes, 1100 * 1024 ** 2)
   assert.equal(totals.cpuSeconds, 252)
   assert.equal(totals.largest?.pid, 11)
+})
+
+test('Livecraft rows name the role, the interpreter, and the stale manager', () => {
+  const [manager, backend] = snapshot.livecraft
+  assert.equal(livecraftRoleLabel('manager'), 'Manager')
+  assert.equal(livecraftRoleLabel('dev-server'), 'Dev server')
+  assert.equal(livecraftRoleLabel('backend-watcher'), 'Backend watcher')
+  assert.equal(livecraftMeta(manager, now), 'PID 100 · up 1m · node-22')
+  assert.equal(livecraftState(manager, snapshot.managerRuntime), 'live')
+  assert.equal(livecraftState(manager, { state: 'disconnected', canRestart: false }), 'failed')
+  assert.deepEqual(livecraftTag(manager, snapshot.managerRuntime), {
+    label: 'stale revision',
+    tone: 'warn',
+  })
+  assert.equal(livecraftTag(backend, snapshot.managerRuntime), undefined)
+  assert.equal(
+    livecraftCwdNote(backend),
+    'parent PID 100 · /home/dev/project/server/backend.ts',
+  )
+
+  const totals = summarizeLivecraft(snapshot.livecraft)
+  assert.equal(totals.rssBytes, 100 * 1024 ** 2)
+  assert.equal(totals.cpuSeconds, 4)
+  assert.equal(totals.unsampled, 0)
 })
 
 test('workspaces and processes are ordered by what they cost', () => {

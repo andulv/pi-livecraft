@@ -578,8 +578,37 @@ export interface PiProcessInventory {
   closed: number
 }
 
+/** Which Livecraft-owned process a row in the Pi process panel describes. */
+export type LivecraftProcessRole =
+  | 'manager'
+  | 'supervisor'
+  | 'backend'
+  | 'backend-watcher'
+  | 'dev-server'
+
+/**
+ * One of Livecraft's own processes, discovered by the backend in the OS process table. The panel
+ * only reads these: it never signals or restarts them, because the backend that serves the request
+ * is one of the rows and the manager owns its own guarded restart.
+ */
+export interface LivecraftProcessRecord extends ProcessResourceUsage {
+  pid: number
+  parentPid: number
+  role: LivecraftProcessRole
+  /** Epoch ms derived from the kernel start time and boot time, so uptime is not local to one poll. */
+  startedAt: number
+  /** The interpreter or binary behind the role, e.g. `/usr/bin/node-22`. */
+  executable: string
+  /** The argv entry that identified the role, e.g. `server/manager.ts`. */
+  entry: string
+}
+
 /** What the Pi process panel reads: the inventory plus per-pid memory and CPU. */
 export interface PiProcessSnapshot extends PiProcessInventory {
+  /** Livecraft's own processes for this checkout, discovered by the backend. */
+  livecraft: LivecraftProcessRecord[]
+  /** The manager runtime state the backend publishes, or null when it has not computed one. */
+  managerRuntime: ManagerRuntimeStatus | null
   /** Why memory and CPU are absent, e.g. an unsupported platform. */
   sampleError?: string
 }

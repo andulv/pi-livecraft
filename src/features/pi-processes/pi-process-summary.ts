@@ -1,4 +1,7 @@
 import type {
+  LivecraftProcessRecord,
+  LivecraftProcessRole,
+  ManagerRuntimeStatus,
   PiChildRecord,
   PiProcessRecord,
   PiProcessRpcTotals,
@@ -139,4 +142,68 @@ export function slowestRpc(process: PiProcessRecord): PiProcessRpcTotals | undef
 export function sessionFileName(sessionPath: string | undefined): string {
   if (!sessionPath) return '—'
   return sessionPath.split(/[\\/]/).filter(Boolean).at(-1) ?? sessionPath
+}
+
+/** What each Livecraft process is responsible for, matching the boundaries in the docs. */
+export const livecraftRoleNotes: Record<LivecraftProcessRole, string> = {
+  manager: 'Owns every Pi process and decides when a guarded restart is safe.',
+  supervisor: 'Starts one manager and replaces it only after the reserved restart code.',
+  backend: 'Serves the HTTP API and SSE stream; it can restart without interrupting Pi.',
+  'backend-watcher': 'Runs the backend under Node watch and relaunches it when its files change.',
+  'dev-server': 'Vite dev server, present only while running the frontend with npm run dev.',
+}
+
+export function livecraftRoleLabel(role: LivecraftProcessRole): string {
+  if (role === 'dev-server') return 'Dev server'
+  if (role === 'backend-watcher') return 'Backend watcher'
+  return role[0].toUpperCase() + role.slice(1)
+}
+
+/** The manager is only `live` while the backend still holds a connection to it. */
+export function livecraftState(
+  record: LivecraftProcessRecord,
+  status: ManagerRuntimeStatus | null,
+): string {
+  if (record.role === 'manager' && status?.state === 'disconnected') return 'failed'
+  return 'live'
+}
+
+export function livecraftMeta(record: LivecraftProcessRecord, now: number): string {
+  const interpreter = record.executable.split(/[\\/]/).filter(Boolean).at(-1)
+  return [
+    `PID ${record.pid}`,
+    `up ${formatUptime(now - record.startedAt)}`,
+    interpreter ?? 'interpreter unknown',
+  ]
+    .join(' · ')
+}
+
+/** Flags a manager whose running revision no longer matches the declared runtime files. */
+export function livecraftTag(
+  record: LivecraftProcessRecord,
+  status: ManagerRuntimeStatus | null,
+): { label: string; tone: string } | undefined {
+  if (record.role !== 'manager' || !status) return undefined
+  if (status.state === 'stale') return { label: 'stale revision', tone: 'warn' }
+  if (status.state === 'restarting') return { label: 'restarting', tone: 'warn' }
+  if (status.state === 'disconnected') return { label: 'no connection', tone: 'danger' }
+  return undefined
+}
+
+export function livecraftCwdNote(record: LivecraftProcessRecord): string {
+  return `parent PID ${record.parentPid} · ${record.entry}`
+}
+
+export interface LivecraftTotals {
+  rssBytes: number
+  cpuSeconds: number
+  unsampled: number
+}
+
+export function summarizeLivecraft(records: LivecraftProcessRecord[]): LivecraftTotals {
+  return {
+    rssBytes: records.reduce((total, record) => total + (record.rssBytes ?? 0), 0),
+    cpuSeconds: records.reduce((total, record) => total + (record.cpuSeconds ?? 0), 0),
+    unsampled: records.filter((record) => record.rssBytes === undefined).length,
+  }
 }

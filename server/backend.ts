@@ -54,6 +54,7 @@ import {
   unavailablePiProcessSnapshot,
   withProcessUsage,
 } from './features/pi-processes/process-snapshot.ts'
+import { scanLivecraftProcesses } from './features/pi-processes/livecraft-processes.ts'
 import { createRequestGuard, isJsonContentType } from './request-guard.ts'
 import { WebSocketServer } from 'ws'
 import { attachViewerSocket } from './features/browser/viewer-socket.ts'
@@ -1407,13 +1408,26 @@ async function readManagerOperations(): Promise<OperationsSnapshot | null> {
  * timeout bounds the poll when the manager is unreachable or predates the `pi_processes` action.
  */
 async function readPiProcessSnapshot(): Promise<PiProcessSnapshot> {
+  const scan = scanLivecraftProcesses()
   let inventory: PiProcessInventory | null = null
   try {
     inventory = parsePiProcessInventory(await manager.request({ action: 'pi_processes' }, 1_500))
   } catch {
     inventory = null
   }
-  return inventory ? await withProcessUsage(inventory) : unavailablePiProcessSnapshot()
+  const base = inventory ? await withProcessUsage(inventory) : unavailablePiProcessSnapshot()
+  const livecraft = await scan
+  // A dev server started from a Pi session in this checkout also matches the scan, so the
+  // manager's claim wins and the pid stays in the Pi pool section of the panel.
+  const piPids = new Set(
+    [...base.processes, ...base.children].map((record) => record.pid).filter((pid) => pid > 0),
+  )
+  return {
+    ...base,
+    livecraft: livecraft.processes.filter((record) => !piPids.has(record.pid)),
+    managerRuntime: managerRuntime.status,
+    sampleError: base.sampleError ?? livecraft.sampleError,
+  }
 }
 
 function logProviderFailure(sessionId: string, event: JsonObject): void {

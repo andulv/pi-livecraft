@@ -1,5 +1,10 @@
 import { useCallback, useState } from 'react'
-import type { PiChildRecord, PiProcessRecord } from '../../../shared/types.ts'
+import type {
+  LivecraftProcessRecord,
+  ManagerRuntimeStatus,
+  PiChildRecord,
+  PiProcessRecord,
+} from '../../../shared/types.ts'
 import { closeSession, getPiProcessSnapshot } from '../../api.ts'
 import {
   DebugGroup,
@@ -18,6 +23,12 @@ import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
 import {
   childMeta,
   childState,
+  livecraftCwdNote,
+  livecraftMeta,
+  livecraftRoleLabel,
+  livecraftRoleNotes,
+  livecraftState,
+  livecraftTag,
   piProcessMeta,
   piProcessState,
   processRssNearBytes,
@@ -37,8 +48,9 @@ const pollIntervalMs = 5_000
 
 /**
  * Lists every Pi `--mode rpc` process the manager owns, what it costs in memory and CPU, and what
- * Pi RPC calls its sessions paid for. The manager reports the processes; the backend adds OS
- * counters; nothing here can start or stop Pi beyond asking the manager to close one session.
+ * Pi RPC calls its sessions paid for, plus Livecraft's own processes for comparison. The manager
+ * reports the Pi processes; the backend adds OS counters and discovers its own family; nothing
+ * here can start or stop a process beyond asking the manager to close one session.
  */
 export function PiProcessWidget({ workspacePath }: { workspacePath: string }) {
   const {
@@ -75,6 +87,8 @@ export function PiProcessWidget({ workspacePath }: { workspacePath: string }) {
   const totals = snapshot ? summarizePiProcesses(snapshot) : null
   const groups = snapshot ? workspaceGroups(snapshot) : []
   const children = snapshot?.children ?? []
+  const livecraft = snapshot?.livecraft ?? []
+  const managerRuntime = snapshot?.managerRuntime ?? null
 
   return (
     <WidgetLayout
@@ -157,6 +171,25 @@ export function PiProcessWidget({ workspacePath }: { workspacePath: string }) {
               ]}
             />
           )}
+        {livecraft.length > 0
+          ? (
+            <DebugGroup badge={livecraft.length} title='Livecraft processes'>
+              <div className='debug-items'>
+                {livecraft.map((record) => (
+                  <LivecraftProcessDetails
+                    copiedKey={copiedKey}
+                    key={record.pid}
+                    now={now}
+                    onCopy={copy}
+                    record={record}
+                    status={managerRuntime}
+                  />
+                ))}
+              </div>
+            </DebugGroup>
+          )
+          : snapshot && !snapshot.sampleError
+            && <p className='debug-empty'>No Livecraft processes were found for this checkout.</p>}
         {groups.length === 0
           ? <p className='debug-empty'>No Pi processes are running.</p>
           : groups.map((group) => (
@@ -298,6 +331,68 @@ function PiProcessDetails({ closing, copiedKey, now, onCopy, onClose, process }:
           label='Session file'
           onCopy={() => onCopy(`file-${process.pid}`, process.sessionPath)}
           value={sessionFileName(process.sessionPath)}
+        />
+      </div>
+    </DebugItem>
+  )
+}
+
+function LivecraftProcessDetails({ copiedKey, now, onCopy, record, status }: {
+  copiedKey: string | null
+  now: number
+  onCopy: (key: string, value: string | undefined) => void
+  record: LivecraftProcessRecord
+  status: ManagerRuntimeStatus | null
+}) {
+  return (
+    <DebugItem
+      current={false}
+      meta={livecraftMeta(record, now)}
+      metric={record.rssBytes === undefined ? '—' : formatBytes(record.rssBytes)}
+      metricHint={record.cpuSeconds === undefined
+        ? 'Memory and CPU unavailable for this pid'
+        : `CPU ${formatCpuTime(record.cpuSeconds)}`}
+      state={livecraftState(record, status)}
+      tag={livecraftTag(record, status)}
+      title={livecraftRoleLabel(record.role)}
+    >
+      <DebugMetrics
+        items={[
+          { label: 'Responsibility', value: livecraftRoleNotes[record.role] },
+          {
+            label: 'Runtime state',
+            value: record.role === 'manager' ? (status?.state ?? 'unknown') : 'running',
+            title: record.role === 'manager'
+              ? 'The manager runtime state the backend publishes; a stale revision waits for the guarded restart'
+              : 'Discovered in the OS process table, not reported by the process itself',
+          },
+          { label: 'Process tree', value: livecraftCwdNote(record) },
+          {
+            label: 'Uptime',
+            value: formatDuration(now - record.startedAt),
+            title: 'Measured from the kernel start time, so it does not reset with a poll',
+          },
+          {
+            label: 'CPU used',
+            value: record.cpuSeconds === undefined
+              ? '—'
+              : formatCpuTime(record.cpuSeconds),
+          },
+        ]}
+      />
+      <p className='debug-empty'>Read only: this panel never signals Livecraft processes.</p>
+      <div className='debug-values'>
+        <DebugValue
+          copied={copiedKey === `livecraft-exe-${record.pid}`}
+          label='Executable'
+          onCopy={() => onCopy(`livecraft-exe-${record.pid}`, record.executable)}
+          value={record.executable || '—'}
+        />
+        <DebugValue
+          copied={copiedKey === `livecraft-entry-${record.pid}`}
+          label='Entry'
+          onCopy={() => onCopy(`livecraft-entry-${record.pid}`, record.entry)}
+          value={record.entry}
         />
       </div>
     </DebugItem>

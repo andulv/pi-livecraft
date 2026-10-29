@@ -12,7 +12,7 @@ import { isObject } from '../../../shared/is-object.ts'
  * `/proc` reports CPU in clock ticks. Linux fixes this at 100 for the architectures Livecraft
  * runs on, so the constant avoids spawning `getconf` on every poll.
  */
-const clockTicksPerSecond = 100
+export const clockTicksPerSecond = 100
 
 const managerUnavailable =
   'The manager is unreachable or runs a revision without Pi process diagnostics; '
@@ -62,10 +62,11 @@ function isPiChildRecord(value: unknown): boolean {
 /**
  * Adds resident memory and cumulative CPU to every listed process. A pid that vanished between
  * the manager's inventory and this read is simply left unsampled rather than failing the poll.
+ * The Livecraft rows are the backend's own discovery, so they are not part of this result.
  */
 export async function withProcessUsage(
   inventory: PiProcessInventory,
-): Promise<PiProcessSnapshot> {
+): Promise<PiProcessInventory & { sampleError?: string }> {
   const pids = [
     ...inventory.processes.map((process) => process.pid),
     ...inventory.children.map(
@@ -81,7 +82,7 @@ export async function withProcessUsage(
   }
   const usage = new Map<number, ProcessResourceUsage>()
   for (const pid of pids) {
-    const sample = await readProcessStats(pid)
+    const sample = await readProcessUsage(pid)
     if (sample) usage.set(pid, sample)
   }
   return {
@@ -103,15 +104,21 @@ export function unavailablePiProcessSnapshot(): PiProcessSnapshot {
     spawned: 0,
     reused: 0,
     closed: 0,
+    livecraft: [],
+    managerRuntime: null,
     sampleError: managerUnavailable,
   }
 }
 
-async function readProcessStats(pid: number): Promise<ProcessResourceUsage | null> {
+/** Resident memory and cumulative CPU for one pid, or null when `/proc` cannot answer. */
+export async function readProcessUsage(
+  pid: number,
+  procDirectory = '/proc',
+): Promise<ProcessResourceUsage | null> {
   try {
     const [stat, status] = await Promise.all([
-      readFile(`/proc/${pid}/stat`, 'utf8'),
-      readFile(`/proc/${pid}/status`, 'utf8'),
+      readFile(`${procDirectory}/${pid}/stat`, 'utf8'),
+      readFile(`${procDirectory}/${pid}/status`, 'utf8'),
     ])
     const cpuSeconds = parseProcStatCpuSeconds(stat)
     const rssBytes = parseProcStatusRssBytes(status)
@@ -119,6 +126,22 @@ async function readProcessStats(pid: number): Promise<ProcessResourceUsage | nul
   } catch {
     return null
   }
+}
+
+/**
+ * Parent pid and process start time in clock ticks since boot. Field 22 is the start time, so it
+ * is index 19 after the state field that follows the parenthesised executable name.
+ */
+export function parseProcStatIdentity(
+  stat: string,
+): { parentPid: number; startTimeTicks: number } | null {
+  const boundary = stat.lastIndexOf(')')
+  if (boundary < 0) return null
+  const fields = stat.slice(boundary + 2).split(' ')
+  const parentPid = Number(fields[1])
+  const startTimeTicks = Number(fields[19])
+  if (!Number.isInteger(parentPid) || !Number.isFinite(startTimeTicks)) return null
+  return { parentPid, startTimeTicks }
 }
 
 /**
