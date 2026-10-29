@@ -1375,6 +1375,7 @@ function isClientLogBody(body: unknown): body is ClientLogRequestBody {
     'session-reconcile',
     'fetch-stall',
     'connection-stall',
+    'client-performance',
   ]
   return typeof body.source === 'string'
     && knownSources.includes(body.source)

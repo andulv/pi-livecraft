@@ -78,6 +78,7 @@ import {
 import { Conversation } from './features/conversation/Conversation.tsx'
 import { useConversationRuntime } from './features/conversation/useConversationRuntime.ts'
 import { useClientErrorLog } from './features/diagnostics/useClientErrorLog.ts'
+import { useClientPerformanceLog } from './features/diagnostics/useClientPerformanceLog.ts'
 import { AskUserQuestionDialog, ExtensionDialog } from './features/dialogs/Dialogs.tsx'
 import {
   isAgentSelector,
@@ -628,6 +629,10 @@ function LivecraftProjectApp(
   const deferredMessages = useDeferredValue(snapshot.messages)
   const deferredLiveMessages = useDeferredValue(liveMessages)
   const deferredToolExecutions = useDeferredValue(toolExecutions)
+  // Measure client UI responsiveness; the `activity` connection states are not agent streaming.
+  const agentStreaming = activity !== null && activity.kind !== 'connecting'
+    && activity.kind !== 'disconnected' && activity.kind !== 'exited'
+  useClientPerformanceLog(agentStreaming)
   /** Forks from a prompt; `selectAll` marks the seeded draft so delete's text can be removed in one keystroke. */
   const forkConversationFrom = useCallback(
     async (entryId: string, selectAll: boolean): Promise<boolean> => {

@@ -405,6 +405,7 @@ export type ClientLogSource =
   | 'session-reconcile'
   | 'connection-stall'
   | 'fetch-stall'
+  | 'client-performance'
 
 export interface ClientLogRequestBody {
   source: ClientLogSource

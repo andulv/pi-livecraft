@@ -33,7 +33,7 @@ and work from that evidence instead of simulating heavy usage.
 
 Client sources: `window-error`, `unhandled-rejection`, `fetch-failure` (network errors
 and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse-drop`,
-`sse-reopen`, `session-reconcile`, `connection-stall`, and `fetch-stall`. `sse-drop`, `sse-reopen`,
+`sse-reopen`, `session-reconcile`, `connection-stall`, `fetch-stall`, and `client-performance`. `sse-drop`, `sse-reopen`,
 `connection-stall`, and `fetch-stall` end with the tab's connection load:
 `streams=e<events>/f<browser frames>/t<terminal>; pending=<requests awaiting a response>; oldestPendingMs=<age>`.
 `fetch-stall` reports a GET that is still pending after 15 s, once, with its route template
@@ -41,7 +41,12 @@ and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse
 pull are legitimately slow. A report is itself a request, so while connections are exhausted
 it arrives late rather than not at all. Every client message begins with a random, page-lifetime
 `view=<8 hex digits>` token to correlate reports across open tabs without identifying a project,
-workspace, or Pi session. Manager-stream drops and recoveries include browser visibility, EventSource `readyState`
+workspace, or Pi session. `client-performance` is the browser counterpart of the backend
+`performance-summary`: once per active minute (and on tab hide) it reports main-thread jank
+measured by the browser's own `PerformanceObserver` —
+`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>` —
+so UI freezes (for example composer typing lag during streaming) are visible without any
+payload or identifier. Idle minutes with no jank produce nothing. Manager-stream drops and recoveries include browser visibility, EventSource `readyState`
 (`connecting`, `open`, or `closed`), and time since the last valid SSE frame. That interval can also mean an idle stream; it is not proof
 of a broken connection. The recovery duration uses wall-clock time, so laptop suspension counts.
 Repeated EventSource retry errors during the same outage stay silent.
