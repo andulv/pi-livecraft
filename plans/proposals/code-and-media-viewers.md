@@ -129,6 +129,15 @@ stripping as the security boundary.
 Relative project assets therefore do not load in v1. The preview should explain this
 constraint in its empty/error help rather than silently relaxing isolation.
 
+Rejected alternative, measured in the Livecraft-owned Chromium rather than assumed:
+pointing an iframe at `file:///…` never works from the application's own `http://127.0.0.1`
+document — Chromium logs `Not allowed to load local resource` for both the subframe and a
+script-initiated top-level navigation. Top-level `file://` does load in the app browser via
+CDP `Page.navigate`, where relative stylesheets and images resolve but `fetch` and ES module
+scripts fail on the opaque `file:` origin. Full in-pane fidelity therefore requires the served
+path-like route; `file://` would only ever be an "open in the app browser" escape hatch, which
+also lets that Chrome browse the whole local filesystem.
+
 ### Unsupported files
 
 An unsupported binary or oversized file shows:
