@@ -271,6 +271,7 @@ export interface ManagerEvent {
     | 'manager_disconnected'
     | 'manager_status'
     | 'operation_anomaly'
+    | 'provider_failure'
     | 'pi'
   sessionId: string
   data?: unknown

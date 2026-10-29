@@ -31,6 +31,7 @@ interface WorkspaceTopBarProps {
   selectedId: string
   compactingSessionIds: ReadonlySet<string>
   completedSessionIds: ReadonlySet<string>
+  failedSessionIds: ReadonlySet<string>
   collapsed: boolean
   onToggleCollapsed: () => void
   onRefreshWorkspaces: () => void
@@ -57,6 +58,7 @@ export function WorkspaceTopBar({
   selectedId,
   compactingSessionIds,
   completedSessionIds,
+  failedSessionIds,
   collapsed,
   onToggleCollapsed,
   onRefreshWorkspaces,
@@ -179,6 +181,7 @@ export function WorkspaceTopBar({
       selectedId,
       compactingSessionIds,
       completedSessionIds,
+      failedSessionIds,
     )
     const snapshot = workspaceGit[workspace.path]
     return (

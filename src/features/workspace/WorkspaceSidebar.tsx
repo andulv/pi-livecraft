@@ -63,6 +63,7 @@ interface WorkspaceSidebarProps {
   collapsed: boolean
   compactingSessionIds: ReadonlySet<string>
   completedSessionIds: ReadonlySet<string>
+  failedSessionIds: ReadonlySet<string>
   isRefreshing: boolean
   pinnedSessions: RecentSession[]
   recentSessions: RecentSession[]
@@ -116,6 +117,7 @@ export function WorkspaceSidebar({
   collapsed,
   compactingSessionIds,
   completedSessionIds,
+  failedSessionIds,
   isRefreshing,
   pinnedSessions,
   recentSessions,
@@ -449,6 +451,7 @@ export function WorkspaceSidebar({
           <PinnedSessionList
             compactingSessionIds={compactingSessionIds}
             completedSessionIds={completedSessionIds}
+            failedSessionIds={failedSessionIds}
             onError={onError}
             onOpenActions={openContextMenu}
             onOpenSession={onOpenPinnedSession}
@@ -613,6 +616,7 @@ export function WorkspaceSidebar({
                 selectedId,
                 compactingSessionIds,
                 completedSessionIds,
+                failedSessionIds,
               )
               const archived = archivedSessionPathSet.has(recentSession.sessionPath)
               const sessionLabel = openingSessionPath === recentSession.sessionPath

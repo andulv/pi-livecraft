@@ -317,6 +317,17 @@ test('rejects malformed or unknown manager events', () => {
   )
 })
 
+test('accepts a provider_failure event carrying the session and safe failure detail', () => {
+  const event = parseManagerEvent(JSON.stringify({
+    kind: 'event',
+    event: 'provider_failure',
+    sessionId: 'session-1',
+    data: { model: 'claude', errorMessage: 'usage limit reached' },
+  }))
+  assert.equal(event?.event, 'provider_failure')
+  assert.equal(event?.sessionId, 'session-1')
+})
+
 test('terminal viewer socket resumes from the last id and buffers input while closed', async () => {
   class FakeWebSocket {
     static latest: FakeWebSocket | undefined

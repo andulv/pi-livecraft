@@ -91,6 +91,7 @@ export function useWorkspaceSessions(
   const [completedSessionIds, setCompletedSessionIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   )
+  const [failedSessionIds, setFailedSessionIds] = useState<ReadonlySet<string>>(() => new Set())
   const [isRefreshingSessions, setIsRefreshingSessions] = useState(true)
   const [sessionLoadError, setSessionLoadError] = useState<unknown | null>(null)
   const workspacePathKey = `pi-livecraft.project-workspace.${project.id}`
@@ -184,11 +185,17 @@ export function useWorkspaceSessions(
   }, [project.root, discoveryVersion])
 
   useEffect(() => {
+    const sessionKey = sessionsRef
+      .current
+      .find((session) => session.id === selectedId)
+      ?.sessionPath ?? selectedId
     setCompletedSessionIds((current) => {
-      const sessionKey = sessionsRef
-        .current
-        .find((session) => session.id === selectedId)
-        ?.sessionPath ?? selectedId
+      if (!current.has(sessionKey)) return current
+      const next = new Set(current)
+      next.delete(sessionKey)
+      return next
+    })
+    setFailedSessionIds((current) => {
       if (!current.has(sessionKey)) return current
       const next = new Set(current)
       next.delete(sessionKey)
@@ -315,17 +322,22 @@ export function useWorkspaceSessions(
       const named = reconcileSessionNames(nextSessions, nextRecentSessions, eventNamesRef.current)
       setSessionLoadError(null)
       setSessions(named.sessions)
+      const liveSessionKeys = new Set(
+        nextSessions.flatMap((session) =>
+          [session.id, session.sessionPath].filter((key): key is string => Boolean(key))
+        ),
+      )
+      const recentSessionKeys = new Set(nextRecentSessions.map((session) => session.sessionPath))
+      const stillListed = (key: string): boolean =>
+        liveSessionKeys.has(key) || recentSessionKeys.has(key)
       setCompletedSessionIds((current) => {
         if (current.size === 0) return current
-        const sessionKeys = new Set(
-          nextSessions.flatMap((session) =>
-            [session.id, session.sessionPath].filter((key): key is string => Boolean(key))
-          ),
-        )
-        const recentKeys = new Set(nextRecentSessions.map((session) => session.sessionPath))
-        const next = keepRecentCompletedSessionIds(
-          [...current].filter((key) => sessionKeys.has(key) || recentKeys.has(key)),
-        )
+        const next = keepRecentCompletedSessionIds([...current].filter(stillListed))
+        return next.size === current.size ? current : next
+      })
+      setFailedSessionIds((current) => {
+        if (current.size === 0) return current
+        const next = new Set([...current].filter(stillListed))
         return next.size === current.size ? current : next
       })
       setRecentSessions(named.recentSessions)
@@ -744,6 +756,31 @@ export function useWorkspaceSessions(
     })
   }, [])
 
+  /** Flags a background session whose provider turn failed; the selected one shows its error card. */
+  const markSessionFailed = useCallback((sessionId: string): void => {
+    if (sessionId === selectedIdRef.current) return
+    const sessionKey = sessionsRef.current.find((session) => session.id === sessionId)?.sessionPath
+      ?? sessionId
+    setFailedSessionIds((current) => {
+      if (current.has(sessionKey)) return current
+      const next = new Set(current)
+      next.add(sessionKey)
+      return next
+    })
+  }, [])
+
+  /** Clears a session's failure flag once it starts a new turn or recovers. */
+  const clearSessionFailure = useCallback((sessionId: string): void => {
+    const sessionKey = sessionsRef.current.find((session) => session.id === sessionId)?.sessionPath
+      ?? sessionId
+    setFailedSessionIds((current) => {
+      if (!current.has(sessionKey)) return current
+      const next = new Set(current)
+      next.delete(sessionKey)
+      return next
+    })
+  }, [])
+
   const selectCreatedSession = useCallback((sessionId: string): void => {
     if (!creatingSessionRef.current) return
     rememberSessionId(workspacePath, sessionId)
@@ -756,10 +793,13 @@ export function useWorkspaceSessions(
     archivedSessionPaths,
     closeManagedSession,
     completedSessionIds,
+    failedSessionIds,
     creatingSession,
     createWorktree,
     isRefreshingSessions,
     markSessionCompleted,
+    markSessionFailed,
+    clearSessionFailure,
     moveManagedSession,
     openPinnedSession,
     pinnedSessions,

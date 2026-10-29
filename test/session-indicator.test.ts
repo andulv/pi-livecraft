@@ -108,3 +108,53 @@ test('prioritizes compacting over working and complete', () => {
     'complete',
   )
 })
+
+test('surfaces a failed provider turn once the session is idle, outranking completion', () => {
+  const failed = new Set([session.id])
+  const completed = new Set([session.id])
+  const none = new Set<string>()
+
+  // While the session is still running (e.g. auto-retrying) the error does not mask activity.
+  assert.equal(sessionIndicator(session, '', none, none, failed), 'working')
+  // An idle failed turn shows as an error, even if it also settled (completed).
+  assert.equal(
+    sessionIndicator({ ...session, status: 'idle' }, '', none, completed, failed),
+    'error',
+  )
+  // Uses the stable session path like the completion marker.
+  const withPath = { ...session, sessionPath: '/sessions/session.jsonl', status: 'idle' as const }
+  assert.equal(
+    sessionIndicator(withPath, '', none, none, new Set(['/sessions/session.jsonl'])),
+    'error',
+  )
+})
+
+test('rolls a failed session up to the workspace, below only a waiting one', () => {
+  const failed = new Set(['failed'])
+  assert.equal(
+    aggregateSessionIndicator(
+      [
+        { ...session, id: 'working', status: 'running' },
+        { ...session, id: 'failed', status: 'idle' },
+      ],
+      '',
+      new Set(),
+      new Set(),
+      failed,
+    ),
+    'error',
+  )
+  assert.equal(
+    aggregateSessionIndicator(
+      [
+        { ...session, id: 'failed', status: 'idle' },
+        { ...session, id: 'waiting', pendingUi: [{ method: 'confirm' }] },
+      ],
+      '',
+      new Set(),
+      new Set(),
+      failed,
+    ),
+    'waiting',
+  )
+})

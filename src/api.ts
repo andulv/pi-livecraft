@@ -126,6 +126,7 @@ const managerEventNames: readonly ManagerEvent['event'][] = [
   'manager_connected',
   'manager_disconnected',
   'manager_status',
+  'provider_failure',
   'pi',
 ]
 

@@ -7,6 +7,7 @@ const indicatorLabels: Record<SessionIndicator, string> = {
   working: 'Pi is working',
   waiting: 'Pi is waiting for your response',
   compacting: 'Pi is compacting the session',
+  error: 'Pi hit a provider error',
   complete: 'Pi finished its turn',
   idle: 'Pi is idle',
 }
@@ -58,6 +59,7 @@ export function SessionStatusIndicator({ status }: { status: SessionIndicator })
       >
         {status === 'compacting' && <CompactingIcon />}
         {status === 'waiting' && <WaitingIcon />}
+        {status === 'error' && <ErrorIcon />}
         {status === 'complete' && <CompleteIcon />}
       </span>
     </Tooltip>
@@ -69,6 +71,15 @@ function WaitingIcon() {
   return (
     <svg aria-hidden='true' fill='currentColor' height='14' viewBox='0 0 24 24' width='14'>
       <path d='M20 2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4V4c0-1.1-.9-2-2-2z' />
+    </svg>
+  )
+}
+
+/** Warning triangle for a session whose provider turn failed. */
+function ErrorIcon() {
+  return (
+    <svg aria-hidden='true' fill='currentColor' height='14' viewBox='0 0 24 24' width='14'>
+      <path d='M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z' />
     </svg>
   )
 }

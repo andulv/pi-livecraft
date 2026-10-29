@@ -9,6 +9,7 @@ import type { SessionActionTarget } from './sidebar-sessions.ts'
 export function PinnedSessionList({
   compactingSessionIds,
   completedSessionIds,
+  failedSessionIds,
   onError,
   onOpenActions,
   onOpenSession,
@@ -18,6 +19,7 @@ export function PinnedSessionList({
 }: {
   compactingSessionIds: ReadonlySet<string>
   completedSessionIds: ReadonlySet<string>
+  failedSessionIds: ReadonlySet<string>
   onError: (cause: unknown) => void
   onOpenActions: (
     target: SessionActionTarget,
@@ -50,6 +52,7 @@ export function PinnedSessionList({
             selectedId,
             compactingSessionIds,
             completedSessionIds,
+            failedSessionIds,
           )
           const sessionLabel = openingSessionPath === pinnedSession.sessionPath
             ? 'Opening…'

@@ -495,10 +495,13 @@ function LivecraftProjectApp(
     addPendingRequest,
     archivedSessionPaths,
     completedSessionIds,
+    failedSessionIds,
     creatingSession,
     createWorktree,
     isRefreshingSessions,
     markSessionCompleted,
+    markSessionFailed,
+    clearSessionFailure,
     openPinnedSession,
     pinnedSessions,
     projectWorkspaces,
@@ -998,7 +1001,10 @@ function LivecraftProjectApp(
           : placeholderSessionTitle
         renameSession(sessionId, name)
       }
-      if (event.type === 'agent_start') updateSession(sessionId, { status: 'running' })
+      if (event.type === 'agent_start') {
+        updateSession(sessionId, { status: 'running' })
+        clearSessionFailure(sessionId)
+      }
       if (event.type === 'agent_settled') {
         updateSession(sessionId, { status: 'idle' })
         markSessionCompleted(sessionId)
@@ -1022,6 +1028,7 @@ function LivecraftProjectApp(
           sessionId,
         )
       }
+      if (event.type === 'auto_retry_end' && event.success === true) clearSessionFailure(sessionId)
       if (event.type === 'tool_execution_end' && toolMayChangeGitState(event.toolName))
         scheduleGitRefresh(sessionCwdRef.current.get(sessionId))
       if (
@@ -1096,6 +1103,7 @@ function LivecraftProjectApp(
       flushLiveUpdates,
       handlePiEvent,
       markSessionCompleted,
+      clearSessionFailure,
       refreshSessionQuotas,
       scheduleGitRefresh,
       renameSession,
@@ -1119,6 +1127,8 @@ function LivecraftProjectApp(
   const needsSnapshotAfterReconnectRef = useRef(false)
   const updateSessionRef = useRef(updateSession)
   updateSessionRef.current = updateSession
+  const markSessionFailedRef = useRef(markSessionFailed)
+  markSessionFailedRef.current = markSessionFailed
 
   useEffect(() =>
     subscribeManagerEvents((managerEvent) => {
@@ -1138,6 +1148,8 @@ function LivecraftProjectApp(
       }
       if (managerEvent.event === 'manager_status' && isManagerRuntimeStatus(managerEvent.data))
         setManagerRuntimeStatus(managerEvent.data)
+      if (managerEvent.event === 'provider_failure')
+        markSessionFailedRef.current(managerEvent.sessionId)
       if (managerEvent.event === 'session_exited') {
         updateSessionRef.current(managerEvent.sessionId, { status: 'exited' })
         clearSessionCaches(managerEvent.sessionId)
@@ -1654,6 +1666,7 @@ function LivecraftProjectApp(
         selectedId={selectedId}
         compactingSessionIds={compactingSessionIds}
         completedSessionIds={completedSessionIds}
+        failedSessionIds={failedSessionIds}
         collapsed={workspaceSidebarCollapsed}
         onToggleCollapsed={toggleWorkspaceSidebar}
         onRefreshWorkspaces={retryProjectDiscovery}
@@ -1688,6 +1701,7 @@ function LivecraftProjectApp(
         collapsed={workspaceSidebarCollapsed}
         compactingSessionIds={compactingSessionIds}
         completedSessionIds={completedSessionIds}
+        failedSessionIds={failedSessionIds}
         isRefreshing={isRefreshingSessions}
         pinnedSessions={pinnedSessions}
         recentSessions={recentSessions}

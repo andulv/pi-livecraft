@@ -717,6 +717,19 @@
   height: 14px;
   display: block;
 }
+.session-status-indicator.error {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--danger);
+}
+.session-status-indicator.error svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
 .session-status-indicator.complete {
   width: 14px;
   height: 14px;

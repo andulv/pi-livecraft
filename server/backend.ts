@@ -1424,6 +1424,13 @@ function logProviderFailure(sessionId: string, event: JsonObject): void {
     `Pi provider request failed (session ${sessionId}${model}): ${logLine(failure.errorMessage)}`,
   )
   appLog.providerFailure(failure.model ?? '', failure.errorMessage)
+  // Surface the failure beyond the selected conversation: the session list marks the session.
+  broadcast({
+    kind: 'event',
+    event: 'provider_failure',
+    sessionId,
+    data: { model: failure.model, errorMessage: failure.errorMessage },
+  })
 }
 
 /** Keeps provider-controlled error text to one readable log line. */
