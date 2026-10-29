@@ -24,6 +24,7 @@ export function FileExplorer({
   onOpenFile,
   onPinFile,
   onAddFolder,
+  onRefresh,
 }: {
   workspacePath: string
   /** Workspace-relative directory this explorer is rooted at; `''` is the workspace root. */
@@ -31,6 +32,8 @@ export function FileExplorer({
   onOpenFile: (path: string) => void
   onPinFile: (path: string) => void
   onAddFolder?: (path: string) => void
+  /** Notified after a completed refresh so data paired with this tree re-reads with it. */
+  onRefresh?: () => void
 }) {
   const [directories, setDirectories] = useState<Record<string, DirectoryState>>({})
   const [filter, setFilter] = useState('')
@@ -126,6 +129,7 @@ export function FileExplorer({
     setDirectories(result.directories)
     setRefreshError(result.error)
     setRefreshing(false)
+    onRefresh?.()
   }
 
   useEffect(() => {

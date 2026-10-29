@@ -12,8 +12,9 @@ type PlanState =
 
 /**
  * Panel behind a folder tab: the folder's own file explorer, headed by the plan card when the
- * folder is a catherder plan folder. The plan read happens once per activation; panels unmount
- * on tab switch, so switching back re-reads.
+ * folder is a catherder plan folder. The plan read happens on activation and whenever the tree
+ * is refreshed, so card and listing move together; panels unmount on tab switch, so switching
+ * back re-reads.
  */
 export function FolderTabPanel({
   workspacePath,
@@ -29,10 +30,12 @@ export function FolderTabPanel({
   onPinFile: (path: string) => void
 }) {
   const [planState, setPlanState] = useState<PlanState>({ kind: 'loading' })
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setPlanState({ kind: 'loading' })
+    // Keep the previous card on screen while re-reading so a refresh does not flash the panel.
+    setPlanState((current) => current.kind === 'folder' ? current : { kind: 'loading' })
     getPlan(workspacePath, path)
       .then((plan) => {
         if (!cancelled) setPlanState({ kind: 'folder', plan })
@@ -48,7 +51,7 @@ export function FolderTabPanel({
     return () => {
       cancelled = true
     }
-  }, [workspacePath, path])
+  }, [workspacePath, path, reloadToken])
 
   return (
     <div className='folder-tab-panel'>
@@ -70,6 +73,7 @@ export function FolderTabPanel({
         key={`${workspacePath}\0${path}`}
         onOpenFile={onOpenFile}
         onPinFile={onPinFile}
+        onRefresh={() => setReloadToken((token) => token + 1)}
         rootPath={path}
         workspacePath={workspacePath}
       />
