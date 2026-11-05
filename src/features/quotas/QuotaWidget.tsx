@@ -435,7 +435,6 @@ function QuotaBar(
   const fillStyle = usageFillStyle(bounded, paceBands)
   return (
     <div className='quota-bar-row'>
-      <span className='quota-bar-label'>Usage</span>
       <div
         aria-label={period === undefined
           ? (pace ? `${label}; ${paceLabel(pace)}` : label)
@@ -576,6 +575,9 @@ function shiftSingaporeHour(now: number, singaporeHour: number): string | null {
 }
 
 const fixedMarkerHours = [0, 4, 8, 12, 16, 20, 24]
+// A fixed hour closer to a peak boundary than this would collide with its label
+// in the narrowest panel the sidebar allows.
+const crowdedMarkerHours = 2
 
 interface PeakHourMarker {
   edge: 'end' | 'start' | undefined
@@ -588,10 +590,15 @@ function hourMarkers(
   dayStart: number,
   peakSegments: ReadonlyArray<{ end: number; start: number }>,
 ): PeakHourMarker[] {
+  const boundaries = peakSegments.flatMap((segment) => [segment.start, segment.end])
   const byFraction = new Map<number, PeakHourMarker>()
   for (const hour of fixedMarkerHours) {
-    byFraction.set(hour / 24, {
-      fraction: hour / 24,
+    const fraction = hour / 24
+    if (boundaries.some((boundary) => Math.abs(boundary - fraction) * 24 < crowdedMarkerHours)) {
+      continue
+    }
+    byFraction.set(fraction, {
+      fraction,
       label: hour === 24 ? '24' : formatHourShort(dayStart + hour * 3_600_000),
       edge: hour === 0 ? 'start' : hour === 24 ? 'end' : undefined,
     })

@@ -61,9 +61,9 @@
   align-items: center;
   justify-content: space-between;
   flex: 0 0 auto;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid var(--line);
-  padding: 16px 14px 11px;
+  padding: 14px 12px 10px;
 }
 .widget-header strong, .widget-header span {
   display: block;

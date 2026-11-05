@@ -25,7 +25,7 @@ export function readActiveRightWidget(
 }
 
 export const defaultRightSidebarWidth = 300
-export const minRightSidebarWidth = 240
+export const minRightSidebarWidth = 220
 export const maxRightSidebarWidth = 720
 
 export function clampRightSidebarWidth(width: number): number {

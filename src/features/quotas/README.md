@@ -10,7 +10,7 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 - Z.AI reset cards per quota window when ZCode is signed in on this machine — count, soonest expiry, and a confirmed "Use reset" action routed through the same command (irreversible; requires an open session);
 - GitHub Copilot usage categories, with used and total values, elapsed calendar-month progress, and reset times when available;
 - time-bound usage bars stack green, yellow, and red segments to show how much usage is within pace, close to pace, or well ahead of pace; GLM web searches retain the standard bar because their period is unknown;
-- Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them, the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in both local and Singapore time;
+- Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them — a four-hour label is left out when a peak boundary falls within two hours of it so the labels cannot collide in the narrowest panel — the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in both local and Singapore time;
 - when the reading was last updated, plus the current time so reset times can be read against the local clock;
 - a stale marker when the latest refresh failed but an older valid reading is still available;
 - provider errors without hiding valid data from the other provider.
