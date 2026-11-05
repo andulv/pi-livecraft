@@ -122,19 +122,19 @@ test('normalizes Claude subscription quota windows', () => {
     [
       {
         kind: 'five-hour',
-        label: '5-hour window',
+        label: '5-hour limit',
         usedPercent: 12.5,
         resetsAt: Date.parse('2030-01-01T05:00:00Z'),
       },
       {
         kind: 'weekly',
-        label: 'Weekly — all models',
+        label: 'Weekly limit · all models',
         usedPercent: 34,
         resetsAt: Date.parse('2030-01-07T00:00:00Z'),
       },
       {
         kind: 'weekly-model',
-        label: 'Weekly — Sonnet',
+        label: 'Weekly limit · Sonnet',
         usedPercent: 7,
         resetsAt: Date.parse('2030-01-06T00:00:00Z'),
       },
@@ -279,7 +279,7 @@ test('shows the primary quota for the provider selected by the model', () => {
     anthropic: {
       data: [{
         kind: 'five-hour' as const,
-        label: '5-hour window',
+        label: '5-hour limit',
         usedPercent: 18.4,
       }],
       stale: false,
@@ -317,7 +317,7 @@ test('shows the primary quota for the provider selected by the model', () => {
     value: '25%',
   })
   assert.deepEqual(railQuota(quotas, 'glm'), {
-    label: `GLM (Z.AI) quota: 5-hour ${formattedPercent.format(30)} % used; weekly ${
+    label: `GLM (Z.AI) quota: 5-hour limit ${formattedPercent.format(30)} % used; Weekly limit ${
       formattedPercent.format(45)
     } % used`,
     secondaryValue: '7d 45%',
@@ -421,7 +421,7 @@ test('carries Claude subscription windows through the quota snapshot', () => {
       ok: true,
       data: [{
         kind: 'five-hour',
-        label: '5-hour window',
+        label: '5-hour limit',
         usedPercent: 12.5,
         resetsAt: 1_800_000_000_000,
       }],
@@ -432,7 +432,7 @@ test('carries Claude subscription windows through the quota snapshot', () => {
   assert.deepEqual(cache.snapshot(false).anthropic, {
     data: [{
       kind: 'five-hour',
-      label: '5-hour window',
+      label: '5-hour limit',
       usedPercent: 12.5,
       resetsAt: 1_800_000_000_000,
     }],

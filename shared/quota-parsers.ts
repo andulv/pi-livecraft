@@ -7,6 +7,7 @@ import type {
   OpenAiQuotaWindow,
 } from './types.ts'
 import { isObject } from './is-object.ts'
+import { fiveHourLimitLabel, weeklyLimitLabelFor } from './quota-window-labels.ts'
 
 /** One redeemable banked reset from the rate-limit-reset-credits endpoint. */
 export interface OpenAiResetCredit {
@@ -137,10 +138,10 @@ export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
       ...(resetsAt ? { resetsAt } : {}),
     })
   }
-  addWindow('five_hour', 'five-hour', '5-hour window')
-  addWindow('seven_day', 'weekly', 'Weekly — all models')
-  addWindow('seven_day_sonnet', 'weekly-model', 'Weekly — Sonnet')
-  addWindow('seven_day_opus', 'weekly-model', 'Weekly — Opus')
+  addWindow('five_hour', 'five-hour', fiveHourLimitLabel)
+  addWindow('seven_day', 'weekly', weeklyLimitLabelFor('all models'))
+  addWindow('seven_day_sonnet', 'weekly-model', weeklyLimitLabelFor('Sonnet'))
+  addWindow('seven_day_opus', 'weekly-model', weeklyLimitLabelFor('Opus'))
   return windows
 }
 

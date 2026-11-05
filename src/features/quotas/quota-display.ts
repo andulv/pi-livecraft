@@ -1,4 +1,5 @@
 import type { QuotaSnapshot } from '../../../shared/types.ts'
+import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../shared/quota-window-labels.ts'
 
 export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm'
 
@@ -164,8 +165,11 @@ export function railQuota(
     return {
       label: `GLM (Z.AI) quota: ${
         [
-          session && sessionValue && `5-hour ${formatPercent(session.usedPercent ?? 0)} used`,
-          weekly && weeklyValue && `weekly ${formatPercent(weekly.usedPercent ?? 0)} used`,
+          session
+          && sessionValue
+          && `${fiveHourLimitLabel} ${formatPercent(session.usedPercent ?? 0)} used`,
+          weekly && weeklyValue
+          && `${weeklyLimitLabel} ${formatPercent(weekly.usedPercent ?? 0)} used`,
         ]
           .filter(Boolean)
           .join('; ')

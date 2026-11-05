@@ -27,6 +27,8 @@ For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows
 
 `App.tsx` owns the shared quota snapshot. `QuotaWidget` renders it, and `quota-display.ts` derives the compact rail value for the active provider.
 
+Window titles come from one shared vocabulary in `shared/quota-window-labels.ts`, used by both the parsers and the panel: `5-hour limit` and `Weekly limit`, qualified when a provider splits a window (`Weekly limit · Sonnet`, `Monthly web searches`). Provider kinds and periods stay provider-shaped in the data; only the label is standard, so an older quota extension keeps rendering its own wording until it reloads.
+
 Requests travel through `src/api.ts` and the [quotas backend capability](/server/features/quotas/README.md). Pi Livecraft's quota extension publishes a validated, versioned status payload through Pi rather than reading provider state directly from the browser.
 
 Focused coverage: `test/quotas.test.ts`.

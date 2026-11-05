@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type { QuotaResetTarget } from '../../api.ts'
 import {
+  fiveHourLimitLabel,
+  monthlyWebSearchesLabel,
+  weeklyLimitLabel,
+} from '../../../shared/quota-window-labels.ts'
+import {
   copilotPeriodProgress,
   glmPeakDay,
   quotaPeriodProgress,
@@ -116,7 +121,9 @@ export function QuotaWidget(
                 return (
                   <div className='quota-row' key={window.period}>
                     <div className='quota-row-copy'>
-                      <strong>{window.period === '5h' ? '5-hour window' : '7-day window'}</strong>
+                      <strong>
+                        {window.period === '5h' ? fiveHourLimitLabel : weeklyLimitLabel}
+                      </strong>
                       <b className={pace ? `quota-value-${pace}` : undefined}>
                         {formatQuotaUsage(usedPercent, periodProgress, window.period)}
                       </b>
@@ -407,9 +414,9 @@ function ZaiIcon() {
 }
 
 function glmLabel(kind: string): string {
-  if (kind === 'session') return 'Session (5-hour)'
-  if (kind === 'weekly') return 'Weekly (7-day)'
-  if (kind === 'web-searches') return 'Web searches (monthly)'
+  if (kind === 'session') return fiveHourLimitLabel
+  if (kind === 'weekly') return weeklyLimitLabel
+  if (kind === 'web-searches') return monthlyWebSearchesLabel
   return kind
 }
 
