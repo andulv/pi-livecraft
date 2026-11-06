@@ -17,6 +17,7 @@ test('refreshes browser identity for logical session changes and preserves works
   const cwd = await mkdtemp(join(tmpdir(), 'livecraft-browser-env-'))
   const oldSession = process.env.PLAYWRIGHT_CLI_SESSION
   const oldUrl = process.env.LIVECRAFT_BROWSER_URL
+  const oldConfig = process.env.PLAYWRIGHT_MCP_CONFIG
   let handler: StartHandler | undefined
   registerBrowserSession({
     on(event, callback) {
@@ -30,7 +31,14 @@ test('refreshes browser identity for logical session changes and preserves works
   })
   try {
     process.env.LIVECRAFT_BROWSER_URL = 'http://127.0.0.1:1234'
+    delete process.env.PLAYWRIGHT_MCP_CONFIG
     await handler!({ reason: 'startup' }, context('session-a'))
+    const defaultConfig = process.env.PLAYWRIGHT_MCP_CONFIG!
+    assert.match(defaultConfig, /pi-extensions[\\/]playwright-cli\.config\.json$/)
+    const parsed = JSON.parse(await readFile(defaultConfig, 'utf8')) as {
+      browser: { launchOptions: { ignoreDefaultArgs: string[] } }
+    }
+    assert.deepEqual(parsed.browser.launchOptions.ignoreDefaultArgs, ['--enable-automation'])
     assert.equal(process.env.PLAYWRIGHT_CLI_SESSION, 'livecraft-session-a')
     assert.equal(process.env.LIVECRAFT_BROWSER_URL, undefined)
     assert.equal((await stat(join(cwd, '.playwright'))).isDirectory(), true)
@@ -38,6 +46,9 @@ test('refreshes browser identity for logical session changes and preserves works
     await writeFile(config, '{"existing":true}')
     await handler!({ reason: 'new' }, context('session-b'))
     assert.equal(process.env.PLAYWRIGHT_CLI_SESSION, 'livecraft-session-b')
+    process.env.PLAYWRIGHT_MCP_CONFIG = '/user/choice.json'
+    await handler!({ reason: 'new' }, context('session-b'))
+    assert.equal(process.env.PLAYWRIGHT_MCP_CONFIG, '/user/choice.json')
     await handler!({ reason: 'resume' }, context('session-a'))
     assert.equal(process.env.PLAYWRIGHT_CLI_SESSION, 'livecraft-session-a')
     assert.equal(await readFile(config, 'utf8'), '{"existing":true}')
@@ -46,6 +57,8 @@ test('refreshes browser identity for logical session changes and preserves works
     else process.env.PLAYWRIGHT_CLI_SESSION = oldSession
     if (oldUrl === undefined) delete process.env.LIVECRAFT_BROWSER_URL
     else process.env.LIVECRAFT_BROWSER_URL = oldUrl
+    if (oldConfig === undefined) delete process.env.PLAYWRIGHT_MCP_CONFIG
+    else process.env.PLAYWRIGHT_MCP_CONFIG = oldConfig
     await rm(cwd, { recursive: true, force: true })
   }
 })

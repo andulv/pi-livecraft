@@ -55,6 +55,13 @@ reuse, resume, and forks. It creates the workspace's empty `.playwright` marker
 without replacing configuration. This marker is essential: CLI scope is not
 automatically based on cwd. Unmarked/global CLI sessions are deliberately excluded.
 
+The extension also defaults `PLAYWRIGHT_MCP_CONFIG` to
+`pi-extensions/playwright-cli.config.json` unless the user already set it. That
+config drops `--enable-automation`, disables `AutomationControlled`, and replaces
+the `HeadlessChrome` user agent, because Google sign-in rejects automated browsers.
+The user agent is static; bump its Chrome version if Google starts rejecting it.
+A workspace `.playwright/cli.config.json` or `--config` takes precedence.
+
 The browser skill teaches reuse, tabs, explicitly suffixed extra browser names,
 and targeted cleanup. The environment is a default, not an access-control boundary:
 an agent can override it with `-s`. Shub children load the identity extension too.
