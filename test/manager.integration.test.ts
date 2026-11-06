@@ -1065,6 +1065,7 @@ const expectedExtensions = ${
       join(process.cwd(), 'pi-extensions/shub-agents/index.ts'),
       join(process.cwd(), 'pi-extensions/response-controls.ts'),
       join(process.cwd(), 'pi-extensions/session-environment.ts'),
+      join(process.cwd(), 'pi-extensions/browser-session.ts'),
     ])
   }
 const extensionPaths = process.argv.flatMap((argument, index) =>

@@ -112,11 +112,6 @@ import { WorkspaceSidebar } from './features/workspace/WorkspaceSidebar.tsx'
 import { WorkspaceTopBar } from './features/workspace/WorkspaceTopBar.tsx'
 import { FileContentPane } from './features/files/FileContentPane.tsx'
 import { clampFilePaneShare, readFilePaneShare } from './features/files/file-pane-width.ts'
-import {
-  primaryBrowserId,
-  readBrowserUrl,
-  writeBrowserUrl,
-} from './features/browser/browser-url.ts'
 import { useWorkspaceViewerState } from './features/workspace/useWorkspaceViewerState.ts'
 import {
   clampWorkspaceSidebarWidth,
@@ -277,9 +272,9 @@ function LivecraftProjectApp(
     onOpenHome: () => void
   },
 ) {
-  const browserId = primaryBrowserId
+  // Stable viewer-pane identity, independent of the selected CLI browser.
+  const browserId = 'main'
   const terminalId = 'main'
-  const initialBrowserWorkspacePath = initialWorkspacePath ?? project.root
 
   // Workspace and sessions
   const [compactingSessionIds, setCompactingSessionIds] = useState<ReadonlySet<string>>(new Set())
@@ -333,9 +328,7 @@ function LivecraftProjectApp(
   const [extensionSettingsError, setExtensionSettingsError] = useState<string | null>(null)
   const [piSettings, setPiSettings] = useState<PiSettingsSnapshot | null>(null)
   const [piSettingsError, setPiSettingsError] = useState<string | null>(null)
-  const [browserUrl, setBrowserUrl] = useState(
-    () => readBrowserUrl(initialBrowserWorkspacePath, browserId),
-  )
+  const [selectedBrowserId, setSelectedBrowserId] = useState<string>()
   const [activeRightWidget, setActiveRightWidget] = useState<RightWidget | null>(() =>
     readActiveRightWidget(
       window.localStorage.getItem('pi-livecraft.right-sidebar-widget'),
@@ -555,8 +548,8 @@ function LivecraftProjectApp(
   const viewerState = useWorkspaceViewerState(workspacePath, browserId, terminalId)
 
   useEffect(() => {
-    setBrowserUrl(readBrowserUrl(workspacePath, browserId))
-  }, [browserId, workspacePath])
+    setSelectedBrowserId(undefined)
+  }, [workspacePath])
 
   // Keep the project page URL carrying the current workspace and selected session
   // so reloads and duplicated tabs restore the same view. Never removes the last
@@ -1997,19 +1990,15 @@ function LivecraftProjectApp(
             : null}
           browserActive={viewerState.activeView?.kind === 'browser'
             && viewerState.activeView.browserId === browserId}
-          browserId={browserId}
           browserOpen={viewerState.browserOpen}
-          browserUrl={browserUrl}
+          selectedBrowserId={selectedBrowserId}
+          onSelectBrowser={setSelectedBrowserId}
           gitDiffTabs={viewerState.gitDiffTabs}
           key={workspacePath}
           onActivate={viewerState.handleActivateFile}
           onActivateGitDiff={viewerState.handleActivateGitDiff}
           onActivateBrowser={viewerState.handleActivateBrowser}
           onActivateTerminal={viewerState.handleActivateTerminal}
-          onBrowserUrlCommit={(url) => {
-            writeBrowserUrl(workspacePath, browserId, url)
-            setBrowserUrl(url)
-          }}
           onOpenBrowser={viewerState.handleOpenBrowser}
           onOpenTerminal={viewerState.handleOpenTerminal}
           onPinTab={viewerState.handlePinTab}
@@ -2036,7 +2025,10 @@ function LivecraftProjectApp(
         analysisAvailable={analysisAvailable}
         currentQuotaProvider={currentQuotaProvider}
         onConversationNavigate={navigateToConversationTarget}
-        onOpenBrowser={viewerState.handleOpenBrowser}
+        onOpenBrowser={(id) => {
+          setSelectedBrowserId(id)
+          viewerState.handleOpenBrowser()
+        }}
         onOpenSettings={() => setSettingsOpen(true)}
         onResize={updateRightSidebarWidth}
         sessionMessages={snapshot.messages}

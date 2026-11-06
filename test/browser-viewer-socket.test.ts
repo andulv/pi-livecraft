@@ -46,7 +46,6 @@ function fakeSession(): ViewerSession & {
   const status: BrowserSessionStatus = {
     state: 'live',
     url: 'https://example.dev',
-    endpoint: 'http://127.0.0.1:9222',
     error: undefined,
     viewport: { width: 1280, height: 900, mobile: false },
   }

@@ -37,10 +37,6 @@ import {
   updatePiSetting,
 } from './features/pi-settings/pi-settings.ts'
 import { openTerminalApplication, TerminalTemplateError } from './features/terminal/launcher.ts'
-import {
-  parseBrowserCaptureSettings,
-  parseBrowserViewport,
-} from './features/browser/browser-session.ts'
 import { BrowserService, parseBrowserId } from './features/browser/browser-service.ts'
 import { parseTerminalId, TerminalService } from './features/terminal/session.ts'
 import {
@@ -131,11 +127,8 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
 }
 const metadata = new MetadataCache()
 const histories = new SessionHistoryCache()
+// Browser processes belong to Playwright CLI and survive observer/backend exit.
 const browsers = new BrowserService()
-process.once('exit', () => {
-  appLog.shutdown('exit')
-  browsers.killSync()
-})
 const terminals = new TerminalService()
 const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
@@ -234,7 +227,7 @@ const server = createServer((request, response) => {
       // `sessions/recent` stay whole instead of being masked as `sessions/:id`.
       diagnostics.error(operations.route)
       // 4xx is user-visible validation, not instability (for example input forwarded while
-      // the shared browser restarts); only server failures reach the persistent log.
+      // an observed browser disconnects); only server failures reach the persistent log.
       if (status >= 500) appLog.requestError(operations.route, status)
       if (!response.headersSent) sendJson(response, status, { error: errorMessage(error) })
       else response.end()
@@ -272,7 +265,9 @@ server.on('upgrade', (request, socket, head) => {
     host: request.headers.host,
     origin: headerValue(request.headers.origin),
   })
-  const browserMatch = url.pathname.match(/^\/api\/browser\/instances\/([^/]+)\/socket$/)
+  const browserMatch = url.pathname.match(
+    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/socket$/,
+  )
   const terminalMatch = url.pathname.match(/^\/api\/terminal\/instances\/([^/]+)\/socket$/)
   if (rejection || (!browserMatch && !terminalMatch)) {
     if (url.pathname.endsWith('/socket')) appLog.requestError('socket', 403)
@@ -286,7 +281,9 @@ server.on('upgrade', (request, socket, head) => {
       if (browserMatch) {
         const browserId = parseBrowserId(decodeURIComponent(browserMatch[1] ?? ''))
         if (!browserId) throw new HttpError(400, 'A valid browser ID is required')
-        const browserSession = browsers.session(workspacePath, browserId)
+        const pageId = parseBrowserId(decodeURIComponent(browserMatch[2] ?? ''))
+        if (!pageId) throw new HttpError(400, 'A valid tab ID is required')
+        const browserSession = await browsers.session(workspacePath, browserId, pageId)
         viewerSockets.handleUpgrade(request, socket, head, (ws) => {
           stability.trackStream('browser-socket', ws)
           attachViewerSocket(ws, browserSession)
@@ -1101,87 +1098,57 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
-  if (method === 'GET' && url.pathname === '/api/browser/debug') {
-    const snapshot = await browsers.debugSnapshot()
-    const requestedWorkspace = url.searchParams.get('workspacePath')
-    const currentWorkspacePath = requestedWorkspace === null
-      ? undefined
-      : await resolveBrowserWorkspace(requestedWorkspace)
-    sendJson(response, 200, { ...snapshot, currentWorkspacePath })
+  if (method === 'GET' && url.pathname === '/api/browser/sessions') {
+    const workspacePath = await resolveBrowserWorkspace(url.searchParams.get('workspacePath'))
+    try {
+      sendJson(response, 200, await browsers.list(workspacePath))
+    } catch (error) {
+      throw new HttpError(503, errorMessage(error))
+    }
     return
   }
 
-  const browserInstanceMatch = url.pathname.match(
-    /^\/api\/browser\/instances\/([^/]+)\/(status|start|stop|navigate|reload|viewport|capture)$/,
-  )
-  if (browserInstanceMatch) {
-    const browserId = parseBrowserId(decodeURIComponent(browserInstanceMatch[1]))
+  const browserTabsMatch = url.pathname.match(/^\/api\/browser\/sessions\/([^/]+)\/tabs$/)
+  if (method === 'GET' && browserTabsMatch) {
+    const workspacePath = await resolveBrowserWorkspace(url.searchParams.get('workspacePath'))
+    const browserId = parseBrowserId(decodeURIComponent(browserTabsMatch[1]))
     if (!browserId) throw new HttpError(400, 'A valid browser ID is required')
-    const action = browserInstanceMatch[2]
-
-    if (method === 'GET' && action === 'status') {
-      const workspacePath = await resolveBrowserWorkspace(
-        url.searchParams.get('workspacePath'),
-      )
-      const browserSession = browsers.session(workspacePath, browserId)
-      sendJson(response, 200, browserSession.status())
-      return
+    try {
+      sendJson(response, 200, await browsers.tabs(workspacePath, browserId))
+    } catch {
+      throw new HttpError(409, 'Browser unavailable. Refresh the session list.')
     }
+    return
+  }
 
-    if (method === 'POST') {
-      const body = await readJsonBody(request)
-      const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
-      const browserSession = browsers.session(workspacePath, browserId)
-      if (action === 'start') {
-        try {
-          sendJson(response, 200, await browserSession.start())
-        } catch (error) {
-          throw new HttpError(400, errorMessage(error))
-        }
-        return
-      }
-      if (action === 'stop') {
-        await browserSession.stop()
-        sendJson(response, 200, { ok: true })
-        return
-      }
-      if (action === 'navigate') {
-        if (typeof body.url !== 'string' || !body.url)
-          throw new HttpError(400, 'A URL is required')
-        try {
-          await browserSession.navigate(body.url)
-        } catch {
-          throw new HttpError(409, 'The browser session is not live')
-        }
-        sendJson(response, 200, { ok: true })
-        return
-      }
-      if (action === 'reload') {
-        try {
-          await browserSession.reload()
-        } catch {
-          throw new HttpError(409, 'The browser session is not live')
-        }
-        sendJson(response, 200, { ok: true })
-        return
-      }
-      if (action === 'viewport') {
-        const viewport = parseBrowserViewport(body)
-        if (!viewport) throw new HttpError(400, 'A valid viewport is required')
-        await browserSession.setViewport(viewport)
-        sendJson(response, 200, browserSession.status())
-        return
-      }
-      if (action === 'capture') {
-        const capture = parseBrowserCaptureSettings(body)
-        if (!capture) {
-          throw new HttpError(400, 'Capture needs a quality of 10–100 and a frame rate of 1–30')
-        }
-        await browserSession.setCapture(capture)
-        sendJson(response, 200, browserSession.status())
-        return
-      }
+  const browserPageMatch = url.pathname.match(
+    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/(navigate|reload)$/,
+  )
+  if (method === 'POST' && browserPageMatch) {
+    const body = await readJsonBody(request)
+    const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+    const browserId = parseBrowserId(decodeURIComponent(browserPageMatch[1]))
+    const pageId = parseBrowserId(decodeURIComponent(browserPageMatch[2]))
+    if (!browserId || !pageId) throw new HttpError(400, 'Valid browser and tab IDs are required')
+    if (
+      browserPageMatch[3] === 'navigate'
+      && (typeof body.url !== 'string' || !/^https?:\/\//i.test(body.url))
+    ) {
+      throw new HttpError(400, 'An HTTP or HTTPS URL is required')
     }
+    try {
+      const page = await browsers.session(workspacePath, browserId, pageId)
+      if (browserPageMatch[3] === 'navigate') await page.navigate(body.url as string)
+      else await page.reload()
+    } catch {
+      throw new HttpError(409, 'Tab unavailable. Refresh the session list.')
+    }
+    sendJson(response, 200, { ok: true })
+    return
+  }
+
+  if (url.pathname.startsWith('/api/browser/')) {
+    throw new HttpError(404, 'Browser route not found')
   }
 
   const terminalInstanceMatch = url.pathname.match(
@@ -1225,16 +1192,6 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
         return
       }
     }
-  }
-
-  const browserInstanceRootMatch = url.pathname.match(/^\/api\/browser\/instances\/([^/]+)$/)
-  if (method === 'DELETE' && browserInstanceRootMatch) {
-    const browserId = parseBrowserId(decodeURIComponent(browserInstanceRootMatch[1]))
-    if (!browserId) throw new HttpError(400, 'A valid browser ID is required')
-    const workspacePath = await resolveBrowserWorkspace(url.searchParams.get('workspacePath'))
-    await browsers.remove(workspacePath, browserId)
-    sendJson(response, 200, { ok: true })
-    return
   }
 
   if (method === 'GET' || method === 'HEAD') {

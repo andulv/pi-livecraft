@@ -265,14 +265,14 @@ test('browser viewer socket streams status, forwards input, and reports closes',
 
   try {
     const statuses: string[] = []
-    const target = { browserId: 'main', workspacePath: '/workspace' }
+    const target = { browserId: 'main', pageId: 'page-1', workspacePath: '/workspace' }
     const unsubscribe = subscribeBrowserEvents(target, {
       onStatus: (status) => statuses.push(status.state),
     })
     const ws = FakeWebSocket.latest!
     assert.equal(
       ws.url,
-      'ws://127.0.0.1:5173/api/browser/instances/main/socket?workspacePath=%2Fworkspace',
+      'ws://127.0.0.1:5173/api/browser/sessions/main/tabs/page-1/socket?workspacePath=%2Fworkspace',
     )
 
     ws.readyState = 1
@@ -289,9 +289,16 @@ test('browser viewer socket streams status, forwards input, and reports closes',
     assert.equal(drops.length, 1)
     assert.match(drops[0]!.message, /browser socket closed \(code 1006\); streams=/)
 
-    // Input after a close is dropped, and unsubscribing cancels the scheduled reconnect.
+    // Input while disconnected is dropped, but the sender is restored on reconnect.
     sendBrowserInput(target, { type: 'insertText', text: 'dropped' })
     assert.equal(ws.sent.length, 1)
+    await new Promise((resolve) => setTimeout(resolve, 650))
+    const reopened = FakeWebSocket.latest!
+    assert.notEqual(reopened, ws)
+    reopened.readyState = 1
+    reopened.onopen?.()
+    sendBrowserInput(target, { type: 'insertText', text: 'after reconnect' })
+    assert.equal(reopened.sent.length, 1)
     unsubscribe()
   } finally {
     ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket

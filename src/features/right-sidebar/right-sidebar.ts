@@ -4,7 +4,7 @@ export const rightWidgetDefinitions = [
   { id: 'environment', label: 'Session environment' },
   { id: 'quotas', label: 'Quotas' },
   { id: 'pi-processes', label: 'Pi processes' },
-  { id: 'browser', label: 'Browser processes' },
+  { id: 'browser', label: 'Browser sessions' },
   { id: 'diagnostics', label: 'Diagnostics' },
 ] as const
 

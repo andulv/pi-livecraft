@@ -30,7 +30,7 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
 [`stability.ts`](stability.ts) samples signals for diagnosing lost connections and views
 that never finish loading. Every 10 s window records the backend's event-loop delay (p50,
 p99, max from Node's `monitorEventLoopDelay`), the long-lived streams open at that moment
-(`events`, `browser-socket`, `terminal`, across all clients), and shared-browser capture in
+(`events`, `browser-socket`, `terminal`, across all clients), and observed browser-page capture in
 the window (live instances, viewers, frames, bytes; sampled from each session's counters,
 never per frame). The last 60 windows (ten minutes) appear as `stability` in
 `GET /api/diagnostics` and in the widget's Stability section, with the peak stream count
@@ -68,7 +68,7 @@ large operation count.
 | backend | `manager-rpc` | `ManagerClient.request` (round trip, including the manager's work) | manager action, or `command:<type>` for Pi commands |
 | backend | `session-store` | `listRecentPiSessions` (whole scan), `loadPiSession` (one file) | `list-recent`, `load` |
 | backend | `prompt-templates` | `loadPromptTemplates` | `load` |
-| backend | `browser-debug` | `BrowserService.debugSnapshot` (one shared CDP sampling of every instance) | `sample` |
+| backend | `browser-sessions` | `BrowserService` (shared CLI discovery, lazy matching-client connection, cached tab reads) | `list`, `connect`, `tabs` |
 | manager | `pi-rpc` | `PiProcess.request` (every Pi RPC, including the manager's own `get_state` reconciliation and isolated prompts) | Pi command type |
 | manager | `pi-process` | `PiProcess` constructor (one per started `pi --mode rpc`; duration is spawn latency only) | `session` or `isolated` |
 | manager | `project-map` | `generateProjectMap` for prompt improvement | `scan` |

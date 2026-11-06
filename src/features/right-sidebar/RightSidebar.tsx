@@ -18,7 +18,7 @@ import type { ConversationNavigationTarget } from '../conversation/conversation-
 import { SessionIndexWidget } from '../session-index/SessionIndexWidget.tsx'
 import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget.tsx'
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
-import { BrowserDebugWidget } from '../browser/BrowserDebugWidget.tsx'
+import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
@@ -59,7 +59,7 @@ export function RightSidebar({
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
   onConversationNavigate: (target: ConversationNavigationTarget) => void
-  onOpenBrowser: () => void
+  onOpenBrowser: (id: string) => void
   onOpenSettings: () => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
@@ -222,7 +222,7 @@ export function RightSidebar({
               />
             )}
             {activeWidget === 'browser' && (
-              <BrowserDebugWidget onOpenBrowser={onOpenBrowser} workspacePath={workspacePath} />
+              <BrowserSessionsWidget onOpenBrowser={onOpenBrowser} workspacePath={workspacePath} />
             )}
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
@@ -323,16 +323,16 @@ export function RightSidebar({
               <PiProcessesIcon />
             </button>
           </Tooltip>
-          <Tooltip label='Browser processes'>
+          <Tooltip label='Browser sessions'>
             <button
               aria-controls={activeWidget === 'browser' ? 'browser-panel' : undefined}
               aria-expanded={activeWidget === 'browser'}
-              aria-label={`${activeWidget === 'browser' ? 'Collapse' : 'Expand'} browser processes`}
+              aria-label={`${activeWidget === 'browser' ? 'Collapse' : 'Expand'} browser sessions`}
               className='rail-tab'
               onClick={() => onWidgetSelect('browser')}
               type='button'
             >
-              <BrowserProcessesIcon />
+              <BrowserSessionsIcon />
             </button>
           </Tooltip>
           <Tooltip label='Diagnostics'>
@@ -482,8 +482,8 @@ function ContextRailIcon() {
   )
 }
 
-/** Browser window with a process mark: the workspace's shared browser processes. */
-function BrowserProcessesIcon() {
+/** Browser window with a process mark: the workspace's agent browser sessions. */
+function BrowserSessionsIcon() {
   return (
     <svg
       aria-hidden='true'
@@ -533,7 +533,7 @@ function panelLabel(activeWidget: RightWidget | null): string {
     : activeWidget === 'quotas'
     ? 'Provider quotas'
     : activeWidget === 'browser'
-    ? 'Browser processes'
+    ? 'Browser sessions'
     : activeWidget === 'pi-processes'
     ? 'Pi processes'
     : activeWidget === 'diagnostics'

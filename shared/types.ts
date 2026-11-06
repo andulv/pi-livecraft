@@ -441,7 +441,7 @@ export interface StabilityWindow {
   loopMaxMs: number
   /** Streams open at the end of the window. */
   streams: Record<StabilityStreamKind, number>
-  /** Shared-browser capture during the window, summed over instances. */
+  /** Observed browser-page capture during the window, summed over pages. */
   browser: { live: number; viewers: number; frames: number; bytes: number }
 }
 
@@ -470,7 +470,7 @@ export type OperationKind =
   | 'pi-process'
   | 'project-map'
   | 'diagram'
-  | 'browser-debug'
+  | 'browser-sessions'
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {
@@ -826,80 +826,38 @@ export interface SessionEnvironmentSnapshot {
   sessionRequired: boolean
 }
 
-/** Lifecycle of one livecast browser instance owned by the backend. */
+/** State of a page observer, not ownership of the remote browser process. */
 export type BrowserSessionState = 'off' | 'starting' | 'live' | 'stopped' | 'crashed'
 
-/** Identifies one browser instance inside one canonical workspace. */
+export interface BrowserSessionInfo {
+  id: string
+  name: string
+}
+
+export interface BrowserTabInfo {
+  id: string
+  title: string
+  url: string
+}
+
+/** Identifies a single page inside an agent browser in one canonical workspace. */
 export interface BrowserInstanceTarget {
   workspacePath: string
   browserId: string
-}
-
-/** Status payload for one browser instance. */
-/** Screencast capture knobs: JPEG quality (10–100) and a frame-rate ceiling (1–30). */
-export interface BrowserCaptureSettings {
-  quality: number
-  maxFrameRate: number
+  pageId: string
 }
 
 export interface BrowserSessionStatus {
   state: BrowserSessionState
-  /** Current page URL while a session is live. */
   url?: string
-  /** CDP HTTP endpoint that agent tooling attaches to while a session is live. */
-  endpoint?: string
   error?: string
-  /** Emulated viewport; frame captures and input coordinates match it 1:1. */
   viewport?: BrowserViewport
-  /** Active screencast compression and frame-rate settings. */
-  capture?: BrowserCaptureSettings
 }
 
 export interface BrowserViewport {
   width: number
   height: number
   mobile: boolean
-}
-
-/** One Chrome process reported by the browser-level CDP target. */
-export interface BrowserProcessInfo {
-  pid: number
-  type: string
-  /** Cumulative CPU time reported by Chrome, in seconds. */
-  cpuTimeSeconds: number
-}
-
-/** Runtime diagnostics for the backend-owned browser session. */
-export interface BrowserDebugSnapshot {
-  status: BrowserSessionStatus
-  sampledAt: number
-  rootPid?: number
-  startedAt?: number
-  viewerCount: number
-  capturedFrames: number
-  capturedBytes: number
-  profilePath?: string
-  processes: BrowserProcessInfo[]
-  processError?: string
-}
-
-/** Diagnostics for one browser instance in a workspace. */
-export interface BrowserInstanceDebugSnapshot extends BrowserDebugSnapshot {
-  browserId: string
-}
-
-/** Browser instances registered for one canonical workspace. */
-export interface BrowserWorkspaceDebugSnapshot {
-  workspacePath: string
-  instances: BrowserInstanceDebugSnapshot[]
-}
-
-/** Installation-wide browser diagnostics, grouped by workspace and instance. */
-export interface BrowserSystemDebugSnapshot {
-  sampledAt: number
-  /** Canonical form of the optional workspace requested by the debug client. */
-  currentWorkspacePath?: string
-  workspaces: BrowserWorkspaceDebugSnapshot[]
 }
 
 /** Lifecycle of one embedded terminal session owned by the backend. */

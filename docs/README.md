@@ -16,7 +16,7 @@ Current documentation belongs here. Proposals, completed implementation plans, a
 - **Add a command, palette entry, or shortcut:** [step-by-step guide](/docs/HOW-TO-PALETTE-COMMAND.md), then [contract reference](/src/features/commands/README.md).
 - **Add a preference, persisted UI state, or settings tab:** [how to settings](/docs/HOW-TO-SETTINGS.md), then [settings and preferences](/src/features/settings/README.md).
 - **Customise colours or add a theme:** [how to theme](/docs/HOW-TO-THEME.md).
-- **Verify a visual or pane change in the running app:** load the [livecraft-browser skill](/pi-skills/livecraft-browser/SKILL.md) and attach to the workspace's shared browser — the one rendered in the viewer pane; never launch your own. Use it for what unit tests cannot see: rendering, themes, tabs, focus, and SSE-driven surfaces.
+- **Verify a visual or pane change in the running app:** load the [livecraft-browser skill](/pi-skills/livecraft-browser/SKILL.md) and use your named Playwright CLI browser in the current workspace. Livecraft's Browser pane lists its sessions and tabs. Use it for what unit tests cannot see: rendering, themes, tabs, focus, and SSE-driven surfaces.
 - **Add a right sidebar widget:** [step-by-step guide](/docs/HOW-TO-WIDGET.md), then [contract reference](/src/features/right-sidebar/README.md).
 - **Add an action to a message or tool call:** [step-by-step guide](/docs/HOW-TO-CONVERSATION-ACTION.md), then [conversation contract](/src/features/conversation/README.md).
 - **Change a tool call display:** [step-by-step guide](/docs/HOW-TO-TOOL-PRESENTATION.md), then [conversation contract](/src/features/conversation/README.md).

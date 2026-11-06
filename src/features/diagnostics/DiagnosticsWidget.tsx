@@ -148,7 +148,7 @@ function SummaryStrip({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
         },
         {
           label: 'Browser capture',
-          title: 'Shared-browser screencast in the latest window',
+          title: 'Observed browser-page screencasts in the latest window',
           value: latest
             ? `${captureFps} fps · ${latest.browser.viewers} viewer${
               latest.browser.viewers === 1 ? '' : 's'

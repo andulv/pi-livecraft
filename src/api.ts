@@ -9,9 +9,8 @@ import type {
   ClientLogRequestBody,
   ClientLogSource,
   BrowserSessionStatus,
-  BrowserSystemDebugSnapshot,
-  BrowserCaptureSettings,
-  BrowserViewport,
+  BrowserSessionInfo,
+  BrowserTabInfo,
   DirectoryListing,
   GitCommitFiles,
   GitFileDiff,
@@ -647,52 +646,36 @@ export async function savePiSettingsDocument(
   })
 }
 
-function browserInstanceUrl(target: BrowserInstanceTarget, action?: string): string {
-  const base = `/api/browser/instances/${encodeURIComponent(target.browserId)}`
-  return action ? `${base}/${action}` : base
+function browserInstanceUrl(target: BrowserInstanceTarget, action: string): string {
+  return `/api/browser/sessions/${encodeURIComponent(target.browserId)}/tabs/${
+    encodeURIComponent(target.pageId)
+  }/${action}`
 }
 
-function browserWorkspaceQuery(target: BrowserInstanceTarget): string {
+function browserWorkspaceQuery(target: { workspacePath: string }): string {
   return `workspacePath=${encodeURIComponent(target.workspacePath)}`
 }
 
-export async function startBrowserSession(
-  target: BrowserInstanceTarget,
-): Promise<BrowserSessionStatus> {
-  return request<BrowserSessionStatus>(browserInstanceUrl(target, 'start'), {
-    method: 'POST',
-    body: JSON.stringify({ workspacePath: target.workspacePath }),
-  })
-}
-
-export async function stopBrowserSession(target: BrowserInstanceTarget): Promise<void> {
-  await request<void>(browserInstanceUrl(target, 'stop'), {
-    method: 'POST',
-    body: JSON.stringify({ workspacePath: target.workspacePath }),
-  })
-}
-
-export async function removeBrowserInstance(target: BrowserInstanceTarget): Promise<void> {
-  await request<void>(`${browserInstanceUrl(target)}?${browserWorkspaceQuery(target)}`, {
-    method: 'DELETE',
-  })
-}
-
-export async function getBrowserStatus(
-  target: BrowserInstanceTarget,
-): Promise<BrowserSessionStatus> {
-  return request<BrowserSessionStatus>(
-    `${browserInstanceUrl(target, 'status')}?${browserWorkspaceQuery(target)}`,
+export async function getBrowserSessions(
+  workspacePath: string,
+  cause: RequestCause = 'browser:list',
+): Promise<BrowserSessionInfo[]> {
+  return request<BrowserSessionInfo[]>(
+    `/api/browser/sessions?${browserWorkspaceQuery({ workspacePath })}`,
+    { headers: causeHeaders(cause) },
   )
 }
 
-export async function getBrowserDebugSnapshot(
-  workspacePath?: string,
-): Promise<BrowserSystemDebugSnapshot> {
-  const query = workspacePath
-    ? `?workspacePath=${encodeURIComponent(workspacePath)}`
-    : ''
-  return request<BrowserSystemDebugSnapshot>(`/api/browser/debug${query}`)
+export async function getBrowserTabs(
+  workspacePath: string,
+  browserId: string,
+): Promise<BrowserTabInfo[]> {
+  return request<BrowserTabInfo[]>(
+    `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs?${
+      browserWorkspaceQuery({ workspacePath })
+    }`,
+    { headers: causeHeaders('browser:tabs') },
+  )
 }
 
 export async function navigateBrowser(target: BrowserInstanceTarget, url: string): Promise<void> {
@@ -709,28 +692,11 @@ export async function reloadBrowser(target: BrowserInstanceTarget): Promise<void
   })
 }
 
-export async function setBrowserCapture(
-  target: BrowserInstanceTarget,
-  capture: BrowserCaptureSettings,
-): Promise<void> {
-  await request<void>(browserInstanceUrl(target, 'capture'), {
-    method: 'POST',
-    headers: causeHeaders('browser:capture'),
-    body: JSON.stringify({ workspacePath: target.workspacePath, ...capture }),
-  })
+function browserSenderKey(target: BrowserInstanceTarget): string {
+  return `${target.workspacePath}\0${target.browserId}\0${target.pageId}`
 }
 
-export async function setBrowserViewport(
-  target: BrowserInstanceTarget,
-  viewport: BrowserViewport,
-): Promise<void> {
-  await request<void>(browserInstanceUrl(target, 'viewport'), {
-    method: 'POST',
-    body: JSON.stringify({ workspacePath: target.workspacePath, ...viewport }),
-  })
-}
-
-/** Input senders for open browser viewer sockets, keyed per target. */
+/** Input senders for open browser viewer sockets, keyed per page. */
 const browserSocketSenders = new Map<string, { send(event: BrowserInputEvent): void }>()
 
 /**
@@ -739,8 +705,7 @@ const browserSocketSenders = new Map<string, { send(event: BrowserInputEvent): v
  * for replay; the backend's sequential dispatch preserves ordering.
  */
 export function sendBrowserInput(target: BrowserInstanceTarget, event: BrowserInputEvent): void {
-  const key = `${target.workspacePath}\0${target.browserId}`
-  browserSocketSenders.get(key)?.send(event)
+  browserSocketSenders.get(browserSenderKey(target))?.send(event)
 }
 
 export async function stopTerminalSession(target: TerminalInstanceTarget): Promise<void> {
@@ -819,7 +784,7 @@ function subscribeBrowserSocket(
   let lastHeartbeatAt = Date.now()
   let lastObjectUrl: string | undefined
   let socket: BrowserViewerSocket | undefined
-  const key = `${target.workspacePath}\0${target.browserId}`
+  const key = browserSenderKey(target)
   handlers.onStreamState?.('connecting')
 
   const location = (globalThis as { location?: { protocol: string; host: string } }).location
@@ -836,6 +801,8 @@ function subscribeBrowserSocket(
     trackedStreams.set(ws, 'frames')
     ws.onopen = () => {
       retryMs = 500
+      lastHeartbeatAt = Date.now()
+      browserSocketSenders.set(key, sender)
       handlers.onStreamState?.('connected')
     }
     ws.onmessage = ({ data }) => {
@@ -880,13 +847,13 @@ function subscribeBrowserSocket(
       )
       // Input produced while disconnected is dropped, never queued for replay.
       socket = undefined
-      browserSocketSenders.delete(key)
+      handlers.onStreamState?.('stale')
+      if (browserSocketSenders.get(key) === sender) browserSocketSenders.delete(key)
       const delay = retryMs + Math.floor(Math.random() * 100)
       retryMs = Math.min(retryMs * 2, 30_000)
       reopenTimer = setTimeout(open, delay)
     }
   }
-  open()
 
   const markStale = (): void => {
     handlers.onStreamState?.('stale')
@@ -902,12 +869,13 @@ function subscribeBrowserSocket(
     },
   }
   browserSocketSenders.set(key, sender)
+  open()
 
   return () => {
     disposed = true
     if (reopenTimer !== undefined) clearTimeout(reopenTimer)
     if (watchdog !== undefined) clearInterval(watchdog)
-    browserSocketSenders.delete(key)
+    if (browserSocketSenders.get(key) === sender) browserSocketSenders.delete(key)
     if (lastObjectUrl !== undefined) URL.revokeObjectURL(lastObjectUrl)
     socket?.close()
   }

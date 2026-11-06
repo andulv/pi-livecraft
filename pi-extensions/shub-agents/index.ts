@@ -168,6 +168,7 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           extensions: [
             SESSION_MARKER_EXTENSION,
             BUDGET_GUARD_EXTENSION,
+            resolve(extensionDirectory, '../browser-session.ts'),
             ...(agent.extensions ?? []),
           ],
           tools: [...agent.tools],

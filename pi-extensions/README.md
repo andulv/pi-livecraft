@@ -6,6 +6,7 @@ These extensions are loaded into every persistent Pi session started by Pi Livec
 - `quotas.ts` registers the private `/livecraft-quotas` command and publishes normalized OpenAI, Anthropic, Copilot, and Z.AI usage through a versioned status payload.
 - `response-controls.ts` registers the private `/livecraft-response-controls` command, persists per-session Responses-API verbosity and reasoning-summary overrides as session entries, and injects them into provider requests for supported GPT-5.x models.
 - `shub-agents/` registers one `subagent_<name>` tool per bundled TypeScript agent definition. Each call runs a bounded, isolated, persisted child Pi session; the agent owns its prompt, arguments, tools, model list, and effort levels, while the extension shares process control, budget enforcement, progress, and ownership markers. See [`shub-agents/README.md`](shub-agents/README.md).
+- `browser-session.ts` refreshes the unique `PLAYWRIGHT_CLI_SESSION` default on every logical session start (including pooled-process reuse), removes stale CDP hints, and ensures the workspace `.playwright` marker exists. Shub children load it too.
 - `session-environment.ts` registers the private `/livecraft-environment` command and publishes loaded tools, context files, and the assembled system prompt with owner-marked sections (char offsets into the text) through a versioned status payload.
 
 `server/pi-process.ts` owns the extension paths. These modules use Pi's public extension API and shared protocols only; they do not define Pi Livecraft HTTP routes.

@@ -60,15 +60,14 @@ export function FileContentPane({
   activeGitDiffId,
   activePath,
   browserActive,
-  browserId,
   browserOpen,
-  browserUrl,
+  selectedBrowserId,
+  onSelectBrowser,
   gitDiffTabs,
   onActivate,
   onActivateGitDiff,
   onActivateBrowser,
   onActivateTerminal,
-  onBrowserUrlCommit,
   onClose,
   onCloseGitDiff,
   onCloseBrowser,
@@ -89,14 +88,13 @@ export function FileContentPane({
   activePath: string | null
   browserActive: boolean
   gitDiffTabs: readonly GitDiffTab[]
-  browserId: string
   browserOpen: boolean
-  browserUrl: string
+  selectedBrowserId?: string
+  onSelectBrowser: (id: string | undefined) => void
   onActivate: (path: string) => void
   onActivateGitDiff: (id: string) => void
   onActivateBrowser: () => void
   onActivateTerminal: () => void
-  onBrowserUrlCommit: (url: string) => void
   onClose: (path: string) => void
   onCloseGitDiff: (id: string) => void
   onCloseBrowser: () => void
@@ -452,9 +450,8 @@ export function FileContentPane({
         ? (
           <div className='file-content'>
             <BrowserView
-              browserId={browserId}
-              onUrlCommit={onBrowserUrlCommit}
-              url={browserUrl}
+              selectedBrowserId={selectedBrowserId}
+              onSelectBrowser={onSelectBrowser}
               workspacePath={workspacePath}
             />
           </div>

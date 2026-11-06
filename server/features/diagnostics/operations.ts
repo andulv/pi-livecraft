@@ -27,7 +27,7 @@ const operationKinds: readonly OperationKind[] = [
   'pi-process',
   'project-map',
   'diagram',
-  'browser-debug',
+  'browser-sessions',
 ]
 
 /** Operations at or above this duration are written to the persistent sink. */
@@ -45,7 +45,7 @@ export const operationBurstThresholds: Readonly<Record<OperationKind, number>> =
   'pi-process': 6,
   'project-map': 5,
   'diagram': 20,
-  'browser-debug': 20,
+  'browser-sessions': 30,
 }
 
 /** Attribution for every operation started while one request is being handled. */

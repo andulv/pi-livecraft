@@ -2,14 +2,14 @@
 
 Skills Livecraft injects into every persistent Pi session it spawns.
 
-- `livecraft-browser/` teaches the agent to attach `playwright-cli` to this
-  workspace's shared browser over CDP instead of launching its own.
-- `reladraw/` teaches the agent to write `.reladraw` diagrams and check them
-  with the `reladraw` CLI; the viewer pane renders the files on demand. The
-  skill is the upstream reladraw skill adapted for sessions (validation without
-  writing `.svg` files, no self-installing) plus a Livecraft section — update
-  the copy when the format changes.
+- `livecraft-browser/` teaches agent-owned named Playwright CLI browsers, multiple
+  tabs, optional extra browser names, and targeted cleanup. Livecraft discovers
+  and displays these browsers; agents no longer attach to a shared predicted CDP URL.
+- `reladraw/` teaches diagram authoring and validation with the `reladraw` CLI;
+  the viewer pane renders `.reladraw` files on demand.
 
-`server/pi-process.ts` owns the skill paths (passed via `--skill`) and injects
-the matching `LIVECRAFT_BROWSER_URL` and `PLAYWRIGHT_CLI_SESSION` environment.
+`server/pi-process.ts` owns the skill paths (passed via `--skill`).
+`pi-extensions/browser-session.ts` owns browser identity at logical session start,
+including pooled-process reuse: `PLAYWRIGHT_CLI_SESSION=livecraft-<session ID>`.
+It also ensures a `.playwright` workspace marker exists for scoped CLI discovery.
 Keep skill content aligned with the browser feature contracts.

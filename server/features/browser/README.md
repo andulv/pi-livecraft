@@ -1,62 +1,72 @@
-# Browser instances
+# Agent browser observers
 
-Owns workspace-scoped livecast browsers. Each browser instance is one isolated headless
-Chrome whose CDP endpoint is the tool-neutral attachment boundary for agent browser
-tooling (Chrome DevTools MCP, Playwright, Puppeteer, or raw CDP).
+Livecraft discovers Chromium browsers launched by `playwright-cli` (0.1.23+).
+It does not launch Chrome, own profiles, or stop agent browsers on backend exit.
 
-- `chrome-launcher.ts` resolves the browser binary (`PI_LIVECRAFT_BROWSER_BIN`
-  overrides, then platform candidates), spawns it with a deterministic
-  `--remote-debugging-port` derived from the workspace and browser ID (bounded
-  upward scan on collision) and a temporary user-data-dir, and parses the DevTools
-  endpoint from stderr. A workspace's endpoint is therefore stable across
-  restarts. The HTTP endpoint for attachment is derived from the printed
-  WebSocket URL; note that `new URL(ws).origin` keeps the `ws:` scheme and must not
-  be used. The window size must equal the screencast capture cap — input coordinates
-  map 1:1 between the captured frame and the viewport. Launch flags come from the
-  pure `chromeLaunchArgs()`: they keep scrollbars visible and disable
-  `AutomationControlled`, and `browser-session.ts` additionally strips the
-  `Headless` token from the user agent and hides `navigator.webdriver`, so casual
-  bot filters do not lock the browser out (determined ones still may).
-- `cdp-client.ts` is a minimal CDP JSON-RPC client over Node's built-in `WebSocket`
-  (no new dependencies) with injectable transports for tests. Commands correlate by
-  id with timeouts; events fan out to subscribers.
-- `browser-service.ts` owns `Map<canonical workspace path, Map<browser ID, BrowserSession>>`.
-  It keeps instance lookup stable, groups installation-wide diagnostics, and cleans up
-  every registered Chrome on backend exit. `browser-session.ts` orchestrates one
-  instance lifecycle (`off | starting | live | stopped |
-  crashed`), subscribes to `Page.startScreencast` frames (acking with the frame's
-  session id — Chrome may report it as a number, and un-acked casts are throttled to
-  a stop), forwards validated input events to `Input.*`, and emits frame/url/status
-  events to SSE subscribers as pre-serialized event payloads (`wireFor`, pure
-  and unit-tested): one serialization per event is shared by every connected
-  viewer. While a viewer watches, capture runs at the session's configured ceiling
-  (default quality 60, 12 FPS; `POST .../capture` with a JPEG quality of 10–100 and a
-  frame rate of 1–30 restarts an active screencast with the new settings, and
-  acknowledgement pacing follows the chosen rate so the two stay aligned). The frames SSE route
-  also sends heartbeat events for viewer-side stream liveness checks.
-  Every viewer holds one long-lived frames stream (one HTTP/1.1 connection; see
-  [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections)).
-  `captureCounters()` exposes state, viewers, and cumulative frames and bytes
-  synchronously; `BrowserService.captureSamples()` feeds them to the backend's
-  [stability monitor](/server/features/diagnostics/README.md#stability-monitor) every
-  10 s, so capture activity is logged without touching the per-frame path.
-  Its diagnostics snapshot opens a short-lived connection
-  to the browser-level CDP target for `SystemInfo.getProcessInfo`; it also reports the
-  root PID, temporary profile, viewer count, and capture counters without starting a
-  screencast viewer.
+- `browser-service.ts` runs `playwright-cli list --all --json` without a shell.
+  Discovery is installation-wide, in-flight shared, and cached for two seconds,
+  including failures. Only scoped local Chromium server descriptors are accepted.
+  Workspace paths are canonicalized before filtering; HTTP clients never provide
+  a connection endpoint or a library path. Public lists expose only opaque IDs and
+  names, not launch options, profile paths, or sockets.
+- `playwright-browser.ts` follows upstream Playwright's `tools/utils/connect.ts`:
+  load the descriptor's matching installed Playwright library and call
+  `chromium.connect(endpoint)`. Native CLI socket endpoints are an upstream
+  integration dependency; the matching library avoids client/server version skew.
+  Only a small public API surface is used, with no copied dashboard RPC or private
+  page GUIDs. A connected browser's `close()` disconnects this observer; never
+  close its contexts or pages as observer cleanup.
+- Connections are lazy, one per selected browser, shared across viewers. Tabs get
+  backend-local opaque IDs; closure removes only that page. A browser disconnect
+  drops the observer so refresh can reconnect. Tab reads share a one-second cache.
+  Registry refresh drops disappeared-browser connections without killing browsers.
+- `browser-session.ts` observes one page. A public Playwright CDP session captures
+  JPEG frames at quality 60, with acknowledgements paced to roughly 12 fps. Capture
+  starts for the first viewer and stops/detaches after the last viewer leaves.
+  It never resizes or navigates the page on attachment. Page URLs and capture
+  dimensions follow the actual page. Input is forwarded through CDP.
+- `viewer-socket.ts` retains the existing binary-frame transport, one outstanding
+  frame credit per viewer, bounded ordered input, heartbeat, and acknowledgement
+  timeout. Only the selected page streams; inventories do not start screencasts.
+  Capture counters feed the existing stability monitor without process inspection.
 
-Routes live in `server/backend.ts`. Instance operations use
-`/api/browser/instances/:browserId/*` plus a validated `workspacePath`; Viewers connect a WebSocket at `GET .../socket` (same query) — the only frame and input
-transport. `viewer-socket.ts` owns it: JPEG frames as binary messages paced by one credit
-per viewer — the tab acknowledges a frame once decoded, an unacknowledged frame closes the
-connection, and until then only the newest frame is retained — while input arrives on the
-same socket and is dispatched to CDP sequentially. Upgrades pass the backend's request
-guard (origin and host) before `ws` takes over; `ws` runs with `noServer`, no compression,
-and a 64 KiB inbound limit. See
-[the proposal](/plans/proposals/browser-websocket-transport.md). the aggregate
-`GET /api/browser/debug` response groups all instances by workspace. The debug port binds
-127.0.0.1 only and uses a fresh profile per browser instance; any local process can reach it,
-which matches the app's local trust model. Focused coverage: `test/browser-launcher.test.ts`,
-`test/browser-cdp-client.test.ts`, `test/browser-debug.test.ts`,
-`test/browser-service.test.ts`, `test/browser-input.test.ts`, and the gated
-`test/browser-smoke.test.ts` (runs when a browser binary is found, skipped otherwise).
+## HTTP boundary
+
+Routes and request/origin validation remain in `server/backend.ts`:
+
+- `GET /api/browser/sessions?workspacePath=...`
+- `GET /api/browser/sessions/:browserId/tabs?workspacePath=...`
+- `GET /api/browser/sessions/:browserId/tabs/:pageId/socket?workspacePath=...`
+  (WebSocket frames and input)
+- `POST .../:pageId/navigate` and `POST .../:pageId/reload`, with a
+  `workspacePath` JSON field; navigation additionally accepts an HTTP(S) `url`.
+
+Every browser/page lookup rechecks workspace membership. Closing the viewer only
+disconnects capture. Browser/tab creation and shutdown remain CLI operations.
+There is no fallback shared browser, process/debug endpoint, or old
+`/api/browser/instances/*` lifecycle API.
+
+## Agent identity and workspace scope
+
+`pi-extensions/browser-session.ts` sets `PLAYWRIGHT_CLI_SESSION` to
+`livecraft-<Pi session ID>` on every `session_start`, including pooled-process
+reuse, resume, and forks. It creates the workspace's empty `.playwright` marker
+without replacing configuration. This marker is essential: CLI scope is not
+automatically based on cwd. Unmarked/global CLI sessions are deliberately excluded.
+
+The browser skill teaches reuse, tabs, explicitly suffixed extra browser names,
+and targeted cleanup. The environment is a default, not an access-control boundary:
+an agent can override it with `-s`. Shub children load the identity extension too.
+
+## Validation
+
+`test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity,
+closure, observer cleanup, capture lifecycle, and teardown during attachment.
+`test/browser-viewer-socket.test.ts`, `test/browser-input.test.ts`,
+`test/browser-coordinates.test.ts`, and `test/api-events.test.ts` cover the transport
+and input, including input after reconnect. `test/pi-skills.test.ts` covers logical
+session identity and marker/configuration preservation.
+
+The opt-in `test/browser-smoke.test.ts` exercises installed CLI discovery,
+connection, screencast, input, and non-destructive disconnect. Run with
+`LIVECRAFT_BROWSER_TEST=1 npm test -- test/browser-smoke.test.ts`.

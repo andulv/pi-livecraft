@@ -6,7 +6,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 
 - `workspace/` selects directories and creates, reopens, or switches sessions. See [workspace and sessions](/src/features/workspace/README.md).
 - `files/` browses the selected workspace's files and previews them beside the conversation, rendering Markdown through the shared conversation renderer; its tree also adds folders as sidebar tabs. See [workspace files](/src/features/files/README.md).
-- `browser/` renders automatically started, workspace-scoped CDP browser livecasts in the viewer pane. See [browser](/src/features/browser/README.md).
+- `browser/` renders workspace Playwright CLI sessions, tabs, and the selected page's interactive live view. See [browser](/src/features/browser/README.md).
 - `terminal/` renders the workspace-scoped embedded shell in a viewer-pane Terminal tab, with ordered input forwarding and resumable output. See [terminal](/src/features/terminal/README.md).
 - `composer/` prepares prompts, images, slash commands, and per-session drafts. See [composer](/src/features/composer/README.md).
 - `conversation/` owns the selected session's snapshot, live-event replay, streaming state, activity, usage, tool calls, file previews, and contextual message/tool actions. See [conversation](/src/features/conversation/README.md), [conversation actions](/docs/HOW-TO-CONVERSATION-ACTION.md), and [tool presentations](/docs/HOW-TO-TOOL-PRESENTATION.md).
@@ -30,6 +30,6 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 - `debug/` holds the shell, primitives, polling, and formatting shared by every diagnostics panel. See [debug panels](/src/features/debug/README.md).
 - `diagnostics/` shows the backend's and manager's operation ledgers, snapshot stages, and stability windows. See [backend diagnostics](/server/features/diagnostics/README.md).
 - `pi-processes/` shows every Pi process the manager owns, its memory and CPU cost, and its RPC calls. See [Pi process panel](/src/features/pi-processes/README.md).
-- `browser/` also renders its runtime panel, which reports the backend-owned browser instances.
+- `browser/` also renders the right-sidebar Browser sessions list for the current workspace (not process diagnostics).
 
 Read the [project architecture](/docs/ARCHITECTURE.md) only when a change crosses the frontend, HTTP API, manager, or Pi process boundaries.

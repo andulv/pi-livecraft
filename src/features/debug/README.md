@@ -1,14 +1,14 @@
 # Debug panels
 
 Shared shell, primitives, polling, and formatting for the panels that explain what the running
-application is doing: [Diagnostics](/src/features/diagnostics/DiagnosticsWidget.tsx), the
-[Browser processes](/src/features/browser/BrowserDebugWidget.tsx) panel, and the
-[Pi process](/src/features/pi-processes/README.md) panel. Nothing here owns data; each panel reads
+application is doing: [Diagnostics](/src/features/diagnostics/DiagnosticsWidget.tsx) and the
+[Pi process](/src/features/pi-processes/README.md) panel. Browser sessions use their own
+workspace inventory, not a process diagnostics panel. Nothing here owns data; each panel reads
 its own endpoint and decides which numbers matter.
 
 ## Files
 
-- `debug.css` — the one stylesheet for all three panels, imported first among the feature styles in
+- `debug.css` — the shared stylesheet for diagnostics panels, imported first among the feature styles in
   `src/App.css` so a panel stylesheet can override it. Contains no data-specific rules.
 - `DebugPanel.tsx` — `DebugHeader` (title, staleness, pause, refresh), `DebugSummary`, `DebugGroup`,
   `DebugCounters`, `DebugMetrics`, `DebugTable`, `DebugEvents`, `DebugList`, `DebugItem`,
