@@ -16,7 +16,8 @@ It does not launch Chrome, own profiles, or stop agent browsers on backend exit.
   Only a small public API surface is used, with no copied dashboard RPC or private
   page GUIDs. A connected browser's `close()` disconnects this observer; never
   close its contexts or pages as observer cleanup.
-- Connections are lazy, one per selected browser, shared across viewers. Tabs get
+- Connections open when a browser's tab inventory or viewer is requested, one per
+  browser shared across surfaces and viewers. Tabs get
   backend-local opaque IDs; closure removes only that page. A browser disconnect
   drops the observer so refresh can reconnect. Tab reads share a one-second cache.
   Registry refresh drops disappeared-browser connections without killing browsers.

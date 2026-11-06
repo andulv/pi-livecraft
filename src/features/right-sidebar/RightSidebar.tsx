@@ -18,6 +18,7 @@ import type { ConversationNavigationTarget } from '../conversation/conversation-
 import { SessionIndexWidget } from '../session-index/SessionIndexWidget.tsx'
 import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget.tsx'
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
+import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
@@ -33,6 +34,9 @@ export function RightSidebar({
   currentQuotaProvider,
   environment,
   onConversationNavigate,
+  browserSelection,
+  browserSessionNames,
+  interactiveBrowserPage,
   onOpenBrowser,
   onOpenSettings,
   onResize,
@@ -59,7 +63,10 @@ export function RightSidebar({
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
   onConversationNavigate: (target: ConversationNavigationTarget) => void
-  onOpenBrowser: (id: string) => void
+  browserSelection?: BrowserSelection
+  browserSessionNames: ReadonlyMap<string, string>
+  interactiveBrowserPage?: BrowserSelection
+  onOpenBrowser: (selection: BrowserSelection) => void
   onOpenSettings: () => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
@@ -222,7 +229,13 @@ export function RightSidebar({
               />
             )}
             {activeWidget === 'browser' && (
-              <BrowserSessionsWidget onOpenBrowser={onOpenBrowser} workspacePath={workspacePath} />
+              <BrowserSessionsWidget
+                workspacePath={workspacePath}
+                selection={browserSelection}
+                sessionNames={browserSessionNames}
+                interactivePage={interactiveBrowserPage}
+                onOpenBrowser={onOpenBrowser}
+              />
             )}
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}

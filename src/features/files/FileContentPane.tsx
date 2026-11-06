@@ -5,6 +5,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Markdown } from '../conversation/Markdown.tsx'
+import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
 import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
@@ -61,8 +62,10 @@ export function FileContentPane({
   activePath,
   browserActive,
   browserOpen,
-  selectedBrowserId,
+  browserSelection,
+  browserSessionNames,
   onSelectBrowser,
+  onBrowserInteractionChange,
   gitDiffTabs,
   onActivate,
   onActivateGitDiff,
@@ -89,8 +92,10 @@ export function FileContentPane({
   browserActive: boolean
   gitDiffTabs: readonly GitDiffTab[]
   browserOpen: boolean
-  selectedBrowserId?: string
-  onSelectBrowser: (id: string | undefined) => void
+  browserSelection?: BrowserSelection
+  browserSessionNames: ReadonlyMap<string, string>
+  onSelectBrowser: (selection: BrowserSelection | undefined) => void
+  onBrowserInteractionChange: (selection: BrowserSelection | undefined) => void
   onActivate: (path: string) => void
   onActivateGitDiff: (id: string) => void
   onActivateBrowser: () => void
@@ -450,8 +455,10 @@ export function FileContentPane({
         ? (
           <div className='file-content'>
             <BrowserView
-              selectedBrowserId={selectedBrowserId}
+              selection={browserSelection}
+              sessionNames={browserSessionNames}
               onSelectBrowser={onSelectBrowser}
+              onInteractionChange={onBrowserInteractionChange}
               workspacePath={workspacePath}
             />
           </div>

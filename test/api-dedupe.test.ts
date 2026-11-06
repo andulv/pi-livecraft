@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getGitProject, getQuotas, getWorkspaceFile } from '../src/api.ts'
+import { getBrowserTabs, getGitProject, getQuotas, getWorkspaceFile } from '../src/api.ts'
+import { requestCauseHeader } from '../shared/types.ts'
 
 /** Replaces the global fetch for one test and restores it afterwards. */
 function withFetch(
@@ -35,6 +36,30 @@ test('shares concurrent identical GET requests and refetches after they settle',
       assert.deepEqual(first, second)
       await getGitProject('/x', 'test:dedupe')
       assert.equal(calls, 2)
+    },
+  )
+})
+
+test('browser inventory and viewer share tab reads and preserve trigger attribution', async () => {
+  const calls: Array<{ url: string; cause: string | null }> = []
+  const tabs = [{ id: 'page-1', title: 'Example', url: 'https://example.test/' }]
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url, cause: new Headers(init?.headers).get(requestCauseHeader) })
+      return new Response(JSON.stringify(tabs))
+    },
+    async () => {
+      const result = await Promise.all([
+        getBrowserTabs('/workspace one', 'browser/name', 'browser:inventory-tabs'),
+        getBrowserTabs('/workspace one', 'browser/name'),
+      ])
+      assert.deepEqual(result, [tabs, tabs])
+      assert.deepEqual(calls, [{
+        url: '/api/browser/sessions/browser%2Fname/tabs?workspacePath=%2Fworkspace%20one',
+        cause: 'browser:inventory-tabs',
+      }])
+      await getBrowserTabs('/workspace one', 'browser/name')
+      assert.equal(calls[1]?.cause, 'browser:tabs')
     },
   )
 })

@@ -1,0 +1,46 @@
+import { useEffect, useState } from 'react'
+import { getBrowserTabs, type RequestCause } from '../../api.ts'
+import type { BrowserTabInfo } from '../../../shared/types.ts'
+import { useDocumentVisible } from './use-document-visible.ts'
+
+/** Inventory reads never start capture; backend tab samples share concurrent work. */
+export function useBrowserTabs(
+  workspacePath: string,
+  browserId: string,
+  cause: RequestCause,
+  revision = 0,
+) {
+  const visible = useDocumentVisible()
+  const key = `${workspacePath}\0${browserId}`
+  const [state, setState] = useState<{ key: string; tabs?: BrowserTabInfo[]; error?: string }>({
+    key,
+  })
+
+  useEffect(() => {
+    if (!visible) return
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = async (): Promise<void> => {
+      try {
+        const tabs = await getBrowserTabs(workspacePath, browserId, cause)
+        if (active) setState({ key, tabs })
+      } catch (error) {
+        if (active)
+          setState((previous) => ({
+            key,
+            tabs: previous.key === key ? previous.tabs : undefined,
+            error: error instanceof Error ? error.message : String(error),
+          }))
+      } finally {
+        if (active) timer = setTimeout(() => void load(), 3_000)
+      }
+    }
+    void load()
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [workspacePath, browserId, cause, key, visible, revision])
+
+  return state.key === key ? state : { key }
+}

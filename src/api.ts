@@ -682,12 +682,13 @@ export async function getBrowserSessions(
 export async function getBrowserTabs(
   workspacePath: string,
   browserId: string,
+  cause: RequestCause = 'browser:tabs',
 ): Promise<BrowserTabInfo[]> {
   return request<BrowserTabInfo[]>(
     `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs?${
       browserWorkspaceQuery({ workspacePath })
     }`,
-    { headers: causeHeaders('browser:tabs') },
+    { headers: causeHeaders(cause) },
   )
 }
 

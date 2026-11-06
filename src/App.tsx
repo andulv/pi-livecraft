@@ -110,6 +110,8 @@ import { shubAgentMarker, sidebarSessions } from './features/workspace/sidebar-s
 import { useWorkspaceSessions } from './features/workspace/useWorkspaceSessions.ts'
 import { WorkspaceSidebar } from './features/workspace/WorkspaceSidebar.tsx'
 import { WorkspaceTopBar } from './features/workspace/WorkspaceTopBar.tsx'
+import { browserSessionNames } from './features/browser/browser-session-names.ts'
+import type { BrowserSelection } from './features/browser/BrowserSessions.tsx'
 import { FileContentPane } from './features/files/FileContentPane.tsx'
 import { clampFilePaneShare, readFilePaneShare } from './features/files/file-pane-width.ts'
 import { useWorkspaceViewerState } from './features/workspace/useWorkspaceViewerState.ts'
@@ -328,7 +330,8 @@ function LivecraftProjectApp(
   const [extensionSettingsError, setExtensionSettingsError] = useState<string | null>(null)
   const [piSettings, setPiSettings] = useState<PiSettingsSnapshot | null>(null)
   const [piSettingsError, setPiSettingsError] = useState<string | null>(null)
-  const [selectedBrowserId, setSelectedBrowserId] = useState<string>()
+  const [browserSelection, setBrowserSelection] = useState<BrowserSelection>()
+  const [interactiveBrowserPage, setInteractiveBrowserPage] = useState<BrowserSelection>()
   const [activeRightWidget, setActiveRightWidget] = useState<RightWidget | null>(() =>
     readActiveRightWidget(
       window.localStorage.getItem('pi-livecraft.right-sidebar-widget'),
@@ -547,9 +550,15 @@ function LivecraftProjectApp(
   for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
 
   const viewerState = useWorkspaceViewerState(workspacePath, browserId, terminalId)
+  const browserNames = useMemo(() => browserSessionNames(workspacePath, recentSessions, sessions), [
+    workspacePath,
+    recentSessions,
+    sessions,
+  ])
 
   useEffect(() => {
-    setSelectedBrowserId(undefined)
+    setBrowserSelection(undefined)
+    setInteractiveBrowserPage(undefined)
   }, [workspacePath])
 
   // Keep the project page URL carrying the current workspace and selected session
@@ -1993,8 +2002,10 @@ function LivecraftProjectApp(
           browserActive={viewerState.activeView?.kind === 'browser'
             && viewerState.activeView.browserId === browserId}
           browserOpen={viewerState.browserOpen}
-          selectedBrowserId={selectedBrowserId}
-          onSelectBrowser={setSelectedBrowserId}
+          browserSelection={browserSelection}
+          browserSessionNames={browserNames}
+          onSelectBrowser={setBrowserSelection}
+          onBrowserInteractionChange={setInteractiveBrowserPage}
           gitDiffTabs={viewerState.gitDiffTabs}
           key={workspacePath}
           onActivate={viewerState.handleActivateFile}
@@ -2027,8 +2038,11 @@ function LivecraftProjectApp(
         analysisAvailable={analysisAvailable}
         currentQuotaProvider={currentQuotaProvider}
         onConversationNavigate={navigateToConversationTarget}
-        onOpenBrowser={(id) => {
-          setSelectedBrowserId(id)
+        browserSelection={browserSelection}
+        browserSessionNames={browserNames}
+        interactiveBrowserPage={interactiveBrowserPage}
+        onOpenBrowser={(selection) => {
+          setBrowserSelection(selection)
           viewerState.handleOpenBrowser()
         }}
         onOpenSettings={() => setSettingsOpen(true)}

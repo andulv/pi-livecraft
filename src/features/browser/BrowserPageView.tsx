@@ -19,11 +19,22 @@ import type { BrowserInstanceTarget, BrowserSessionStatus } from '../../../share
 import { normalizeBrowserUrl } from './browser-url.ts'
 import { browserMouseButton, cdpModifiers, mapPointerToPage } from './coordinates.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
+import type { BrowserSelection } from './BrowserSessions.tsx'
+import { BrowserTabPicker } from './BrowserTabPicker.tsx'
 
 const wheelFlushIntervalMs = 50
 
 /** The selected page only. Attaching never changes the agent's viewport or selected tab. */
-export function BrowserPageView({ target }: { target: BrowserInstanceTarget }) {
+export function BrowserPageView(
+  { target, sessionName, sessionNames, onChooseTab, onSelectBrowser, onInteractionChange }: {
+    target: BrowserInstanceTarget
+    sessionName: string
+    sessionNames: ReadonlyMap<string, string>
+    onChooseTab: () => void
+    onSelectBrowser: (selection: BrowserSelection) => void
+    onInteractionChange: (selection: BrowserSelection | undefined) => void
+  },
+) {
   const [address, setAddress] = useState('')
   const [status, setStatus] = useState<BrowserSessionStatus>({ state: 'off' })
   const [streamState, setStreamState] = useState<BrowserStreamState>('connecting')
@@ -49,9 +60,17 @@ export function BrowserPageView({ target }: { target: BrowserInstanceTarget }) {
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const connected = status.state === 'live' && streamState === 'connected'
+  const connected = documentVisible && surfaceVisible && status.state === 'live'
+    && streamState === 'connected'
   const browserInteractive = connected && interactive
   interactiveRef.current = browserInteractive
+
+  useEffect(() => {
+    onInteractionChange(
+      browserInteractive ? { browserId: target.browserId, pageId: target.pageId } : undefined,
+    )
+    return () => onInteractionChange(undefined)
+  }, [browserInteractive, target.browserId, target.pageId, onInteractionChange])
 
   useEffect(() => {
     if (frameImageRef.current && lastFrameRef.current)
@@ -248,6 +267,14 @@ export function BrowserPageView({ target }: { target: BrowserInstanceTarget }) {
   return (
     <div className='browser-page-view'>
       <form className='browser-bar' onSubmit={navigate}>
+        <BrowserTabPicker
+          target={target}
+          sessionName={sessionName}
+          sessionNames={sessionNames}
+          interactive={browserInteractive}
+          onSelect={onSelectBrowser}
+          onShowSessions={onChooseTab}
+        />
         <input
           aria-label='Page address'
           disabled={!browserInteractive}
@@ -275,16 +302,20 @@ export function BrowserPageView({ target }: { target: BrowserInstanceTarget }) {
         <button
           className='browser-control'
           disabled={!connected}
-          aria-pressed={interactive}
+          aria-pressed={browserInteractive}
+          aria-label={browserInteractive ? 'Stop interacting' : 'Interact'}
+          title={browserInteractive
+            ? 'Interactive · coordinate with the agent. Click to stop.'
+            : 'Read-only · enable interaction'}
           onClick={() => setInteractive((value) => !value)}
           type='button'
         >
-          {interactive ? 'Stop interacting' : 'Interact'}
+          Interact
         </button>
         <button
           className='browser-control'
           onClick={reconnectView}
-          title='Reconnect view'
+          title={connected ? 'Live · reconnect view' : 'Disconnected · reconnect view'}
           type='button'
           aria-label='Reconnect view'
         >
@@ -345,13 +376,6 @@ export function BrowserPageView({ target }: { target: BrowserInstanceTarget }) {
           tabIndex={-1}
           type='text'
         />
-      </div>
-      <div className='browser-view-status' role='status'>
-        {connected
-          ? interactive
-            ? 'Interacting · coordinate with the agent before making changes'
-            : 'Live · read-only until you choose Interact'
-          : 'Waiting for a live connection'}
       </div>
     </div>
   )

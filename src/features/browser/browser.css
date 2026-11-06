@@ -7,16 +7,40 @@
   min-width: 0;
   min-height: 0;
 }
+.browser-page-view {
+  position: relative;
+}
+.browser-picker {
+  flex: 0 0 auto;
+}
+.browser-picker-menu {
+  position: absolute;
+  top: 38px;
+  left: 4px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100% - 8px));
+  max-height: min(480px, calc(100% - 46px));
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+.browser-picker-session-list {
+  margin: 4px;
+  text-align: left;
+}
 .browser-session-heading,
-.browser-bar,
-.browser-tabs {
+.browser-bar {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   flex: 0 0 auto;
   border-bottom: 1px solid var(--line);
-  padding: 7px 10px;
+  padding: 4px 6px;
 }
 .browser-session-heading strong {
   flex: 1;
@@ -33,8 +57,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.browser-control,
-.browser-tab {
+.browser-control {
   flex: 0 0 auto;
   height: 30px;
   border: 1px solid var(--line-strong);
@@ -51,50 +74,85 @@
     transform 180ms ease;
 }
 .browser-control:hover:not(:disabled),
-.browser-tab:hover:not(:disabled),
 .browser-session-item:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-hover);
 }
 .browser-control:focus-visible,
-.browser-tab:focus-visible,
 .browser-session-item:focus-visible,
 .browser-bar input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .browser-control:active:not(:disabled),
-.browser-tab:active:not(:disabled),
 .browser-session-item:active:not(:disabled) {
   transform: scale(0.97);
 }
 .browser-control:disabled,
 .browser-bar input:disabled,
-.browser-tab:disabled,
 .browser-session-item:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none;
   transform: none;
 }
+.browser-control[aria-expanded="true"],
 .browser-control[aria-pressed="true"],
-.browser-tab[aria-pressed="true"] {
+.browser-session-item[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-hover);
 }
+.browser-session-list,
+.browser-session-tabs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .browser-session-list {
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: 4px 6px;
 }
-.browser-session-item {
+.browser-session-group + .browser-session-group {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.browser-session-group-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.browser-session-group-heading > .browser-session-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font: 600 12px ui-sans-serif, system-ui, sans-serif;
+}
+.browser-session-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+.browser-session-tabs {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+.browser-session-group .browser-hint {
+  padding: 4px 8px;
+}
+.browser-session-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 6px;
   width: 100%;
-  min-height: 38px;
+  min-width: 0;
+  min-height: 44px;
   border: 1px solid transparent;
   border-radius: 7px;
   padding: 6px 8px;
@@ -109,34 +167,37 @@
     color 180ms ease,
     transform 180ms ease;
 }
-.browser-session-item .browser-session-name {
-  flex: 1;
+.browser-tab-title,
+.browser-tab-url {
   min-width: 0;
-}
-.browser-session-open {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 11px;
-}
-.browser-tab-list {
-  display: flex;
-  flex: 1;
-  gap: 5px;
-  min-width: 0;
-  overflow-x: auto;
-  padding: 3px;
-}
-.browser-tab {
-  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.browser-tab-url {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font: 10px ui-monospace, monospace;
+}
+.browser-tab-mode {
+  color: var(--muted);
+  font-size: 10px;
+}
+.browser-tab-mode.interactive {
+  color: var(--accent);
+}
 .browser-bar {
-  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+}
+.browser-icon-control,
+.browser-bar button[aria-label="Reload page"],
+.browser-bar button[aria-label="Reconnect view"] {
+  width: 30px;
+  padding: 0;
 }
 .browser-bar input {
-  flex: 1 1 140px;
+  flex: 1 1 0;
   min-width: 0;
   height: 30px;
   border: 1px solid var(--line-strong);
@@ -202,14 +263,6 @@
   opacity: 0;
   pointer-events: none;
 }
-.browser-view-status {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--line);
-  padding: 6px 10px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
-}
 .browser-hint {
   margin: 0;
   padding: 14px;
@@ -226,7 +279,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .browser-control,
-  .browser-tab,
   .browser-session-item {
     transition: none;
   }
