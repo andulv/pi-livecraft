@@ -12,24 +12,43 @@ const worktrees: GitWorkspace[] = Array.from({ length: 6 }, (_, index) => ({
 const workspaces = [main, ...worktrees]
 const paths = (items: GitWorkspace[]): string[] => items.map(({ path }) => path)
 
-/** Only two worktrees have durable activity; the rest fall back to discovery order. */
+/** Main has the newest activity, and only two worktrees have any; the rest fall back to discovery order. */
 const activity: Record<string, number> = {
+  [main.path]: 3_000,
   [worktrees[2].path]: 1_000,
   [worktrees[5].path]: 2_000,
 }
 
-test('orders cards by newest workspace activity, then by discovery order', () => {
+test('orders linked worktrees by newest activity, and main stays first whatever its activity', () => {
   const result = workspaceNavigation(workspaces, main.path, 1600, activity)
   assert.deepEqual(result.visible, [
+    main,
     worktrees[5],
     worktrees[2],
-    main,
     worktrees[0],
     worktrees[1],
     worktrees[3],
     worktrees[4],
   ])
   assert.deepEqual(result.overflow, [])
+})
+
+test('keeps the main checkout first even when listed last and never active', () => {
+  const result = workspaceNavigation(
+    [...worktrees, main],
+    worktrees[0].path,
+    1600,
+    { [worktrees[5].path]: 2_000, [worktrees[2].path]: 1_000 },
+  )
+  assert.deepEqual(result.visible, [
+    main,
+    worktrees[5],
+    worktrees[2],
+    worktrees[0],
+    worktrees[1],
+    worktrees[3],
+    worktrees[4],
+  ])
 })
 
 test('shows everything when it fits and keeps discovery order without activity', () => {
