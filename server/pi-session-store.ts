@@ -61,6 +61,58 @@ const sessionMetadataCache = new Map<
 /** Scans in progress per workspace folder, shared by every concurrent caller and tab. */
 const recentScans = new Map<string, Promise<RecentSession[]>>()
 
+/** Activity scans in progress per workspace folder, shared by every concurrent caller and tab. */
+const activityScans = new Map<string, Promise<number>>()
+
+/**
+ * Timestamp of the newest session file in one workspace folder, or 0 when it has none. Only
+ * directory entries and file metadata are read — no session content — which keeps the cost
+ * low enough to ask for every worktree of a project. Concurrent calls for the same folder
+ * share one scan.
+ */
+export async function latestPiSessionActivity(
+  cwd: string,
+  directory = sessionDirectory,
+): Promise<number> {
+  const key = `${directory}\0${cwd}`
+  const running = activityScans.get(key)
+  if (running) {
+    performanceRecorder.count('session-scan-shared')
+    return running
+  }
+  const scan = measureOperation(
+    'session-store',
+    'latest-activity',
+    () => scanLatestPiSessionActivity(cwd, directory),
+  )
+    .finally(() => activityScans.delete(key))
+  activityScans.set(key, scan)
+  return scan
+}
+
+async function scanLatestPiSessionActivity(cwd: string, directory: string): Promise<number> {
+  const sessionDir = workspaceSessionDir(cwd, directory)
+  let entries
+  try {
+    entries = await readdir(sessionDir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  const paths = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl'))
+    .map((entry) => join(sessionDir, entry.name))
+  performanceRecorder.count('session-files-statted', paths.length)
+  const mtimes = await Promise.all(paths.map(async (path) => {
+    try {
+      return (await stat(path)).mtimeMs
+    } catch (error) {
+      if (isNotFound(error)) return 0
+      throw error
+    }
+  }))
+  return mtimes.reduce((newest, mtime) => Math.max(newest, mtime), 0)
+}
+
 /**
  * Reads the metadata for the most recent sessions in a single workspace folder. Concurrent
  * calls for the same folder share one scan, so a caller arriving mid-scan receives the

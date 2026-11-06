@@ -27,6 +27,7 @@ interface WorkspaceTopBarProps {
   projectDetails?: GitProject
   workspacePath: string
   workspaceGit: Record<string, GitSnapshot>
+  workspaceActivity: Readonly<Record<string, number>>
   sessions: SessionSummary[]
   selectedId: string
   compactingSessionIds: ReadonlySet<string>
@@ -54,6 +55,7 @@ export function WorkspaceTopBar({
   projectDetails,
   workspacePath,
   workspaceGit,
+  workspaceActivity,
   sessions,
   selectedId,
   compactingSessionIds,
@@ -81,6 +83,7 @@ export function WorkspaceTopBar({
     projectDetails?.workspaces ?? [],
     workspacePath,
     availableWidth - (projectDetails?.workspaces.some(({ main }) => main) ? 36 : 0),
+    workspaceActivity,
   )
 
   useLayoutEffect(() => {

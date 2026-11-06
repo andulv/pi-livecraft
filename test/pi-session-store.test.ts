@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import test from 'node:test'
 import {
+  latestPiSessionActivity,
   listRecentPiSessions,
   resolvePiSessionDirectory,
   workspaceSessionDir,
@@ -471,6 +472,45 @@ test('concurrent scans of one workspace share a single result', async () => {
   ])
   assert.equal(first, second)
   assert.notEqual(await listRecentPiSessions(workspace, directory), first)
+})
+
+test('workspace activity is the newest session-file mtime, read without file content', async () => {
+  const { directory, workspace } = await fixture()
+  const sessions = workspaceSessionDir(workspace, directory)
+  await mkdir(sessions, { recursive: true })
+  const older = join(sessions, 'older.jsonl')
+  const newer = join(sessions, 'newer.jsonl')
+  await writeSession(older, workspace, 'older', 'Older session')
+  await writeSession(newer, workspace, 'newer', 'Newer session')
+  await utimes(older, 1000, 1000)
+  await utimes(newer, 2000, 2000)
+
+  assert.equal(await latestPiSessionActivity(workspace, directory), 2_000_000)
+})
+
+test('a workspace with no session folder or no session files reports no activity', async () => {
+  const { directory, workspace } = await fixture()
+  assert.equal(await latestPiSessionActivity(workspace, directory), 0)
+
+  const sessions = workspaceSessionDir(workspace, directory)
+  await mkdir(sessions, { recursive: true })
+  await writeFile(join(sessions, 'notes.txt'), 'not a session')
+  assert.equal(await latestPiSessionActivity(workspace, directory), 0)
+})
+
+test('reports activity per workspace from that workspace\'s own session folder', async () => {
+  const { directory, workspace } = await fixture()
+  const worktree = await mkdtemp(join(tmpdir(), 'pi-workspace-'))
+  for (const [path, mtime] of [[workspace, 1000], [worktree, 2000]] as const) {
+    const sessions = workspaceSessionDir(path, directory)
+    await mkdir(sessions, { recursive: true })
+    const sessionFile = join(sessions, 'session.jsonl')
+    await writeSession(sessionFile, path, 'session-id', 'Session')
+    await utimes(sessionFile, mtime, mtime)
+  }
+
+  assert.equal(await latestPiSessionActivity(workspace, directory), 1_000_000)
+  assert.equal(await latestPiSessionActivity(worktree, directory), 2_000_000)
 })
 
 async function writeSession(

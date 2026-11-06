@@ -184,6 +184,7 @@ test('reports one burst per window with its top triggers', async () => {
 test('masks identifiers in route templates but keeps fixed routes', () => {
   assert.equal(operationRouteTemplate('/api/sessions/abc-123/snapshot'), 'sessions/:id/snapshot')
   assert.equal(operationRouteTemplate('/api/sessions/recent'), 'sessions/recent')
+  assert.equal(operationRouteTemplate('/api/sessions/activity'), 'sessions/activity')
   assert.equal(
     operationRouteTemplate('/api/terminal/instances/t1/stream'),
     'terminal/instances/:id/stream',

@@ -326,7 +326,7 @@ export function measureOperation<T>(
 export function operationRouteTemplate(pathname: string): string {
   return pathname
     .replace(/^\/api\//, '')
-    .replace(/sessions\/(?!recent$|resolve$|rename$|move$)[^/]+/, 'sessions/:id')
+    .replace(/sessions\/(?!recent$|resolve$|rename$|move$|activity$)[^/]+/, 'sessions/:id')
     .replace(/instances\/[^/]+/, 'instances/:id')
 }
 

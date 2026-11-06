@@ -4,18 +4,19 @@ const preferredCardWidth = 200
 const gap = 6
 const moreWidth = 80
 
-/** Reserve main and the active worktree before filling slots in discovery order.
+/** Reserve main and the active worktree before filling slots, newest activity first.
  * At narrow widths those two cards shrink instead of hiding the active workspace.
+ * Workspaces with equal (or unknown) activity keep Git's discovery order, which lists main first.
  */
 export function workspaceNavigation(
   workspaces: readonly GitWorkspace[],
   selectedPath: string,
   availableWidth: number,
+  activity: Readonly<Record<string, number>> = {},
 ): { visible: GitWorkspace[]; overflow: GitWorkspace[]; cardWidth: number } {
-  const ordered = [
-    ...workspaces.filter(({ main }) => main),
-    ...workspaces.filter(({ main }) => !main),
-  ]
+  const ordered = [...workspaces].sort(
+    (left, right) => (activity[right.path] ?? 0) - (activity[left.path] ?? 0),
+  )
   const essential = ordered.filter(({ main, path }) => main || path === selectedPath)
   const width = Math.max(0, availableWidth)
   const allFit = ordered.length * (preferredCardWidth + gap) - gap <= width

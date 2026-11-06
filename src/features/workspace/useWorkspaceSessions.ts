@@ -5,6 +5,7 @@ import {
   getGitProject,
   listRecentSessions,
   listSessions,
+  listWorkspaceActivity,
   moveSession as moveStoredSession,
   openSession as requestOpenSession,
   renameSession as renameStoredSession,
@@ -111,6 +112,32 @@ export function useWorkspaceSessions(
   const [projectDiscoveryError, setProjectDiscoveryError] = useState<unknown | null>(null)
   const [discoveryVersion, setDiscoveryVersion] = useState(0)
   const [projectWorkspaces, setProjectWorkspaces] = useState<Record<string, GitProject>>({})
+  /** Newest durable-session activity per workspace path; absent paths count as never active. */
+  const [workspaceActivity, setWorkspaceActivity] = useState<Record<string, number>>({})
+  /** Joined so the activity batch runs once per discovered workspace list, not per render. */
+  const discoveredWorkspaceKey = (projectWorkspaces[project.root]?.workspaces ?? [])
+    .map(({ path }) => path)
+    .join('\u0000')
+
+  // Freshness comes from the server because a client would otherwise pay one session scan
+  // per worktree. Unknown freshness keeps the workspace list in Git discovery order.
+  useEffect(() => {
+    const paths = discoveredWorkspaceKey ? discoveredWorkspaceKey.split('\u0000') : []
+    if (paths.length === 0) return
+    let active = true
+    void listWorkspaceActivity(paths, 'workspaces:activity')
+      .then((activity) => {
+        if (!active) return
+        setWorkspaceActivity(Object.fromEntries(
+          activity.map(({ path, lastActivityAt }) => [path, lastActivityAt]),
+        ))
+      })
+      // A failed read keeps the last known freshness rather than reordering the cards.
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [discoveredWorkspaceKey])
   /** Valid workspace paths from the live `getGitProject` result — the single source of truth. */
   const workspacePaths = useMemo(
     () =>
@@ -827,6 +854,7 @@ export function useWorkspaceSessions(
     toggleSessionArchive,
     updateSession,
     updateSessionDraft,
+    workspaceActivity,
     workspacePath,
   }
 }

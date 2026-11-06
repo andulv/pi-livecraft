@@ -37,6 +37,7 @@ import type {
   SessionSummary,
   TerminalInstanceTarget,
   TerminalSessionStatus,
+  WorkspaceActivity,
   WorkspaceFile,
   WorkspaceFileListing,
 } from '../shared/types.ts'
@@ -242,6 +243,18 @@ export async function listRecentSessions(
 ): Promise<RecentSession[]> {
   return request<RecentSession[]>(`/api/sessions/recent?cwd=${encodeURIComponent(cwd)}`, {
     headers: causeHeaders(cause),
+  })
+}
+
+/** Newest durable-session activity per workspace, in one scan batch, for freshness ordering. */
+export async function listWorkspaceActivity(
+  workspaces: readonly string[],
+  cause: RequestCause,
+): Promise<WorkspaceActivity[]> {
+  return request<WorkspaceActivity[]>('/api/sessions/activity', {
+    method: 'POST',
+    headers: causeHeaders(cause),
+    body: JSON.stringify({ workspaces }),
   })
 }
 

@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { ManagerClient } from './manager-client.ts'
 import { ManagerRuntimeMonitor } from './manager-runtime-monitor.ts'
-import { listRecentPiSessions, loadPiSession, resolvePiSessions } from './pi-session-store.ts'
+import {
+  latestPiSessionActivity,
+  listRecentPiSessions,
+  loadPiSession,
+  resolvePiSessions,
+} from './pi-session-store.ts'
 import {
   commitChanges,
   createWorktree,
@@ -127,6 +132,8 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
 }
 const metadata = new MetadataCache()
 const histories = new SessionHistoryCache()
+/** Upper bound on workspaces one activity request scans; a repository never has more in practice. */
+const MAX_ACTIVITY_WORKSPACES = 64
 // Browser processes belong to Playwright CLI and survive observer/backend exit.
 const browsers = new BrowserService()
 const terminals = new TerminalService()
@@ -541,6 +548,34 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       typeof path === 'string' && path.length > 0
     )
     sendJson(response, 200, await resolvePiSessions(paths))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/sessions/activity') {
+    const body = await readJsonBody(request)
+    if (!Array.isArray(body.workspaces)) throw new HttpError(400, 'Workspace paths are required')
+    const requested = body
+      .workspaces
+      .filter((path: unknown): path is string => typeof path === 'string' && path.length > 0)
+      .slice(0, MAX_ACTIVITY_WORKSPACES)
+    // Each entry answers for the path the client sent, so its own workspace keys always match
+    // the result even when `realpath` differs. A worktree that disappeared since discovery
+    // reports no activity instead of failing the whole batch.
+    const resolved = await Promise.all(requested.map(async (path) => {
+      try {
+        return { path, cwd: await resolveWorkingDirectory(path) }
+      } catch {
+        return { path, cwd: null }
+      }
+    }))
+    sendJson(
+      response,
+      200,
+      await Promise.all(resolved.map(async ({ path, cwd }) => ({
+        path,
+        lastActivityAt: cwd === null ? 0 : await latestPiSessionActivity(cwd),
+      }))),
+    )
     return
   }
 

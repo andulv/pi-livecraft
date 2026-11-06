@@ -30,6 +30,13 @@ export interface RecentSession {
   updatedAt: number
 }
 
+/** Durable session activity for one workspace, used to order workspaces by freshness. */
+export interface WorkspaceActivity {
+  path: string
+  /** mtime of the newest session file in the workspace's session folder; 0 when it has none. */
+  lastActivityAt: number
+}
+
 export interface DirectoryEntry {
   name: string
   path: string

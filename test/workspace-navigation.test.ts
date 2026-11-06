@@ -12,14 +12,34 @@ const worktrees: GitWorkspace[] = Array.from({ length: 6 }, (_, index) => ({
 const workspaces = [main, ...worktrees]
 const paths = (items: GitWorkspace[]): string[] => items.map(({ path }) => path)
 
-test('puts the main checkout first and shows everything when it fits', () => {
-  const result = workspaceNavigation([...worktrees, main], main.path, 1600)
+/** Only two worktrees have durable activity; the rest fall back to discovery order. */
+const activity: Record<string, number> = {
+  [worktrees[2].path]: 1_000,
+  [worktrees[5].path]: 2_000,
+}
+
+test('orders cards by newest workspace activity, then by discovery order', () => {
+  const result = workspaceNavigation(workspaces, main.path, 1600, activity)
+  assert.deepEqual(result.visible, [
+    worktrees[5],
+    worktrees[2],
+    main,
+    worktrees[0],
+    worktrees[1],
+    worktrees[3],
+    worktrees[4],
+  ])
+  assert.deepEqual(result.overflow, [])
+})
+
+test('shows everything when it fits and keeps discovery order without activity', () => {
+  const result = workspaceNavigation(workspaces, main.path, 1600)
   assert.deepEqual(result.visible, workspaces)
   assert.deepEqual(result.overflow, [])
   assert.equal(result.cardWidth, 200)
 })
 
-test('reserves main and an overflowing active worktree in stable discovery order', () => {
+test('reserves main and an overflowing active worktree in stable order', () => {
   const result = workspaceNavigation(workspaces, worktrees[5].path, 700)
   assert.deepEqual(paths(result.visible), [main.path, worktrees[0].path, worktrees[5].path])
   assert.deepEqual(paths(result.overflow), paths(worktrees.slice(1, 5)))

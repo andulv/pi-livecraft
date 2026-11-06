@@ -529,6 +529,7 @@ function LivecraftProjectApp(
     toggleSessionArchive,
     updateSession,
     updateSessionDraft,
+    workspaceActivity,
     workspacePath,
     retryProjectDiscovery,
     projectDiscoveryError,
@@ -1695,6 +1696,7 @@ function LivecraftProjectApp(
         projectDetails={projectWorkspaces[project.root]}
         workspacePath={workspacePath}
         workspaceGit={workspaceGit}
+        workspaceActivity={workspaceActivity}
         sessions={sessions}
         selectedId={selectedId}
         compactingSessionIds={compactingSessionIds}
