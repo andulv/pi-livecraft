@@ -2,6 +2,8 @@
 
 Livecraft discovers Chromium browsers launched by `playwright-cli` (0.1.23+).
 It does not launch Chrome, own profiles, or stop agent browsers on backend exit.
+A browser a person opens from the Browser pane is still a CLI-owned browser: the
+backend starts and stops it through `playwright-cli`, and survives its own restarts.
 
 - `browser-service.ts` runs `playwright-cli list --all --json` without a shell.
   Discovery is installation-wide, in-flight shared, and cached for two seconds,
@@ -9,6 +11,15 @@ It does not launch Chrome, own profiles, or stop agent browsers on backend exit.
   Workspace paths are canonicalized before filtering; HTTP clients never provide
   a connection endpoint or a library path. Public lists expose only opaque IDs and
   names, not launch options, profile paths, or sockets.
+  The same module also runs the `open`, `tab-new`, and `close` commands for UI actions:
+  a create forces fresh discovery and refuses a name that is already open, because
+  `playwright-cli open` replaces that session and loses its tabs and temporary state.
+  Creates are deduplicated per workspace and name, the workspace `.playwright` marker is
+  ensured before `open` (CLI scope is not cwd-based), and `PLAYWRIGHT_MCP_CONFIG` defaults
+  to the same automation-marker configuration the agent identity extension sets. Closing a
+  page uses the observer's own Playwright `page.close()`; closing a browser asks the CLI,
+  which owns the session. Discovery is invalidated after a create or close, so the next
+  read reflects it instead of the two-second sample.
 - `playwright-browser.ts` follows upstream Playwright's `tools/utils/connect.ts`:
   load the descriptor's matching installed Playwright library and call
   `chromium.connect(endpoint)`. Native CLI socket endpoints are an upstream
@@ -41,9 +52,18 @@ Routes and request/origin validation remain in `server/backend.ts`:
   (WebSocket frames and input)
 - `POST .../:pageId/navigate` and `POST .../:pageId/reload`, with a
   `workspacePath` JSON field; navigation additionally accepts an HTTP(S) `url`.
+- `POST /api/browser/sessions` with `{ workspacePath, sessionId }` opens a browser for one
+  Pi session and answers with its opaque `browserId` and first `pageId` when discovery has
+  reported them. The backend derives the CLI name from the validated session UUID; the
+  client never supplies a browser name, so a UI action cannot address an unrelated browser.
+- `POST /api/browser/sessions/:browserId/tabs` with `{ workspacePath, url? }` adds a tab and
+  answers with its `pageId`. `POST /api/browser/sessions/:browserId/close` stops the browser.
+- `POST .../:pageId/close` closes one page.
 
-Every browser/page lookup rechecks workspace membership. Closing the viewer only
-disconnects capture. Browser/tab creation and shutdown remain CLI operations.
+Every browser/page lookup rechecks workspace membership, and the CLI name is resolved from
+the opaque ID rather than trusted from the request. A browser a person opened carries the
+selected session's `livecraft-<id>` name, so that agent's next plain `playwright-cli`
+command addresses it; see [browser identity](#agent-identity-and-workspace-scope).
 There is no fallback shared browser, process/debug endpoint, or old
 `/api/browser/instances/*` lifecycle API.
 
@@ -54,6 +74,9 @@ There is no fallback shared browser, process/debug endpoint, or old
 reuse, resume, and forks. It creates the workspace's empty `.playwright` marker
 without replacing configuration. This marker is essential: CLI scope is not
 automatically based on cwd. Unmarked/global CLI sessions are deliberately excluded.
+The name formula lives in `shared/browser-session-name.ts`, used by the extension, the
+create route, and the frontend labels, so a UI-opened browser is the one the agent's
+default `PLAYWRIGHT_CLI_SESSION` already addresses.
 
 The extension also defaults `PLAYWRIGHT_MCP_CONFIG` to
 `pi-extensions/playwright-cli.config.json` unless the user already set it. That
@@ -69,7 +92,12 @@ an agent can override it with `-s`. Shub children load the identity extension to
 ## Validation
 
 `test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity,
-closure, observer cleanup, capture lifecycle, and teardown during attachment.
+closure, observer cleanup, capture lifecycle, and teardown during attachment, plus the
+UI lifecycle path: CLI-named create with the workspace marker, refusal to replace an
+open name, deduplicated concurrent creates, tab creation reported by its own ID, closing
+one tab without stopping the browser, and closing a browser by its resolved CLI name.
+`test/browser-session-names.test.ts` also pins the shared name formula against Pi session
+IDs.
 `test/browser-viewer-socket.test.ts`, `test/browser-input.test.ts`,
 `test/browser-coordinates.test.ts`, and `test/api-events.test.ts` cover the transport
 and input, including input after reconnect. `test/pi-skills.test.ts` covers logical

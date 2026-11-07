@@ -1,10 +1,15 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { mkdir, realpath } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { isObject } from '../../../shared/is-object.ts'
-import type { BrowserSessionInfo, BrowserTabInfo } from '../../../shared/types.ts'
+import type {
+  BrowserCreatedPage,
+  BrowserSessionInfo,
+  BrowserTabInfo,
+} from '../../../shared/types.ts'
 import { measureOperation } from '../diagnostics/operations.ts'
 import { BrowserSession } from './browser-session.ts'
 import {
@@ -16,6 +21,23 @@ import {
 
 const execFileAsync = promisify(execFile)
 const discoveryTtlMs = 2_000
+/** Bounded wait for a just-started CLI session or tab to become observable. */
+const createdAttempts = 4
+const createdRetryDelayMs = 250
+
+/**
+ * Same automation-marker configuration the agent identity extension defaults to, so a
+ * human-opened browser is not rejected by sign-in flows that detect automation. A user's
+ * own `PLAYWRIGHT_MCP_CONFIG` or a workspace `.playwright/cli.config.json` still wins.
+ */
+const defaultPlaywrightConfig = fileURLToPath(
+  new URL('../../../pi-extensions/playwright-cli.config.json', import.meta.url),
+)
+
+/** The `open`/`tab-new`/`close` command inside a `-s=<name> …` argument list. */
+function cliCommandLabel(args: string[]): string {
+  return args[args[0] === '-s' || args[0] === '--session' ? 2 : 0] ?? 'command'
+}
 
 export function parseBrowserId(value: unknown): string | null {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value) ? value : null
@@ -63,6 +85,34 @@ async function readListing(): Promise<unknown> {
   }
 }
 
+/**
+ * Runs one `playwright-cli` lifecycle command for a workspace without a shell. The
+ * command is scoped by name, never by cwd alone, and runs in the workspace that owns it.
+ */
+async function runCli(workspacePath: string, args: string[]): Promise<void> {
+  try {
+    await execFileAsync('playwright-cli', args, {
+      cwd: workspacePath,
+      env: {
+        ...process.env,
+        NO_UPDATE_NOTIFIER: '1',
+        PLAYWRIGHT_MCP_CONFIG: process.env.PLAYWRIGHT_MCP_CONFIG ?? defaultPlaywrightConfig,
+      },
+      timeout: 30_000,
+      maxBuffer: 1024 * 1024,
+      windowsHide: true,
+    })
+  } catch {
+    // CLI stderr repeats launch options; report the attempted action instead.
+    throw new Error(`playwright-cli ${cliCommandLabel(args)} did not complete.`)
+  }
+}
+
+/** Playwright scopes CLI names and discovery by this marker, not simply by cwd. */
+async function markWorkspace(workspacePath: string): Promise<void> {
+  await mkdir(join(workspacePath, '.playwright'), { recursive: true })
+}
+
 interface ConnectedBrowser {
   browser: PlaywrightBrowser
   pages: Map<string, { page: PlaywrightPage; session?: BrowserSession }>
@@ -74,15 +124,23 @@ interface BrowserServiceOptions {
   connect?: (descriptor: BrowserDescriptor) => Promise<PlaywrightBrowser>
   canonicalize?: (path: string) => Promise<string>
   now?: () => number
+  runCli?: (workspacePath: string, args: string[]) => Promise<void>
+  markWorkspace?: (workspacePath: string) => Promise<void>
+  delay?: (ms: number) => Promise<void>
 }
 
-/** Discovers agent-owned browsers. Livecraft only owns its observer connections. */
+/** Discovers browsers and starts or stops them through `playwright-cli`. */
 export class BrowserService {
   readonly #readListing: () => Promise<unknown>
   readonly #connect: (descriptor: BrowserDescriptor) => Promise<PlaywrightBrowser>
   readonly #canonicalize: (path: string) => Promise<string>
   readonly #now: () => number
+  readonly #runCli: (workspacePath: string, args: string[]) => Promise<void>
+  readonly #markWorkspace: (workspacePath: string) => Promise<void>
+  readonly #delay: (ms: number) => Promise<void>
   readonly #connections = new Map<string, Promise<ConnectedBrowser>>()
+  /** One create per workspace and name: a second `open` would replace the browser. */
+  readonly #creating = new Map<string, Promise<BrowserCreatedPage>>()
   #sample: { promise: Promise<BrowserDescriptor[]>; expiresAt: number } | undefined
 
   constructor(options: BrowserServiceOptions = {}) {
@@ -90,6 +148,118 @@ export class BrowserService {
     this.#connect = options.connect ?? connectPlaywrightBrowser
     this.#canonicalize = options.canonicalize ?? realpath
     this.#now = options.now ?? Date.now
+    this.#runCli = options.runCli ?? runCli
+    this.#markWorkspace = options.markWorkspace ?? markWorkspace
+    this.#delay = options.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+  }
+
+  /**
+   * Opens a browser named after one Pi session, so that session's next plain
+   * `playwright-cli` command addresses it. `playwright-cli open` replaces an open session
+   * and its temporary state, so an existing name is refused instead of replaced.
+   */
+  async createSession(workspacePath: string, sessionName: string): Promise<BrowserCreatedPage> {
+    if (!parseBrowserId(sessionName)) throw new Error('A valid browser session name is required')
+    const key = `${workspacePath}\0${sessionName}`
+    const pending = this.#creating.get(key)
+    if (pending) return pending
+    const created = this.#createSession(workspacePath, sessionName)
+    this.#creating.set(key, created)
+    try {
+      return await created
+    } finally {
+      this.#creating.delete(key)
+    }
+  }
+
+  async #createSession(workspacePath: string, sessionName: string): Promise<BrowserCreatedPage> {
+    // Force fresh discovery: replacing a browser that opened moments ago would lose its tabs.
+    this.#invalidate()
+    if (
+      (await this.#descriptors()).some((entry) =>
+        entry.name === sessionName && entry.workspacePath === workspacePath
+      )
+    ) {
+      // The CLI would stop and restart that browser, so name the safe action instead.
+      throw new Error(
+        'This session already has an open browser. Open a tab instead; opening again'
+          + ' would replace it and lose its tabs.',
+      )
+    }
+    await this.#markWorkspace(workspacePath)
+    await measureOperation(
+      'browser-sessions',
+      'create',
+      () => this.#runCli(workspacePath, ['-s', sessionName, 'open', '--browser=chrome']),
+    )
+    for (let attempt = 0; attempt < createdAttempts; attempt += 1) {
+      this.#invalidate()
+      const created = (await this.#descriptors()).find((entry) =>
+        entry.name === sessionName && entry.workspacePath === workspacePath
+      )
+      if (created) {
+        const tabs = await this.tabs(workspacePath, created.id).catch(() => [])
+        return { browserId: created.id, pageId: tabs[0]?.id }
+      }
+      if (attempt + 1 < createdAttempts) await this.#delay(createdRetryDelayMs)
+    }
+    // The browser started but discovery has not reported it yet; the inventory will.
+    return {}
+  }
+
+  /** Adds a tab through the CLI, so the CLI's own tab state stays authoritative. */
+  async createTab(
+    workspacePath: string,
+    browserId: string,
+    url?: string,
+  ): Promise<BrowserCreatedPage> {
+    const descriptor = await this.#descriptor(workspacePath, browserId)
+    const connection = await this.#connection(workspacePath, browserId)
+    const known = new Set(connection.pages.keys())
+    await measureOperation(
+      'browser-sessions',
+      'tab-create',
+      () => this.#runCli(workspacePath, ['-s', descriptor.name, 'tab-new', ...(url ? [url] : [])]),
+    )
+    for (let attempt = 0; attempt < createdAttempts; attempt += 1) {
+      await this.#delay(createdRetryDelayMs)
+      this.#syncPages(connection)
+      const added = [...connection.pages.keys()].filter((id) => !known.has(id))
+      if (added.length > 0) {
+        connection.tabsSample = undefined
+        return { browserId, pageId: added[0] }
+      }
+    }
+    return { browserId }
+  }
+
+  /** Closes one observed page; the CLI browser and its other tabs keep running. */
+  async closeTab(workspacePath: string, browserId: string, pageId: string): Promise<void> {
+    const connection = await this.#connection(workspacePath, browserId)
+    const entry = connection.pages.get(pageId)
+    if (!entry) throw new Error('This tab has closed. Select another tab.')
+    entry.session?.dispose()
+    if (entry.session) this.#sessions.delete(entry.session)
+    await measureOperation('browser-sessions', 'tab-close', () => entry.page.close())
+    connection.pages.delete(pageId)
+    connection.tabsSample = undefined
+  }
+
+  /** Stops a CLI browser session through the CLI; its tabs and temporary state are lost. */
+  async closeSession(workspacePath: string, browserId: string): Promise<void> {
+    const descriptor = await this.#descriptor(workspacePath, browserId)
+    await measureOperation(
+      'browser-sessions',
+      'close',
+      () => this.#runCli(workspacePath, ['-s', descriptor.name, 'close']),
+    )
+    const pending = this.#connections.get(browserId)
+    this.#connections.delete(browserId)
+    if (pending) {
+      const connection = await pending.catch(() => undefined)
+      if (connection) await this.#disconnect(connection).catch(() => {})
+    }
+    this.#invalidate()
   }
 
   async list(workspacePath: string): Promise<BrowserSessionInfo[]> {
@@ -153,11 +323,7 @@ export class BrowserService {
   }
 
   async #connection(workspacePath: string, browserId: string): Promise<ConnectedBrowser> {
-    // Always revalidate scope; a guessed ID must never reach another workspace.
-    const descriptor = (await this.#descriptors()).find((entry) =>
-      entry.id === browserId && entry.workspacePath === workspacePath
-    )
-    if (!descriptor) throw new Error('This browser is no longer available in this workspace')
+    const descriptor = await this.#descriptor(workspacePath, browserId)
     let pending = this.#connections.get(browserId)
     if (!pending) {
       pending = measureOperation('browser-sessions', 'connect', async () => {
@@ -179,6 +345,20 @@ export class BrowserService {
       })
     }
     return pending
+  }
+
+  /** Always revalidates scope; a guessed ID must never reach another workspace. */
+  async #descriptor(workspacePath: string, browserId: string): Promise<BrowserDescriptor> {
+    const descriptor = (await this.#descriptors()).find((entry) =>
+      entry.id === browserId && entry.workspacePath === workspacePath
+    )
+    if (!descriptor) throw new Error('This browser is no longer available in this workspace')
+    return descriptor
+  }
+
+  /** Drops the cached discovery sample so the next read sees the current CLI sessions. */
+  #invalidate(): void {
+    this.#sample = undefined
   }
 
   #descriptors(): Promise<BrowserDescriptor[]> {
@@ -238,6 +418,7 @@ export class BrowserService {
     const pending = [...this.#connections.values()]
     this.#connections.clear()
     this.#sample = undefined
+    this.#creating.clear()
     await Promise.allSettled(pending.map(async (connection) => this.#disconnect(await connection)))
     this.#sessions.clear()
   }

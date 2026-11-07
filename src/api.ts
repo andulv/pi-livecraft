@@ -11,6 +11,7 @@ import type {
   BrowserSessionStatus,
   BrowserSessionInfo,
   BrowserTabInfo,
+  BrowserCreatedPage,
   DirectoryListing,
   GitCommitFiles,
   GitFileDiff,
@@ -703,6 +704,54 @@ export async function reloadBrowser(target: BrowserInstanceTarget): Promise<void
   await request<void>(browserInstanceUrl(target, 'reload'), {
     method: 'POST',
     body: JSON.stringify({ workspacePath: target.workspacePath }),
+  })
+}
+
+/**
+ * Opens a browser for one Pi session. The backend names it after that session, so the
+ * agent's next plain `playwright-cli` command addresses the same browser.
+ */
+export async function openBrowserSession(
+  workspacePath: string,
+  sessionId: string,
+): Promise<BrowserCreatedPage> {
+  return request<BrowserCreatedPage>('/api/browser/sessions', {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath, sessionId }),
+  })
+}
+
+/** Adds a tab to an existing browser, optionally at an HTTP(S) URL. */
+export async function createBrowserTab(
+  workspacePath: string,
+  browserId: string,
+  url?: string,
+): Promise<BrowserCreatedPage> {
+  return request<BrowserCreatedPage>(
+    `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ workspacePath, ...(url ? { url } : {}) }),
+    },
+  )
+}
+
+/** Closes one page. Its CLI browser and other tabs keep running. */
+export async function closeBrowserTab(target: BrowserInstanceTarget): Promise<void> {
+  await request<void>(browserInstanceUrl(target, 'close'), {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath: target.workspacePath }),
+  })
+}
+
+/** Stops a CLI browser session and all its tabs. */
+export async function closeBrowserSession(
+  workspacePath: string,
+  browserId: string,
+): Promise<void> {
+  await request<void>(`/api/browser/sessions/${encodeURIComponent(browserId)}/close`, {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath }),
   })
 }
 

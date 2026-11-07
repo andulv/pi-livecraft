@@ -847,6 +847,15 @@ export interface BrowserTabInfo {
   url: string
 }
 
+/**
+ * Identifiers of a browser or page started through the UI. Both are absent when CLI
+ * discovery has not caught up yet; the caller then waits for the ordinary inventory.
+ */
+export interface BrowserCreatedPage {
+  browserId?: string
+  pageId?: string
+}
+
 /** Identifies a single page inside an agent browser in one canonical workspace. */
 export interface BrowserInstanceTarget {
   workspacePath: string

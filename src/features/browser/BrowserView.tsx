@@ -3,19 +3,47 @@ import { browserSessionLabel } from './browser-session-names.ts'
 import { BrowserPageView } from './BrowserPageView.tsx'
 import { BrowserSessions, type BrowserSelection } from './BrowserSessions.tsx'
 import { useBrowserSessions } from './use-browser-sessions.ts'
+import { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 import { useBrowserTabs } from './use-browser-tabs.ts'
+import type { BrowserSessionInfo } from '../../../shared/types.ts'
 
 /** Selection lives in App so the sidebar and viewer picker address the same page. */
 export function BrowserView(
-  { workspacePath, sessionNames, selection, onSelectBrowser, onInteractionChange }: {
+  {
+    workspacePath,
+    sessionId,
+    sessionNames,
+    selection,
+    provisionalBrowser,
+    pageAttention,
+    onSelectBrowser,
+    onInteractionChange,
+    onPageCreated,
+  }: {
     workspacePath: string
+    /** The Pi session a new browser is named after; absent when none is selected. */
+    sessionId?: string
     sessionNames: ReadonlyMap<string, string>
     selection?: BrowserSelection
+    /** A browser this UI started, listed until discovery reports it. */
+    provisionalBrowser?: BrowserSessionInfo
+    /** A page the user just opened: it starts interactive with its address selected. */
+    pageAttention?: BrowserSelection
     onSelectBrowser: (selection: BrowserSelection | undefined) => void
     onInteractionChange: (selection: BrowserSelection | undefined) => void
+    onPageCreated: (selection: BrowserSelection) => void
   },
 ) {
-  const { sessions, error, refresh } = useBrowserSessions(workspacePath)
+  const { sessions, error, refresh } = useBrowserSessions(workspacePath, provisionalBrowser)
+  const lifecycle = useBrowserLifecycle({
+    workspacePath,
+    sessionId,
+    onPageCreated: (page) => {
+      // Discovery already knows a create succeeded; refresh so this surface lists it too.
+      refresh()
+      onPageCreated(page)
+    },
+  })
   const selected = sessions?.find((session) => session.id === selection?.browserId)
   useEffect(() => {
     if (sessions && selection && !selected) onSelectBrowser(undefined)
@@ -33,6 +61,8 @@ export function BrowserView(
               sessionName={browserSessionLabel(selected.name, sessionNames)}
               sessionNames={sessionNames}
               selection={selection}
+              attention={pageAttention}
+              lifecycle={lifecycle}
               onSelectBrowser={onSelectBrowser}
               onInteractionChange={onInteractionChange}
             />
@@ -44,6 +74,7 @@ export function BrowserView(
             sessions={sessions}
             sessionNames={sessionNames}
             error={error}
+            lifecycle={lifecycle}
             onSelect={onSelectBrowser}
             onRefresh={refresh}
           />
@@ -54,11 +85,22 @@ export function BrowserView(
 
 // Remount for each selection: a newly listed sidebar tab must not be rejected by an older viewer sample.
 function SelectedBrowserPage(
-  { workspacePath, sessionName, sessionNames, selection, onSelectBrowser, onInteractionChange }: {
+  {
+    workspacePath,
+    sessionName,
+    sessionNames,
+    selection,
+    attention,
+    lifecycle,
+    onSelectBrowser,
+    onInteractionChange,
+  }: {
     workspacePath: string
     sessionName: string
     sessionNames: ReadonlyMap<string, string>
     selection: BrowserSelection
+    attention?: BrowserSelection
+    lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelectBrowser: (selection: BrowserSelection | undefined) => void
     onInteractionChange: (selection: BrowserSelection | undefined) => void
   },
@@ -79,9 +121,13 @@ function SelectedBrowserPage(
     ],
   )
   const onChooseTab = () => onSelectBrowser(undefined)
+  const attentionHere = attention && attention.browserId === browserId
+    && attention.pageId === selectedPageId
+  const addTab = () => void lifecycle.addTab(browserId)
   return (
     <>
       {error && <p className='browser-session-error' role='alert'>{error}</p>}
+      {lifecycle.error && <p className='browser-session-error' role='alert'>{lifecycle.error}</p>}
       {target
         ? (
           <BrowserPageView
@@ -89,6 +135,8 @@ function SelectedBrowserPage(
             target={target}
             sessionName={sessionName}
             sessionNames={sessionNames}
+            attention={attentionHere}
+            lifecycle={lifecycle}
             onChooseTab={onChooseTab}
             onSelectBrowser={onSelectBrowser}
             onInteractionChange={onInteractionChange}
@@ -101,10 +149,20 @@ function SelectedBrowserPage(
                 ← Sessions
               </button>
               <strong className='browser-session-name' title={sessionName}>{sessionName}</strong>
+              <button
+                className='browser-control'
+                type='button'
+                disabled={lifecycle.action === `tab:${browserId}`}
+                onClick={addTab}
+                aria-label='Open a new tab in this browser'
+                title='Open a new tab in this browser'
+              >
+                +
+              </button>
             </div>
             <p className='browser-hint' role='status'>
               {tabs
-                ? 'No open tabs. The agent can open one with playwright-cli tab-new.'
+                ? 'No open tabs. Open one with + above.'
                 : error
                 ? 'Waiting to reconnect…'
                 : 'Loading tabs…'}

@@ -4,6 +4,7 @@ import {
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type {
+  BrowserSessionInfo,
   JsonObject,
   QuotaSnapshot,
   SessionEnvironmentSnapshot,
@@ -36,7 +37,10 @@ export function RightSidebar({
   onConversationNavigate,
   browserSelection,
   browserSessionNames,
+  browserSessionId,
+  browserProvisional,
   interactiveBrowserPage,
+  onBrowserPageCreated,
   onOpenBrowser,
   onOpenSettings,
   onResize,
@@ -65,7 +69,12 @@ export function RightSidebar({
   onConversationNavigate: (target: ConversationNavigationTarget) => void
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
+  /** The Pi session a new browser is named after; absent when none is selected. */
+  browserSessionId?: string
+  /** A browser this UI started, listed until discovery reports it. */
+  browserProvisional?: BrowserSessionInfo
   interactiveBrowserPage?: BrowserSelection
+  onBrowserPageCreated: (selection: BrowserSelection) => void
   onOpenBrowser: (selection: BrowserSelection) => void
   onOpenSettings: () => void
   onResize: (width: number) => void
@@ -231,10 +240,13 @@ export function RightSidebar({
             {activeWidget === 'browser' && (
               <BrowserSessionsWidget
                 workspacePath={workspacePath}
+                sessionId={browserSessionId}
                 selection={browserSelection}
                 sessionNames={browserSessionNames}
                 interactivePage={interactiveBrowserPage}
+                provisionalBrowser={browserProvisional}
                 onOpenBrowser={onOpenBrowser}
+                onPageCreated={onBrowserPageCreated}
               />
             )}
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}

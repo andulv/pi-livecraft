@@ -2,14 +2,17 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { BrowserInstanceTarget } from '../../../shared/types.ts'
 import { BrowserSessions, type BrowserSelection } from './BrowserSessions.tsx'
 import { useBrowserSessions } from './use-browser-sessions.ts'
+import type { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 
 /** Non-modal picker: leave the live page mounted while browsing its siblings. */
 export function BrowserTabPicker(
-  { target, sessionName, sessionNames, interactive, onSelect, onShowSessions }: {
+  { target, sessionName, sessionNames, interactive, lifecycle, onSelect, onShowSessions }: {
     target: BrowserInstanceTarget
     sessionName: string
     sessionNames: ReadonlyMap<string, string>
     interactive: boolean
+    /** Shared with the viewer toolbar, so a create/close shows in both places. */
+    lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelect: (selection: BrowserSelection) => void
     onShowSessions: () => void
   },
@@ -77,6 +80,7 @@ export function BrowserTabPicker(
             target={target}
             sessionNames={sessionNames}
             interactive={interactive}
+            lifecycle={lifecycle}
             onSelect={(selection) => {
               setOpen(false)
               buttonRef.current?.focus()
@@ -89,10 +93,11 @@ export function BrowserTabPicker(
   )
 }
 
-function BrowserPickerInventory({ target, sessionNames, interactive, onSelect }: {
+function BrowserPickerInventory({ target, sessionNames, interactive, lifecycle, onSelect }: {
   target: BrowserInstanceTarget
   sessionNames: ReadonlyMap<string, string>
   interactive: boolean
+  lifecycle: ReturnType<typeof useBrowserLifecycle>
   onSelect: (selection: BrowserSelection) => void
 }) {
   // Mount only while open; the picker adds no background inventory polling.
@@ -105,6 +110,7 @@ function BrowserPickerInventory({ target, sessionNames, interactive, onSelect }:
       error={error}
       selection={target}
       interactivePage={interactive ? target : undefined}
+      lifecycle={lifecycle}
       onSelect={onSelect}
       onRefresh={refresh}
     />

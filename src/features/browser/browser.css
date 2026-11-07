@@ -45,6 +45,9 @@
 .browser-session-heading strong {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink);
   font-size: 12px;
 }
@@ -137,6 +140,28 @@
   display: flex;
   flex: 0 0 auto;
   gap: 4px;
+}
+/* A tab row keeps one wide selection target and a separate destructive control. */
+.browser-session-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.browser-session-tab-row > .browser-session-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.browser-close-control:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+/* The one primary action in the empty state: accent-filled, same 30 px control. */
+.browser-primary-control {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
 }
 .browser-session-tabs {
   border-left: 1px solid var(--line);

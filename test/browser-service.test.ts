@@ -50,6 +50,10 @@ class FakePage extends EventEmitter implements PlaywrightPage {
   isClosed(): boolean {
     return this.closed
   }
+  async close(): Promise<void> {
+    this.closed = true
+    this.emit('close')
+  }
   context() {
     return {
       newCDPSession: async () => {
@@ -275,4 +279,108 @@ test('observer teardown during CDP attachment does not leak a capture', async ()
   await settle()
   assert.equal(cdp.detached, true)
   assert.equal(cdp.calls.some((call) => call.method === 'Page.startScreencast'), false)
+})
+
+const sessionId = 'livecraft-01a1ae5d-84f5-7553-9f62-3a0f266dd84e'
+
+/** Discovery reports the browser only after `open` ran, like the real CLI. */
+function lifecycleService(
+  options: { openName?: string; connect?: () => Promise<FakeBrowser> } = {},
+) {
+  let now = 0
+  const runs: Array<{ cwd: string; args: string[] }> = []
+  const marks: string[] = []
+  const browser = options.connect ? undefined : new FakeBrowser()
+  const service = new BrowserService({
+    readListing: async () => {
+      const opened = runs.find((run) => run.args[2] === 'open')
+      const closed = runs.some((run) => run.args[2] === 'close')
+      const name = opened?.args[1]
+      return {
+        servers: name && !closed && (!options.openName || name === options.openName)
+          ? [descriptor(name)]
+          : [],
+      }
+    },
+    canonicalize: async (path) => path,
+    connect: options.connect ?? (async () => browser as FakeBrowser),
+    now: () => now,
+    runCli: async (cwd, args) => {
+      runs.push({ cwd, args })
+      if (args[2] === 'tab-new') browser?.pages.push(new FakePage())
+    },
+    markWorkspace: async (cwd) => {
+      marks.push(cwd)
+    },
+    delay: async () => {},
+  })
+  return { service, runs, marks, browser }
+}
+
+test('a UI-opened browser is CLI-named for its Pi session, scoped to the workspace, and never replaces an open one', async () => {
+  const { service, runs, marks } = lifecycleService()
+  const created = await service.createSession('/workspace/a', sessionId)
+  assert.deepEqual(runs[0], {
+    cwd: '/workspace/a',
+    args: ['-s', sessionId, 'open', '--browser=chrome'],
+  })
+  assert.deepEqual(marks, ['/workspace/a'], 'CLI scope needs the .playwright marker')
+  assert.match(created.browserId ?? '', /^[a-f0-9]{24}$/)
+  assert.ok(created.pageId)
+  await assert.rejects(
+    service.createSession('/workspace/a', sessionId),
+    /already has an open browser\. Open a tab instead/,
+  )
+  assert.equal(runs.filter((run) => run.args[2] === 'open').length, 1)
+  assert.equal(parseBrowserId(sessionId), sessionId)
+})
+
+test('concurrent creates start one browser, and another workspace may use the same name', async () => {
+  const { service, runs } = lifecycleService()
+  const [first, second] = await Promise.all([
+    service.createSession('/workspace/a', sessionId),
+    service.createSession('/workspace/a', sessionId),
+  ])
+  assert.deepEqual(first, second)
+  assert.equal(runs.filter((run) => run.args[2] === 'open').length, 1)
+  await service.createSession('/workspace/b', sessionId)
+  assert.equal(runs.filter((run) => run.args[2] === 'open').length, 2)
+})
+
+test('a new tab is reported by its own ID, and a closed browser is not addressed by ID', async () => {
+  const { service, runs } = lifecycleService()
+  const created = await service.createSession('/workspace/a', sessionId)
+  const before = await service.tabs('/workspace/a', created.browserId as string)
+  await service.createTab('/workspace/a', created.browserId as string)
+  assert.deepEqual(runs.at(-1)?.args, ['-s', sessionId, 'tab-new'])
+  const added = await service.createTab('/workspace/a', created.browserId as string)
+  assert.ok(added.pageId)
+  assert.ok(before.every((tab) => tab.id !== added.pageId))
+  assert.equal(added.browserId, created.browserId)
+  await assert.rejects(service.createTab('/workspace/b', created.browserId as string), /workspace/)
+})
+
+test('closing one tab leaves the CLI browser and its other tabs running', async () => {
+  const { service, browser } = lifecycleService()
+  const created = await service.createSession('/workspace/a', sessionId)
+  const browserId = created.browserId as string
+  const tabs = await service.tabs('/workspace/a', browserId)
+  await service.closeTab('/workspace/a', browserId, tabs[0].id)
+  assert.equal(browser?.pages[0].closed, true)
+  assert.equal(browser?.connected, true)
+  const rest = await service.tabs('/workspace/a', browserId)
+  assert.deepEqual(rest.map((tab) => tab.id), [tabs[1].id])
+  await assert.rejects(service.closeTab('/workspace/a', browserId, tabs[0].id), /tab has closed/)
+})
+
+test('closing a browser stops it by its resolved CLI name and drops it from discovery', async () => {
+  const { service, runs, browser } = lifecycleService()
+  const created = await service.createSession('/workspace/a', sessionId)
+  const browserId = created.browserId as string
+  await service.tabs('/workspace/a', browserId)
+  assert.equal(browser?.connected, true)
+  await service.closeSession('/workspace/a', browserId)
+  assert.deepEqual(runs.at(-1)?.args, ['-s', sessionId, 'close'])
+  assert.deepEqual(await service.list('/workspace/a'), [])
+  await assert.rejects(service.closeSession('/workspace/a', browserId), /workspace/)
 })

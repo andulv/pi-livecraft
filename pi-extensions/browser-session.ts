@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
+import { browserCliSessionName } from '../shared/browser-session-name.ts'
 
 /**
  * Fallback Playwright CLI config for agent browsers in any workspace. It hides automation
@@ -21,7 +22,9 @@ export default function registerBrowserSession(pi: ExtensionAPI): void {
   pi.on('session_start', async (_event, ctx) => {
     delete process.env.LIVECRAFT_BROWSER_URL
     process.env.PLAYWRIGHT_MCP_CONFIG ??= defaultPlaywrightConfig
-    process.env.PLAYWRIGHT_CLI_SESSION = `livecraft-${ctx.sessionManager.getSessionId()}`
+    // The same name Livecraft starts a browser under, so a human-opened browser and the
+    // agent's next plain `playwright-cli` command address the same session.
+    process.env.PLAYWRIGHT_CLI_SESSION = browserCliSessionName(ctx.sessionManager.getSessionId())
     // Playwright scopes names/discovery by this marker, not simply by cwd.
     // Never write configuration or replace an existing workspace marker.
     await mkdir(join(ctx.cwd, '.playwright'), { recursive: true })

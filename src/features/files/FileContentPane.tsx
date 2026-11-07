@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { Markdown } from '../conversation/Markdown.tsx'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
+import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
 import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
@@ -64,8 +65,12 @@ export function FileContentPane({
   browserOpen,
   browserSelection,
   browserSessionNames,
+  browserSessionId,
+  browserProvisional,
+  browserPageAttention,
   onSelectBrowser,
   onBrowserInteractionChange,
+  onBrowserPageCreated,
   gitDiffTabs,
   onActivate,
   onActivateGitDiff,
@@ -94,8 +99,15 @@ export function FileContentPane({
   browserOpen: boolean
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
+  /** The Pi session a new browser is named after; absent when none is selected. */
+  browserSessionId?: string
+  /** A browser this UI started, listed until discovery reports it. */
+  browserProvisional?: BrowserSessionInfo
+  /** A page the user opened: it starts interactive with its address selected. */
+  browserPageAttention?: BrowserSelection
   onSelectBrowser: (selection: BrowserSelection | undefined) => void
   onBrowserInteractionChange: (selection: BrowserSelection | undefined) => void
+  onBrowserPageCreated: (selection: BrowserSelection) => void
   onActivate: (path: string) => void
   onActivateGitDiff: (id: string) => void
   onActivateBrowser: () => void
@@ -457,8 +469,12 @@ export function FileContentPane({
             <BrowserView
               selection={browserSelection}
               sessionNames={browserSessionNames}
+              sessionId={browserSessionId}
+              provisionalBrowser={browserProvisional}
+              pageAttention={browserPageAttention}
               onSelectBrowser={onSelectBrowser}
               onInteractionChange={onBrowserInteractionChange}
+              onPageCreated={onBrowserPageCreated}
               workspacePath={workspacePath}
             />
           </div>

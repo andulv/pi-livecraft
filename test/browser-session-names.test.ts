@@ -4,9 +4,15 @@ import test from 'node:test'
 import type { RecentSession, SessionSummary } from '../shared/types.ts'
 import {
   browserSessionCommand,
+  browserSessionIdentity,
   browserSessionLabel,
   browserSessionNames,
 } from '../src/features/browser/browser-session-names.ts'
+import {
+  browserCliSessionName,
+  browserSessionOwner,
+  isPiSessionId,
+} from '../shared/browser-session-name.ts'
 
 const id = '01a1ae5d-84f5-7553-9f62-3a0f266dd84e'
 const path = `/sessions/2026-11-06T00-58-46_${id}.jsonl`
@@ -58,4 +64,24 @@ test('copy command addresses the existing browser and shell-quotes workspace and
     }`
   const args = execFileSync('bash', ['-c', script], { encoding: 'utf8' }).split('\0')
   assert.deepEqual(args, ['--', workspace, `-s=${name}`, 'tab-list', ''])
+})
+
+test('a live session names its browser after its logical Pi ID, not the manager ID', () => {
+  assert.deepEqual(browserSessionIdentity(live), { sessionId: id, name: `livecraft-${id}` })
+  assert.deepEqual(
+    browserSessionIdentity({ ...live, sessionPath: undefined }),
+    { sessionId: live.id, name: `livecraft-${live.id}` },
+  )
+})
+
+test('only a Pi session ID may name a UI-opened browser, and derived names map back to it', () => {
+  assert.equal(isPiSessionId(id), true)
+  assert.equal(isPiSessionId('main'), false)
+  assert.equal(isPiSessionId(undefined), false)
+  assert.deepEqual(browserSessionOwner(browserCliSessionName(id)), { sessionId: id })
+  assert.deepEqual(browserSessionOwner(`livecraft-${id}-second`), {
+    sessionId: id,
+    suffix: 'second',
+  })
+  assert.equal(browserSessionOwner('default'), undefined)
 })

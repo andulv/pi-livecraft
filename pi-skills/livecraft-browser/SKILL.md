@@ -40,6 +40,10 @@ Livecraft discovers Chromium browsers in the current workspace. The human choose
 which session and tab to view; do not assume they automatically follow your selected
 tab. Coordinate before both of you interact with the same page.
 
+The human can also open a browser for you from Livecraft's Browser pane. It carries your
+session name, so your next command addresses it — check `playwright-cli list` before `open`,
+which would replace that browser and lose their tabs and unsaved state.
+
 ## Ownership and cleanup
 
 - Do not attach to another agent's browser or reuse its session name.

@@ -14,6 +14,8 @@ export interface PlaywrightPage {
   url(): string
   title(): Promise<string>
   isClosed(): boolean
+  /** Used only for an explicit close requested in the UI, never as observer cleanup. */
+  close(): Promise<void>
   context(): { newCDPSession(page: PlaywrightPage): Promise<PlaywrightCdpSession> }
   on(event: 'close' | 'framenavigated', listener: () => void): void
   off(event: 'close' | 'framenavigated', listener: () => void): void

@@ -3,8 +3,12 @@ import { getBrowserSessions } from '../../api.ts'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
-/** Mounted surfaces poll only while visible; backend discovery is shared across surfaces/tabs. */
-export function useBrowserSessions(workspacePath: string) {
+/**
+ * Mounted surfaces poll only while visible; backend discovery is shared across surfaces/tabs.
+ * `provisional` is a browser the UI started itself: it is listed until discovery reports it,
+ * so a just-opened page is not dropped by an older inventory sample.
+ */
+export function useBrowserSessions(workspacePath: string, provisional?: BrowserSessionInfo) {
   const visible = useDocumentVisible()
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState<{
@@ -39,8 +43,11 @@ export function useBrowserSessions(workspacePath: string) {
     }
   }, [workspacePath, visible, revision])
 
+  const discovered = state.workspace === workspacePath ? state.sessions : undefined
   return {
-    sessions: state.workspace === workspacePath ? state.sessions : undefined,
+    sessions: provisional && discovered && !discovered.some((entry) => entry.id === provisional.id)
+      ? [...discovered, provisional]
+      : discovered,
     error: state.workspace === workspacePath ? state.error : undefined,
     refresh: () => setRevision((value) => value + 1),
   }

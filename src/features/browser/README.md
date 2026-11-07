@@ -16,7 +16,14 @@ automatically launched shared browser or browser-process diagnostics panel.
 - `use-browser-sessions.ts` reads on mount/manual refresh and every five seconds
   after the previous request settles, only while the document is visible. Backend
   discovery is shared across panes and tabs; stale reads cannot replace a switched
-  workspace's inventory.
+  workspace's inventory. A browser the UI started itself is listed until discovery
+  reports it, so a just-opened page is not dropped by an older inventory sample.
+- `use-browser-lifecycle.ts` runs the create/close calls for both surfaces and reports
+  which single action is in flight, so each control disables only itself. **Open a browser**
+  is disabled without a selected session: the browser is named after that session, and that
+  is what lets the agent take it over. Closing a browser asks first because it stops every
+  tab, including an agent's work in them. The shared name formula lives in
+  `shared/browser-session-name.ts`.
 - `BrowserView.tsx` follows the upstream
   [Playwright dashboard](https://github.com/microsoft/playwright/tree/main/packages/dashboard)
   interaction model using Livecraft's components, not a fork of upstream's private
@@ -37,7 +44,11 @@ automatically launched shared browser or browser-process diagnostics panel.
   document or the page surface (including the app's existing small-screen pane
   breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
-  a lock against simultaneous agent input: coordinate with the agent.
+  a lock against simultaneous agent input: coordinate with the agent. The toolbar also
+  opens a tab (**+**) and closes the viewed one (**✕**).
+  A page the user opened from the UI starts interactive and focuses its address field
+  with the current value selected, so typing a URL and pressing Enter is the whole action.
+  Returning to that page repeats this; switching pages starts read-only.
 - Selecting a page does not change the CLI's selected tab, resize its viewport,
   navigate to a remembered URL, or close anything. Reload/navigation are explicit
   actions; only HTTP(S) address-bar navigation is accepted.
@@ -46,13 +57,15 @@ automatically launched shared browser or browser-process diagnostics panel.
   state back to App, clearing it on disconnect, hiding, or unmount. Switching pages
   starts read-only. The widget never opens a screencast of its own.
 
-The initial feature deliberately has no browser launch/stop buttons, process
-metrics, grid thumbnails, recording, annotations, debugger, or agent-follow mode.
-Agents use ordinary `playwright-cli` commands for lifecycle operations.
+Beyond viewing, the pane can start and stop CLI-owned browsers: **Open a browser** (session
+header and empty state), **Open a new tab** (session row and viewer toolbar), **Close tab**
+(tab row and viewer toolbar), and **Close this browser** (session row). There are no process
+metrics, grid thumbnails, recording, annotations, debugger, or agent-follow mode. Agents use
+ordinary `playwright-cli` commands for the same lifecycle, and a browser started in the UI is
+addressable by them under the same name.
 
 The owning backend contract and focused tests are in
-[server browser observers](/server/features/browser/README.md). The frontend-only
-URL and coordinate helpers have focused tests in `test/browser-url.test.ts` and
+[server browser observers](/server/features/browser/README.md). URL and coordinate helpers have focused tests in `test/browser-url.test.ts` and
 `test/browser-coordinates.test.ts`. `test/api-dedupe.test.ts` covers shared inventory/
 viewer tab reads and their separate request causes. `test/browser-session-names.test.ts`
 checks workspace-scoped title lookup, resumed sessions, suffixes, and safe command quoting.

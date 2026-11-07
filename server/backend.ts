@@ -87,6 +87,7 @@ import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-r
 import { AppLog, slowSnapshotThresholdMs } from './features/app-log/app-log.ts'
 import { loadPromptTemplates, savePromptTemplate } from './prompt-templates.ts'
 import { responseControlsReport } from '../shared/response-controls.ts'
+import { browserCliSessionName, isPiSessionId } from '../shared/browser-session-name.ts'
 import { externalWorkspacePath, openPath } from './system-integration.ts'
 import { expandHomePath } from './home-path.ts'
 import {
@@ -1157,7 +1158,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   }
 
   const browserPageMatch = url.pathname.match(
-    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/(navigate|reload)$/,
+    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/(navigate|reload|close)$/,
   )
   if (method === 'POST' && browserPageMatch) {
     const body = await readJsonBody(request)
@@ -1171,12 +1172,82 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     ) {
       throw new HttpError(400, 'An HTTP or HTTPS URL is required')
     }
+    if (browserPageMatch[3] === 'close') {
+      try {
+        await browsers.closeTab(workspacePath, browserId, pageId)
+      } catch {
+        throw new HttpError(409, 'Tab unavailable. Refresh the session list.')
+      }
+      sendJson(response, 200, { ok: true })
+      return
+    }
     try {
       const page = await browsers.session(workspacePath, browserId, pageId)
       if (browserPageMatch[3] === 'navigate') await page.navigate(body.url as string)
       else await page.reload()
     } catch {
       throw new HttpError(409, 'Tab unavailable. Refresh the session list.')
+    }
+    sendJson(response, 200, { ok: true })
+    return
+  }
+
+  // A browser a person opens from the UI carries the selected Pi session's CLI name, so
+  // that agent's next plain `playwright-cli` command takes it over without extra naming.
+  if (method === 'POST' && url.pathname === '/api/browser/sessions') {
+    const body = await readJsonBody(request)
+    const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+    if (!isPiSessionId(body.sessionId))
+      throw new HttpError(400, 'A Pi session ID is required to name the browser')
+    try {
+      sendJson(
+        response,
+        200,
+        await browsers.createSession(workspacePath, browserCliSessionName(body.sessionId)),
+      )
+    } catch (error) {
+      throw new HttpError(409, errorMessage(error))
+    }
+    return
+  }
+
+  const browserNewTabMatch = url.pathname.match(/^\/api\/browser\/sessions\/([^/]+)\/tabs$/)
+  if (method === 'POST' && browserNewTabMatch) {
+    const body = await readJsonBody(request)
+    const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+    const browserId = parseBrowserId(decodeURIComponent(browserNewTabMatch[1]))
+    if (!browserId) throw new HttpError(400, 'A valid browser ID is required')
+    if (
+      body.url !== undefined && (typeof body.url !== 'string' || !/^https?:\/\//i.test(body.url))
+    ) {
+      throw new HttpError(400, 'An HTTP or HTTPS URL is required')
+    }
+    try {
+      sendJson(
+        response,
+        200,
+        await browsers.createTab(
+          workspacePath,
+          browserId,
+          body.url === undefined ? undefined : body.url as string,
+        ),
+      )
+    } catch {
+      throw new HttpError(409, 'Browser unavailable. Refresh the session list.')
+    }
+    return
+  }
+
+  const browserCloseMatch = url.pathname.match(/^\/api\/browser\/sessions\/([^/]+)\/close$/)
+  if (method === 'POST' && browserCloseMatch) {
+    const body = await readJsonBody(request)
+    const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+    const browserId = parseBrowserId(decodeURIComponent(browserCloseMatch[1]))
+    if (!browserId) throw new HttpError(400, 'A valid browser ID is required')
+    try {
+      await browsers.closeSession(workspacePath, browserId)
+    } catch {
+      throw new HttpError(409, 'Browser unavailable. Refresh the session list.')
     }
     sendJson(response, 200, { ok: true })
     return

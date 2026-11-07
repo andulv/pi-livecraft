@@ -56,6 +56,7 @@ import type {
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
+  BrowserSessionInfo,
   GitSnapshot,
   JsonObject,
   ManagerRuntimeStatus,
@@ -110,7 +111,10 @@ import { shubAgentMarker, sidebarSessions } from './features/workspace/sidebar-s
 import { useWorkspaceSessions } from './features/workspace/useWorkspaceSessions.ts'
 import { WorkspaceSidebar } from './features/workspace/WorkspaceSidebar.tsx'
 import { WorkspaceTopBar } from './features/workspace/WorkspaceTopBar.tsx'
-import { browserSessionNames } from './features/browser/browser-session-names.ts'
+import {
+  browserSessionIdentity,
+  browserSessionNames,
+} from './features/browser/browser-session-names.ts'
 import type { BrowserSelection } from './features/browser/BrowserSessions.tsx'
 import { FileContentPane } from './features/files/FileContentPane.tsx'
 import { clampFilePaneShare, readFilePaneShare } from './features/files/file-pane-width.ts'
@@ -332,6 +336,10 @@ function LivecraftProjectApp(
   const [piSettingsError, setPiSettingsError] = useState<string | null>(null)
   const [browserSelection, setBrowserSelection] = useState<BrowserSelection>()
   const [interactiveBrowserPage, setInteractiveBrowserPage] = useState<BrowserSelection>()
+  /** A page the user opened here: it starts interactive with its address selected. */
+  const [browserPageAttention, setBrowserPageAttention] = useState<BrowserSelection>()
+  /** A browser Livecraft started, listed until CLI discovery reports it. */
+  const [createdBrowser, setCreatedBrowser] = useState<BrowserSessionInfo>()
   const [activeRightWidget, setActiveRightWidget] = useState<RightWidget | null>(() =>
     readActiveRightWidget(
       window.localStorage.getItem('pi-livecraft.right-sidebar-widget'),
@@ -559,6 +567,8 @@ function LivecraftProjectApp(
   useEffect(() => {
     setBrowserSelection(undefined)
     setInteractiveBrowserPage(undefined)
+    setCreatedBrowser(undefined)
+    setBrowserPageAttention(undefined)
   }, [workspacePath])
 
   // Keep the project page URL carrying the current workspace and selected session
@@ -1213,6 +1223,22 @@ function LivecraftProjectApp(
     : undefined
   const selectedSessionIsShubAgent = selectedRecentSession !== undefined
   selectedShubAgentRef.current = selectedSessionIsShubAgent
+  // The identity extension names a session's CLI browser after this id, so opening a
+  // browser for the selected session gives that agent the browser on its next command.
+  const selectedBrowserIdentity = selectedSession
+    ? browserSessionIdentity(selectedSession)
+    : undefined
+  const handleBrowserPageCreated = (selection: BrowserSelection): void => {
+    if (selectedBrowserIdentity)
+      setCreatedBrowser({ id: selection.browserId, name: selectedBrowserIdentity.name })
+    setBrowserSelection(selection)
+    setBrowserPageAttention(selection)
+    viewerState.handleOpenBrowser()
+  }
+  // Only while it is the page being viewed: a closed browser must not reappear as a ghost.
+  const browserProvisional = createdBrowser && browserSelection?.browserId === createdBrowser.id
+    ? createdBrowser
+    : undefined
   const selectedShubAgentName = selectedRecentSession?.shubAgent
   const currentProjectWorkspace = projectWorkspaces[project.root]?.workspaces.find(
     (workspace) => workspace.path === workspacePath,
@@ -2004,8 +2030,12 @@ function LivecraftProjectApp(
           browserOpen={viewerState.browserOpen}
           browserSelection={browserSelection}
           browserSessionNames={browserNames}
+          browserSessionId={selectedBrowserIdentity?.sessionId}
+          browserProvisional={browserProvisional}
+          browserPageAttention={browserPageAttention}
           onSelectBrowser={setBrowserSelection}
           onBrowserInteractionChange={setInteractiveBrowserPage}
+          onBrowserPageCreated={handleBrowserPageCreated}
           gitDiffTabs={viewerState.gitDiffTabs}
           key={workspacePath}
           onActivate={viewerState.handleActivateFile}
@@ -2040,7 +2070,10 @@ function LivecraftProjectApp(
         onConversationNavigate={navigateToConversationTarget}
         browserSelection={browserSelection}
         browserSessionNames={browserNames}
+        browserSessionId={selectedBrowserIdentity?.sessionId}
+        browserProvisional={browserProvisional}
         interactiveBrowserPage={interactiveBrowserPage}
+        onBrowserPageCreated={handleBrowserPageCreated}
         onOpenBrowser={(selection) => {
           setBrowserSelection(selection)
           viewerState.handleOpenBrowser()

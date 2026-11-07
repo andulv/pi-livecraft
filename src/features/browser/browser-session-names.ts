@@ -1,4 +1,5 @@
 import type { RecentSession, SessionSummary } from '../../../shared/types.ts'
+import { browserCliSessionName, browserSessionOwner } from '../../../shared/browser-session-name.ts'
 import { sessionIdFromFilePath } from '../../../shared/shub-agent-session.ts'
 import { placeholderSessionTitle } from '../../../shared/session-title.ts'
 
@@ -28,8 +29,18 @@ export function browserSessionCommand(workspacePath: string, name: string): stri
 
 /** Additional named browsers keep their suffix so accounts/runs remain distinguishable. */
 export function browserSessionLabel(name: string, names: ReadonlyMap<string, string>): string {
-  const match = /^livecraft-([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})(?:-(.+))?$/i
-    .exec(name)
-  const title = match && names.get(match[1])
-  return title ? `${title}${match?.[2] ? ` · ${match[2]}` : ''}` : name
+  const owner = browserSessionOwner(name)
+  const title = owner && names.get(owner.sessionId)
+  return title ? `${title}${owner?.suffix ? ` · ${owner.suffix}` : ''}` : name
+}
+
+/**
+ * The browser identity for one live session. Matches the identity extension: manager
+ * process ids can differ from the logical Pi id after resume, so the session file wins.
+ */
+export function browserSessionIdentity(
+  session: SessionSummary,
+): { sessionId: string; name: string } {
+  const sessionId = sessionIdFromFilePath(session.sessionPath) ?? session.id
+  return { sessionId, name: browserCliSessionName(sessionId) }
 }

@@ -20,16 +20,29 @@ import { normalizeBrowserUrl } from './browser-url.ts'
 import { browserMouseButton, cdpModifiers, mapPointerToPage } from './coordinates.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 import type { BrowserSelection } from './BrowserSessions.tsx'
+import type { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 import { BrowserTabPicker } from './BrowserTabPicker.tsx'
 
 const wheelFlushIntervalMs = 50
 
 /** The selected page only. Attaching never changes the agent's viewport or selected tab. */
 export function BrowserPageView(
-  { target, sessionName, sessionNames, onChooseTab, onSelectBrowser, onInteractionChange }: {
+  {
+    target,
+    sessionName,
+    sessionNames,
+    attention,
+    lifecycle,
+    onChooseTab,
+    onSelectBrowser,
+    onInteractionChange,
+  }: {
     target: BrowserInstanceTarget
     sessionName: string
     sessionNames: ReadonlyMap<string, string>
+    /** A page the user opened here: it starts interactive with its address selected. */
+    attention?: boolean
+    lifecycle: ReturnType<typeof useBrowserLifecycle>
     onChooseTab: () => void
     onSelectBrowser: (selection: BrowserSelection) => void
     onInteractionChange: (selection: BrowserSelection | undefined) => void
@@ -40,11 +53,13 @@ export function BrowserPageView(
   const [streamState, setStreamState] = useState<BrowserStreamState>('connecting')
   const [hasFrame, setHasFrame] = useState(false)
   const [viewRefreshKey, setViewRefreshKey] = useState(0)
-  const [interactive, setInteractive] = useState(false)
+  const [interactive, setInteractive] = useState(attention === true)
   const [actionError, setActionError] = useState('')
   const frameImageRef = useRef<HTMLImageElement>(null)
   const lastFrameRef = useRef<string | null>(null)
   const composeInputRef = useRef<HTMLInputElement>(null)
+  const addressInputRef = useRef<HTMLInputElement>(null)
+  const addressFocusedRef = useRef(false)
   const liveSurfaceRef = useRef<HTMLDivElement>(null)
   const interactiveRef = useRef(false)
   const addressEditingRef = useRef(false)
@@ -64,6 +79,8 @@ export function BrowserPageView(
     && streamState === 'connected'
   const browserInteractive = connected && interactive
   interactiveRef.current = browserInteractive
+  const newTabPending = lifecycle.action === `tab:${target.browserId}`
+  const closeTabPending = lifecycle.action === `close-tab:${target.pageId}`
 
   useEffect(() => {
     onInteractionChange(
@@ -76,6 +93,17 @@ export function BrowserPageView(
     if (frameImageRef.current && lastFrameRef.current)
       frameImageRef.current.src = lastFrameRef.current
   }, [hasFrame])
+
+  // A page the user opened themselves is theirs to drive: focus its address once the
+  // stream enables the field, so typing a URL and pressing Enter is all that is needed.
+  useEffect(() => {
+    if (!attention || addressFocusedRef.current || !browserInteractive) return
+    const input = addressInputRef.current
+    if (!input) return
+    addressFocusedRef.current = true
+    input.focus()
+    input.select()
+  }, [attention, browserInteractive])
 
   useEffect(() => {
     if (!documentVisible || !surfaceVisible) return
@@ -272,9 +300,30 @@ export function BrowserPageView(
           sessionName={sessionName}
           sessionNames={sessionNames}
           interactive={browserInteractive}
+          lifecycle={lifecycle}
           onSelect={onSelectBrowser}
           onShowSessions={onChooseTab}
         />
+        <button
+          className='browser-control browser-icon-control'
+          disabled={newTabPending}
+          onClick={() => void lifecycle.addTab(target.browserId)}
+          title='Open a new tab in this browser'
+          type='button'
+          aria-label='Open a new tab in this browser'
+        >
+          {newTabPending ? '…' : '+'}
+        </button>
+        <button
+          className='browser-control browser-icon-control'
+          disabled={closeTabPending}
+          onClick={() => void lifecycle.closeTab(target)}
+          title='Close this tab'
+          type='button'
+          aria-label='Close this tab'
+        >
+          {closeTabPending ? '…' : '✕'}
+        </button>
         <input
           aria-label='Page address'
           disabled={!browserInteractive}
@@ -286,6 +335,7 @@ export function BrowserPageView(
             setAddress(event.target.value)
           }}
           placeholder='Page address'
+          ref={addressInputRef}
           spellCheck={false}
           value={address}
         />
