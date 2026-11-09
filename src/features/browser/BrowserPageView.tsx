@@ -9,13 +9,20 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  answerBrowserDialog,
   navigateBrowser,
   reloadBrowser,
   sendBrowserInput,
   subscribeBrowserEvents,
   type BrowserStreamState,
 } from '../../api.ts'
-import type { BrowserInstanceTarget, BrowserSessionStatus } from '../../../shared/types.ts'
+import type {
+  BrowserDialogAnswer,
+  BrowserInstanceTarget,
+  BrowserPageUi,
+  BrowserSessionStatus,
+} from '../../../shared/types.ts'
+import { BrowserPageNotices } from './BrowserPageNotices.tsx'
 import { normalizeBrowserUrl } from './browser-url.ts'
 import { browserMouseButton, cdpModifiers, mapPointerToPage } from './coordinates.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
@@ -51,6 +58,7 @@ export function BrowserPageView(
   const [address, setAddress] = useState('')
   const [status, setStatus] = useState<BrowserSessionStatus>({ state: 'off' })
   const [streamState, setStreamState] = useState<BrowserStreamState>('connecting')
+  const [ui, setUi] = useState<BrowserPageUi>({ loading: false })
   const [hasFrame, setHasFrame] = useState(false)
   const [viewRefreshKey, setViewRefreshKey] = useState(0)
   const [interactive, setInteractive] = useState(attention === true)
@@ -61,6 +69,7 @@ export function BrowserPageView(
   const addressInputRef = useRef<HTMLInputElement>(null)
   const addressFocusedRef = useRef(false)
   const liveSurfaceRef = useRef<HTMLDivElement>(null)
+  const pageViewRef = useRef<HTMLDivElement>(null)
   const interactiveRef = useRef(false)
   const addressEditingRef = useRef(false)
   const currentUrlRef = useRef('')
@@ -75,8 +84,10 @@ export function BrowserPageView(
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const connected = documentVisible && surfaceVisible && status.state === 'live'
-    && streamState === 'connected'
+  // The socket can be open before the page is live: a JavaScript dialog holds capture back.
+  const streamOpen = documentVisible && surfaceVisible && streamState === 'connected'
+  const connected = streamOpen && status.state === 'live'
+  const waitingForDialog = streamOpen && !connected && ui.dialog !== undefined
   const browserInteractive = connected && interactive
   interactiveRef.current = browserInteractive
   const newTabPending = lifecycle.action === `tab:${target.browserId}`
@@ -109,6 +120,7 @@ export function BrowserPageView(
     if (!documentVisible || !surfaceVisible) return
     setStreamState('connecting')
     setActionError('')
+    setUi({ loading: false })
     return subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
         lastFrameRef.current = src
@@ -126,6 +138,7 @@ export function BrowserPageView(
         if (!addressEditingRef.current) setAddress(url)
       },
       onStatus: setStatus,
+      onUi: setUi,
       onStreamState: setStreamState,
     })
   }, [documentVisible, surfaceVisible, target, viewRefreshKey])
@@ -196,6 +209,16 @@ export function BrowserPageView(
   function reloadPage(): void {
     if (!browserInteractive) return
     void reloadBrowser(target).catch((error: Error) => setActionError(error.message))
+  }
+
+  function answerDialog(answer: BrowserDialogAnswer): void {
+    answerBrowserDialog(target, answer)
+    // Return the keyboard to the page the dialog interrupted.
+    if (browserInteractive) composeInputRef.current?.focus()
+  }
+
+  function workingInPage(): boolean {
+    return pageViewRef.current?.contains(document.activeElement) === true
   }
 
   function reconnectView(): void {
@@ -293,8 +316,11 @@ export function BrowserPageView(
   }
 
   return (
-    <div className='browser-page-view'>
+    <div className='browser-page-view' ref={pageViewRef}>
       <form className='browser-bar' onSubmit={navigate}>
+        {connected && ui.loading && (
+          <span aria-label='Page loading' className='browser-loading' role='progressbar' />
+        )}
         <BrowserTabPicker
           target={target}
           sessionName={sessionName}
@@ -376,6 +402,7 @@ export function BrowserPageView(
         <p className='browser-session-error' role='alert'>{actionError || status.error}</p>
       )}
       <div
+        aria-busy={connected && ui.loading}
         aria-label={browserInteractive ? 'Interactive browser page' : 'Read-only browser page'}
         className={`browser-live${connected ? '' : ' unavailable'}`}
         onCompositionEnd={handleCompositionEnd}
@@ -410,13 +437,26 @@ export function BrowserPageView(
             <p className='browser-hint' role='status'>
               {status.state === 'stopped'
                 ? 'This tab has closed.'
+                : waitingForDialog
+                ? 'The page is waiting for its dialog. Answer it below to show the page.'
                 : 'Connecting to the page…'}
             </p>
           )}
         {hasFrame && !connected && (
           <div className='browser-stream-overlay' role='status'>
-            <strong>View disconnected</strong>
-            <span>Reconnect or select another tab.</span>
+            {waitingForDialog
+              ? (
+                <>
+                  <strong>Waiting for the page's dialog</strong>
+                  <span>Answer it below to show the page.</span>
+                </>
+              )
+              : (
+                <>
+                  <strong>View disconnected</strong>
+                  <span>Reconnect or select another tab.</span>
+                </>
+              )}
           </div>
         )}
         <input
@@ -427,6 +467,14 @@ export function BrowserPageView(
           type='text'
         />
       </div>
+      {streamOpen && (
+        <BrowserPageNotices
+          interactive={browserInteractive}
+          onAnswer={answerDialog}
+          ui={ui}
+          wantsFocus={workingInPage}
+        />
+      )}
     </div>
   )
 }

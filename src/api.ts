@@ -4,8 +4,10 @@ import type {
 } from '../shared/extension-settings.ts'
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import type {
+  BrowserDialogAnswer,
   BrowserInputEvent,
   BrowserInstanceTarget,
+  BrowserPageUi,
   ClientLogRequestBody,
   ClientLogSource,
   BrowserSessionStatus,
@@ -760,7 +762,10 @@ function browserSenderKey(target: BrowserInstanceTarget): string {
 }
 
 /** Input senders for open browser viewer sockets, keyed per page. */
-const browserSocketSenders = new Map<string, { send(event: BrowserInputEvent): void }>()
+const browserSocketSenders = new Map<
+  string,
+  { send(event: BrowserInputEvent): void; answerDialog(answer: BrowserDialogAnswer): void }
+>()
 
 /**
  * Forwards one input event to the shared browser over its viewer socket, in order with
@@ -769,6 +774,14 @@ const browserSocketSenders = new Map<string, { send(event: BrowserInputEvent): v
  */
 export function sendBrowserInput(target: BrowserInstanceTarget, event: BrowserInputEvent): void {
   browserSocketSenders.get(browserSenderKey(target))?.send(event)
+}
+
+/** Answers the page's open JavaScript dialog over its viewer socket; dropped if offline. */
+export function answerBrowserDialog(
+  target: BrowserInstanceTarget,
+  answer: BrowserDialogAnswer,
+): void {
+  browserSocketSenders.get(browserSenderKey(target))?.answerDialog(answer)
 }
 
 export async function stopTerminalSession(target: TerminalInstanceTarget): Promise<void> {
@@ -807,6 +820,8 @@ export interface BrowserEventHandlers {
   onFrame?: (src: string, acknowledge?: () => void) => void
   onUrl?: (url: string) => void
   onStatus?: (status: BrowserSessionStatus) => void
+  /** Browser UI the frames cannot show: a complete snapshot on attach and each change. */
+  onUi?: (ui: BrowserPageUi) => void
   onStreamState?: (state: BrowserStreamState) => void
 }
 
@@ -896,6 +911,8 @@ function subscribeBrowserSocket(
         handlers.onStatus?.(value.status as unknown as BrowserSessionStatus)
       } else if (value.type === 'url' && typeof value.url === 'string') {
         handlers.onUrl?.(value.url)
+      } else if (value.type === 'ui' && isObject(value.ui)) {
+        handlers.onUi?.(value.ui as unknown as BrowserPageUi)
       } else if (value.type === 'heartbeat') {
         lastHeartbeatAt = Date.now()
         handlers.onStreamState?.('connected')
@@ -929,6 +946,9 @@ function subscribeBrowserSocket(
   const sender = {
     send(event: BrowserInputEvent): void {
       if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'input', event }))
+    },
+    answerDialog(answer: BrowserDialogAnswer): void {
+      if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'dialog', answer }))
     },
   }
   browserSocketSenders.set(key, sender)

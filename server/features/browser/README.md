@@ -37,9 +37,33 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   starts for the first viewer and stops/detaches after the last viewer leaves.
   It never resizes or navigates the page on attachment. Page URLs and capture
   dimensions follow the actual page. Input is forwarded through CDP.
+- The same module reports browser UI the screencast cannot show as a `BrowserPageUi`
+  snapshot, without changing the page:
+  - **Dialogs** (`alert`, `confirm`, `prompt`, `beforeunload`) come from Playwright's public
+    `dialog`/`dialogclosed` page events, followed from the session's creation (first view)
+    rather than only during capture: a dialog blocks `Page.enable` and `Page.startScreencast`
+    until answered, and neither Chrome nor Playwright replays an already-open one, so a
+    dialog opened before Livecraft first viewed the tab is not reported. Subscribing makes the
+    observer one of the dialog's handlers; playwright-cli always is one (it holds dialogs as
+    agent modal state), so this never changes when dialogs close. A viewer answers through
+    the public `Dialog` API; each dialog has a sequence id the answer must name, so an answer
+    racing the agent's cannot close the next dialog, and the CLI's modal state clears on
+    `dialogclosed`.
+  - **Loading** is main-frame `Page.frameStartedLoading`/`frameStoppedLoading` on the capture
+    session, after a non-blocking `Page.enable` there (Playwright already enables it on its own
+    session, so no browser behavior changes).
+  - **Native pickers** (`<select>` popups, color and date/time pickers) render outside the
+    page's paint surface. 150 ms after viewer input other than pointer movement, one
+    `Runtime.evaluate` in an isolated world (`Page.createIsolatedWorld`, invisible to page
+    script, recreated after navigation) asks whether the focused control is `:open`. While a
+    picker is open it rechecks every second; nothing is installed in the page, and no probe
+    runs while a dialog is open, since evaluation would wait for it. Pickers opened without
+    viewer input are noticed only after the next viewer input; cross-origin iframes are not
+    probed.
 - `viewer-socket.ts` retains the existing binary-frame transport, one outstanding
   frame credit per viewer, bounded ordered input, heartbeat, and acknowledgement
-  timeout. Only the selected page streams; inventories do not start screencasts.
+  timeout. It sends the page's `ui` snapshot on attach and on each change, and accepts
+  validated `dialog` answers outside the input queue. Only the selected page streams; inventories do not start screencasts.
   Capture counters feed the existing stability monitor without process inspection.
 
 ## HTTP boundary
@@ -92,7 +116,9 @@ an agent can override it with `-s`. Shub children load the identity extension to
 ## Validation
 
 `test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity,
-closure, observer cleanup, capture lifecycle, and teardown during attachment, plus the
+closure, observer cleanup, capture lifecycle, and teardown during attachment, dialog
+following and answer matching, main-frame loading, and picker probing (debounce, recheck,
+world recreation, no probe during a dialog), plus the
 UI lifecycle path: CLI-named create with the workspace marker, refusal to replace an
 open name, deduplicated concurrent creates, tab creation reported by its own ID, closing
 one tab without stopping the browser, and closing a browser by its resolved CLI name.

@@ -1,5 +1,14 @@
-import type { BrowserInputEvent, BrowserSessionStatus } from '../../../shared/types.ts'
-import { parseBrowserInputEvent, type BrowserSessionEvent } from './browser-session.ts'
+import type {
+  BrowserDialogAnswer,
+  BrowserInputEvent,
+  BrowserPageUi,
+  BrowserSessionStatus,
+} from '../../../shared/types.ts'
+import {
+  parseBrowserDialogAnswer,
+  parseBrowserInputEvent,
+  type BrowserSessionEvent,
+} from './browser-session.ts'
 
 /** An unacknowledged frame closes the viewer: a suspended tab must not regain credit. */
 export const frameAckTimeoutMs = 5_000
@@ -22,11 +31,13 @@ export interface ViewerSocket {
 /** The subset of `BrowserSession` the viewer session needs. */
 export interface ViewerSession {
   status(): BrowserSessionStatus
+  ui(): BrowserPageUi
   currentFrame(): Buffer | undefined
   subscribe(listener: (event: BrowserSessionEvent) => void): () => void
   addViewer(): void
   releaseViewer(): void
   dispatchInput(event: BrowserInputEvent): Promise<void>
+  answerDialog(answer: BrowserDialogAnswer): Promise<void>
 }
 
 export interface ViewerSocketOptions {
@@ -103,6 +114,7 @@ export function attachViewerSocket(
     }
     if (event.type === 'status') sendJson({ type: 'status', status: event.status })
     else if (event.type === 'url') sendJson({ type: 'url', url: event.url })
+    else if (event.type === 'ui') sendJson({ type: 'ui', ui: event.ui })
   })
 
   session.addViewer()
@@ -114,7 +126,7 @@ export function attachViewerSocket(
       return
     }
     if (!value || typeof value !== 'object') return
-    const message = value as { type?: unknown; event?: unknown }
+    const message = value as { type?: unknown; event?: unknown; answer?: unknown }
     if (message.type === 'frameAck') {
       // Only a frame outstanding can be acknowledged; anything else is ignored, which by
       // itself makes duplicate or stale acknowledgements harmless.
@@ -140,6 +152,16 @@ export function attachViewerSocket(
       }
       inputQueue.push(input)
       dispatchInput()
+      return
+    }
+    if (message.type === 'dialog') {
+      // Not queued behind input: a dialog blocks the page, and input waits for it anyway.
+      const answer = parseBrowserDialogAnswer(message.answer)
+      if (!answer) {
+        socket.close(4003, 'Invalid browser dialog answer')
+        return
+      }
+      void session.answerDialog(answer).catch(() => {})
     }
   })
   socket.on('close', () => {
@@ -168,6 +190,7 @@ export function attachViewerSocket(
   const status = session.status()
   sendJson({ type: 'status', status })
   if (status.url) sendJson({ type: 'url', url: status.url })
+  sendJson({ type: 'ui', ui: session.ui() })
   const cached = session.currentFrame()
   if (cached) sendFrame(cached)
 }

@@ -876,6 +876,38 @@ export interface BrowserViewport {
   mobile: boolean
 }
 
+/** A JavaScript dialog blocking a page's script, and its capture, until it is answered. */
+export interface BrowserDialog {
+  /** Distinguishes consecutive dialogs of one page; an answer names the one it answers. */
+  id: number
+  type: 'alert' | 'confirm' | 'prompt' | 'beforeunload'
+  message: string
+  /** Initial text of a `prompt`. */
+  defaultPrompt?: string
+}
+
+/** A browser-native picker open in a page; its popup lies outside the page's screencast. */
+export type BrowserPickerKind = 'select' | 'color' | 'date'
+
+/**
+ * Browser UI around one page that its screencast cannot show, observed without changing
+ * the page. Viewer sockets carry it as a complete snapshot on attach and on every change.
+ */
+export interface BrowserPageUi {
+  /** The main frame is loading a document. */
+  loading: boolean
+  dialog?: BrowserDialog
+  picker?: BrowserPickerKind
+}
+
+/** A viewer's answer to the page's open JavaScript dialog. */
+export interface BrowserDialogAnswer {
+  dialogId: number
+  accept: boolean
+  /** Text returned by an accepted `prompt`. */
+  promptText?: string
+}
+
 /** Lifecycle of one embedded terminal session owned by the backend. */
 export type TerminalSessionState = 'off' | 'starting' | 'live' | 'exited' | 'crashed'
 

@@ -6,10 +6,15 @@ import {
   parseBrowserDescriptors,
   parseBrowserId,
 } from '../server/features/browser/browser-service.ts'
-import { BrowserSession } from '../server/features/browser/browser-session.ts'
+import {
+  BrowserSession,
+  pickerProbeDelayMs,
+  pickerRecheckIntervalMs,
+} from '../server/features/browser/browser-session.ts'
 import type {
   PlaywrightBrowser,
   PlaywrightCdpSession,
+  PlaywrightDialog,
   PlaywrightPage,
 } from '../server/features/browser/playwright-browser.ts'
 import type { JsonObject } from '../shared/types.ts'
@@ -24,12 +29,19 @@ function descriptor(name: string, workspaceDir = '/workspace/a') {
   }
 }
 
+type CdpResponder = (method: string, params?: JsonObject) => JsonObject
+
 class FakeCdp extends EventEmitter implements PlaywrightCdpSession {
   calls: Array<{ method: string; params?: JsonObject }> = []
   detached = false
+  readonly respond: CdpResponder
+  constructor(respond: CdpResponder = () => ({})) {
+    super()
+    this.respond = respond
+  }
   async send(method: string, params?: JsonObject): Promise<JsonObject> {
     this.calls.push({ method, params })
-    return {}
+    return this.respond(method, params)
   }
   async detach(): Promise<void> {
     this.detached = true
@@ -40,6 +52,7 @@ class FakePage extends EventEmitter implements PlaywrightPage {
   closed = false
   sessions: FakeCdp[] = []
   titleReads = 0
+  respond: CdpResponder | undefined
   url(): string {
     return 'https://example.test'
   }
@@ -57,7 +70,7 @@ class FakePage extends EventEmitter implements PlaywrightPage {
   context() {
     return {
       newCDPSession: async () => {
-        const cdp = new FakeCdp()
+        const cdp = new FakeCdp(this.respond)
         this.sessions.push(cdp)
         return cdp
       },
@@ -279,6 +292,146 @@ test('observer teardown during CDP attachment does not leak a capture', async ()
   await settle()
   assert.equal(cdp.detached, true)
   assert.equal(cdp.calls.some((call) => call.method === 'Page.startScreencast'), false)
+})
+
+class FakeDialog implements PlaywrightDialog {
+  answers: string[] = []
+  readonly kind: string
+  readonly text: string
+  readonly initial: string
+  constructor(kind: string, text: string, initial = '') {
+    this.kind = kind
+    this.text = text
+    this.initial = initial
+  }
+  type(): string {
+    return this.kind
+  }
+  message(): string {
+    return this.text
+  }
+  defaultValue(): string {
+    return this.initial
+  }
+  async accept(promptText?: string): Promise<void> {
+    this.answers.push(`accept:${promptText ?? ''}`)
+  }
+  async dismiss(): Promise<void> {
+    this.answers.push('dismiss')
+  }
+}
+
+test('follows dialogs without a viewer and answers only the dialog the viewer saw', async () => {
+  const page = new FakePage()
+  const session = new BrowserSession(page)
+  const snapshots: unknown[] = []
+  session.subscribe((event) => {
+    if (event.type === 'ui') snapshots.push(event.ui)
+  })
+  const first = new FakeDialog('prompt', 'Name?', 'Ada')
+  page.emit('dialog', first)
+  assert.deepEqual(session.ui(), {
+    loading: false,
+    dialog: { id: 1, type: 'prompt', message: 'Name?', defaultPrompt: 'Ada' },
+  })
+  await session.answerDialog({ dialogId: 2, accept: true })
+  assert.deepEqual(first.answers, [])
+  await session.answerDialog({ dialogId: 1, accept: true, promptText: 'Grace' })
+  assert.deepEqual(first.answers, ['accept:Grace'])
+  page.emit('dialogclosed', first)
+  assert.deepEqual(session.ui(), { loading: false })
+
+  // The agent answered first: the viewer's late answer cannot reach the next dialog.
+  const second = new FakeDialog('confirm', 'Sure?')
+  page.emit('dialog', second)
+  page.emit('dialogclosed', second)
+  const third = new FakeDialog('alert', 'Saved')
+  page.emit('dialog', third)
+  await session.answerDialog({ dialogId: 2, accept: false })
+  assert.deepEqual(third.answers, [])
+  assert.equal(snapshots.length, 5)
+  session.dispose()
+  page.emit('dialog', new FakeDialog('alert', 'After close'))
+  assert.equal(snapshots.length, 5)
+})
+
+test('reports main-frame loading and probes pickers after input, never during dialogs', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const page = new FakePage()
+  let picker: string | null = 'select'
+  let worlds = 0
+  let destroyedWorld: number | undefined
+  page.respond = (method, params) => {
+    if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } }
+    if (method === 'Page.createIsolatedWorld') return { executionContextId: ++worlds }
+    if (method === 'Runtime.evaluate') {
+      if (params?.contextId === destroyedWorld) throw new Error('Cannot find context')
+      return { result: { value: picker } }
+    }
+    return {}
+  }
+  const session = new BrowserSession(page)
+  session.addViewer()
+  await settle()
+  const cdp = page.sessions[0]
+  const evaluations = () => cdp.calls.filter((call) => call.method === 'Runtime.evaluate')
+  const input = async (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased') => {
+    await session.dispatchInput({ type, x: 1, y: 1, button: 'left', clickCount: 1, modifiers: 0 })
+  }
+  const elapse = async (ms: number) => {
+    t.mock.timers.tick(ms)
+    await settle()
+  }
+
+  cdp.emit('Page.frameStartedLoading', { frameId: 'child' })
+  assert.equal(session.ui().loading, false)
+  cdp.emit('Page.frameStartedLoading', { frameId: 'main' })
+  assert.equal(session.ui().loading, true)
+  cdp.emit('Page.frameStoppedLoading', { frameId: 'main' })
+  assert.equal(session.ui().loading, false)
+
+  await input('mouseMoved')
+  await elapse(pickerProbeDelayMs)
+  assert.equal(evaluations().length, 0)
+
+  // A burst of input yields one probe, in the isolated world.
+  await input('mousePressed')
+  await input('mouseReleased')
+  await elapse(pickerProbeDelayMs)
+  assert.equal(evaluations().length, 1)
+  assert.equal(evaluations()[0]?.params?.contextId, 1)
+  assert.equal(session.ui().picker, 'select')
+
+  // Closed without viewer input (agent, script, blur): the recheck while open notices.
+  picker = null
+  await elapse(pickerRecheckIntervalMs)
+  assert.equal(session.ui().picker, undefined)
+  await elapse(pickerRecheckIntervalMs * 3)
+  assert.equal(evaluations().length, 2)
+
+  // A navigation destroyed the world: one fresh world, then the answer.
+  destroyedWorld = 1
+  picker = 'color'
+  await input('mousePressed')
+  await elapse(pickerProbeDelayMs)
+  assert.equal(session.ui().picker, 'color')
+  assert.equal(evaluations().at(-1)?.params?.contextId, 2)
+
+  // Evaluation would wait for a dialog to close, so none is attempted meanwhile.
+  const dialog = new FakeDialog('alert', 'Hi')
+  page.emit('dialog', dialog)
+  const before = evaluations().length
+  await input('mousePressed')
+  await elapse(pickerProbeDelayMs + pickerRecheckIntervalMs)
+  assert.equal(evaluations().length, before)
+  page.emit('dialogclosed', dialog)
+
+  // Loading and picker state belong to the capture session.
+  cdp.emit('Page.frameStartedLoading', { frameId: 'main' })
+  session.releaseViewer()
+  await settle()
+  assert.deepEqual(session.ui(), { loading: false })
+  session.dispose()
 })
 
 const sessionId = 'livecraft-01a1ae5d-84f5-7553-9f62-3a0f266dd84e'

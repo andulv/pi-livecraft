@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
-import type { BrowserInputEvent, BrowserSessionStatus } from '../shared/types.ts'
+import type {
+  BrowserDialogAnswer,
+  BrowserInputEvent,
+  BrowserSessionStatus,
+} from '../shared/types.ts'
 import type { BrowserSessionEvent } from '../server/features/browser/browser-session.ts'
 import {
   attachViewerSocket,
@@ -36,11 +40,13 @@ class FakeSocket extends EventEmitter implements ViewerSocket {
 function fakeSession(): ViewerSession & {
   emitEvent: (event: BrowserSessionEvent) => void
   input: BrowserInputEvent[]
+  answers: BrowserDialogAnswer[]
   viewers: () => number
   releaseDispatch: () => void
 } {
   const listeners = new Set<(event: BrowserSessionEvent) => void>()
   const input: BrowserInputEvent[] = []
+  const answers: BrowserDialogAnswer[] = []
   const dispatchWaiters: Array<() => void> = []
   let viewers = 0
   const status: BrowserSessionStatus = {
@@ -51,6 +57,7 @@ function fakeSession(): ViewerSession & {
   }
   return {
     status: () => status,
+    ui: () => ({ loading: false }),
     currentFrame: () => undefined,
     subscribe(listener) {
       listeners.add(listener)
@@ -68,6 +75,9 @@ function fakeSession(): ViewerSession & {
         dispatchWaiters.push(resolve)
       })
     },
+    answerDialog: async (answer) => {
+      answers.push(answer)
+    },
     releaseDispatch: async () => {
       while (dispatchWaiters.length > 0) {
         dispatchWaiters.shift()?.()
@@ -80,6 +90,7 @@ function fakeSession(): ViewerSession & {
       for (const listener of listeners) listener(event)
     },
     input,
+    answers,
     viewers: () => viewers,
   }
 }
@@ -101,6 +112,7 @@ test('sends the cached frame through credit accounting and status on attach', ()
   assert.deepEqual(sentControls(socket).map((value) => (value as { type: string }).type), [
     'status',
     'url',
+    'ui',
   ])
   assert.equal(session.viewers(), 1)
 
@@ -213,4 +225,20 @@ test('dispatches input in order, rejects invalid events, and bounds the backlog'
   attachViewerSocket(fresh, fakeSession(), { ...fastOptions })
   fresh.receive({ type: 'input', event: { type: 'bogus' } })
   assert.equal(fresh.closedWith, 4003)
+})
+
+test('sends page UI snapshots and forwards only valid dialog answers', () => {
+  const session = fakeSession()
+  const socket = new FakeSocket()
+  attachViewerSocket(socket, session, fastOptions)
+  const ui = { loading: false, dialog: { id: 1, type: 'confirm' as const, message: 'Sure?' } }
+  session.emitEvent({ type: 'ui', ui })
+  assert.deepEqual(sentControls(socket).slice(-1), [{ type: 'ui', ui }])
+
+  socket.receive({ type: 'dialog', answer: { dialogId: 1, accept: true, promptText: 'yes' } })
+  assert.deepEqual(session.answers, [{ dialogId: 1, accept: true, promptText: 'yes' }])
+
+  socket.receive({ type: 'dialog', answer: { accept: true } })
+  assert.equal(socket.closedWith, 4003)
+  assert.equal(session.answers.length, 1)
 })

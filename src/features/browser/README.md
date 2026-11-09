@@ -49,6 +49,13 @@ automatically launched shared browser or browser-process diagnostics panel.
   A page the user opened from the UI starts interactive and focuses its address field
   with the current value selected, so typing a URL and pressing Enter is the whole action.
   Returning to that page repeats this; switching pages starts read-only.
+- `BrowserPageNotices.tsx` shows browser UI the frames cannot show, from the socket's
+  `ui` snapshot: a hint while a native picker is open (its popup is invisible here; the
+  keyboard still drives it) and the page's JavaScript dialog with its answer controls.
+  Answering is offered in read-only mode too, because a dialog blocks the page and holds
+  back capture, which **Interact** needs. A dialog takes focus only when the person was
+  working in this page view; answering returns the keyboard to the page. The toolbar's
+  bottom edge shows main-frame loading.
 - Selecting a page does not change the CLI's selected tab, resize its viewport,
   navigate to a remembered URL, or close anything. Reload/navigation are explicit
   actions; only HTTP(S) address-bar navigation is accepted.

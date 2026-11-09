@@ -10,6 +10,18 @@ export interface PlaywrightCdpSession {
   detach(): Promise<void>
 }
 
+/**
+ * A JavaScript dialog as reported to this observer. Subscribing to dialogs makes the observer
+ * one of their handlers; playwright-cli always is one, so this never changes when they close.
+ */
+export interface PlaywrightDialog {
+  type(): string
+  message(): string
+  defaultValue(): string
+  accept(promptText?: string): Promise<void>
+  dismiss(): Promise<void>
+}
+
 export interface PlaywrightPage {
   url(): string
   title(): Promise<string>
@@ -18,7 +30,9 @@ export interface PlaywrightPage {
   close(): Promise<void>
   context(): { newCDPSession(page: PlaywrightPage): Promise<PlaywrightCdpSession> }
   on(event: 'close' | 'framenavigated', listener: () => void): void
+  on(event: 'dialog' | 'dialogclosed', listener: (dialog: PlaywrightDialog) => void): void
   off(event: 'close' | 'framenavigated', listener: () => void): void
+  off(event: 'dialog' | 'dialogclosed', listener: (dialog: PlaywrightDialog) => void): void
 }
 
 export interface PlaywrightBrowser {

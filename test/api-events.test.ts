@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  answerBrowserDialog,
   managerEventStreamState,
   parseManagerEvent,
   sendBrowserInput,
@@ -265,9 +266,11 @@ test('browser viewer socket streams status, forwards input, and reports closes',
 
   try {
     const statuses: string[] = []
+    const uis: unknown[] = []
     const target = { browserId: 'main', pageId: 'page-1', workspacePath: '/workspace' }
     const unsubscribe = subscribeBrowserEvents(target, {
       onStatus: (status) => statuses.push(status.state),
+      onUi: (ui) => uis.push(ui),
     })
     const ws = FakeWebSocket.latest!
     assert.equal(
@@ -282,6 +285,12 @@ test('browser viewer socket streams status, forwards input, and reports closes',
 
     sendBrowserInput(target, { type: 'insertText', text: 'hi' })
     assert.deepEqual(ws.sent, ['{"type":"input","event":{"type":"insertText","text":"hi"}}'])
+
+    const ui = { loading: false, dialog: { id: 3, type: 'alert', message: 'Saved' } }
+    ws.onmessage?.({ data: JSON.stringify({ type: 'ui', ui }) })
+    assert.deepEqual(uis, [ui])
+    answerBrowserDialog(target, { dialogId: 3, accept: true })
+    assert.equal(ws.sent.pop(), '{"type":"dialog","answer":{"dialogId":3,"accept":true}}')
 
     ws.close()
     await new Promise<void>((resolve) => setImmediate(resolve))

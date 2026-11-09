@@ -1,17 +1,62 @@
 import type {
+  BrowserDialog,
+  BrowserDialogAnswer,
   BrowserInputEvent,
+  BrowserPageUi,
+  BrowserPickerKind,
   BrowserSessionStatus,
   BrowserViewport,
   JsonObject,
 } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
-import type { PlaywrightCdpSession, PlaywrightPage } from './playwright-browser.ts'
+import type {
+  PlaywrightCdpSession,
+  PlaywrightDialog,
+  PlaywrightPage,
+} from './playwright-browser.ts'
 
 export type BrowserSessionEvent =
   | { type: 'frame'; buffer: Buffer }
   | { type: 'url'; url: string }
   | { type: 'status'; status: BrowserSessionStatus }
   | { type: 'viewport' }
+  | { type: 'ui'; ui: BrowserPageUi }
+
+/** Lets a burst of viewer input produce one picker probe, after the page has handled it. */
+export const pickerProbeDelayMs = 150
+/** While a picker is open, notices a close not caused by viewer input (agent, script, blur). */
+export const pickerRecheckIntervalMs = 1_000
+/** A busy page skips a probe instead of queueing evaluations. */
+const pickerProbeTimeoutMs = 1_000
+const maxDialogMessageLength = 4_000
+const maxPromptTextLength = 10_000
+const probeWorldName = 'livecraft-observer'
+
+/**
+ * Runs in an isolated world: page script can neither see nor alter it, while the DOM is
+ * shared. An open native picker keeps focus on its control, so the probe follows focus
+ * through open shadow roots and same-origin frames and asks whether that control is
+ * `:open`. A customizable select (`appearance: base-select`) paints its picker in the page.
+ */
+export const pickerProbeExpression = `(() => {
+  let element = document.activeElement
+  for (let depth = 0; element && depth < 32; depth++) {
+    let inner = element.shadowRoot?.activeElement ?? null
+    if (!inner && (element.localName === 'iframe' || element.localName === 'frame')) {
+      try { inner = element.contentDocument?.activeElement ?? null } catch {}
+    }
+    if (!inner) break
+    element = inner
+  }
+  try { if (!element?.matches(':open')) return null } catch { return null }
+  if (element.localName === 'select') {
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+    return style?.appearance === 'base-select' ? null : 'select'
+  }
+  if (element.localName !== 'input') return null
+  if (element.type === 'color') return 'color'
+  return ['date', 'datetime-local', 'month', 'time', 'week'].includes(element.type) ? 'date' : null
+})()`
 
 /** Maps a validated input event to its CDP command. Pure; unit-tested. */
 export function cdpInputCommand(event: BrowserInputEvent): {
@@ -137,6 +182,43 @@ export function parseBrowserInputEvent(value: unknown): BrowserInputEvent | null
   return null
 }
 
+/** Validates an untrusted answer to a page's JavaScript dialog. */
+export function parseBrowserDialogAnswer(value: unknown): BrowserDialogAnswer | null {
+  if (
+    !isObject(value) || typeof value.accept !== 'boolean' || !Number.isSafeInteger(value.dialogId)
+  ) return null
+  const answer = { dialogId: value.dialogId as number, accept: value.accept }
+  if (value.promptText === undefined) return answer
+  if (typeof value.promptText !== 'string' || value.promptText.length > maxPromptTextLength) {
+    return null
+  }
+  return { ...answer, promptText: value.promptText }
+}
+
+function describeDialog(id: number, dialog: PlaywrightDialog): BrowserDialog {
+  const reported = dialog.type()
+  const type = reported === 'confirm' || reported === 'prompt' || reported === 'beforeunload'
+    ? reported
+    : 'alert'
+  const message = dialog.message().slice(0, maxDialogMessageLength)
+  return type === 'prompt'
+    ? { id, type, message, defaultPrompt: dialog.defaultValue().slice(0, maxPromptTextLength) }
+    : { id, type, message }
+}
+
+function parsePickerKind(value: unknown): BrowserPickerKind | undefined {
+  return value === 'select' || value === 'color' || value === 'date' ? value : undefined
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), timeoutMs)
+    timer.unref?.()
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
 function numberOr(value: unknown, fallback: number): number {
   return isFiniteNumber(value) ? value : fallback
 }
@@ -160,13 +242,36 @@ export class BrowserSession {
   #frames = 0
   #bytes = 0
   #ackTimer: ReturnType<typeof setTimeout> | undefined
+  #ui: BrowserPageUi = { loading: false }
+  #dialog: PlaywrightDialog | undefined
+  #dialogCount = 0
+  /** Known after the capture session enables page events; filters subframe loads. */
+  #mainFrameId: string | undefined
+  /** The probe's isolated world in the current document; a navigation destroys it. */
+  #probeContextId: number | undefined
+  #probeTimer: ReturnType<typeof setTimeout> | undefined
+  #probing = false
+  #probeAgain = false
   readonly #onClose = (): void => this.dispose()
   readonly #onNavigate = (): void => this.#emit({ type: 'url', url: this.#page.url() })
+  // Dialogs are followed for the observer's lifetime, not only during capture: one
+  // blocks capture from starting, and Chrome never reports an already-open dialog.
+  readonly #onDialog = (dialog: PlaywrightDialog): void => {
+    this.#dialog = dialog
+    this.#updateUi({ ...this.#ui, dialog: describeDialog(++this.#dialogCount, dialog) })
+  }
+  readonly #onDialogClosed = (dialog: PlaywrightDialog): void => {
+    if (this.#dialog !== dialog) return
+    this.#dialog = undefined
+    this.#updateUi({ loading: this.#ui.loading, picker: this.#ui.picker })
+  }
 
   constructor(page: PlaywrightPage) {
     this.#page = page
     page.on('close', this.#onClose)
     page.on('framenavigated', this.#onNavigate)
+    page.on('dialog', this.#onDialog)
+    page.on('dialogclosed', this.#onDialogClosed)
   }
 
   status(): BrowserSessionStatus {
@@ -194,6 +299,10 @@ export class BrowserSession {
 
   currentFrame(): Buffer | undefined {
     return this.#frame
+  }
+
+  ui(): BrowserPageUi {
+    return this.#ui
   }
 
   subscribe(listener: (event: BrowserSessionEvent) => void): () => void {
@@ -259,6 +368,13 @@ export class BrowserSession {
             this.#ackTimer.unref?.()
           }
         })
+        cdp.on('Page.frameStartedLoading', (params) => this.#onFrameLoading(cdp, params, true))
+        cdp.on('Page.frameStoppedLoading', (params) => this.#onFrameLoading(cdp, params, false))
+        cdp.on('Page.frameNavigated', (params) => {
+          if (this.#cdp === cdp && isObject(params.frame) && params.frame.id === this.#mainFrameId)
+            this.#probeContextId = undefined
+        })
+        void this.#observeMainFrame(cdp)
         await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, everyNthFrame: 1 })
         if (!this.#disposed) this.#setState('live')
       })
@@ -273,6 +389,130 @@ export class BrowserSession {
     if (this.#disposed || this.#state !== 'live' || !this.#cdp) return
     const { method, params } = cdpInputCommand(event)
     await this.#cdp.send(method, params)
+    // Pointer movement cannot open or close a native picker; any other input may.
+    if (event.type !== 'mouseMoved') this.#schedulePickerProbe(pickerProbeDelayMs)
+  }
+
+  /**
+   * Answers the open dialog only if it is the one the viewer saw, so an answer racing the
+   * agent's can never close the page's next dialog. Harmless once it has closed.
+   */
+  async answerDialog(answer: BrowserDialogAnswer): Promise<void> {
+    const dialog = this.#dialog
+    if (!dialog || this.#disposed || this.#ui.dialog?.id !== answer.dialogId) return
+    try {
+      if (answer.accept) await dialog.accept(answer.promptText)
+      else await dialog.dismiss()
+    } catch {
+      // Answered elsewhere first; `dialogclosed` reports the outcome either way.
+    }
+  }
+
+  /**
+   * Enables page events on the capture session only: loading state, main-frame identity,
+   * and probe-world invalidation. Never awaited by capture, because a page blocked by a
+   * dialog answers only once it closes.
+   */
+  async #observeMainFrame(cdp: PlaywrightCdpSession): Promise<void> {
+    try {
+      await cdp.send('Page.enable')
+      const tree = await cdp.send('Page.getFrameTree')
+      const frame = isObject(tree.frameTree) ? tree.frameTree.frame : undefined
+      if (this.#cdp === cdp && isObject(frame) && typeof frame.id === 'string')
+        this.#mainFrameId = frame.id
+    } catch {
+      // Capture still works; loading and picker state stay unknown for this session.
+    }
+  }
+
+  #onFrameLoading(cdp: PlaywrightCdpSession, params: JsonObject, loading: boolean): void {
+    if (this.#cdp !== cdp || params.frameId !== this.#mainFrameId) return
+    this.#updateUi({ ...this.#ui, loading })
+  }
+
+  #schedulePickerProbe(delayMs: number): void {
+    if (this.#probeTimer) clearTimeout(this.#probeTimer)
+    this.#probeTimer = setTimeout(() => {
+      this.#probeTimer = undefined
+      void this.#probePicker()
+    }, delayMs)
+    this.#probeTimer.unref?.()
+  }
+
+  async #probePicker(): Promise<void> {
+    const cdp = this.#cdp
+    if (!cdp || this.#disposed) return
+    if (this.#probing) {
+      this.#probeAgain = true
+      return
+    }
+    this.#probing = true
+    try {
+      // Evaluation waits for an open dialog to close, so never start one meanwhile.
+      if (!this.#dialog) {
+        const picker = await withTimeout(this.#readPicker(cdp), pickerProbeTimeoutMs)
+        if (this.#cdp === cdp) this.#setPicker(picker)
+      }
+    } catch {
+      // Unknown this time; the last state stands until a later probe.
+    } finally {
+      this.#probing = false
+    }
+    if (this.#cdp !== cdp) return
+    if (this.#probeAgain) {
+      this.#probeAgain = false
+      this.#schedulePickerProbe(pickerProbeDelayMs)
+    } else if (this.#ui.picker && !this.#probeTimer) {
+      this.#schedulePickerProbe(pickerRecheckIntervalMs)
+    }
+  }
+
+  async #readPicker(cdp: PlaywrightCdpSession): Promise<BrowserPickerKind | undefined> {
+    let contextId = this.#probeContextId ?? await this.#createProbeWorld(cdp)
+    try {
+      return await this.#evaluatePicker(cdp, contextId)
+    } catch {
+      // A navigation destroyed the world: create one in the new document, once.
+      if (this.#probeContextId === contextId) this.#probeContextId = undefined
+      contextId = await this.#createProbeWorld(cdp)
+      return await this.#evaluatePicker(cdp, contextId)
+    }
+  }
+
+  async #createProbeWorld(cdp: PlaywrightCdpSession): Promise<number> {
+    const frameId = this.#mainFrameId
+    if (frameId === undefined) throw new Error('The main frame is not known yet')
+    const world = await cdp.send('Page.createIsolatedWorld', { frameId, worldName: probeWorldName })
+    const contextId = world.executionContextId
+    if (typeof contextId !== 'number') throw new Error('No isolated world was created')
+    if (this.#cdp === cdp) this.#probeContextId = contextId
+    return contextId
+  }
+
+  async #evaluatePicker(
+    cdp: PlaywrightCdpSession,
+    contextId: number,
+  ): Promise<BrowserPickerKind | undefined> {
+    const response = await cdp.send('Runtime.evaluate', {
+      contextId,
+      expression: pickerProbeExpression,
+      returnByValue: true,
+      silent: true,
+    })
+    return parsePickerKind(isObject(response.result) ? response.result.value : undefined)
+  }
+
+  #setPicker(picker: BrowserPickerKind | undefined): void {
+    this.#updateUi({ ...this.#ui, picker })
+  }
+
+  /** Emits only real changes; absent optional fields are deleted, never sent as undefined. */
+  #updateUi(next: BrowserPageUi): void {
+    if (next.picker === undefined) delete next.picker
+    if (next.dialog === undefined) delete next.dialog
+    if (JSON.stringify(next) === JSON.stringify(this.#ui)) return
+    this.#ui = next
+    this.#emit({ type: 'ui', ui: next })
   }
 
   async navigate(url: string): Promise<void> {
@@ -299,9 +539,17 @@ export class BrowserSession {
   async #detach(): Promise<void> {
     if (this.#ackTimer) clearTimeout(this.#ackTimer)
     this.#ackTimer = undefined
+    if (this.#probeTimer) clearTimeout(this.#probeTimer)
+    this.#probeTimer = undefined
     const cdp = this.#cdp
     this.#cdp = undefined
     this.#frame = undefined
+    this.#mainFrameId = undefined
+    this.#probeContextId = undefined
+    // Loading and picker state come from the capture session; a dialog outlives it.
+    this.#updateUi(
+      this.#ui.dialog ? { loading: false, dialog: this.#ui.dialog } : { loading: false },
+    )
     if (cdp) {
       await cdp.send('Page.stopScreencast').catch(() => {})
       await cdp.detach().catch(() => {})
@@ -313,6 +561,9 @@ export class BrowserSession {
     this.#disposed = true
     this.#page.off('close', this.#onClose)
     this.#page.off('framenavigated', this.#onNavigate)
+    this.#page.off('dialog', this.#onDialog)
+    this.#page.off('dialogclosed', this.#onDialogClosed)
+    this.#dialog = undefined
     this.#setState('stopped')
     this.#updateCapture()
   }
