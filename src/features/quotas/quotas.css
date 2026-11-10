@@ -4,14 +4,14 @@
 .quota-content {
   display: grid;
   align-content: start;
-  gap: 8px;
-  padding: 8px 11px 14px;
+  gap: 7px;
+  padding: 8px 10px 12px;
 }
 .quota-legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
   color: var(--muted);
   font-size: 9px;
   letter-spacing: 0.02em;
@@ -36,41 +36,41 @@
 .quota-provider {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 11px 9px;
+  border-radius: 10px;
+  padding: 8px 10px;
   background: color-mix(in srgb, var(--surface) 88%, var(--canvas));
 }
 .quota-provider-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 7px;
 }
 .quota-provider-heading h2 {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  gap: 8px;
+  gap: 7px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   letter-spacing: -0.01em;
 }
 .quota-provider-icon {
   display: inline-flex;
-  flex: 0 0 28px;
+  flex: 0 0 22px;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   border: 1px solid color-mix(in srgb, currentColor 28%, var(--line));
-  border-radius: 8px;
+  border-radius: 6px;
   background: color-mix(in srgb, currentColor 12%, var(--surface));
   color: var(--secondary);
 }
 .quota-provider-icon svg {
-  width: 17px;
-  height: 17px;
+  width: 13px;
+  height: 13px;
 }
 .quota-provider-openai .quota-provider-icon {
   color: var(--accent);
@@ -89,15 +89,15 @@
 }
 .quota-provider-heading span {
   flex: 0 0 auto;
-  border-radius: 10px;
-  padding: 4px 7px;
+  border-radius: 8px;
+  padding: 3px 6px;
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 9px;
   font-weight: 700;
 }
 .quota-row + .quota-row {
-  margin-top: 10px;
+  margin-top: 7px;
 }
 .quota-row-copy {
   display: flex;
@@ -105,7 +105,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 2px 4px;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   font-size: 11px;
 }
 .quota-row-copy strong {
@@ -141,13 +141,13 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: 16px;
-  border-radius: 5px;
+  height: 13px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--line) 70%, var(--surface));
 }
 .quota-bar > span {
   display: block;
-  border-radius: 4px;
+  border-radius: 3px;
   transition: width 180ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 .quota-bar-period {
@@ -163,15 +163,15 @@
 .quota-bar-usage {
   position: absolute;
   z-index: 1;
-  top: 4px;
-  bottom: 4px;
+  top: 3px;
+  bottom: 3px;
   left: 3px;
   min-width: 0;
   background: var(--accent);
 }
 .quota-row small {
   display: block;
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--muted);
   font-size: 10px;
   text-align: right;
@@ -181,27 +181,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 6px;
   border: 1px solid var(--panel-line);
-  border-radius: 8px;
-  padding: 6px 9px;
+  border-radius: 7px;
+  padding: 5px 8px;
   background: var(--surface-raised);
   color: var(--muted);
   font-size: 10px;
 }
 /* Inside a GLM window row the reset row sits tighter under the reset time. */
 .quota-resets-compact {
-  margin-top: 4px;
+  margin-top: 3px;
 }
 .quota-resets span {
   min-width: 0;
 }
 .quota-reset-button {
   flex: 0 0 auto;
-  height: 24px;
+  height: 22px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  border-radius: 7px;
-  padding: 0 9px;
+  border-radius: 6px;
+  padding: 0 8px;
   background: var(--accent-soft);
   color: var(--accent-hover);
   font-size: 10px;
@@ -228,12 +228,12 @@
   transform: none;
 }
 .quota-peak {
-  margin-top: 10px;
+  margin-top: 8px;
   border-top: 1px solid var(--panel-line);
-  padding-top: 9px;
+  padding-top: 8px;
 }
 .quota-peak h3 {
-  margin: 0 0 7px;
+  margin: 0 0 5px;
   font-size: 12px;
 }
 .quota-peak-labels {
@@ -260,7 +260,7 @@
 }
 .quota-peak-note {
   display: block;
-  margin-top: 7px;
+  margin-top: 6px;
   color: var(--muted);
   font-size: 10px;
 }
@@ -296,9 +296,9 @@
   background: var(--ink);
 }
 .quota-error {
-  margin: 11px 0 0;
+  margin: 9px 0 0;
   border-radius: 6px;
-  padding: 8px 9px;
+  padding: 7px 8px;
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 10px;
@@ -325,7 +325,7 @@
 }
 @media (max-width: 480px) {
   .quota-provider {
-    padding-inline: 9px;
+    padding-inline: 8px;
   }
   .quota-legend {
     justify-content: flex-start;
@@ -333,11 +333,11 @@
 }
 .quota-skeleton {
   display: grid;
-  gap: 14px;
-  padding: 18px 0;
+  gap: 10px;
+  padding: 12px 0;
 }
 .quota-skeleton span {
-  height: 34px;
+  height: 30px;
   border-radius: 6px;
   background: var(--line);
   opacity: 0.65;
