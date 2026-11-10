@@ -147,7 +147,7 @@ export function QuotaWidget(
                   count={resets.availableCount}
                   disabled={quotas.sessionRequired}
                   expiry={resets.nearestExpiry}
-                  label='banked Codex reset'
+                  label='reset'
                   onUse={() => redeemReset('openai', 'banked Codex reset', resets.availableCount)}
                   using={usingReset === 'openai'}
                 />
@@ -282,7 +282,7 @@ export function QuotaWidget(
                           count={glmResets.fiveHour.availableCount}
                           disabled={quotas.sessionRequired}
                           expiry={glmResets.fiveHour.nearestExpiry}
-                          label='5-hour reset card'
+                          label='5-hour reset'
                           onUse={() =>
                             redeemReset(
                               'glm-five-hour',
@@ -298,7 +298,7 @@ export function QuotaWidget(
                         count={glmResets.week.availableCount}
                         disabled={quotas.sessionRequired}
                         expiry={glmResets.week.nearestExpiry}
-                        label='weekly reset card'
+                        label='weekly reset'
                         onUse={() =>
                           redeemReset(
                             'glm-week',
@@ -375,7 +375,7 @@ function ResetRow(
       <span>
         {count} {label}
         {count > 1 ? 's' : ''} available
-        {expiry && ` · expires ${formatReset(expiry)}`}
+        {expiry && ` - expires ${formatReset(expiry)}`}
       </span>
       <Tooltip label={`Redeem one ${label} now`}>
         <button
@@ -618,42 +618,17 @@ function GlmPeakHoursBar({ now }: { now: number }) {
           </span>
         ))}
       </div>
-      <small className='quota-peak-note'>{peakNote(now, windowLabel)}</small>
+      <small className='quota-peak-note'>{peakNote(windowLabel)}</small>
     </div>
   )
 }
 
-const singaporeOffsetMs = 8 * 3_600_000
-
 /**
- * The weekday peak window stated in Z.AI's terms, with its times converted to
- * the user's zone: "Peak hours: Monday to Friday, 14:00–18:00 Singapore
- * Standard Time (UTC+8)." becomes e.g. "… 07:00–11:00 (UTC+8 14:00–18:00)".
+ * The weekday peak window in the user's zone. The panel footer states the
+ * timezone once, so the note only needs the local times.
  */
-function peakNote(now: number, windowLabel: string): string {
-  const start = new Intl.DateTimeFormat(navigator.language, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Singapore',
-  })
-    .format(now + singaporeOffsetMs)
-  // Both Singapore times come from the same wall clock: shift by the zone gap.
-  const localStart = shiftSingaporeHour(now, 14)
-  const localEnd = shiftSingaporeHour(now, 18)
-  if (localStart === null || localEnd === null)
-    return `Peak hours: Monday to Friday, ${windowLabel}.`
-  return `Peak hours: Monday to Friday, ${localStart}–${localEnd} local (${start} Singapore, UTC+8).`
-}
-
-/** Formats 14:00/18:00 Singapore time in the user's zone for a nearby `now`. */
-function shiftSingaporeHour(now: number, singaporeHour: number): string | null {
-  const reference = now - (now + singaporeOffsetMs) % dayMs
-  const timestamp = reference + singaporeHour * 3_600_000
-  const formatter = new Intl.DateTimeFormat(navigator.language, {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-  return formatter.format(timestamp)
+function peakNote(windowLabel: string): string {
+  return `Peak hours: Mon-Fri, ${windowLabel}.`
 }
 
 const fixedMarkerHours = [0, 4, 8, 12, 16, 20, 24]
@@ -738,13 +713,13 @@ function formatRelativeDate(timestamp: number): string {
 }
 
 function formatReset(timestamp: number): string {
+  // The panel footer names the timezone once, so per-row times omit it.
   return new Intl.DateTimeFormat(navigator.language, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    timeZoneName: 'short',
   })
     .format(timestamp)
 }
@@ -759,7 +734,12 @@ function formatNow(timestamp: number): string {
 }
 
 function formatNowDate(timestamp: number): string {
-  return new Intl.DateTimeFormat(navigator.language, { dateStyle: 'full' })
+  return new Intl.DateTimeFormat(navigator.language, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
     .format(timestamp)
 }
 

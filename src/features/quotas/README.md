@@ -11,8 +11,8 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 - GitHub Copilot usage categories, with used and total values, elapsed calendar-month progress, and reset times when available;
 - Qwen Token Plan five-hour, weekly, and monthly windows, read through the Bailian console session the official `bl` CLI stores after `bl auth login --console`; the monthly window measures its elapsed time against its subscription month, anchored at the reset date;
 - time-bound usage bars stack green, yellow, and red segments to show how much usage is within pace, close to pace, or well ahead of pace; GLM web searches retain the standard bar because their period is unknown;
-- Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them — a four-hour label is left out when a peak boundary falls within two hours of it so the labels cannot collide in the narrowest panel — the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in both local and Singapore time;
-- when the reading was last updated, plus the current time so reset times can be read against the local clock;
+- Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them — a four-hour label is left out when a peak boundary falls within two hours of it so the labels cannot collide in the narrowest panel — the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in local time;
+- when the reading was last updated, plus the current time with its timezone, stated once so every reset time can be read against the local clock without repeating the zone on each row;
 - a stale marker when the latest refresh failed but an older valid reading is still available;
 - provider errors without hiding valid data from the other provider.
 
