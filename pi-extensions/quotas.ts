@@ -297,6 +297,15 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
         'No Bailian console session is stored on this machine. Run `bl auth login --console` once, then refresh.',
       )
     }
+    if (!credential.region || !credential.site) {
+      return failure(
+        'The stored Bailian console session has no region and site. Run `bl auth login --console`'
+          + ' with `--console-region <region> --console-site <site>` (international:'
+          + ' `--console-region ap-southeast-1 --console-site international`), or set them with'
+          + ' `bl config set console_region <region>` and `bl config set console_site <site>`'
+          + ', then refresh.',
+      )
+    }
     const gateway = BAILIAN_GATEWAYS[`${credential.region}:${credential.site}`]
     if (!gateway) return failure(`Unsupported Bailian console region "${credential.region}".`)
     const params = JSON.stringify({
@@ -325,7 +334,7 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
         body: new URLSearchParams({ params, region: credential.region }).toString(),
       },
     )
-    const error = qwenBusinessError(data)
+    const error = qwenBusinessError(data, credential.region)
     if (error) return failure(error)
     return { ok: true, data: parseQwenUsage(unwrapQwenUsage(data)) }
   } catch (error) {
@@ -335,8 +344,8 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
 
 interface BailianConsoleCredential {
   accessToken: string
-  region: string
-  site: string
+  region?: string
+  site?: string
 }
 
 /**
@@ -361,8 +370,8 @@ async function readBailianConsoleCredential(): Promise<BailianConsoleCredential 
   if (!accessToken) return undefined
   return {
     accessToken,
-    region: stringField(root, 'console_region') ?? 'cn-beijing',
-    site: stringField(root, 'console_site') ?? 'domestic',
+    region: stringField(root, 'console_region'),
+    site: stringField(root, 'console_site'),
   }
 }
 
@@ -382,7 +391,7 @@ function unwrapQwenUsage(result: unknown): unknown {
 }
 
 /** Surfaces gateway business failures, which arrive with an HTTP 200 envelope. */
-function qwenBusinessError(value: unknown): string | undefined {
+function qwenBusinessError(value: unknown, region: string): string | undefined {
   const inner = object(object(value)?.data)
   if (!inner || inner.success !== false) return undefined
   const rawCode = inner.errorCode
@@ -390,7 +399,9 @@ function qwenBusinessError(value: unknown): string | undefined {
     ? undefined
     : String(rawCode).trim() || undefined
   if (code?.includes('NotLogined')) {
-    return 'The Bailian console session expired. Re-run `bl auth login --console`, then refresh.'
+    return `The Bailian console session was rejected for gateway region ${region}. Re-run`
+      + ' `bl auth login --console` with `--console-region' + ` ${region}`
+      + ' --console-site <domestic|international>` (international: `--console-site international`), then refresh.'
   }
   return `The Qwen console gateway rejected the quota request${code ? `: ${code}` : ''}.`
 }
