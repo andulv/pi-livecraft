@@ -56,6 +56,7 @@ For context, the official project is [sebastienservouze/pi-livecraft](https://gi
 - Add OpenAI Codex usage windows and elapsed-period comparison.
 - Add GitHub Copilot usage and period comparison.
 - Add Z.AI/GLM Coding Plan quota support, including elapsed periods and provider errors.
+- Add Qwen Token Plan quota support through the Bailian console session, including five-hour, weekly, and monthly windows.
 - Segment time-bound quota bars by pace so usage can be compared with elapsed period progress.
 - Show current time and timezone-aware reset labels.
 - Add Z.AI peak-pricing hours, peak-window labels, timeline polish, and pricing/footer improvements.

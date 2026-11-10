@@ -1,7 +1,7 @@
 import type { QuotaSnapshot } from '../../../shared/types.ts'
 import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../shared/quota-window-labels.ts'
 
-export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm'
+export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm' | 'qwen'
 
 export interface RailQuota {
   label: string
@@ -36,8 +36,8 @@ export function quotaPeriodProgress(
   return Math.max(0, Math.min(100, (1 - (resetsAt - now) / duration) * 100))
 }
 
-/** Returns elapsed progress through Copilot's calendar-month quota period. */
-export function copilotPeriodProgress(
+/** Returns elapsed progress through a calendar-month quota period ending at `resetsAt`. */
+export function calendarMonthPeriodProgress(
   resetsAt: number | undefined,
   now: number,
 ): number | undefined {
@@ -47,6 +47,14 @@ export function copilotPeriodProgress(
   const duration = resetsAt - startsAt
   if (!Number.isFinite(duration) || duration <= 0) return undefined
   return Math.max(0, Math.min(100, (now - startsAt) / duration * 100))
+}
+
+/** Elapsed progress through Copilot's calendar-month quota period. */
+export function copilotPeriodProgress(
+  resetsAt: number | undefined,
+  now: number,
+): number | undefined {
+  return calendarMonthPeriodProgress(resetsAt, now)
 }
 
 const dayMs = 24 * 60 * 60 * 1000
@@ -124,6 +132,10 @@ export function quotaProviderForModel(provider: unknown): QuotaProvider | undefi
   if (provider === 'anthropic') return 'anthropic'
   if (provider === 'github-copilot') return 'copilot'
   if (provider === 'zai') return 'glm'
+  if (
+    provider === 'qwen-token-plan' || provider === 'qwen-token-plan-cn'
+    || provider === 'qwen-token-plan-individual'
+  ) return 'qwen'
   return undefined
 }
 
@@ -181,6 +193,16 @@ export function railQuota(
         : weeklyValue
         ? `7d ${weeklyValue}`
         : formatRailPercent(window.usedPercent) ?? '%',
+    }
+  }
+
+  if (provider === 'qwen') {
+    const window = quotas.qwen.data.find(({ period }) => period === '5h') ?? quotas.qwen.data[0]
+    if (!window) return undefined
+    return {
+      label: `Qwen Token Plan quota: ${formatPercent(window.usedPercent)} used`,
+      stale: quotas.qwen.stale,
+      value: `${Math.round(Math.max(0, Math.min(100, window.usedPercent)))}%`,
     }
   }
 

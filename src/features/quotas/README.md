@@ -9,6 +9,7 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 - banked OpenAI resets — how many are available, when the soonest expires, and a confirmed "Use reset" action that redeems one through the extension's `/livecraft-quotas-reset` command (irreversible; requires an open session);
 - Z.AI reset cards per quota window when ZCode is signed in on this machine — count, soonest expiry, and a confirmed "Use reset" action routed through the same command (irreversible; requires an open session);
 - GitHub Copilot usage categories, with used and total values, elapsed calendar-month progress, and reset times when available;
+- Qwen Token Plan five-hour, weekly, and monthly windows, read through the Bailian console session the official `bl` CLI stores after `bl auth login --console`; the monthly window measures its elapsed time against the real calendar month;
 - time-bound usage bars stack green, yellow, and red segments to show how much usage is within pace, close to pace, or well ahead of pace; GLM web searches retain the standard bar because their period is unknown;
 - Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them — a four-hour label is left out when a peak boundary falls within two hours of it so the labels cannot collide in the narrowest panel — the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in both local and Singapore time;
 - when the reading was last updated, plus the current time so reset times can be read against the local clock;
@@ -21,7 +22,7 @@ The widget never invents a missing limit or treats absent data as zero. An open 
 
 The refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart.
 
-For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows its five-hour and weekly usage together when both are available. Copilot uses the first quota category returned by its provider report. The percentage is expressed as used quota. A stale rail value carries an additional warning marker.
+For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows its five-hour and weekly usage together when both are available. Qwen prefers its five-hour window. Copilot uses the first quota category returned by its provider report. The percentage is expressed as used quota. A stale rail value carries an additional warning marker.
 
 ## Ownership and data flow
 

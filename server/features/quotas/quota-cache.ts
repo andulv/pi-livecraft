@@ -15,6 +15,7 @@ import type {
   QuotaProviderSnapshot,
   QuotaReport,
   QuotaSnapshot,
+  QwenQuotaWindow,
 } from '../../../shared/types.ts'
 
 const emptyProvider = <T>(): QuotaProviderSnapshot<T> => ({ data: [], stale: false })
@@ -25,6 +26,7 @@ export class QuotaCache {
   #anthropic = emptyProvider<AnthropicQuotaWindow>()
   #copilot = emptyProvider<CopilotQuotaWindow>()
   #glm: GlmQuotaSnapshot = emptyProvider<GlmQuotaWindow>()
+  #qwen = emptyProvider<QwenQuotaWindow>()
   #refreshing = false
   #reportWaiters = new Set<() => void>()
 
@@ -34,6 +36,7 @@ export class QuotaCache {
       anthropic: this.#anthropic,
       copilot: this.#copilot,
       glm: this.#glm,
+      qwen: this.#qwen,
       refreshing: this.#refreshing,
       sessionRequired,
     }
@@ -78,6 +81,7 @@ export class QuotaCache {
       this.#anthropic = mergeProvider(this.#anthropic, report.anthropic, report.refreshedAt)
     this.#copilot = mergeProvider(this.#copilot, report.copilot, report.refreshedAt)
     if (report.glm) this.#glm = mergeGlm(this.#glm, report.glm, report.refreshedAt)
+    if (report.qwen) this.#qwen = mergeProvider(this.#qwen, report.qwen, report.refreshedAt)
     this.#refreshing = false
     for (const settle of [...this.#reportWaiters]) settle()
     return true
@@ -130,6 +134,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
   const copilot = parseProvider(report.copilot, parseCopilotWindow)
   if (!openai || !copilot) return undefined
   const glm = parseGlmReport(report.glm)
+  const qwen = parseProvider(report.qwen, parseQwenWindow)
   return {
     protocol: 'pi-livecraft.quotas',
     version: 1,
@@ -138,6 +143,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
     copilot,
     ...(anthropic ? { anthropic } : {}),
     ...(glm ? { glm } : {}),
+    ...(qwen ? { qwen } : {}),
   }
 }
 
@@ -265,6 +271,20 @@ function parseGlmWindow(value: unknown): GlmQuotaWindow | undefined {
   if (!finiteNumber(window.usedPercent)) return undefined
   return {
     kind: window.kind,
+    usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+    ...(resetsAt ? { resetsAt } : {}),
+  }
+}
+
+function parseQwenWindow(value: unknown): QwenQuotaWindow | undefined {
+  const window = object(value)
+  if (
+    !window || (window.period !== '5h' && window.period !== '7d' && window.period !== 'monthly')
+    || !finiteNumber(window.usedPercent)
+  ) return undefined
+  const resetsAt = finiteNumber(window.resetsAt) ? window.resetsAt : undefined
+  return {
+    period: window.period,
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
   }

@@ -14,6 +14,7 @@ import {
   parseOpenAiResetSummary,
   parseOpenAiResets,
   parseOpenAiUsage,
+  parseQwenUsage,
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
@@ -24,6 +25,7 @@ import type {
   OpenAiQuotaReport,
   QuotaProviderReport,
   QuotaReport,
+  QwenQuotaWindow,
 } from '../shared/types.ts'
 
 const statusKey = 'pi-livecraft.quotas'
@@ -74,11 +76,12 @@ export default function registerQuotas(pi: ExtensionAPI): void {
 }
 
 async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
-  const [openai, anthropic, copilot, glm] = await Promise.all([
+  const [openai, anthropic, copilot, glm, qwen] = await Promise.all([
     fetchOpenAiQuotas(ctx),
     fetchAnthropicQuotas(ctx),
     fetchCopilotQuotas(ctx),
     fetchGlmQuotas(ctx),
+    fetchQwenQuotas(),
   ])
   const report: QuotaReport = {
     protocol: 'pi-livecraft.quotas',
@@ -88,6 +91,7 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
     anthropic,
     copilot,
     glm,
+    qwen,
   }
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
   return report
@@ -257,6 +261,139 @@ async function fetchGlmQuotas(ctx: ExtensionContext): Promise<GlmQuotaReport> {
 }
 
 const zcodeResetBase = 'https://zcode.z.ai/api/v1/coding-plan/reset'
+
+/** Personal-plan usage API reached through the Bailian console gateway. */
+const qwenUsageApi = 'zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage'
+
+const BAILIAN_GATEWAYS: Record<string, { csGateway: string; action: string }> = {
+  'cn-beijing:domestic': {
+    csGateway: 'bailian-cs.console.aliyun.com',
+    action: 'BroadScopeAspnGateway',
+  },
+  'cn-beijing:international': {
+    csGateway: 'bailian-cs.console.alibabacloud.com',
+    action: 'BroadScopeAspnGateway',
+  },
+  'ap-southeast-1:domestic': {
+    csGateway: 'modelstudio-cs.console.aliyun.com',
+    action: 'IntlBroadScopeAspnGateway',
+  },
+  'ap-southeast-1:international': {
+    csGateway: 'bailian-singapore-cs.alibabacloud.com',
+    action: 'IntlBroadScopeAspnGateway',
+  },
+}
+
+/**
+ * Reads Qwen Token Plan usage windows. Quota data has no API-key endpoint, so
+ * the reading uses the Bailian console session the official `bl` CLI stores in
+ * `~/.bailian/config.json` and calls the same console gateway the CLI uses.
+ */
+async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> {
+  try {
+    const credential = await readBailianConsoleCredential()
+    if (!credential) {
+      return failure(
+        'No Bailian console session is stored on this machine. Run `bl auth login --console` once, then refresh.',
+      )
+    }
+    const gateway = BAILIAN_GATEWAYS[`${credential.region}:${credential.site}`]
+    if (!gateway) return failure(`Unsupported Bailian console region "${credential.region}".`)
+    const params = JSON.stringify({
+      Api: qwenUsageApi,
+      V: '1.0',
+      Data: {
+        cornerstoneParam: {
+          protocol: 'V2',
+          console: 'ONE_CONSOLE',
+          productCode: 'p_efm',
+          switchUserType: 3,
+          consoleSite: 'BAILIAN_ALIYUN',
+        },
+      },
+    })
+    const data = await fetchJson(
+      `https://${gateway.csGateway}/cli/api.json?action=${gateway.action}`
+        + `&product=sfm_bailian&api=${encodeURIComponent(qwenUsageApi)}`,
+      {
+        Accept: '*/*',
+        Authorization: `Bearer ${credential.accessToken}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      {
+        method: 'POST',
+        body: new URLSearchParams({ params, region: credential.region }).toString(),
+      },
+    )
+    const error = qwenBusinessError(data)
+    if (error) return failure(error)
+    return { ok: true, data: parseQwenUsage(unwrapQwenUsage(data)) }
+  } catch (error) {
+    return failure(fetchError(error, 'Unable to fetch Qwen Token Plan quotas.'))
+  }
+}
+
+interface BailianConsoleCredential {
+  accessToken: string
+  region: string
+  site: string
+}
+
+/**
+ * Reads the console token the Bailian CLI persists after `bl auth login
+ * --console`, honoring its active config profile. All fields are stored in
+ * plaintext by the CLI itself; tokens are never logged here.
+ */
+async function readBailianConsoleCredential(): Promise<BailianConsoleCredential | undefined> {
+  const configDir = process.env.BAILIAN_CONFIG_DIR ?? join(homedir(), '.bailian')
+  let stored: unknown
+  try {
+    stored = JSON.parse(await readFile(join(configDir, 'config.json'), 'utf-8'))
+  } catch {
+    return undefined
+  }
+  const config = object(stored)
+  if (!config) return undefined
+  const activeName = typeof config.active_config === 'string' ? config.active_config : undefined
+  const profile = activeName ? object(config[activeName]) : undefined
+  const root = profile ?? config
+  const accessToken = stringField(root, 'access_token')
+  if (!accessToken) return undefined
+  return {
+    accessToken,
+    region: stringField(root, 'console_region') ?? 'cn-beijing',
+    site: stringField(root, 'console_site') ?? 'domestic',
+  }
+}
+
+/**
+ * Unwraps the DataV2 double-envelope the console gateway returns, mirroring the
+ * Bailian CLI's `unwrapResponse` so payload shape stays in one place.
+ */
+function unwrapQwenUsage(result: unknown): unknown {
+  const data = object(object(result)?.data)
+  if (!data) return result
+  const dataV2 = object(data.DataV2)
+  if (dataV2) {
+    const inner = object(dataV2.data)
+    return object(inner?.data) ?? inner ?? dataV2
+  }
+  return object(data.data) ?? data
+}
+
+/** Surfaces gateway business failures, which arrive with an HTTP 200 envelope. */
+function qwenBusinessError(value: unknown): string | undefined {
+  const inner = object(object(value)?.data)
+  if (!inner || inner.success !== false) return undefined
+  const rawCode = inner.errorCode
+  const code = rawCode === undefined || rawCode === null
+    ? undefined
+    : String(rawCode).trim() || undefined
+  if (code?.includes('NotLogined')) {
+    return 'The Bailian console session expired. Re-run `bl auth login --console`, then refresh.'
+  }
+  return `The Qwen console gateway rejected the quota request${code ? `: ${code}` : ''}.`
+}
 
 interface ZcodeCredential {
   headers: Record<string, string>

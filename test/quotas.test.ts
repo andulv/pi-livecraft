@@ -10,6 +10,7 @@ import {
   parseOpenAiResetSummary,
   parseOpenAiResets,
   parseOpenAiUsage,
+  parseQwenUsage,
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type { ManagerEvent } from '../shared/types.ts'
@@ -17,6 +18,7 @@ import { QuotaCache } from '../server/features/quotas/quota-cache.ts'
 import { QuotaService } from '../server/features/quotas/quota-service.ts'
 import type { ManagerClient } from '../server/manager-client.ts'
 import {
+  calendarMonthPeriodProgress,
   copilotPeriodProgress,
   glmPeakDay,
   quotaPeriodProgress,
@@ -231,8 +233,36 @@ test('rates quota usage against period progress with early-window grace', () => 
   assert.equal(quotaUsagePace(61, 50), 'high')
 })
 
-test('calculates elapsed Copilot calendar-month periods from reset times', () => {
+test('normalizes Qwen Token Plan windows from the personal usage response', () => {
+  // Percentages arrive as fractions of 1.0 consumed; reset times are epoch ms.
+  assert.deepEqual(
+    parseQwenUsage({
+      per5HourPercentage: 0.0105,
+      per5HourResetTime: 1_784_479_200_000,
+      per1WeekPercentage: 0.003,
+      per1WeekResetTime: 1_785_066_000_000,
+    }),
+    [
+      { period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 },
+      { period: '7d', usedPercent: 0.3, resetsAt: 1_785_066_000_000 },
+    ],
+  )
+  // A monthly window and a missing percentage are handled without inventing data.
+  assert.deepEqual(
+    parseQwenUsage({ per1MonthPercentage: 1, per1MonthResetTime: 1_800_000_000_000 }),
+    [{ period: 'monthly', usedPercent: 100, resetsAt: 1_800_000_000_000 }],
+  )
+  assert.deepEqual(parseQwenUsage({ per5HourResetTime: 1_800_000_000_000 }), [])
+  assert.deepEqual(parseQwenUsage({ per2DayPercentage: 0.5 }), [])
+  assert.deepEqual(parseQwenUsage('nope'), [])
+})
+
+test('calculates elapsed calendar-month periods from reset times', () => {
   const resetsAt = Date.UTC(2030, 1, 1)
+  assert.equal(calendarMonthPeriodProgress(resetsAt, Date.UTC(2030, 0, 16, 12)), 50)
+  assert.equal(calendarMonthPeriodProgress(resetsAt, Date.UTC(2030, 0, 1)), 0)
+  assert.equal(calendarMonthPeriodProgress(resetsAt, resetsAt), 100)
+  assert.equal(calendarMonthPeriodProgress(undefined, resetsAt), undefined)
   assert.equal(copilotPeriodProgress(resetsAt, Date.UTC(2030, 0, 16, 12)), 50)
   assert.equal(copilotPeriodProgress(resetsAt, Date.UTC(2030, 0, 1)), 0)
   assert.equal(copilotPeriodProgress(resetsAt, resetsAt), 100)
@@ -267,7 +297,7 @@ test('omits Z.AI peak pricing on Singapore weekend days', () => {
   assert.deepEqual(sundayUtc7.peakSegments, [{ start: 23 / 24, end: 1 }])
 })
 
-test('shows the primary quota for the provider selected by the model', () => {
+test('confirms the primary quota for the provider selected by the model', () => {
   const quotas = {
     openai: {
       data: [{ period: '7d' as const, remainingPercent: 20 }, {
@@ -292,6 +322,13 @@ test('shows the primary quota for the provider selected by the model', () => {
       ],
       stale: false,
     },
+    qwen: {
+      data: [
+        { period: '5h' as const, usedPercent: 12.5, resetsAt: 1_800_000_000_000 },
+        { period: '7d' as const, usedPercent: 34 },
+      ],
+      stale: false,
+    },
     refreshing: false,
     sessionRequired: false,
   }
@@ -300,6 +337,9 @@ test('shows the primary quota for the provider selected by the model', () => {
   assert.equal(quotaProviderForModel('github-copilot'), 'copilot')
   assert.equal(quotaProviderForModel('zai'), 'glm')
   assert.equal(quotaProviderForModel('anthropic'), 'anthropic')
+  assert.equal(quotaProviderForModel('qwen-token-plan'), 'qwen')
+  assert.equal(quotaProviderForModel('qwen-token-plan-cn'), 'qwen')
+  assert.equal(quotaProviderForModel('qwen-token-plan-individual'), 'qwen')
   const formattedPercent = new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 1 })
   assert.deepEqual(railQuota(quotas, 'openai'), {
     label: `OpenAI Codex quota: ${formattedPercent.format(25.4)} % used`,
@@ -323,6 +363,11 @@ test('shows the primary quota for the provider selected by the model', () => {
     secondaryValue: '7d 45%',
     stale: false,
     value: '5h 30%',
+  })
+  assert.deepEqual(railQuota(quotas, 'qwen'), {
+    label: `Qwen Token Plan quota: ${formattedPercent.format(12.5)} % used`,
+    stale: false,
+    value: '13%',
   })
 })
 
@@ -495,6 +540,52 @@ test('parses the GLM quota report alongside OpenAI and Copilot', () => {
     ],
     updatedAt: 300,
     stale: false,
+  })
+})
+
+test('parses the Qwen quota report alongside OpenAI and Copilot', () => {
+  const cache = new QuotaCache()
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 400,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    qwen: {
+      ok: true,
+      data: [
+        { period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 },
+        { period: '7d', usedPercent: 0.3 },
+      ],
+    },
+  }))
+
+  assert.deepEqual(cache.snapshot(false).qwen, {
+    data: [
+      { period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 },
+      { period: '7d', usedPercent: 0.3 },
+    ],
+    updatedAt: 400,
+    stale: false,
+  })
+
+  // A failed refresh keeps the last valid Qwen reading but marks it stale.
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 500,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    qwen: { ok: false, error: 'Qwen gateway timed out.' },
+  }))
+  assert.deepEqual(cache.snapshot(false).qwen, {
+    data: [{ period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 }, {
+      period: '7d',
+      usedPercent: 0.3,
+    }],
+    updatedAt: 400,
+    stale: true,
+    error: 'Qwen gateway timed out.',
   })
 })
 

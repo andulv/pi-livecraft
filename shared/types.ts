@@ -669,6 +669,16 @@ export interface GlmQuotaWindow {
   resetsAt?: number
 }
 
+/**
+ * One Qwen Token Plan quota window read through the Bailian console gateway.
+ * Percentages arrive as fractions of 1.0; the parser stores percent consumed.
+ */
+export interface QwenQuotaWindow {
+  period: '5h' | '7d' | 'monthly'
+  usedPercent: number
+  resetsAt?: number
+}
+
 export interface QuotaProviderSnapshot<T> {
   data: T[]
   updatedAt?: number
@@ -699,6 +709,7 @@ export interface QuotaSnapshot {
   anthropic: QuotaProviderSnapshot<AnthropicQuotaWindow>
   copilot: QuotaProviderSnapshot<CopilotQuotaWindow>
   glm: GlmQuotaSnapshot
+  qwen: QuotaProviderSnapshot<QwenQuotaWindow>
   refreshing: boolean
   sessionRequired: boolean
 }
@@ -716,6 +727,7 @@ export interface QuotaReport {
   // Optional so reports from Pi sessions running older extensions still validate.
   anthropic?: QuotaProviderReport<AnthropicQuotaWindow>
   glm?: GlmQuotaReport
+  qwen?: QuotaProviderReport<QwenQuotaWindow>
 }
 
 /**

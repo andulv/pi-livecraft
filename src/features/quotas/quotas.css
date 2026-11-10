@@ -84,6 +84,9 @@
 .quota-provider-glm .quota-provider-icon {
   color: var(--accent);
 }
+.quota-provider-qwen .quota-provider-icon {
+  color: var(--accent);
+}
 .quota-provider-heading span {
   flex: 0 0 auto;
   border-radius: 10px;

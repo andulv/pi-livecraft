@@ -3,10 +3,12 @@ import { Tooltip } from '../../components/Tooltip.tsx'
 import type { QuotaResetTarget } from '../../api.ts'
 import {
   fiveHourLimitLabel,
+  monthlyLimitLabel,
   monthlyWebSearchesLabel,
   weeklyLimitLabel,
 } from '../../../shared/quota-window-labels.ts'
 import {
+  calendarMonthPeriodProgress,
   copilotPeriodProgress,
   glmPeakDay,
   quotaPeriodProgress,
@@ -36,6 +38,7 @@ export function QuotaWidget(
     quotas?.anthropic.updatedAt ?? 0,
     quotas?.copilot.updatedAt ?? 0,
     quotas?.glm.updatedAt ?? 0,
+    quotas?.qwen.updatedAt ?? 0,
   )
 
   /** Keeps the button disabled until the manual refresh completes, whether success or error. */
@@ -310,6 +313,44 @@ export function QuotaWidget(
               })}
               {quotas.glm.data.length > 0 && <GlmPeakHoursBar now={now} />}
             </ProviderSection>
+            <ProviderSection
+              icon={<QwenIcon />}
+              name='Qwen Token Plan'
+              provider={quotas.qwen}
+              tone='qwen'
+            >
+              {quotas.qwen.data.map((window) => {
+                const periodProgress = window.period === 'monthly'
+                  ? calendarMonthPeriodProgress(window.resetsAt, now)
+                  : quotaPeriodProgress(window.period, window.resetsAt, now)
+                const paceBands = periodProgress === undefined
+                  ? undefined
+                  : quotaUsagePaceBands(periodProgress)
+                const pace = paceBands === undefined
+                  ? undefined
+                  : quotaUsagePace(window.usedPercent, periodProgress ?? 0)
+                return (
+                  <div className='quota-row' key={window.period}>
+                    <div className='quota-row-copy'>
+                      <strong>{qwenWindowLabel(window.period)}</strong>
+                      <b className={pace ? `quota-value-${pace}` : undefined}>
+                        {window.period === 'monthly'
+                          ? formatMonthUsage(window.usedPercent, periodProgress, window.resetsAt)
+                          : formatQuotaUsage(window.usedPercent, periodProgress, window.period)}
+                      </b>
+                    </div>
+                    <QuotaBar
+                      label={`${formatPercent(window.usedPercent)} used`}
+                      pace={pace}
+                      paceBands={paceBands}
+                      periodProgress={periodProgress}
+                      value={window.usedPercent}
+                    />
+                    {window.resetsAt && <small>Reset {formatReset(window.resetsAt)}</small>}
+                  </div>
+                )
+              })}
+            </ProviderSection>
             <p className='quota-now'>Now {formatNowDate(now)} · {formatNow(now)}</p>
           </>
         )}
@@ -356,7 +397,7 @@ function ProviderSection(
     icon: React.ReactNode
     name: string
     provider: QuotaProviderSnapshot<unknown>
-    tone: 'anthropic' | 'copilot' | 'glm' | 'openai'
+    tone: 'anthropic' | 'copilot' | 'glm' | 'openai' | 'qwen'
   },
 ) {
   return (
@@ -413,11 +454,44 @@ function ZaiIcon() {
   )
 }
 
+/** Rounded Q monogram for the Qwen brand. */
+function QwenIcon() {
+  return (
+    <svg aria-hidden='true' fill='currentColor' height='13' viewBox='0 0 24 24' width='13'>
+      <path d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 5.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M17 15.3l4.7 4.7-0.7 0.7L16.3 16z' />
+    </svg>
+  )
+}
+
 function glmLabel(kind: string): string {
   if (kind === 'session') return fiveHourLimitLabel
   if (kind === 'weekly') return weeklyLimitLabel
   if (kind === 'web-searches') return monthlyWebSearchesLabel
   return kind
+}
+
+function qwenWindowLabel(period: '5h' | '7d' | 'monthly'): string {
+  if (period === '5h') return fiveHourLimitLabel
+  if (period === '7d') return weeklyLimitLabel
+  return monthlyLimitLabel
+}
+
+/**
+ * Monthly windows use the calendar-month length ending at the reset time for
+ * their elapsed text; the bar's period marker still uses the same calendar.
+ */
+function formatMonthUsage(
+  usedPercent: number,
+  periodProgress: number | undefined,
+  resetsAt: number | undefined,
+): string {
+  const usage = `${formatPercent(usedPercent)} used`
+  if (periodProgress === undefined || !resetsAt) return usage
+  const reset = new Date(resetsAt)
+  const startsAt = Date.UTC(reset.getUTCFullYear(), reset.getUTCMonth() - 1, 1)
+  const days = Math.max(1, Math.round((resetsAt - startsAt) / dayMs))
+  const elapsed = days * Math.max(0, Math.min(100, periodProgress)) / 100
+  return `${formatPeriodNumber(elapsed)} of ${days} days - ${usage}`
 }
 
 function QuotaBar(

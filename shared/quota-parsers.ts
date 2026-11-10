@@ -5,6 +5,7 @@ import type {
   GlmQuotaWindow,
   OpenAiQuotaResets,
   OpenAiQuotaWindow,
+  QwenQuotaWindow,
 } from './types.ts'
 import { isObject } from './is-object.ts'
 import { fiveHourLimitLabel, weeklyLimitLabelFor } from './quota-window-labels.ts'
@@ -179,7 +180,56 @@ export function parseCopilotUsage(value: unknown): CopilotQuotaWindow[] {
   })
 }
 
-/** Extracts Coding Plan quota windows from Z.AI's `usage/quota/limit` response. */
+/**
+ * Extracts Qwen Token Plan windows from the personal usage response. The API
+ * reports each window as a `per<N><Unit>Percentage` fraction consumed plus a
+ * `per<N><Unit>ResetTime` epoch-ms timestamp; windows are discovered from the
+ * fields actually present so metering changes don't break parsing. Only the
+ * periods shown by the subscription (5-hour, weekly, monthly) are kept.
+ */
+export function parseQwenUsage(value: unknown): QwenQuotaWindow[] {
+  const root = object(value)
+  if (!root) return []
+  const periods = new Map<QwenQuotaWindow['period'], { usedPercent?: number; resetsAt?: number }>()
+  for (const field of Object.keys(root)) {
+    const match = QWEN_WINDOW_FIELD_PATTERN.exec(field)
+    if (!match) continue
+    const [, count, unit, kind] = match
+    const period = qwenWindowPeriod(Number(count), unit)
+    if (!period) continue
+    const window = periods.get(period) ?? {}
+    if (kind === 'Percentage') {
+      const fraction = numberField(root, field)
+      if (fraction !== undefined) window.usedPercent = clamp(fraction * 100)
+    } else if (kind === 'ResetTime') {
+      const reset = dateValue(root[field])
+      if (reset !== undefined) window.resetsAt = reset
+    }
+    periods.set(period, window)
+  }
+  return (['5h', '7d', 'monthly'] as const).flatMap((period) => {
+    const window = periods.get(period)
+    return window?.usedPercent === undefined
+      ? []
+      : [{
+        period,
+        usedPercent: window.usedPercent,
+        ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+      }]
+  })
+}
+
+/** Quota window fields look like per5HourPercentage / per1WeekResetTime / per1MonthPercentage. */
+const QWEN_WINDOW_FIELD_PATTERN = /^per(\d+)(Hour|Day|Week|Month)(Percentage|ResetTime)$/
+
+/** Maps the API's window spelling to the shared period, skipping unknown spans. */
+function qwenWindowPeriod(count: number, unit: string): QwenQuotaWindow['period'] | undefined {
+  if (count === 5 && unit === 'Hour') return '5h'
+  if (count === 1 && unit === 'Week') return '7d'
+  if (count === 1 && unit === 'Month') return 'monthly'
+  return undefined
+}
+
 export function parseGlmUsage(value: unknown): GlmQuotaWindow[] {
   const limits = extractGlmLimits(object(value))
   if (!Array.isArray(limits) || limits.length === 0) return []

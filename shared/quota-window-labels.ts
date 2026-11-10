@@ -6,6 +6,7 @@
  */
 export const fiveHourLimitLabel = '5-hour limit'
 export const weeklyLimitLabel = 'Weekly limit'
+export const monthlyLimitLabel = 'Monthly limit'
 export const monthlyWebSearchesLabel = 'Monthly web searches'
 
 /** Qualifies the shared weekly name, e.g. Anthropic's per-model weekly windows. */
