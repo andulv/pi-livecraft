@@ -8,7 +8,7 @@ import {
   weeklyLimitLabel,
 } from '../../../shared/quota-window-labels.ts'
 import {
-  calendarMonthPeriodProgress,
+  monthlyPeriodProgress,
   copilotPeriodProgress,
   glmPeakDay,
   quotaPeriodProgress,
@@ -321,7 +321,7 @@ export function QuotaWidget(
             >
               {quotas.qwen.data.map((window) => {
                 const periodProgress = window.period === 'monthly'
-                  ? calendarMonthPeriodProgress(window.resetsAt, now)
+                  ? monthlyPeriodProgress(window.resetsAt, now)
                   : quotaPeriodProgress(window.period, window.resetsAt, now)
                 const paceBands = periodProgress === undefined
                   ? undefined
@@ -477,8 +477,9 @@ function qwenWindowLabel(period: '5h' | '7d' | 'monthly'): string {
 }
 
 /**
- * Monthly windows use the calendar-month length ending at the reset time for
- * their elapsed text; the bar's period marker still uses the same calendar.
+ * Monthly windows are subscription-cycle anchored at their reset time: the
+ * period runs from one month before the reset to the reset itself, so the
+ * elapsed text uses the actual days of that span.
  */
 function formatMonthUsage(
   usedPercent: number,
@@ -487,9 +488,9 @@ function formatMonthUsage(
 ): string {
   const usage = `${formatPercent(usedPercent)} used`
   if (periodProgress === undefined || !resetsAt) return usage
-  const reset = new Date(resetsAt)
-  const startsAt = Date.UTC(reset.getUTCFullYear(), reset.getUTCMonth() - 1, 1)
-  const days = Math.max(1, Math.round((resetsAt - startsAt) / dayMs))
+  const start = new Date(resetsAt)
+  start.setUTCMonth(start.getUTCMonth() - 1)
+  const days = Math.max(1, Math.round((resetsAt - start.getTime()) / dayMs))
   const elapsed = days * Math.max(0, Math.min(100, periodProgress)) / 100
   return `${formatPeriodNumber(elapsed)} of ${days} days - ${usage}`
 }

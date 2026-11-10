@@ -18,7 +18,7 @@ import { QuotaCache } from '../server/features/quotas/quota-cache.ts'
 import { QuotaService } from '../server/features/quotas/quota-service.ts'
 import type { ManagerClient } from '../server/manager-client.ts'
 import {
-  calendarMonthPeriodProgress,
+  monthlyPeriodProgress,
   copilotPeriodProgress,
   glmPeakDay,
   quotaPeriodProgress,
@@ -257,12 +257,18 @@ test('normalizes Qwen Token Plan windows from the personal usage response', () =
   assert.deepEqual(parseQwenUsage('nope'), [])
 })
 
-test('calculates elapsed calendar-month periods from reset times', () => {
+test('calculates elapsed monthly periods from reset times', () => {
+  // A reset on the first of a month measures that calendar month.
   const resetsAt = Date.UTC(2030, 1, 1)
-  assert.equal(calendarMonthPeriodProgress(resetsAt, Date.UTC(2030, 0, 16, 12)), 50)
-  assert.equal(calendarMonthPeriodProgress(resetsAt, Date.UTC(2030, 0, 1)), 0)
-  assert.equal(calendarMonthPeriodProgress(resetsAt, resetsAt), 100)
-  assert.equal(calendarMonthPeriodProgress(undefined, resetsAt), undefined)
+  assert.equal(monthlyPeriodProgress(resetsAt, Date.UTC(2030, 0, 16, 12)), 50)
+  assert.equal(monthlyPeriodProgress(resetsAt, Date.UTC(2030, 0, 1)), 0)
+  assert.equal(monthlyPeriodProgress(resetsAt, resetsAt), 100)
+  assert.equal(monthlyPeriodProgress(undefined, resetsAt), undefined)
+  // A mid-month reset anchors the period one month back at the same date.
+  const midMonth = Date.UTC(2030, 1, 15)
+  assert.equal(monthlyPeriodProgress(midMonth, Date.UTC(2030, 0, 30, 12)), 50)
+  assert.equal(monthlyPeriodProgress(midMonth, Date.UTC(2030, 0, 15)), 0)
+  assert.equal(monthlyPeriodProgress(midMonth, midMonth), 100)
   assert.equal(copilotPeriodProgress(resetsAt, Date.UTC(2030, 0, 16, 12)), 50)
   assert.equal(copilotPeriodProgress(resetsAt, Date.UTC(2030, 0, 1)), 0)
   assert.equal(copilotPeriodProgress(resetsAt, resetsAt), 100)
