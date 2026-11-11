@@ -604,6 +604,26 @@ export async function resetQuota(
   })
 }
 
+/** State of the backend-spawned Bailian console sign-in for Qwen quotas. */
+export type QwenLoginState =
+  | { state: 'idle' }
+  | { state: 'starting' }
+  | { state: 'waiting'; loginUrl: string }
+  | { state: 'done' }
+  | { state: 'failed'; error: string }
+
+/** Starts (or joins) a Bailian console sign-in; `reset` begins a fresh attempt. */
+export async function startQwenLogin(reset = false): Promise<QwenLoginState> {
+  return request<QwenLoginState>('/api/quotas/qwen/login', {
+    method: 'POST',
+    body: JSON.stringify({ reset }),
+  })
+}
+
+export async function getQwenLoginState(): Promise<QwenLoginState> {
+  return request<QwenLoginState>('/api/quotas/qwen/login')
+}
+
 export async function getEnvironment(
   sessionId: string,
   cause: RequestCause,

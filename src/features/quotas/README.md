@@ -5,11 +5,13 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 ## What it shows
 
 - OpenAI Codex five-hour and seven-day windows, with used percentage, elapsed-period progress, and reset time;
-- Anthropic Claude Pro five-hour, weekly all-model, and provider-returned model-specific weekly windows, read through Pi's Anthropic OAuth connection;
+- Anthropic Claude Pro five-hour, weekly all-model, and model-specific weekly windows with the share of the weekly limit Anthropic states each may consume, read from the OAuth usage service's generic limits array (legacy per-model keys remain a fallback) through Pi's Anthropic OAuth connection;
+- banked Claude limit resets — count and each grant's expiry — shown display-only when Anthropic returns grants to OAuth clients; redemption stays on claude.ai, and the row stays absent when Anthropic withholds grants from this surface;
+- Claude usage-credit spend state: whether credits are enabled and how much has been used;
 - banked OpenAI resets — how many are available, when the soonest expires, and a confirmed "Use reset" action that redeems one through the extension's `/livecraft-quotas-reset` command (irreversible; requires an open session);
 - Z.AI reset cards per quota window when ZCode is signed in on this machine — count, soonest expiry, and a confirmed "Use reset" action routed through the same command (irreversible; requires an open session);
 - GitHub Copilot usage categories, with used and total values, elapsed calendar-month progress, and reset times when available;
-- Qwen Token Plan five-hour, weekly, and monthly windows, read through the Bailian console session the official `bl` CLI stores after `bl auth login --console`; the monthly window measures its elapsed time against its subscription month, anchored at the reset date;
+- Qwen Token Plan five-hour, weekly, and monthly windows, read through the Bailian console session the official `bl` CLI stores after `bl auth login --console`; the monthly window measures its elapsed time against its subscription month, anchored at the reset date; when that session is missing or expired the card shows a "Sign in" button that runs the CLI login for the user and opens the console page in a new tab;
 - time-bound usage bars stack green, yellow, and red segments to show how much usage is within pace, close to pace, or well ahead of pace; GLM web searches retain the standard bar because their period is unknown;
 - Z.AI peak-pricing hours (weekdays 14:00–18:00 UTC+8, ×3 quota; weekends exempt) on a 24-hour local-day bar: hour labels every four hours plus any peak boundaries between them — a four-hour label is left out when a peak boundary falls within two hours of it so the labels cannot collide in the narrowest panel — the word "peak" centered under the window, a red highlight while the current time is inside it, and a note stating the window in local time;
 - when the reading was last updated, plus the current time with its timezone, stated once so every reset time can be read against the local clock without repeating the zone on each row;

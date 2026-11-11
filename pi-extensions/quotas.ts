@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { isObject } from '../shared/is-object.ts'
 import {
   glmBusinessError,
+  parseAnthropicCredits,
+  parseAnthropicResets,
   parseAnthropicUsage,
   parseCopilotUsage,
   parseGlmResets,
@@ -18,7 +20,7 @@ import {
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
-  AnthropicQuotaWindow,
+  AnthropicQuotaReport,
   CopilotQuotaWindow,
   GlmQuotaReport,
   GlmQuotaResets,
@@ -184,21 +186,31 @@ async function consumeOpenAiReset(ctx: ExtensionContext): Promise<string> {
   }
 }
 
-/** Reads Claude subscription windows with Pi's resolved Anthropic OAuth token. */
-async function fetchAnthropicQuotas(
-  ctx: ExtensionContext,
-): Promise<QuotaProviderReport<AnthropicQuotaWindow>> {
+/**
+ * Reads Claude subscription windows, banked limit resets, and usage credits with
+ * Pi's resolved Anthropic OAuth token. The `cedar_ember` flag opts into the
+ * reset-credit object and the model-scoped entries of the generic limits array.
+ */
+async function fetchAnthropicQuotas(ctx: ExtensionContext): Promise<AnthropicQuotaReport> {
   try {
     const auth = await ctx.modelRegistry.getProviderAuth('anthropic')
     const token = auth?.auth.apiKey
     if (!token) return failure('Claude Pro connection is unavailable in Pi.')
-    const data = await fetchJson('https://api.anthropic.com/api/oauth/usage', {
+    const data = await fetchJson('https://api.anthropic.com/api/oauth/usage?cedar_ember=1', {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
       'anthropic-version': '2023-06-01',
       'anthropic-beta': 'oauth-2025-04-20',
     })
-    return { ok: true, data: parseAnthropicUsage(data) }
+    const payload = isObject(data) ? data : undefined
+    const resets = parseAnthropicResets(payload?.cedar_ember)
+    const credits = parseAnthropicCredits(payload?.spend)
+    return {
+      ok: true,
+      data: parseAnthropicUsage(data),
+      ...(resets ? { resets } : {}),
+      ...(credits ? { credits } : {}),
+    }
   } catch (error) {
     return failure(fetchError(error, 'Unable to fetch Claude Pro quotas.'))
   }
@@ -293,21 +305,15 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
   try {
     const credential = await readBailianConsoleCredential()
     if (!credential) {
-      return failure(
-        'No Bailian console session is stored on this machine. Run `bl auth login --console` once, then refresh.',
-      )
+      return failure('Qwen quota needs a one-time Bailian console sign-in.')
     }
     if (!credential.region || !credential.site) {
-      return failure(
-        'The stored Bailian console session has no region and site. Run `bl auth login --console`'
-          + ' with `--console-region <region> --console-site <site>` (international:'
-          + ' `--console-region ap-southeast-1 --console-site international`), or set them with'
-          + ' `bl config set console_region <region>` and `bl config set console_site <site>`'
-          + ', then refresh.',
-      )
+      return failure('The stored Bailian console session is incomplete. Sign in again.')
     }
     const gateway = BAILIAN_GATEWAYS[`${credential.region}:${credential.site}`]
-    if (!gateway) return failure(`Unsupported Bailian console region "${credential.region}".`)
+    if (!gateway) {
+      return failure(`Unsupported Bailian console region "${credential.region}".`)
+    }
     const params = JSON.stringify({
       Api: qwenUsageApi,
       V: '1.0',
@@ -334,7 +340,7 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
         body: new URLSearchParams({ params, region: credential.region }).toString(),
       },
     )
-    const error = qwenBusinessError(data, credential.region)
+    const error = qwenBusinessError(data)
     if (error) return failure(error)
     return { ok: true, data: parseQwenUsage(unwrapQwenUsage(data)) }
   } catch (error) {
@@ -391,18 +397,14 @@ function unwrapQwenUsage(result: unknown): unknown {
 }
 
 /** Surfaces gateway business failures, which arrive with an HTTP 200 envelope. */
-function qwenBusinessError(value: unknown, region: string): string | undefined {
+function qwenBusinessError(value: unknown): string | undefined {
   const inner = object(object(value)?.data)
   if (!inner || inner.success !== false) return undefined
   const rawCode = inner.errorCode
   const code = rawCode === undefined || rawCode === null
     ? undefined
     : String(rawCode).trim() || undefined
-  if (code?.includes('NotLogined')) {
-    return `The Bailian console session was rejected for gateway region ${region}. Re-run`
-      + ' `bl auth login --console` with `--console-region' + ` ${region}`
-      + ' --console-site <domestic|international>` (international: `--console-site international`), then refresh.'
-  }
+  if (code?.includes('NotLogined')) return 'The Bailian console session expired.'
   return `The Qwen console gateway rejected the quota request${code ? `: ${code}` : ''}.`
 }
 

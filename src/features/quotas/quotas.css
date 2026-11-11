@@ -193,6 +193,24 @@
 .quota-resets-compact {
   margin-top: 3px;
 }
+/* Claude's banked resets are display-only: each grant stacks under the count. */
+.quota-resets-grants {
+  display: block;
+}
+.quota-resets-grants em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+}
+.quota-resets b {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font: 700 10px ui-monospace, monospace;
+}
+/* A scoped window's share of the weekly limit reads left, unlike reset times. */
+.quota-row small.quota-row-note {
+  text-align: left;
+}
 .quota-resets span {
   min-width: 0;
 }
@@ -303,6 +321,18 @@
   color: var(--danger);
   font-size: 10px;
   line-height: 1.45;
+}
+/* Qwen sign-in: the message and its action share one block, button bottom-right. */
+.quota-signin {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.quota-signin .quota-error {
+  flex: 1 1 auto;
+  margin: 0;
 }
 .quota-empty, .quota-provider-empty {
   color: var(--muted);

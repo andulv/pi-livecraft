@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
-import type { QuotaResetTarget } from '../../api.ts'
+import {
+  getQwenLoginState,
+  startQwenLogin,
+  type QwenLoginState,
+  type QuotaResetTarget,
+} from '../../api.ts'
 import {
   fiveHourLimitLabel,
   monthlyLimitLabel,
@@ -17,7 +22,11 @@ import {
   type QuotaUsagePace,
   type QuotaUsagePaceBands,
 } from './quota-display.ts'
-import type { QuotaProviderSnapshot, QuotaSnapshot } from '../../../shared/types.ts'
+import type {
+  AnthropicQuotaCredits,
+  QuotaProviderSnapshot,
+  QuotaSnapshot,
+} from '../../../shared/types.ts'
 
 /** Displays normalized quota readings without deducing absent quota from provider responses. */
 export function QuotaWidget(
@@ -33,6 +42,8 @@ export function QuotaWidget(
   const now = useCurrentTime()
   const resets = quotas?.openai.resets
   const glmResets = quotas?.glm.resets
+  const anthropicResets = quotas?.anthropic.resets
+  const anthropicCredits = quotas?.anthropic.credits
   const updatedAt = Math.max(
     quotas?.openai.updatedAt ?? 0,
     quotas?.anthropic.updatedAt ?? 0,
@@ -184,10 +195,35 @@ export function QuotaWidget(
                       periodProgress={periodProgress}
                       value={window.usedPercent}
                     />
+                    {window.allowancePercentOfWeekly !== undefined && (
+                      <small className='quota-row-note'>
+                        Up to {formatNumber(window.allowancePercentOfWeekly)}% of your weekly limit
+                      </small>
+                    )}
                     {window.resetsAt && <small>Reset {formatReset(window.resetsAt)}</small>}
                   </div>
                 )
               })}
+              {anthropicResets && (
+                <div className='quota-resets quota-resets-grants'>
+                  <span>
+                    {anthropicResets.availableCount} limit reset
+                    {anthropicResets.availableCount === 1 ? '' : 's'} available
+                    {anthropicResets.grants.map((grant) => (
+                      <em key={grant.label}>
+                        {grant.label}
+                        {grant.expiresAt && ` - expires ${formatReset(grant.expiresAt)}`}
+                      </em>
+                    ))}
+                  </span>
+                </div>
+              )}
+              {anthropicCredits && (
+                <div className='quota-resets'>
+                  <span>Usage credits{anthropicCredits.enabled ? '' : ' (off)'}</span>
+                  <b>{formatCredits(anthropicCredits)} used</b>
+                </div>
+              )}
             </ProviderSection>
             <ProviderSection
               icon={<CopilotIcon />}
@@ -318,6 +354,7 @@ export function QuotaWidget(
               name='Qwen Token Plan'
               provider={quotas.qwen}
               tone='qwen'
+              hideError={!!quotas.qwen.error}
             >
               {quotas.qwen.data.map((window) => {
                 const periodProgress = window.period === 'monthly'
@@ -350,6 +387,12 @@ export function QuotaWidget(
                   </div>
                 )
               })}
+              {quotas.qwen.error && (
+                <QwenSignIn
+                  error={quotas.qwen.error}
+                  onSignedIn={() => void refresh()}
+                />
+              )}
             </ProviderSection>
             <p className='quota-now'>Now {formatNowDate(now)} · {formatNow(now)}</p>
           </>
@@ -392,8 +435,10 @@ function ResetRow(
 }
 
 function ProviderSection(
-  { children, icon, name, provider, tone }: {
+  { children, hideError, icon, name, provider, tone }: {
     children: React.ReactNode
+    /** Replaces the generic error line when the section renders its own action. */
+    hideError?: boolean
     icon: React.ReactNode
     name: string
     provider: QuotaProviderSnapshot<unknown>
@@ -413,8 +458,86 @@ function ProviderSection(
       {provider.data.length === 0 && !provider.error && (
         <p className='quota-provider-empty'>No quota data available.</p>
       )}
-      {provider.error && <p className='quota-error' role='status'>{provider.error}</p>}
+      {provider.error && !hideError && <p className='quota-error' role='status'>{provider.error}
+      </p>}
     </section>
+  )
+}
+
+/**
+ * Qwen sign-in action: the backend runs the Bailian CLI's console login, this
+ * opens the returned URL in a new tab, and polling reports progress. A
+ * completed sign-in refreshes the quota snapshot through the normal path.
+ */
+function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => void }) {
+  const [login, setLogin] = useState<QwenLoginState | null>(null)
+  const [busy, setBusy] = useState(false)
+  // Keep the refresh callback out of the polling effect's identity.
+  const signedInRef = useRef(onSignedIn)
+  signedInRef.current = onSignedIn
+
+  // Poll the backend while the CLI waits for the browser callback.
+  useEffect(() => {
+    if (login?.state !== 'waiting') return
+    const interval = window.setInterval(() => {
+      void getQwenLoginState()
+        .then((next) => {
+          setLogin(next)
+          if (next.state === 'done') signedInRef.current()
+        })
+        .catch(() => undefined)
+    }, 2000)
+    return () => window.clearInterval(interval)
+  }, [login?.state])
+
+  /** Restarts when the previous attempt ended or the user abandoned its tab. */
+  async function signIn(): Promise<void> {
+    setBusy(true)
+    try {
+      const restart = login?.state === 'done' || login?.state === 'failed'
+        || login?.state === 'waiting'
+      const next = await startQwenLogin(restart)
+      setLogin(next)
+      if (next.state === 'waiting') window.open(next.loginUrl, '_blank', 'noopener')
+    } catch {
+      setLogin({ state: 'failed', error: 'The sign-in request failed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const waiting = login?.state === 'waiting'
+  const failed = login?.state === 'failed' ? login.error : undefined
+  return (
+    <div className='quota-signin'>
+      <p className='quota-error' role='status'>
+        {login?.state === 'done'
+          ? 'Signed in. Reloading quotas…'
+          : login?.state === 'waiting'
+          ? 'Complete the sign-in in the opened browser tab…'
+          : failed ?? error}
+      </p>
+      <Tooltip
+        label={waiting
+          ? 'Start a new sign-in, abandoning the waiting one'
+          : 'Sign in to the Qwen console'}
+      >
+        <button
+          className='quota-reset-button'
+          disabled={busy || login?.state === 'starting'}
+          onClick={() => void signIn()}
+          type='button'
+        >
+          {login?.state === 'starting'
+            ? 'Starting…'
+            : waiting
+            ? 'Restart sign-in'
+            : login?.state === 'done'
+            ? 'Sign in again'
+            : 'Sign in'}
+        </button>
+      </Tooltip>
+    </div>
   )
 }
 
@@ -780,4 +903,19 @@ function formatPeriodNumber(value: number): string {
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 0 }).format(value)
+}
+
+/** Credits are money, so they keep the provider currency; whole amounts drop decimals. */
+function formatCredits(credits: AnthropicQuotaCredits): string {
+  try {
+    return new Intl.NumberFormat(navigator.language, {
+      style: 'currency',
+      currency: credits.currency,
+      minimumFractionDigits: Number.isInteger(credits.used) ? 0 : 2,
+      maximumFractionDigits: 2,
+    })
+      .format(credits.used)
+  } catch {
+    return `${formatPeriodNumber(credits.used)} ${credits.currency}`
+  }
 }

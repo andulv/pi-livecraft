@@ -29,6 +29,7 @@ import {
   revertGitCommit,
 } from './features/git/git.ts'
 import { QuotaService } from './features/quotas/quota-service.ts'
+import { QwenLoginService } from './features/quotas/qwen-login.ts'
 import { EnvironmentService } from './features/session-environment/environment-service.ts'
 import {
   ExtensionSettingsError,
@@ -117,6 +118,7 @@ const liveSessionEvents = new Map<string, LiveSessionEvents>()
 let piEventSequence = 0
 const distDirectory = fileURLToPath(new URL('../dist/', import.meta.url))
 const quotas = new QuotaService(manager)
+const qwenLogin = new QwenLoginService()
 const environment = new EnvironmentService(manager)
 const diagnostics = new DiagnosticsRecorder()
 const appLog = new AppLog(fileURLToPath(new URL('../pi-livecraft-app.log', import.meta.url)))
@@ -447,6 +449,18 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       ? body.target
       : 'openai'
     sendJson(response, 200, await quotas.reset(body.sessionId, target))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/quotas/qwen/login') {
+    const body = await readJsonBody(request)
+    // `reset` abandons a run still waiting on the browser and starts a fresh one.
+    sendJson(response, 200, qwenLogin.start(body.reset === true))
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/quotas/qwen/login') {
+    sendJson(response, 200, qwenLogin.status())
     return
   }
 

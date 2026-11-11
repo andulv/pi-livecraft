@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   glmBusinessError,
+  parseAnthropicCredits,
+  parseAnthropicResets,
   parseAnthropicUsage,
   parseCopilotUsage,
   parseGlmResets,
@@ -14,6 +16,7 @@ import {
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type { ManagerEvent } from '../shared/types.ts'
+import { parseConsoleLoginUrl, QwenLoginService } from '../server/features/quotas/qwen-login.ts'
 import { QuotaCache } from '../server/features/quotas/quota-cache.ts'
 import { QuotaService } from '../server/features/quotas/quota-service.ts'
 import type { ManagerClient } from '../server/manager-client.ts'
@@ -116,6 +119,45 @@ test('reads Z.AI reset cards from the ZCode status response', () => {
 test('normalizes Claude subscription quota windows', () => {
   assert.deepEqual(
     parseAnthropicUsage({
+      limits: [
+        { kind: 'session', percent: 12.5, resets_at: '2030-01-01T05:00:00Z' },
+        { kind: 'weekly_all', percent: 34, resets_at: '2030-01-07T00:00:00Z' },
+        {
+          kind: 'weekly_scoped',
+          percent: 7,
+          resets_at: '2030-01-07T00:00:00Z',
+          scope: { model: { display_name: 'Fable' } },
+        },
+      ],
+      weekly_scoped_shares: [
+        { limit_index: 2, used_percent_of_weekly: 3, allowance_percent_of_weekly: 50 },
+      ],
+    }),
+    [
+      {
+        kind: 'five-hour',
+        label: '5-hour limit',
+        usedPercent: 12.5,
+        resetsAt: Date.parse('2030-01-01T05:00:00Z'),
+      },
+      {
+        kind: 'weekly',
+        label: 'Weekly limit · all models',
+        usedPercent: 34,
+        resetsAt: Date.parse('2030-01-07T00:00:00Z'),
+      },
+      {
+        kind: 'weekly-model',
+        label: 'Weekly limit · Fable',
+        usedPercent: 7,
+        resetsAt: Date.parse('2030-01-07T00:00:00Z'),
+        allowancePercentOfWeekly: 50,
+      },
+    ],
+  )
+  // Responses without the generic limits array fall back to the legacy keys.
+  assert.deepEqual(
+    parseAnthropicUsage({
       five_hour: { utilization: 12.5, resets_at: '2030-01-01T05:00:00Z' },
       seven_day: { utilization: 34, resets_at: '2030-01-07T00:00:00Z' },
       seven_day_sonnet: { utilization: 7, resets_at: '2030-01-06T00:00:00Z' },
@@ -142,6 +184,39 @@ test('normalizes Claude subscription quota windows', () => {
       },
     ],
   )
+  assert.deepEqual(parseAnthropicUsage('nope'), [])
+})
+
+test('reads Claude banked limit resets and usage credits', () => {
+  assert.deepEqual(
+    parseAnthropicResets({
+      eligible: false,
+      grants: [
+        { label: 'Full reset', ends_at: '2030-12-10T22:00:00Z', resets_left: 1 },
+        { label: 'Fable reset', ends_at: '2030-11-17T07:59:00Z', resets_left: 1 },
+        { label: 'Spent reset', resets_left: 0 },
+      ],
+    }),
+    {
+      availableCount: 2,
+      nearestExpiry: Date.parse('2030-11-17T07:59:00Z'),
+      grants: [
+        { label: 'Full reset', expiresAt: Date.parse('2030-12-10T22:00:00Z') },
+        { label: 'Fable reset', expiresAt: Date.parse('2030-11-17T07:59:00Z') },
+      ],
+    },
+  )
+  assert.deepEqual(parseAnthropicResets({ grants: [] }), undefined)
+  assert.deepEqual(parseAnthropicResets('nope'), undefined)
+  assert.deepEqual(
+    parseAnthropicCredits({
+      enabled: false,
+      used: { amount_minor: 40_843, currency: 'USD', exponent: 2 },
+    }),
+    { enabled: false, used: 408.43, currency: 'USD' },
+  )
+  assert.deepEqual(parseAnthropicCredits({ used: { amount_minor: 0 } }), undefined)
+  assert.deepEqual(parseAnthropicCredits('nope'), undefined)
 })
 
 test('keeps only finite monthly Copilot quotas', () => {
@@ -377,6 +452,21 @@ test('confirms the primary quota for the provider selected by the model', () => 
   })
 })
 
+test('extracts the console login URL from the Bailian CLI stderr', () => {
+  const stderr = 'Open this login URL in a browser on this machine:\n'
+    + 'https://modelstudio.console.alibabacloud.com/console-login?notice=127.0.0.1:45891?state=abc&needapikey=true\n'
+    + 'Waiting up to 15 minutes for credentials.\n'
+  assert.equal(
+    parseConsoleLoginUrl(stderr),
+    'https://modelstudio.console.alibabacloud.com/console-login?notice=127.0.0.1:45891?state=abc&needapikey=true',
+  )
+  assert.equal(parseConsoleLoginUrl('no url yet'), undefined)
+})
+
+test('reports idle login state before any start', () => {
+  assert.deepEqual(new QwenLoginService().status(), { state: 'idle' })
+})
+
 test('confirms a reset from the extension’s normal refreshed quota report', async () => {
   let service: QuotaService
   const manager = {
@@ -476,6 +566,12 @@ test('carries Claude subscription windows through the quota snapshot', () => {
         usedPercent: 12.5,
         resetsAt: 1_800_000_000_000,
       }],
+      resets: {
+        availableCount: 2,
+        nearestExpiry: 1_900_000_000_000,
+        grants: [{ label: 'Full reset', expiresAt: 1_900_000_000_000 }],
+      },
+      credits: { enabled: false, used: 0, currency: 'USD' },
     },
     copilot: { ok: true, data: [] },
   }))
@@ -487,6 +583,12 @@ test('carries Claude subscription windows through the quota snapshot', () => {
       usedPercent: 12.5,
       resetsAt: 1_800_000_000_000,
     }],
+    resets: {
+      availableCount: 2,
+      nearestExpiry: 1_900_000_000_000,
+      grants: [{ label: 'Full reset', expiresAt: 1_900_000_000_000 }],
+    },
+    credits: { enabled: false, used: 0, currency: 'USD' },
     updatedAt: 250,
     stale: false,
   })
