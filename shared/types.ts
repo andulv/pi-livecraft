@@ -655,6 +655,32 @@ export interface AnthropicQuotaWindow {
   label: string
   usedPercent: number
   resetsAt?: number
+  /** Share of the weekly limit a scoped window may consume, when Anthropic states one. */
+  allowancePercentOfWeekly?: number
+}
+
+/** One banked Claude limit-reset grant, e.g. a full or model-scoped reset. */
+export interface AnthropicQuotaResetGrant {
+  label: string
+  expiresAt?: number
+}
+
+/**
+ * Banked Claude limit resets from the OAuth usage service. Display-only:
+ * redemption stays on claude.ai, unlike the redeemable OpenAI and Z.AI resets.
+ */
+export interface AnthropicQuotaResets {
+  availableCount: number
+  /** Expiry of the soonest-expiring available grant, in ms since epoch. */
+  nearestExpiry?: number
+  grants: AnthropicQuotaResetGrant[]
+}
+
+/** Usage-credit spend state from Anthropic's OAuth usage service. */
+export interface AnthropicQuotaCredits {
+  enabled: boolean
+  used: number
+  currency: string
 }
 
 /**
@@ -695,6 +721,21 @@ export type OpenAiQuotaSnapshot = QuotaProviderSnapshot<OpenAiQuotaWindow> & {
   resets?: OpenAiQuotaResets
 }
 
+/** The Anthropic report additionally carries banked resets and usage credits. */
+export type AnthropicQuotaReport =
+  | {
+    ok: true
+    data: AnthropicQuotaWindow[]
+    resets?: AnthropicQuotaResets
+    credits?: AnthropicQuotaCredits
+  }
+  | { ok: false; error: string }
+
+export type AnthropicQuotaSnapshot = QuotaProviderSnapshot<AnthropicQuotaWindow> & {
+  resets?: AnthropicQuotaResets
+  credits?: AnthropicQuotaCredits
+}
+
 /** The GLM report additionally carries Z.AI reset cards when ZCode is signed in. */
 export type GlmQuotaReport =
   | { ok: true; data: GlmQuotaWindow[]; resets?: GlmQuotaResets }
@@ -706,7 +747,7 @@ export type GlmQuotaSnapshot = QuotaProviderSnapshot<GlmQuotaWindow> & {
 
 export interface QuotaSnapshot {
   openai: OpenAiQuotaSnapshot
-  anthropic: QuotaProviderSnapshot<AnthropicQuotaWindow>
+  anthropic: AnthropicQuotaSnapshot
   copilot: QuotaProviderSnapshot<CopilotQuotaWindow>
   glm: GlmQuotaSnapshot
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
@@ -725,7 +766,7 @@ export interface QuotaReport {
   openai: OpenAiQuotaReport
   copilot: QuotaProviderReport<CopilotQuotaWindow>
   // Optional so reports from Pi sessions running older extensions still validate.
-  anthropic?: QuotaProviderReport<AnthropicQuotaWindow>
+  anthropic?: AnthropicQuotaReport
   glm?: GlmQuotaReport
   qwen?: QuotaProviderReport<QwenQuotaWindow>
 }

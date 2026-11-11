@@ -1,5 +1,10 @@
 import { isObject } from '../../../shared/is-object.ts'
 import type {
+  AnthropicQuotaCredits,
+  AnthropicQuotaReport,
+  AnthropicQuotaResetGrant,
+  AnthropicQuotaResets,
+  AnthropicQuotaSnapshot,
   AnthropicQuotaWindow,
   CopilotQuotaWindow,
   GlmQuotaReport,
@@ -23,7 +28,7 @@ const emptyProvider = <T>(): QuotaProviderSnapshot<T> => ({ data: [], stale: fal
 /** Keeps each provider's last valid snapshot when the next one fails. */
 export class QuotaCache {
   #openai: OpenAiQuotaSnapshot = emptyProvider<OpenAiQuotaWindow>()
-  #anthropic = emptyProvider<AnthropicQuotaWindow>()
+  #anthropic: AnthropicQuotaSnapshot = emptyProvider<AnthropicQuotaWindow>()
   #copilot = emptyProvider<CopilotQuotaWindow>()
   #glm: GlmQuotaSnapshot = emptyProvider<GlmQuotaWindow>()
   #qwen = emptyProvider<QwenQuotaWindow>()
@@ -78,7 +83,7 @@ export class QuotaCache {
     if (!report) return false
     this.#openai = mergeOpenAi(this.#openai, report.openai, report.refreshedAt)
     if (report.anthropic)
-      this.#anthropic = mergeProvider(this.#anthropic, report.anthropic, report.refreshedAt)
+      this.#anthropic = mergeAnthropic(this.#anthropic, report.anthropic, report.refreshedAt)
     this.#copilot = mergeProvider(this.#copilot, report.copilot, report.refreshedAt)
     if (report.glm) this.#glm = mergeGlm(this.#glm, report.glm, report.refreshedAt)
     if (report.qwen) this.#qwen = mergeProvider(this.#qwen, report.qwen, report.refreshedAt)
@@ -97,6 +102,23 @@ function mergeOpenAi(
   if (report.ok) {
     const base = { data: report.data, updatedAt, stale: false }
     return report.resets ? { ...base, resets: report.resets } : base
+  }
+  return { ...current, stale: current.updatedAt !== undefined, error: report.error }
+}
+
+/** Like `mergeOpenAi`, but a fresh report also replaces resets and credits. */
+function mergeAnthropic(
+  current: AnthropicQuotaSnapshot,
+  report: AnthropicQuotaReport,
+  updatedAt: number,
+): AnthropicQuotaSnapshot {
+  if (report.ok) {
+    const base = { data: report.data, updatedAt, stale: false }
+    return {
+      ...base,
+      ...(report.resets ? { resets: report.resets } : {}),
+      ...(report.credits ? { credits: report.credits } : {}),
+    }
   }
   return { ...current, stale: current.updatedAt !== undefined, error: report.error }
 }
@@ -130,7 +152,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
     || !finiteNumber(report.refreshedAt)
   ) return undefined
   const openai = parseOpenAiReport(report.openai)
-  const anthropic = parseProvider(report.anthropic, parseAnthropicWindow)
+  const anthropic = parseAnthropicReport(report.anthropic)
   const copilot = parseProvider(report.copilot, parseCopilotWindow)
   if (!openai || !copilot) return undefined
   const glm = parseGlmReport(report.glm)
@@ -167,6 +189,19 @@ function parseOpenAiReport(value: unknown): OpenAiQuotaReport | undefined {
   if (!provider || provider.ok === false) return provider
   const resets = parseResets(object(value)?.resets)
   return resets ? { ...provider, resets } : provider
+}
+
+function parseAnthropicReport(value: unknown): AnthropicQuotaReport | undefined {
+  const provider = parseProvider(value, parseAnthropicWindow)
+  if (!provider || provider.ok === false) return provider
+  const source = object(value)
+  const resets = parseAnthropicResetsPayload(source?.resets)
+  const credits = parseAnthropicCreditsPayload(source?.credits)
+  return {
+    ...provider,
+    ...(resets ? { resets } : {}),
+    ...(credits ? { credits } : {}),
+  }
 }
 
 function parseGlmReport(value: unknown): GlmQuotaReport | undefined {
@@ -227,11 +262,56 @@ function parseAnthropicWindow(value: unknown): AnthropicQuotaWindow | undefined 
     || typeof window.label !== 'string' || !finiteNumber(window.usedPercent)
   ) return undefined
   const resetsAt = finiteNumber(window.resetsAt) ? window.resetsAt : undefined
+  const allowance = finiteNumber(window.allowancePercentOfWeekly)
+    ? Math.min(100, Math.max(0, window.allowancePercentOfWeekly))
+    : undefined
   return {
     kind: window.kind,
     label: window.label.slice(0, 80),
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
+    ...(allowance === undefined ? {} : { allowancePercentOfWeekly: allowance }),
+  }
+}
+
+/** Validates the banked-reset summary already normalized by the extension. */
+function parseAnthropicResetsPayload(value: unknown): AnthropicQuotaResets | undefined {
+  const resets = object(value)
+  if (
+    resets === undefined || !finiteNumber(resets.availableCount) || !Array.isArray(resets.grants)
+  ) return undefined
+  const grants = resets.grants.map(parseAnthropicGrant)
+  if (grants.some((grant) => grant === undefined)) return undefined
+  const count = Math.max(0, Math.round(resets.availableCount))
+  const nearestExpiry = finiteNumber(resets.nearestExpiry) ? resets.nearestExpiry : undefined
+  return {
+    availableCount: count,
+    ...(nearestExpiry === undefined ? {} : { nearestExpiry }),
+    grants: grants as AnthropicQuotaResetGrant[],
+  }
+}
+
+function parseAnthropicGrant(value: unknown): AnthropicQuotaResetGrant | undefined {
+  const grant = object(value)
+  if (grant === undefined || typeof grant.label !== 'string' || grant.label === '') return undefined
+  const expiresAt = finiteNumber(grant.expiresAt) ? grant.expiresAt : undefined
+  return {
+    label: grant.label.slice(0, 80),
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+  }
+}
+
+/** Validates the usage-credit state already normalized by the extension. */
+function parseAnthropicCreditsPayload(value: unknown): AnthropicQuotaCredits | undefined {
+  const credits = object(value)
+  if (
+    credits === undefined || typeof credits.enabled !== 'boolean' || !finiteNumber(credits.used)
+    || typeof credits.currency !== 'string' || credits.currency === ''
+  ) return undefined
+  return {
+    enabled: credits.enabled,
+    used: Math.max(0, credits.used),
+    currency: credits.currency.slice(0, 8),
   }
 }
 

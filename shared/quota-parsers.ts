@@ -1,4 +1,7 @@
 import type {
+  AnthropicQuotaCredits,
+  AnthropicQuotaResetGrant,
+  AnthropicQuotaResets,
   AnthropicQuotaWindow,
   CopilotQuotaWindow,
   GlmQuotaResets,
@@ -118,11 +121,41 @@ export function parseOpenAiUsage(value: unknown): OpenAiQuotaWindow[] {
     )
 }
 
-/** Extracts only the subscription windows actually returned by Anthropic. */
+/**
+ * Extracts only the subscription windows actually returned by Anthropic. The
+ * generic `limits` array is preferred because it carries model-scoped windows
+ * (e.g. Fable) under stable kinds with their display names; the legacy
+ * per-model keys remain a fallback for responses without it.
+ */
 export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
   const root = object(value)
   if (!root) return []
-  const windows: AnthropicQuotaWindow[] = []
+  const limits = Array.isArray(root.limits) ? root.limits : []
+  const windows = limits.flatMap((entry, index): AnthropicQuotaWindow[] => {
+    const limit = object(entry)
+    const usedPercent = numberField(limit, 'percent')
+    const kind = anthropicLimitKind(limit?.kind)
+    if (!limit || usedPercent === undefined || !kind) return []
+    const scope = object(limit.scope)
+    const model = object(scope?.model)
+    const qualifier = typeof model?.display_name === 'string' && model.display_name.trim() !== ''
+      ? model.display_name.trim()
+      : undefined
+    const label = kind === 'five-hour'
+      ? fiveHourLimitLabel
+      : weeklyLimitLabelFor(qualifier ?? (kind === 'weekly' ? 'all models' : 'scoped models'))
+    const resetsAt = dateValue(limit.resets_at)
+    const allowance = anthropicScopedAllowance(root.weekly_scoped_shares, index)
+    return [{
+      kind,
+      label,
+      usedPercent: clamp(usedPercent),
+      ...(resetsAt ? { resetsAt } : {}),
+      ...(allowance === undefined ? {} : { allowancePercentOfWeekly: clamp(allowance) }),
+    }]
+  })
+  if (windows.length > 0) return windows
+  const legacy: AnthropicQuotaWindow[] = []
   const addWindow = (
     key: string,
     kind: AnthropicQuotaWindow['kind'],
@@ -132,7 +165,7 @@ export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
     const usedPercent = numberField(window, 'utilization')
     if (usedPercent === undefined) return
     const resetsAt = dateValue(window?.resets_at)
-    windows.push({
+    legacy.push({
       kind,
       label,
       usedPercent: clamp(usedPercent),
@@ -143,7 +176,78 @@ export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
   addWindow('seven_day', 'weekly', weeklyLimitLabelFor('all models'))
   addWindow('seven_day_sonnet', 'weekly-model', weeklyLimitLabelFor('Sonnet'))
   addWindow('seven_day_opus', 'weekly-model', weeklyLimitLabelFor('Opus'))
-  return windows
+  return legacy
+}
+
+/** Maps Anthropic's generic limit kinds onto the shared window kinds. */
+function anthropicLimitKind(value: unknown): AnthropicQuotaWindow['kind'] | undefined {
+  if (value === 'session') return 'five-hour'
+  if (value === 'weekly_all') return 'weekly'
+  if (value === 'weekly_scoped') return 'weekly-model'
+  return undefined
+}
+
+/** Reads a scoped window's share of the weekly limit by its `limits` index. */
+function anthropicScopedAllowance(shares: unknown, index: number): number | undefined {
+  if (!Array.isArray(shares)) return undefined
+  for (const entry of shares) {
+    const share = object(entry)
+    if (share && numberField(share, 'limit_index') === index) {
+      return numberField(share, 'allowance_percent_of_weekly')
+    }
+  }
+  return undefined
+}
+
+/**
+ * Reads banked Claude limit-reset grants from the `cedar_ember` reset-credit
+ * object. Grants are display-only; redemption stays on claude.ai.
+ */
+export function parseAnthropicResets(value: unknown): AnthropicQuotaResets | undefined {
+  const root = object(value)
+  if (!root || !Array.isArray(root.grants)) return undefined
+  const grants: AnthropicQuotaResetGrant[] = []
+  for (const entry of root.grants) {
+    const grant = object(entry)
+    if (!grant || numberField(grant, 'resets_left') === 0) continue
+    const rawLabel = typeof grant.label === 'string' ? grant.label.trim() : ''
+    const expiresAt = dateValue(grant.ends_at)
+    grants.push({
+      label: rawLabel === '' ? 'Limit reset' : rawLabel.slice(0, 80),
+      ...(expiresAt ? { expiresAt } : {}),
+    })
+  }
+  if (grants.length === 0) return undefined
+  const nearestExpiry = grants.reduce<number | undefined>(
+    (soonest, grant) =>
+      grant.expiresAt === undefined
+        ? soonest
+        : soonest === undefined
+        ? grant.expiresAt
+        : Math.min(soonest, grant.expiresAt),
+    undefined,
+  )
+  return {
+    availableCount: grants.length,
+    ...(nearestExpiry === undefined ? {} : { nearestExpiry }),
+    grants,
+  }
+}
+
+/** Reads usage-credit spend state; absent when Anthropic omits the spend object. */
+export function parseAnthropicCredits(value: unknown): AnthropicQuotaCredits | undefined {
+  const spend = object(value)
+  const used = object(spend?.used)
+  const amountMinor = numberField(used, 'amount_minor')
+  const currency = typeof used?.currency === 'string' ? used.currency.trim() : ''
+  if (!spend || amountMinor === undefined || currency === '') return undefined
+  const exponent = numberField(used, 'exponent')
+  const scale = exponent === undefined ? 2 : Math.min(6, Math.max(0, Math.round(exponent)))
+  return {
+    enabled: spend.enabled === true,
+    used: amountMinor / 10 ** scale,
+    currency: currency.slice(0, 8),
+  }
 }
 
 /** Extracts monthly quota buckets from GitHub Copilot's opaque quota response. */
