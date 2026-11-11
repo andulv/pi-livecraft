@@ -322,17 +322,30 @@
   font-size: 10px;
   line-height: 1.45;
 }
-/* Qwen sign-in: the message and its action share one block, button bottom-right. */
+/* Qwen sign-in: the message and its action share one block, actions bottom-right. */
 .quota-signin {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
 }
 .quota-signin .quota-error {
   flex: 1 1 auto;
   margin: 0;
+}
+/* Fallback for blocked popups: the login URL stays clickable in the card. */
+.quota-signin-link {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.quota-signin-link:hover {
+  color: var(--accent-hover);
 }
 .quota-empty, .quota-provider-empty {
   color: var(--muted);

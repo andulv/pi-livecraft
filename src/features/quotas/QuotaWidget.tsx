@@ -493,13 +493,18 @@ function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => vo
   /** Restarts when the previous attempt ended or the user abandoned its tab. */
   async function signIn(): Promise<void> {
     setBusy(true)
+    // The tab must open inside the click gesture; popup blockers reject later opens.
+    // No `noopener` here: that flag makes window.open return null, losing the handle.
+    const tab = window.open('', '_blank')
     try {
       const restart = login?.state === 'done' || login?.state === 'failed'
         || login?.state === 'waiting'
       const next = await startQwenLogin(restart)
       setLogin(next)
-      if (next.state === 'waiting') window.open(next.loginUrl, '_blank', 'noopener')
+      if (next.state === 'waiting' && tab) tab.location = next.loginUrl
+      else tab?.close()
     } catch {
+      tab?.close()
       setLogin({ state: 'failed', error: 'The sign-in request failed.' })
     } finally {
       setBusy(false)
@@ -517,6 +522,16 @@ function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => vo
           ? 'Complete the sign-in in the opened browser tab…'
           : failed ?? error}
       </p>
+      {login?.state === 'waiting' && (
+        <a
+          className='quota-signin-link'
+          href={login.loginUrl}
+          rel='noopener'
+          target='_blank'
+        >
+          Open login page
+        </a>
+      )}
       <Tooltip
         label={waiting
           ? 'Start a new sign-in, abandoning the waiting one'
