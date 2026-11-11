@@ -63,7 +63,10 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
 - `viewer-socket.ts` retains the existing binary-frame transport, one outstanding
   frame credit per viewer, bounded ordered input, heartbeat, and acknowledgement
   timeout. It sends the page's `ui` snapshot on attach and on each change, and accepts
-  validated `dialog` answers outside the input queue. Only the selected page streams; inventories do not start screencasts.
+  validated `dialog` answers outside the input queue. Throttled `hover` positions answer
+  with the page's computed CSS cursor there (`BrowserSession.cursorAt`, one `Runtime.evaluate`
+  per query, one query in flight per viewer, latest position wins); malformed hovers are
+  ignored and never close the socket. Only the selected page streams; inventories do not start screencasts.
   Capture counters feed the existing stability monitor without process inspection.
 
 ## HTTP boundary

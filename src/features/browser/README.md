@@ -49,6 +49,10 @@ automatically launched shared browser or browser-process diagnostics panel.
   A page the user opened from the UI starts interactive and focuses its address field
   with the current value selected, so typing a URL and pressing Enter is the whole action.
   Returning to that page repeats this; switching pages starts read-only.
+  While the pointer is over the frame, its page position is reported at most every
+  100 ms in both modes, and the page's CSS cursor there is applied to the frame image,
+  so links and controls feel like a real browser. Leaving the frame or losing the
+  stream resets the cursor.
 - `BrowserPageNotices.tsx` shows browser UI the frames cannot show, from the socket's
   `ui` snapshot: a hint while a native picker is open (its popup is invisible here; the
   keyboard still drives it) and the page's JavaScript dialog with its answer controls.

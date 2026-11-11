@@ -58,6 +58,57 @@ export const pickerProbeExpression = `(() => {
   return ['date', 'datetime-local', 'month', 'time', 'week'].includes(element.type) ? 'date' : null
 })()`
 
+/** CSS cursor keywords the viewer pointer can reproduce. */
+const browserCursorKeywords = new Set([
+  'default',
+  'none',
+  'context-menu',
+  'help',
+  'pointer',
+  'progress',
+  'wait',
+  'cell',
+  'crosshair',
+  'text',
+  'vertical-text',
+  'alias',
+  'copy',
+  'move',
+  'no-drop',
+  'not-allowed',
+  'grab',
+  'grabbing',
+  'all-scroll',
+  'col-resize',
+  'row-resize',
+  'n-resize',
+  'e-resize',
+  's-resize',
+  'w-resize',
+  'ne-resize',
+  'nw-resize',
+  'se-resize',
+  'sw-resize',
+  'ew-resize',
+  'ns-resize',
+  'nesw-resize',
+  'nwse-resize',
+  'zoom-in',
+  'zoom-out',
+])
+
+/**
+ * Narrows a computed CSS `cursor` value to a keyword the viewer can apply: custom
+ * `url(...)` cursors keep only their fallback keyword, and `auto` means `default`.
+ * Pure; unit-tested.
+ */
+export function browserCursorKeyword(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const tail = value.slice(value.lastIndexOf(',') + 1).trim()
+  const keyword = tail === 'auto' ? 'default' : tail
+  return browserCursorKeywords.has(keyword) ? keyword : undefined
+}
+
 /** Maps a validated input event to its CDP command. Pure; unit-tested. */
 export function cdpInputCommand(event: BrowserInputEvent): {
   method: string
@@ -383,6 +434,33 @@ export class BrowserSession {
         if (!this.#disposed)
           this.#setState('crashed', 'Unable to view this tab. Reconnect or select another tab.')
       })
+  }
+
+  /**
+   * Computed CSS cursor at a viewport point, for viewer pointer feedback. Read-only;
+   * cross-origin iframes report their element's own cursor, like any out-of-process frame.
+   */
+  async cursorAt(x: number, y: number): Promise<string | undefined> {
+    const cdp = this.#cdp
+    if (!cdp || this.#disposed || this.#state !== 'live') return undefined
+    try {
+      // `auto` is what plain text computes; the I-beam is the browser's used value there,
+      // so a caret hit on a text node resolves it the same way a local browser would.
+      const evaluated = await cdp.send('Runtime.evaluate', {
+        expression: `(() => {
+          const element = document.elementFromPoint(${x}, ${y}) ?? document.documentElement
+          const cursor = getComputedStyle(element).cursor
+          if (cursor !== 'auto') return cursor
+          if (element.matches('input, textarea')) return 'text'
+          const caret = document.caretRangeFromPoint?.(${x}, ${y})
+          return caret && caret.startContainer.nodeType === 3 ? 'text' : cursor
+        })()`,
+        returnByValue: true,
+      })
+      return browserCursorKeyword(isObject(evaluated.result) ? evaluated.result.value : undefined)
+    } catch {
+      return undefined
+    }
   }
 
   async dispatchInput(event: BrowserInputEvent): Promise<void> {

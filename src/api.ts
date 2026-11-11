@@ -764,7 +764,11 @@ function browserSenderKey(target: BrowserInstanceTarget): string {
 /** Input senders for open browser viewer sockets, keyed per page. */
 const browserSocketSenders = new Map<
   string,
-  { send(event: BrowserInputEvent): void; answerDialog(answer: BrowserDialogAnswer): void }
+  {
+    send(event: BrowserInputEvent): void
+    answerDialog(answer: BrowserDialogAnswer): void
+    hover(x: number, y: number): void
+  }
 >()
 
 /**
@@ -782,6 +786,18 @@ export function answerBrowserDialog(
   answer: BrowserDialogAnswer,
 ): void {
   browserSocketSenders.get(browserSenderKey(target))?.answerDialog(answer)
+}
+
+/**
+ * Reports the viewer pointer's page position so the backend can answer with the page's
+ * cursor there. Throttled by the caller; dropped while the socket is disconnected.
+ */
+export function sendBrowserHover(
+  target: BrowserInstanceTarget,
+  x: number,
+  y: number,
+): void {
+  browserSocketSenders.get(browserSenderKey(target))?.hover(x, y)
 }
 
 export async function stopTerminalSession(target: TerminalInstanceTarget): Promise<void> {
@@ -822,6 +838,8 @@ export interface BrowserEventHandlers {
   onStatus?: (status: BrowserSessionStatus) => void
   /** Browser UI the frames cannot show: a complete snapshot on attach and each change. */
   onUi?: (ui: BrowserPageUi) => void
+  /** The page's CSS cursor at the last reported hover position. */
+  onCursor?: (cursor: string) => void
   onStreamState?: (state: BrowserStreamState) => void
 }
 
@@ -913,6 +931,8 @@ function subscribeBrowserSocket(
         handlers.onUrl?.(value.url)
       } else if (value.type === 'ui' && isObject(value.ui)) {
         handlers.onUi?.(value.ui as unknown as BrowserPageUi)
+      } else if (value.type === 'cursor' && typeof value.cursor === 'string') {
+        handlers.onCursor?.(value.cursor)
       } else if (value.type === 'heartbeat') {
         lastHeartbeatAt = Date.now()
         handlers.onStreamState?.('connected')
@@ -949,6 +969,9 @@ function subscribeBrowserSocket(
     },
     answerDialog(answer: BrowserDialogAnswer): void {
       if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'dialog', answer }))
+    },
+    hover(x: number, y: number): void {
+      if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'hover', x, y }))
     },
   }
   browserSocketSenders.set(key, sender)

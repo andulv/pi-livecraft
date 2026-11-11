@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  browserCursorKeyword,
   cdpInputCommand,
   parseBrowserInputEvent,
 } from '../server/features/browser/browser-session.ts'
+
+test('narrows computed cursor values to viewer keywords', () => {
+  assert.equal(browserCursorKeyword('pointer'), 'pointer')
+  assert.equal(browserCursorKeyword('auto'), 'default')
+  assert.equal(browserCursorKeyword('url("x.cur") 4 4, grab'), 'grab')
+  assert.equal(browserCursorKeyword('url("x.cur") 4 4, auto'), 'default')
+  assert.equal(browserCursorKeyword('url("x.cur") 4 4'), undefined)
+  assert.equal(browserCursorKeyword('sparkle'), undefined)
+  assert.equal(browserCursorKeyword(7), undefined)
+})
 
 test('maps input events to their CDP commands', () => {
   assert.deepEqual(

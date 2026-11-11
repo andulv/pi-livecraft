@@ -38,6 +38,7 @@ export interface ViewerSession {
   releaseViewer(): void
   dispatchInput(event: BrowserInputEvent): Promise<void>
   answerDialog(answer: BrowserDialogAnswer): Promise<void>
+  cursorAt(x: number, y: number): Promise<string | undefined>
 }
 
 export interface ViewerSocketOptions {
@@ -71,6 +72,26 @@ export function attachViewerSocket(
   let ackTimer: ReturnType<typeof setTimeout> | undefined
   let inputQueue: BrowserInputEvent[] = []
   let dispatching = false
+  let cursorRunning = false
+  let cursorPending: { x: number; y: number } | null = null
+
+  // Hover positions are latest-wins: a slow page probe must not queue a cursor trail.
+  const runCursorQuery = (): void => {
+    if (cursorRunning || closed || !cursorPending) return
+    const point = cursorPending
+    cursorPending = null
+    cursorRunning = true
+    void session
+      .cursorAt(point.x, point.y)
+      .then((cursor) => {
+        if (!closed) sendJson({ type: 'cursor', cursor: cursor ?? 'default' })
+      })
+      .catch(() => {})
+      .finally(() => {
+        cursorRunning = false
+        runCursorQuery()
+      })
+  }
 
   const sendJson = (value: unknown): void => {
     if (!closed) socket.send(JSON.stringify(value))
@@ -126,7 +147,13 @@ export function attachViewerSocket(
       return
     }
     if (!value || typeof value !== 'object') return
-    const message = value as { type?: unknown; event?: unknown; answer?: unknown }
+    const message = value as {
+      type?: unknown
+      event?: unknown
+      answer?: unknown
+      x?: unknown
+      y?: unknown
+    }
     if (message.type === 'frameAck') {
       // Only a frame outstanding can be acknowledged; anything else is ignored, which by
       // itself makes duplicate or stale acknowledgements harmless.
@@ -152,6 +179,17 @@ export function attachViewerSocket(
       }
       inputQueue.push(input)
       dispatchInput()
+      return
+    }
+    if (message.type === 'hover') {
+      const { x, y } = message
+      if (
+        typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)
+      ) {
+        return
+      }
+      cursorPending = { x, y }
+      runCursorQuery()
       return
     }
     if (message.type === 'dialog') {

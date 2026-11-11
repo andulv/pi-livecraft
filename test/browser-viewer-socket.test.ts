@@ -41,12 +41,14 @@ function fakeSession(): ViewerSession & {
   emitEvent: (event: BrowserSessionEvent) => void
   input: BrowserInputEvent[]
   answers: BrowserDialogAnswer[]
+  cursors: Array<[number, number]>
   viewers: () => number
   releaseDispatch: () => void
 } {
   const listeners = new Set<(event: BrowserSessionEvent) => void>()
   const input: BrowserInputEvent[] = []
   const answers: BrowserDialogAnswer[] = []
+  const cursors: Array<[number, number]> = []
   const dispatchWaiters: Array<() => void> = []
   let viewers = 0
   const status: BrowserSessionStatus = {
@@ -78,6 +80,10 @@ function fakeSession(): ViewerSession & {
     answerDialog: async (answer) => {
       answers.push(answer)
     },
+    cursorAt: async (x, y) => {
+      cursors.push([x, y])
+      return 'pointer'
+    },
     releaseDispatch: async () => {
       while (dispatchWaiters.length > 0) {
         dispatchWaiters.shift()?.()
@@ -91,6 +97,7 @@ function fakeSession(): ViewerSession & {
     },
     input,
     answers,
+    cursors,
     viewers: () => viewers,
   }
 }
@@ -241,4 +248,22 @@ test('sends page UI snapshots and forwards only valid dialog answers', () => {
   socket.receive({ type: 'dialog', answer: { accept: true } })
   assert.equal(socket.closedWith, 4003)
   assert.equal(session.answers.length, 1)
+})
+
+test('answers hover positions with the page cursor and ignores malformed ones', async () => {
+  const session = fakeSession()
+  const socket = new FakeSocket()
+  attachViewerSocket(socket, session, fastOptions)
+  socket.receive({ type: 'hover', x: 12, y: 34 })
+  socket.receive({ type: 'hover', x: 56, y: 78 })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(session.cursors, [[12, 34], [56, 78]])
+  assert.deepEqual(sentControls(socket).slice(-1), [{ type: 'cursor', cursor: 'pointer' }])
+
+  // Malformed hovers are ignored, not fatal: the viewer keeps its stream.
+  socket.receive({ type: 'hover', x: 'no', y: 34 })
+  socket.receive({ type: 'hover', x: 1 })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(socket.closedWith, undefined)
+  assert.deepEqual(session.cursors, [[12, 34], [56, 78]])
 })

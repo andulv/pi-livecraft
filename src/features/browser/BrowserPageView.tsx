@@ -12,6 +12,7 @@ import {
   answerBrowserDialog,
   navigateBrowser,
   reloadBrowser,
+  sendBrowserHover,
   sendBrowserInput,
   subscribeBrowserEvents,
   type BrowserStreamState,
@@ -31,6 +32,8 @@ import type { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 import { BrowserTabPicker } from './BrowserTabPicker.tsx'
 
 const wheelFlushIntervalMs = 50
+/** Pointer feedback rate: the page cursor rarely changes between moves. */
+const hoverFlushIntervalMs = 100
 
 /** The selected page only. Attaching never changes the agent's viewport or selected tab. */
 export function BrowserPageView(
@@ -74,6 +77,7 @@ export function BrowserPageView(
   const addressEditingRef = useRef(false)
   const currentUrlRef = useRef('')
   const lastMoveSentRef = useRef(0)
+  const lastHoverSentRef = useRef(0)
   const documentVisible = useDocumentVisible()
   const [surfaceVisible, setSurfaceVisible] = useState(false)
 
@@ -121,7 +125,8 @@ export function BrowserPageView(
     setStreamState('connecting')
     setActionError('')
     setUi({ loading: false })
-    return subscribeBrowserEvents(target, {
+    const framedImage = frameImageRef.current
+    const unsubscribe = subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
         lastFrameRef.current = src
         const image = frameImageRef.current
@@ -139,8 +144,17 @@ export function BrowserPageView(
       },
       onStatus: setStatus,
       onUi: setUi,
+      onCursor: (cursor) => {
+        const image = frameImageRef.current
+        if (image) image.style.cursor = cursor
+      },
       onStreamState: setStreamState,
     })
+    return () => {
+      unsubscribe()
+      // A stale page cursor must not survive the stream that reported it.
+      if (framedImage) framedImage.style.cursor = ''
+    }
   }, [documentVisible, surfaceVisible, target, viewRefreshKey])
 
   useEffect(() => {
@@ -267,11 +281,18 @@ export function BrowserPageView(
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLImageElement>): void {
-    if (!browserInteractive) return
+    if (!connected) return
     const now = performance.now()
-    if (now - lastMoveSentRef.current < 32) return
-    lastMoveSentRef.current = now
-    dispatchMouse(event, 'mouseMoved')
+    if (browserInteractive) {
+      if (now - lastMoveSentRef.current < 32) return
+      lastMoveSentRef.current = now
+      dispatchMouse(event, 'mouseMoved')
+    }
+    // Hover feedback also runs read-only: the pointer sits on this page either way.
+    if (now - lastHoverSentRef.current < hoverFlushIntervalMs) return
+    lastHoverSentRef.current = now
+    const { x, y } = pageCoordinates(event)
+    sendBrowserHover(target, x, y)
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLImageElement>): void {
@@ -428,6 +449,10 @@ export function BrowserPageView(
               onContextMenu={(event) => event.preventDefault()}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
+              onPointerLeave={() => {
+                const image = frameImageRef.current
+                if (image) image.style.cursor = ''
+              }}
               onPointerUp={handlePointerUp}
               ref={frameImageRef}
               src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
