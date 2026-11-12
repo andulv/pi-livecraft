@@ -55,6 +55,24 @@ The per-entry wrapper is the `<div data-message-index={index}>` at `Conversation
 Real streaming, measured on the small session over 100 s of live agent traffic: Script 547 ms, RecalcStyle 274 ms across **1,924 recalculations**, Layout 67 ms, paint/raster/composite 1,315 ms — Task 2,203 ms = **2.2% of wall, zero long tasks**. Merely *having* the big session open costs 1,053 ms per 60 s (1.8%), of which 1,027 ms is paint/composite, with no streaming at all.
 
 Extrapolating the small-session streaming cost linearly by DOM size gives ~24% at 119k nodes, consistent with the observed p99 of 37% and worst of 52% once the heavier tool-event rates of real tool-heavy turns are included (the worst logged minute coincided with `git ← git:tool-end` bursting at the 40-per-10 s ceiling and 3 open tabs).
+
+### The new scale fields confirm it in the app's own telemetry
+
+The instrumentation added in `f92b9d7` went live during this investigation, so the same relationship can be read straight out of `client-performance` without any harness. Grouping the first 48 windows that carry `msgs` by history size:
+
+| `msgs` bucket | windows | SSE `events` | `blockedMs` | long tasks | **ms blocked per event** |
+|---|---|---|---|---|---|
+| < 500 | 36 | 70,274 | 60,870 | 284 | **0.87** |
+| 500–1,499 | 5 | 4,161 | 279 | 5 | 0.07 |
+| ≥ 1,500 | 7 | 1,674 | 11,538 | 159 | **6.89** |
+
+The cost of handling one streamed event rises **7.9×** between a short and a long session, which independently reproduces the 10.6× layout scaling measured above. The middle bucket is too small (5 windows, mostly idle) to read.
+
+Provenance, stated plainly: these windows come from 16 page loads in the profiling browser — the only client running the new build at the time — so this is real application code against real session data, but the traffic is this investigation's own, not a week of normal use. The ratio should be re-read from ordinary usage once the build is deployed everywhere; `blockedMs` against `msgs` is now a one-line query.
+
+The backend counters confirm the push side at the same time. Across four consecutive minutes: `sse-events` equals `sse-pi-events` exactly (258–663 per minute), so every SSE frame in this workload is a Pi streaming event and the backend synthesizes none; `sse-broadcast-chars` is 105–283 KB per minute; and `sse-client-writes / sse-events` is exactly 3.0, i.e. three connected tabs. The same windows show `snapshot-delta-bytes` of 562–864 KB per delta, which is large but is a separate concern tracked in [large session snapshots](/plans/investigations/large-snapshots.md).
+
+`hiddenMs` recorded 125,584 ms across those windows and `hiddenInteractions` stayed 0, so the hidden-span accounting works; the background-tab interaction noise that motivated it can only be confirmed once clients that are actually backgrounded run the new build.
 ## Root cause: the history render cap does not hold
 
 `src/features/conversation/Conversation.tsx` mounts older history progressively:
@@ -126,7 +144,21 @@ Both of the geometry-dependent behaviours were measured directly on the 2,570-li
 
 So absolute scroll positioning lands exactly, the height estimate does not drift as entries are rendered, and long-distance scroll-to-message navigation lands within 4 px of the baseline. The `auto` keyword in `contain-intrinsic-size` remembers each element's last rendered size, which is what keeps the estimate stable after the first pass.
 
-Still unverified and needing visual review before shipping: auto-scroll during streaming (`scrollToLiveBottom` reads `scrollHeight` on every `ResizeObserver` fire and every live-message change, so a growing last entry interacts with the estimate), find-in-page, and print/PDF export.
+**Auto-scroll during real streaming was A/B'd live**, because `scrollToLiveBottom` assigns `scrollTop = scrollHeight` on every `ResizeObserver` fire and every live-message change, and under `content-visibility` that height is partly an estimate. A page-side sampler recorded `scrollHeight`, `scrollTop`, and the gap to the bottom at 5 Hz through a real streaming window on each side of the injection:
+
+| | baseline | with `content-visibility` |
+|---|---|---|
+| samples / span | 472 over 94 s | 428 over 85 s |
+| `scrollHeight` range | 167,343 → 169,307 | 91,863 → 93,424 |
+| max gap to bottom | **0 px** | **0 px** |
+| samples unpinned (gap > 8 px) | **0 / 472** | **0 / 428** |
+| backwards `scrollHeight` revisions | 3 | 2 |
+
+The pin holds exactly as well with the mitigation as without it, and the small number of backwards height revisions occurs on both sides, so it is normal estimate settling rather than a `content-visibility` artifact.
+
+One consequence for sizing: average entry height varies far more between sessions than a single constant can express — ~681 px on the 2,570-line session but ~1,279 px on the session used for the streaming A/B. A fixed placeholder therefore cannot make the scrollbar thumb accurate everywhere; it only has to be close enough that the estimate does not drift mid-scroll, which the measurements above show it does not. Prefer `contain-intrinsic-size: auto <len>` and let the remembered per-element size converge.
+
+Still unverified and needing visual review before shipping: find-in-page and print/PDF export. Both are lower risk than they would be with `content-visibility: hidden`, because `auto` keeps skipped subtrees searchable.
 
 ## Negative result: the C7 gate does not open
 
@@ -139,7 +171,7 @@ Still unverified and needing visual review before shipping: auto-scroll during s
 ## Suggestions, in order of cost
 
 1. **Make the cap hold.** Gate the progressive mount on actual scroll intent (mount the next batch when the viewport approaches the top) or drop it and keep the 50-message window with an explicit "load earlier". Restores `d391ad5`'s first-paint win without the steady-state tax. Smallest change, addresses the cause. Add the render-level regression test above.
-2. **Add `content-visibility: auto` to the entry wrapper** (`Conversation.tsx:408-414`) with `contain-intrinsic-size: auto 680px` — the measured average entry height, which reproduces the real `scrollHeight` within 0.4–0.6%. 90%+ reduction, independent of (1), and it also bounds sessions whose history is legitimately mounted. Scroll geometry and scroll-to-message navigation are measured safe above; what still needs eyes is auto-scroll during streaming, find-in-page, and print. This is visual UI work: load the `livecraft-ui` skill and verify in the running app.
+2. **Add `content-visibility: auto` to the entry wrapper** (`Conversation.tsx:408-414`) with `contain-intrinsic-size: auto <len>`. 90%+ reduction, independent of (1), and it also bounds sessions whose history is legitimately mounted. Scroll geometry, scroll-to-message navigation, and auto-scroll pinning during real streaming are all measured safe above; what still needs eyes is find-in-page and print. This is visual UI work: load the `livecraft-ui` skill and verify in the running app.
 3. **Cut per-entry node count.** Collapse tool-call edit/diff bodies by default; 10,642 `tool-call-edit-line` divs plus 11,180 `pre` blocks are the bulk of the DOM, and they are mostly offscreen history nobody is reading.
 4. **Re-measure before any further render refactor.** The instrumentation in `f92b9d7` now reports `events` (Pi's output volume), `msgs`/`tools` (scale), `hiddenMs`, and `hiddenInteractions` per client window, and the backend reports `sse-pi-events`, `sse-events`, `sse-broadcast-chars`, and `sse-client-writes` per minute.
 
@@ -156,11 +188,49 @@ playwright-cli eval "() => { const c = document.querySelector('.conversation-con
   return { entries: c.children.length, firstIdx: f.getAttribute('data-message-index'),
     lastIdx: l.getAttribute('data-message-index'), dom: document.querySelectorAll('*').length,
     scrollHeight: document.querySelector('.conversation').scrollHeight }; }"
-
-# script/style/layout/task split over a fixed interaction script, via CDP
-# (records Performance.getMetrics deltas around 6 viewport resizes + 8 wheel scrolls)
 ```
 
-Compare a 176-line, a 1,240-line, and a 2,570-line session. Then inject the `content-visibility` rule on the same page and re-run without reloading, so caches stay warm. To watch the cap fail, sample `firstIdx` once per second after navigation: it reaches `0` within about two seconds.
+The script/style/layout split comes from CDP `Performance.getMetrics` deltas taken around a fixed interaction script. `playwright-cli run-code` takes an async function of `page`:
+
+```js
+// playwright-cli run-code "<this function>"
+async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const snap = async () => Object.fromEntries(
+    (await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  const a = await snap();
+  for (let i = 0; i < 6; i++) {                       // fixed interaction script
+    await page.setViewportSize({ width: 1600 + (i % 3) * 80, height: 1000 });
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  for (let i = 0; i < 8; i++) {
+    await page.mouse.wheel(0, i % 2 === 0 ? 4000 : -4000);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await new Promise((r) => setTimeout(r, 800));
+  const b = await snap();
+  await cdp.send('Performance.disable'); await cdp.detach();
+  const d = (k) => ((b[k] || 0) - (a[k] || 0)) * 1000;   // metrics are seconds
+  return ['Script ' + d('ScriptDuration').toFixed(0),
+    'RecalcStyle ' + d('RecalcStyleDuration').toFixed(0) + ' n=' + (b.RecalcStyleCount - a.RecalcStyleCount),
+    'Layout ' + d('LayoutDuration').toFixed(0) + ' n=' + (b.LayoutCount - a.LayoutCount),
+    'Task ' + d('TaskDuration').toFixed(0)].join('  ');
+}
+```
+
+A V8 CPU profile of the same window is available from the same session with `Profiler.enable` / `setSamplingInterval` / `start` / `stop`; aggregate self time by summing `timeDeltas` per `samples` entry. Its `(program)` bucket is native rendering work with no JS frame, which is where layout and paint land.
+
+Inject the mitigation without reloading, so caches stay warm and the comparison is same-page:
+
+```js
+// playwright-cli eval
+() => { const s = document.createElement('style');
+  s.textContent = '[data-message-index]{content-visibility:auto;contain-intrinsic-size:auto 680px}';
+  document.head.appendChild(s); return document.querySelectorAll('[data-message-index]').length; }
+```
+
+Compare a 176-line, a 1,240-line, and a 2,570-line session, re-measuring the baseline immediately before each injection. To watch the cap fail, sample `firstIdx` once per second after navigation: it reaches `0` within about two seconds.
 
 Live confirmation without any of this: the `client-performance` app-log entries now carry `msgs` and `tools`, so `blockedMs` can be plotted against history size directly from real usage.
