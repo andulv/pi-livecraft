@@ -1,3 +1,19 @@
+/** Status of one nested call a tool made while it ran, reported by the tool itself. */
+export type ToolCallNestedStatus = 'running' | 'ok' | 'error' | 'cancelled'
+
+/** One nested call a compound tool made, e.g. a codemode script's `tools.*` calls. */
+export interface ToolCallNestedCall {
+  id: string
+  name: string
+  /** Compact JSON of the arguments, already truncated for display by the tool. */
+  args: string
+  status: ToolCallNestedStatus
+  durationMs?: number
+  error?: string
+  /** Cost in USD of a `models.*` call that reported usage. */
+  cost?: number
+}
+
 /** Presentation produced by a tool-call presenter, rendered in the conversation header. */
 export interface ToolCallPresentation {
   headerDetail?: { text: string; title: string; suffix?: string }
@@ -8,6 +24,8 @@ export interface ToolCallPresentation {
   expandedArguments?: readonly { label: string; value: string }[]
   /** Efficiency measurement rendered above the input when the card is expanded. */
   expandedMeasurement?: string
+  /** Nested calls the tool ran, with live status, listed inside the card (codemode scripts). */
+  nestedCalls?: readonly ToolCallNestedCall[]
 }
 
 export type ToolCallPresenter = (

@@ -8,11 +8,14 @@ import { formatDuration } from './message-usage.ts'
 import { OpenFileButton } from './OpenFileButton.tsx'
 import { OpenShubAgentSessionButton } from './OpenShubAgentSessionButton.tsx'
 import {
+  codemodeStatusGlyph,
+  formatCodemodeCost,
   formatToolCallTooltip,
   formatToolData,
   provisionalToolName,
   readContentDisplay,
   shubAgentSessionPath,
+  stripCodemodeScriptHeader,
   toolCallPresentation,
   toolDataLength,
   toolFilePath,
@@ -66,6 +69,9 @@ interface ToolCallCardProps {
   workingDirectory: string
 }
 
+/** Nested-call rows shown before the rest fold behind a button; the newest stay visible. */
+const NESTED_CALLS_VISIBLE = 20
+
 /** Displays the official card whose full result replaces the preview when expanded. */
 export const ToolCallCard = memo(function ToolCallCard({
   animateLiveChanges = false,
@@ -104,6 +110,7 @@ export const ToolCallCard = memo(function ToolCallCard({
   const [partialOutputExpanded, setPartialOutputExpanded] = useState(false)
   const [codeRendered, setCodeRendered] = useState(false)
   const [argsExpanded, setArgsExpanded] = useState(false)
+  const [nestedCallsExpanded, setNestedCallsExpanded] = useState(false)
   const cardRef = useRef<HTMLElement>(null)
   const input = formatToolData(args)
   const inputLength = toolDataLength(args)
@@ -119,12 +126,23 @@ export const ToolCallCard = memo(function ToolCallCard({
     : partialOutput
   const outputLength = output.length
   const durationLabel = durationMs === undefined ? undefined : formatDuration(durationMs)
-  const displayedOutput = output || 'No output.'
+  const displayedOutput = toolName === 'codemode'
+    ? stripCodemodeScriptHeader(output) || 'No output.'
+    : output || 'No output.'
   const presentation = toolCallPresentation(
     { id, name: toolName, args, details: resultDetails ?? partialResultDetails },
     repositoryRoot,
     streamingArguments,
   )
+  const nestedCalls = presentation.nestedCalls ?? []
+  const hiddenNestedCalls = nestedCalls.length > NESTED_CALLS_VISIBLE && !nestedCallsExpanded
+    ? nestedCalls.length - NESTED_CALLS_VISIBLE
+    : 0
+  const shownNestedCalls = hiddenNestedCalls > 0
+    ? nestedCalls.slice(-NESTED_CALLS_VISIBLE)
+    : nestedCalls
+  const nestedCallsTotal = nestedCalls.reduce((sum, call) => sum + (call.cost ?? 0), 0)
+  const nestedCallsCost = nestedCallsTotal > 0 ? nestedCallsTotal : undefined
   const fileIcon = (toolName === 'read' || toolName === 'write' || toolName === 'edit')
       && presentation.headerDetail
     ? resolveFileIcon(presentation.headerDetail.title)
@@ -332,6 +350,62 @@ export const ToolCallCard = memo(function ToolCallCard({
                 <pre>{presentation.expandedInput}</pre>
               </div>
             )}
+          {shownNestedCalls.length > 0 && (
+            <div className='tool-call-calls'>
+              <div className='tool-call-calls-header'>Tool calls</div>
+              <ul className='tool-call-calls-list'>
+                {hiddenNestedCalls > 0 && (
+                  <li>
+                    <button
+                      className='tool-call-calls-more'
+                      onClick={() => setNestedCallsExpanded(true)}
+                      type='button'
+                    >
+                      Show {hiddenNestedCalls} earlier call{hiddenNestedCalls === 1 ? '' : 's'}
+                    </button>
+                  </li>
+                )}
+                {shownNestedCalls.map((call, index) => (
+                  <li
+                    className='tool-call-call'
+                    key={call.id || `${call.name}:${index}`}
+                  >
+                    <div className='tool-call-call-row'>
+                      <span
+                        aria-label={call.status}
+                        className={`tool-call-call-glyph ${call.status}`}
+                        title={call.status}
+                      >
+                        {codemodeStatusGlyph(call.status)}
+                      </span>
+                      <span className='tool-call-call-name'>{call.name}</span>
+                      {call.args && (
+                        <span className='tool-call-call-args' title={call.args}>
+                          {call.args}
+                        </span>
+                      )}
+                      {call.durationMs !== undefined && (
+                        <span className='tool-call-call-duration'>
+                          {formatDuration(call.durationMs)}
+                        </span>
+                      )}
+                      {call.cost !== undefined && (
+                        <span className='tool-call-call-cost'>
+                          {formatCodemodeCost(call.cost)}
+                        </span>
+                      )}
+                    </div>
+                    {call.error && <div className='tool-call-call-error'>{call.error}</div>}
+                  </li>
+                ))}
+              </ul>
+              {nestedCallsCost !== undefined && (
+                <div className='tool-call-calls-total'>
+                  Model calls: {formatCodemodeCost(nestedCallsCost)}
+                </div>
+              )}
+            </div>
+          )}
           {(streaming || interrupted) && (
             <>
               {argsExpanded

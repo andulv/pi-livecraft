@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   formatToolData,
+  provisionalToolName,
+  stripCodemodeScriptHeader,
   stripScripts,
+  toolCallPresentation,
   toolWriteContent,
 } from '../src/features/conversation/tool-presentation.ts'
 import {
@@ -377,4 +380,108 @@ test('strips executable HTML from the inline preview', () => {
     ),
     '<button>Open</button><a>Run</a><img src="image.png">',
   )
+})
+
+test('codemode presentation shows the script and ignores calls without details', () => {
+  const presentation = toolCallPresentation({
+    id: 'call_1',
+    name: 'codemode',
+    args: { code: 'const file = await tools.read({ path: "a.ts" })' },
+  })
+
+  assert.match(presentation.expandedInput ?? '', /tools\.read/)
+  assert.equal(presentation.headerDetail, undefined)
+  assert.equal(presentation.nestedCalls, undefined)
+})
+
+test('codemode presentation lists nested calls from the result details', () => {
+  const presentation = toolCallPresentation({
+    id: 'call_1',
+    name: 'codemode',
+    args: { code: 'script' },
+    details: {
+      calls: [
+        { id: 'call_1/1', name: 'bash', args: '{"command":"ls"}', status: 'ok', durationMs: 510 },
+        {
+          id: 'call_1/2',
+          name: 'models.classify',
+          args: '{"provider":"typesafe"}',
+          status: 'ok',
+          durationMs: 1900,
+          cost: 0.0123,
+        },
+        { id: 'call_1/3', name: 'write', args: '{"path":"/tmp/x"}', status: 'cancelled' },
+      ],
+    },
+  })
+
+  assert.equal(presentation.headerDetail?.text, '3 nested calls · 1 model call')
+  assert.equal(presentation.headerDetail?.title, 'bash, models.classify, write')
+  assert.equal(presentation.headerDetail?.suffix, '$0.01')
+  assert.deepEqual(presentation.nestedCalls?.map((call) => call.name), [
+    'bash',
+    'models.classify',
+    'write',
+  ])
+  assert.equal(presentation.nestedCalls?.[0]?.durationMs, 510)
+  assert.equal(presentation.nestedCalls?.[1]?.cost, 0.0123)
+  assert.equal(presentation.nestedCalls?.[2]?.status, 'cancelled')
+})
+
+test('codemode presentation marks a running snapshot as so far', () => {
+  const presentation = toolCallPresentation({
+    id: 'call_1',
+    name: 'codemode',
+    args: { code: 'script' },
+    details: {
+      calls: [{ id: 'call_1/1', name: 'bash', args: '{"command":"ls"}', status: 'running' }],
+    },
+  })
+
+  assert.equal(presentation.headerDetail?.text, '1 nested call so far')
+  assert.equal(presentation.nestedCalls?.[0]?.status, 'running')
+})
+
+test('codemode presentation ignores invalid arguments and malformed call records', () => {
+  assert.deepEqual(toolCallPresentation({ id: 'call_1', name: 'codemode', args: {} }), {})
+  assert.deepEqual(toolCallPresentation({ id: 'call_1', name: 'codemode', args: null }), {})
+  assert.deepEqual(
+    toolCallPresentation({ id: 'call_1', name: 'codemode', args: { code: 42 } }),
+    {},
+  )
+  assert.deepEqual(
+    toolCallPresentation({
+      id: 'call_1',
+      name: 'codemode',
+      args: { code: 'script' },
+      details: { calls: [{ name: 42, status: 'unknown' }, null] },
+    }),
+    { expandedInput: 'script' },
+  )
+})
+
+test('infers the codemode tool name from complete or partial arguments', () => {
+  assert.equal(provisionalToolName({ code: 'await tools.bash({ command: "ls" })' }), 'codemode')
+})
+
+test('strips the codemode script header from output', () => {
+  assert.equal(
+    stripCodemodeScriptHeader(
+      'Script completed\nWall time 3.8 seconds\nOutput:\n==> text 1/1 <==\nhello',
+    ),
+    '==> text 1/1 <==\nhello',
+  )
+  assert.equal(
+    stripCodemodeScriptHeader(
+      'Script completed\nWall time 2.0 seconds\nOutput:\n\n==> text 1/1 <==\nhi',
+    ),
+    '==> text 1/1 <==\nhi',
+  )
+  assert.equal(
+    stripCodemodeScriptHeader(
+      'Script failed\nWall time 1.2 seconds\nOutput:\npartial\n\nScript error:\nboom',
+    ),
+    'partial\n\nScript error:\nboom',
+  )
+  assert.equal(stripCodemodeScriptHeader('plain output'), 'plain output')
 })

@@ -116,6 +116,7 @@ test('myToolPresentation ignores invalid arguments', () => {
 Every presentation lives in [`src/features/conversation/tool-call-presentations/`](/src/features/conversation/tool-call-presentations/):
 
 - [`bash.ts`](/src/features/conversation/tool-call-presentations/bash.ts) — simplest: a text field + `pendingDetail`
+- [`codemode.ts`](/src/features/conversation/tool-call-presentations/codemode.ts) — script as expanded input plus nested `tools.*` calls listed in the card with live status, and the `ToolCallCard` strips the `Script completed` header from its output
 - [`file.ts`](/src/features/conversation/tool-call-presentations/file.ts) — repo-relative path via `pathFromRepositoryRoot`, shared by `edit` and `write`
 - [`read.ts`](/src/features/conversation/tool-call-presentations/read.ts) — enriches `file.ts` with a line-range suffix
 - [`search.ts`](/src/features/conversation/tool-call-presentations/search.ts) — pattern with optional directory, shared by `find` and `grep`
