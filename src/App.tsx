@@ -79,7 +79,10 @@ import {
 import { Conversation } from './features/conversation/Conversation.tsx'
 import { useConversationRuntime } from './features/conversation/useConversationRuntime.ts'
 import { useClientErrorLog } from './features/diagnostics/useClientErrorLog.ts'
-import { useClientPerformanceLog } from './features/diagnostics/useClientPerformanceLog.ts'
+import {
+  useClientPerformanceLog,
+  type ClientPerformanceScope,
+} from './features/diagnostics/useClientPerformanceLog.ts'
 import { AskUserQuestionDialog, ExtensionDialog } from './features/dialogs/Dialogs.tsx'
 import {
   isAgentSelector,
@@ -642,10 +645,23 @@ function LivecraftProjectApp(
   const deferredMessages = useDeferredValue(snapshot.messages)
   const deferredLiveMessages = useDeferredValue(liveMessages)
   const deferredToolExecutions = useDeferredValue(toolExecutions)
+  /**
+   * Scale and stream state the client performance window is reported against. Mutated in
+   * place so the observers read current values at drain time; `events` is counted by the
+   * manager-event subscription below, outside React's render cycle.
+   */
+  const performanceScope = useRef<ClientPerformanceScope>({
+    streaming: false,
+    events: 0,
+    messages: 0,
+    tools: 0,
+  })
   // Measure client UI responsiveness; the `activity` connection states are not agent streaming.
-  const agentStreaming = activity !== null && activity.kind !== 'connecting'
+  performanceScope.current.streaming = activity !== null && activity.kind !== 'connecting'
     && activity.kind !== 'disconnected' && activity.kind !== 'exited'
-  useClientPerformanceLog(agentStreaming)
+  performanceScope.current.messages = deferredMessages.length + deferredLiveMessages.length
+  performanceScope.current.tools = deferredToolExecutions.length
+  useClientPerformanceLog(performanceScope)
   /** Forks from a prompt; `selectAll` marks the seeded draft so delete's text can be removed in one keystroke. */
   const forkConversationFrom = useCallback(
     async (entryId: string, selectAll: boolean): Promise<boolean> => {
@@ -1165,6 +1181,7 @@ function LivecraftProjectApp(
 
   useEffect(() =>
     subscribeManagerEvents((managerEvent) => {
+      performanceScope.current.events += 1
       if (
         managerEvent.event === 'manager_connected' || managerEvent.event === 'manager_disconnected'
       ) {

@@ -31,6 +31,10 @@ type WorkCounter =
   | 'snapshot-delta'
   | 'snapshot-full-bytes'
   | 'snapshot-delta-bytes'
+  | 'sse-events'
+  | 'sse-pi-events'
+  | 'sse-broadcast-chars'
+  | 'sse-client-writes'
 
 export interface PerformanceSummary {
   windowMs: number

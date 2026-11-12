@@ -1,7 +1,15 @@
 /** Window length for one client performance summary. */
 const windowMs = 60_000
+/** Cap on hidden spans retained per window; a minute rarely hides more than a handful. */
+const maxHiddenSpans = 64
 
-/** Content-free client performance window: main-thread blocking and slow interactions. */
+/**
+ * Content-free client performance window: main-thread blocking and slow interactions, plus
+ * the event volume and rendered scale that make those numbers comparable between windows.
+ * Without the scale, a heavily blocked minute on a 300-message session is indistinguishable
+ * from one on a 5,000-message session; without the event count, Pi's output rate cannot be
+ * separated from our per-event render cost.
+ */
 export interface ClientPerformanceSummary {
   longTasks: number
   blockedMs: number
@@ -10,6 +18,20 @@ export interface ClientPerformanceSummary {
   worstInteractionMs: number
   /** Blocked ms that landed while the agent was streaming — the composer-freeze case. */
   streamingBlockedMs: number
+  /** Manager SSE events delivered to this page in the window: the volume Pi drives at us. */
+  events: number
+  /** Conversation messages rendered when the window closed — the scale denominator. */
+  messages: number
+  /** Live tool executions rendered when the window closed. */
+  tools: number
+  /** Ms the tab spent hidden in the window; rendering is throttled then, so rates need it. */
+  hiddenMs: number
+  /**
+   * Slow interactions that began while the tab was hidden. Their input-to-paint latency
+   * measures the browser's rendering throttle rather than app jank, so they are kept apart
+   * from `slowInteractions` instead of inflating it.
+   */
+  hiddenInteractions: number
 }
 
 /**
@@ -27,6 +49,15 @@ export class ClientPerformanceRecorder {
   #slowInteractions = 0
   #worstInteractionMs = 0
   #streamingBlockedMs = 0
+  #events = 0
+  #messages = 0
+  #tools = 0
+  #hiddenMs = 0
+  #hiddenInteractions = 0
+  /** Closed hidden spans of this window, in the recorder's own time base. */
+  #hiddenSpans: [number, number][] = []
+  /** Start of the still-open hidden span, or undefined while visible. */
+  #hiddenSince: number | undefined
 
   constructor(now: () => number = () => performance.now()) {
     this.#now = now
@@ -41,10 +72,55 @@ export class ClientPerformanceRecorder {
     if (streaming) this.#streamingBlockedMs += durationMs
   }
 
-  /** Records one slow interaction's input-to-paint latency. */
-  recordInteraction(durationMs: number): void {
+  /**
+   * Records one slow interaction's input-to-paint latency. `startedAt` is the entry's start
+   * in the recorder's time base; an interaction that began while hidden is counted apart
+   * because the browser defers its paint, so the latency is not app jank.
+   */
+  recordInteraction(durationMs: number, startedAt: number): void {
+    if (this.#wasHiddenAt(startedAt)) {
+      this.#hiddenInteractions += 1
+      return
+    }
     this.#slowInteractions += 1
     this.#worstInteractionMs = Math.max(this.#worstInteractionMs, durationMs)
+  }
+
+  /** Adds manager SSE events delivered since the previous call. */
+  recordEvents(count: number): void {
+    this.#events += count
+  }
+
+  /** Records the rendered scale; the last call before a drain is the one reported. */
+  recordScope(messages: number, tools: number): void {
+    this.#messages = messages
+    this.#tools = tools
+  }
+
+  /**
+   * Opens or closes a hidden span. Spans both total `hiddenMs` and classify interactions,
+   * so a call that arrives late still attributes the entries it carries correctly.
+   */
+  setHidden(hidden: boolean): void {
+    if (hidden) {
+      this.#hiddenSince ??= this.#now()
+      return
+    }
+    if (this.#hiddenSince !== undefined) this.#closeHiddenSpan(this.#now())
+  }
+
+  #closeHiddenSpan(end: number): void {
+    const start = this.#hiddenSince
+    this.#hiddenSince = undefined
+    if (start === undefined) return
+    this.#hiddenMs += Math.max(0, end - start)
+    if (this.#hiddenSpans.length >= maxHiddenSpans) this.#hiddenSpans.shift()
+    this.#hiddenSpans.push([start, end])
+  }
+
+  #wasHiddenAt(at: number): boolean {
+    if (this.#hiddenSince !== undefined && at >= this.#hiddenSince) return true
+    return this.#hiddenSpans.some(([start, end]) => at >= start && at <= end)
   }
 
   /**
@@ -55,6 +131,12 @@ export class ClientPerformanceRecorder {
   drain(force = false): ClientPerformanceSummary | undefined {
     const now = this.#now()
     if (!force && now - this.#windowStartedAt < windowMs) return undefined
+    // A tab still hidden keeps its span open across the boundary, so the next window still
+    // classifies its deferred interactions as hidden.
+    if (this.#hiddenSince !== undefined) {
+      this.#closeHiddenSpan(now)
+      this.#hiddenSince = now
+    }
     const had = this.#longTasks > 0 || this.#slowInteractions > 0
     const summary: ClientPerformanceSummary = {
       longTasks: this.#longTasks,
@@ -63,6 +145,11 @@ export class ClientPerformanceRecorder {
       slowInteractions: this.#slowInteractions,
       worstInteractionMs: Math.round(this.#worstInteractionMs),
       streamingBlockedMs: Math.round(this.#streamingBlockedMs),
+      events: this.#events,
+      messages: this.#messages,
+      tools: this.#tools,
+      hiddenMs: Math.round(this.#hiddenMs),
+      hiddenInteractions: this.#hiddenInteractions,
     }
     this.#windowStartedAt = now
     this.#longTasks = 0
@@ -71,6 +158,12 @@ export class ClientPerformanceRecorder {
     this.#slowInteractions = 0
     this.#worstInteractionMs = 0
     this.#streamingBlockedMs = 0
+    this.#events = 0
+    this.#messages = 0
+    this.#tools = 0
+    this.#hiddenMs = 0
+    this.#hiddenInteractions = 0
+    this.#hiddenSpans = []
     return had ? summary : undefined
   }
 }
@@ -80,5 +173,7 @@ export function formatClientPerformance(summary: ClientPerformanceSummary): stri
   return `longTasks=${summary.longTasks}; blockedMs=${summary.blockedMs}; `
     + `maxTaskMs=${summary.maxTaskMs}; slowInteractions=${summary.slowInteractions}; `
     + `worstInteractionMs=${summary.worstInteractionMs}; `
-    + `streamingBlockedMs=${summary.streamingBlockedMs}`
+    + `streamingBlockedMs=${summary.streamingBlockedMs}; events=${summary.events}; `
+    + `msgs=${summary.messages}; tools=${summary.tools}; hiddenMs=${summary.hiddenMs}; `
+    + `hiddenInteractions=${summary.hiddenInteractions}`
 }

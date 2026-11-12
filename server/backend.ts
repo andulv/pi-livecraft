@@ -172,6 +172,7 @@ manager.on('event', (event: ManagerEvent) => {
     liveSessionEvents.delete(event.sessionId)
   }
   if (event.event === 'pi' && isObject(event.data)) {
+    performanceRecorder.count('sse-pi-events')
     logProviderFailure(event.sessionId, event.data)
     const sequence = ++piEventSequence
     const live = liveSessionEvents.get(event.sessionId) ?? new LiveSessionEvents()
@@ -1411,8 +1412,16 @@ async function serveStatic(
   else createReadStream(filePath).pipe(response)
 }
 
+/**
+ * Pushes one event to every SSE client. Serialization happens once per event, but the write
+ * is per client, so the counters separate the volume Pi drives at us (`sse-events`,
+ * `sse-pi-events`) from the fan-out cost of serving N open tabs (`sse-client-writes`).
+ */
 function broadcast(event: unknown): void {
   const frame = `data: ${JSON.stringify(event)}\n\n`
+  performanceRecorder.count('sse-events')
+  performanceRecorder.count('sse-broadcast-chars', frame.length)
+  performanceRecorder.count('sse-client-writes', eventClients.size)
   for (const client of eventClients) client.write(frame)
 }
 

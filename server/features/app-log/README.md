@@ -43,10 +43,17 @@ it arrives late rather than not at all. Every client message begins with a rando
 `view=<8 hex digits>` token to correlate reports across open tabs without identifying a project,
 workspace, or Pi session. `client-performance` is the browser counterpart of the backend
 `performance-summary`: once per active minute (and on tab hide) it reports main-thread jank
-measured by the browser's own `PerformanceObserver` —
-`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>` —
+measured by the browser's own `PerformanceObserver`, together with the scale and event volume
+that make the jank interpretable —
+`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>; events=<manager SSE events delivered>; msgs=<conversation messages rendered>; tools=<live tool executions rendered>; hiddenMs=<ms the tab was hidden>; hiddenInteractions=<slow interactions that began while hidden>` —
 so UI freezes (for example composer typing lag during streaming) are visible without any
-payload or identifier. Idle minutes with no jank produce nothing. Manager-stream drops and recoveries include browser visibility, EventSource `readyState`
+payload or identifier. `blockedMs` against `events` separates the volume Pi streams from our
+per-event render cost, and `msgs`/`tools` are the denominator that lets one blocked minute be
+compared with another window or with a measured baseline. Rendering is throttled while a tab
+is hidden, so an interaction that began hidden counts as `hiddenInteractions` and is excluded
+from `slowInteractions`; its input-to-paint latency reflects the browser, not the app. Idle
+minutes with no jank produce nothing, and a window whose only interactions were hidden stays
+silent. Manager-stream drops and recoveries include browser visibility, EventSource `readyState`
 (`connecting`, `open`, or `closed`), and time since the last valid SSE frame. That interval can also mean an idle stream; it is not proof
 of a broken connection. The recovery duration uses wall-clock time, so laptop suspension counts.
 Repeated EventSource retry errors during the same outage stay silent.
