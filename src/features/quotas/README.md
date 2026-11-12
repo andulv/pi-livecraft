@@ -6,7 +6,7 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 
 - OpenAI Codex five-hour and seven-day windows, with used percentage, elapsed-period progress, and reset time;
 - Anthropic Claude Pro five-hour, weekly all-model, and model-specific weekly windows with the share of the weekly limit Anthropic states each may consume, read from the OAuth usage service's generic limits array (legacy per-model keys remain a fallback) through Pi's Anthropic OAuth connection;
-- banked Claude limit resets — count and each grant's expiry — shown display-only when Anthropic returns grants to OAuth clients; redemption stays on claude.ai, and the row stays absent when Anthropic withholds grants from this surface;
+- banked Claude limit resets — count and each grant's label and expiry — shown display-only for the grants Anthropic's eligibility gate returns, excluding exhausted ones; redemption stays on claude.ai;
 - Claude usage-credit spend state: whether credits are enabled and how much has been used;
 - banked OpenAI resets — how many are available, when the soonest expires, and a confirmed "Use reset" action that redeems one through the extension's `/livecraft-quotas-reset` command (irreversible; requires an open session);
 - Z.AI reset cards per quota window when ZCode is signed in on this machine — count, soonest expiry, and a confirmed "Use reset" action routed through the same command (irreversible; requires an open session);

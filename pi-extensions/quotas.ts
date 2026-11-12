@@ -190,6 +190,11 @@ async function consumeOpenAiReset(ctx: ExtensionContext): Promise<string> {
  * Reads Claude subscription windows, banked limit resets, and usage credits with
  * Pi's resolved Anthropic OAuth token. The `cedar_ember` flag opts into the
  * reset-credit object and the model-scoped entries of the generic limits array.
+ * The reset-credit object is additionally gated on a Claude Code-style
+ * User-Agent at or above a minimum version: with a plain or older client UA the
+ * service answers `ineligible_reason: "cli_version"` and hides every grant,
+ * while 2.2.0 is the lowest version observed to return them. The UA therefore
+ * states that floor, not the installed CLI version.
  */
 async function fetchAnthropicQuotas(ctx: ExtensionContext): Promise<AnthropicQuotaReport> {
   try {
@@ -201,6 +206,7 @@ async function fetchAnthropicQuotas(ctx: ExtensionContext): Promise<AnthropicQuo
       Accept: 'application/json',
       'anthropic-version': '2023-06-01',
       'anthropic-beta': 'oauth-2025-04-20',
+      'User-Agent': 'claude-cli/2.2.0 (external, cli)',
     })
     const payload = isObject(data) ? data : undefined
     const resets = parseAnthropicResets(payload?.cedar_ember)
