@@ -113,7 +113,20 @@ Injecting `content-visibility: auto` with a placeholder size on the entry wrappe
 
 A 2,570-line session becomes cheaper than a 176-line one was before. The same-page baseline was re-measured immediately before each injection, so the comparison is not confounded by warm caches.
 
-**Caveat that must be designed around:** with a 240 px placeholder the estimated `scrollHeight` was 296,788 px against a real 834,994 px — the average entry is ~681 px, so the estimate is 2.8× low. `contain-intrinsic-size` must be tuned to the measured average (the `auto` keyword converges per element once rendered, but the first pass and the scrollbar would jump). Auto-scroll (`scrollToLiveBottom` reads `scrollHeight` on every `ResizeObserver` fire and every live-message change) and scroll-to-message navigation both depend on that geometry and need visual verification.
+**Placeholder sizing must be tuned, but the scroll risk is smaller than expected.** With a 240 px placeholder the estimated `scrollHeight` was 294,348 px against a real 834,994 px — the average entry is ~681 px, so the estimate is 2.8× low and the scrollbar thumb would be visibly wrong. With `contain-intrinsic-size: auto 680px` the estimate is 829,841–831,768 px, within **0.4–0.6%** of the real height.
+
+Both of the geometry-dependent behaviours were measured directly on the 2,570-line session, baseline versus both placeholder sizes:
+
+| Check | baseline | cv 240 px | cv 680 px |
+|---|---|---|---|
+| `scrollHeight` drift while walking the document in 12 steps | 0.0% | −0.0% | 0.0% |
+| max deviation of achieved from requested `scrollTop` | 0 px | **0 px** | **0 px** |
+| `scrollIntoView({block:'center'})` from the top to entry 490 of 1,226 — target `top` | 407 px | 403 px | 403 px |
+| …target fully visible, and `scrollHeight` drift | yes, 0.00% | yes, −0.01% | yes, 0.00% |
+
+So absolute scroll positioning lands exactly, the height estimate does not drift as entries are rendered, and long-distance scroll-to-message navigation lands within 4 px of the baseline. The `auto` keyword in `contain-intrinsic-size` remembers each element's last rendered size, which is what keeps the estimate stable after the first pass.
+
+Still unverified and needing visual review before shipping: auto-scroll during streaming (`scrollToLiveBottom` reads `scrollHeight` on every `ResizeObserver` fire and every live-message change, so a growing last entry interacts with the estimate), find-in-page, and print/PDF export.
 
 ## Negative result: the C7 gate does not open
 
@@ -126,7 +139,7 @@ A 2,570-line session becomes cheaper than a 176-line one was before. The same-pa
 ## Suggestions, in order of cost
 
 1. **Make the cap hold.** Gate the progressive mount on actual scroll intent (mount the next batch when the viewport approaches the top) or drop it and keep the 50-message window with an explicit "load earlier". Restores `d391ad5`'s first-paint win without the steady-state tax. Smallest change, addresses the cause. Add the render-level regression test above.
-2. **Add `content-visibility: auto` to the entry wrapper** (`Conversation.tsx:408-414`) with `contain-intrinsic-size` tuned to the measured ~680 px average. 90%+ reduction, independent of (1), and it also bounds sessions whose history is legitimately mounted. This is visual UI work: load the `livecraft-ui` skill and verify auto-scroll, scroll-to-message navigation, scrollbar stability, and find-in-page in the running app.
+2. **Add `content-visibility: auto` to the entry wrapper** (`Conversation.tsx:408-414`) with `contain-intrinsic-size: auto 680px` — the measured average entry height, which reproduces the real `scrollHeight` within 0.4–0.6%. 90%+ reduction, independent of (1), and it also bounds sessions whose history is legitimately mounted. Scroll geometry and scroll-to-message navigation are measured safe above; what still needs eyes is auto-scroll during streaming, find-in-page, and print. This is visual UI work: load the `livecraft-ui` skill and verify in the running app.
 3. **Cut per-entry node count.** Collapse tool-call edit/diff bodies by default; 10,642 `tool-call-edit-line` divs plus 11,180 `pre` blocks are the bulk of the DOM, and they are mostly offscreen history nobody is reading.
 4. **Re-measure before any further render refactor.** The instrumentation in `f92b9d7` now reports `events` (Pi's output volume), `msgs`/`tools` (scale), `hiddenMs`, and `hiddenInteractions` per client window, and the backend reports `sse-pi-events`, `sse-events`, `sse-broadcast-chars`, and `sse-client-writes` per minute.
 
