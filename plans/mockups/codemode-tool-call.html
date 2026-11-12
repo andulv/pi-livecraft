@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Codemode tool call — suggested presentation (pi-livecraft)</title>
+    <style>
+    /* ============================================================
+       Tokens — copied from src/styles/base.css (pi-livecraft).
+       Light is the :root default; [data-theme="dark"] overrides it.
+       ============================================================ */
+    :root {
+      --canvas: #fafafc;
+      --surface: #ffffff;
+      --ink: #1d2924;
+      --text: #1d2924;
+      --accent: #23776d;
+      --secondary: #6851a4;
+      --success: #28734b;
+      --warning: #b8860b;
+      --danger: #a13f37;
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 12%, var(--canvas));
+      --panel-line: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --success-soft: color-mix(in srgb, var(--success) 13%, var(--surface));
+      --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+    }
+    html[data-theme="dark"] {
+      --canvas: #171c1a;
+      --surface: #1e2422;
+      --ink: #dde3e0;
+      --text: #dde3e0;
+      --accent: #4fb9ab;
+      --secondary: #9d91d4;
+      --success: #59ba7c;
+      --warning: #d6aa45;
+      --danger: #e26e63;
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 16%, var(--canvas));
+      --panel-line: color-mix(in srgb, var(--ink) 6%, var(--canvas));
+      --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+      --success-soft: color-mix(in srgb, var(--success) 16%, var(--surface));
+      --danger-soft: color-mix(in srgb, var(--danger) 14%, var(--surface));
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 28px 18px 80px;
+      background: var(--canvas);
+      color: var(--text);
+      font: 13.5px/1.55 ui-sans-serif, system-ui, sans-serif;
+      transition: background 180ms ease, color 180ms ease;
+    }
+    .page {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .page-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .page-head h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .theme-toggle {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      font: 12px/1 ui-sans-serif, system-ui, sans-serif;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    .theme-toggle:hover {
+      border-color: var(--accent);
+    }
+    .theme-toggle:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .intro {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 12.5px;
+      max-width: 640px;
+    }
+    .section-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 30px 0 10px;
+      color: var(--subtle);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .section-label::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--panel-line);
+    }
+    .section-label code {
+      color: var(--accent);
+      text-transform: none;
+    }
+
+    /* Captured from messages.css — only enough to frame the mockup. */
+    .message-user {
+      max-width: 640px;
+      margin: 0 0 18px 2px;
+      padding: 10px 13px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--panel-line);
+      font: 13px/1.6 ui-sans-serif, system-ui, sans-serif;
+      color: var(--ink);
+    }
+
+    /* ============================================================
+       .tool-call — copied verbatim from src/features/conversation/tool-call.css
+       (a few preview surfaces left out; they are not part of this design).
+       ============================================================ */
+    .tool-call {
+      position: relative;
+      max-width: 760px;
+      margin: 0 2px 18px;
+      overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--accent) 3%, var(--surface));
+      color: color-mix(in srgb, var(--accent) 40%, var(--ink));
+      font: 12px/1.5 ui-monospace, monospace;
+    }
+    .tool-call.error {
+      border-color: color-mix(in srgb, var(--danger) 25%, var(--line));
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .tool-call.interrupted {
+      border-color: color-mix(in srgb, var(--warning) 40%, var(--line));
+      background: color-mix(in srgb, var(--warning) 5%, var(--surface));
+      color: var(--warning);
+    }
+    .tool-call-heading {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-width: 0;
+      border: 0;
+      padding: 8px 10px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+    .tool-call-heading > span:first-child {
+      color: var(--accent);
+      font-size: 14px;
+    }
+    .tool-call-heading strong {
+      color: var(--accent);
+    }
+    .tool-call-command {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      color: inherit;
+      font: 11px ui-monospace, monospace;
+    }
+    .tool-call-command > code {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tool-call-suffix {
+      flex: 0 0 auto;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      color: var(--accent);
+      padding: 1px 6px;
+      font: 10.5px ui-monospace, monospace;
+    }
+    .tool-call-heading small {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      gap: 5px;
+      margin-left: auto;
+      color: currentColor;
+      font: 10px ui-monospace, monospace;
+      white-space: nowrap;
+    }
+    .spinner {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 900ms linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* Hover actions (icon-only copy buttons), revealed on hover/focus. */
+    .tool-call-actions {
+      position: absolute;
+      top: 7px;
+      right: 9px;
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease;
+      z-index: 2;
+    }
+    .tool-call:hover .tool-call-actions,
+    .tool-call:focus-within .tool-call-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .action-btn {
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--subtle);
+      font: 12px/1 ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .action-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .action-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .tool-call-body {
+      padding: 0 10px 10px;
+    }
+
+    /* --- Script input (existing .tool-call-input, label renamed “Script”) --- */
+    .tool-call-input {
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--surface) 92%, var(--canvas));
+    }
+    .tool-call-input strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .tool-call-input pre {
+      margin: 0;
+      font: 12px/1.5 ui-monospace, monospace;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .tool-call-input .lines-more {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font: 10px/1.5 ui-sans-serif, system-ui, sans-serif;
+    }
+
+    /* Script highlighting — quiet tinting consistent with the code surface. */
+    .tok-c {
+      color: var(--subtle);
+      font-style: italic;
+    }
+    .tok-k {
+      color: var(--accent);
+    }
+    .tok-s {
+      color: var(--secondary);
+    }
+    .tok-n {
+      color: var(--warning);
+    }
+
+    /* ============================================================
+       NEW — nested call list, suggested surface “.tool-call-calls”.
+       Shows the calls a codemode script made, inside the same card.
+       ============================================================ */
+    .tool-call-calls {
+      margin: 0 0 8px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--surface) 98%, var(--canvas));
+    }
+    .tool-call-calls-header {
+      padding: 7px 10px 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .tool-call-calls-list {
+      list-style: none;
+      margin: 0;
+      padding: 0 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .tool-call-call {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      font: 11px/1.5 ui-monospace, monospace;
+    }
+    .tool-call-call-glyph {
+      flex: 0 0 auto;
+      width: 13px;
+      text-align: center;
+      font-weight: 700;
+    }
+    .tool-call-call-glyph.running {
+      color: var(--warning);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    .tool-call-call-glyph.ok {
+      color: var(--success);
+    }
+    .tool-call-call-glyph.error {
+      color: var(--danger);
+    }
+    .tool-call-call-glyph.cancelled {
+      color: var(--subtle);
+    }
+    @keyframes pulse {
+      50% {
+        opacity: 0.4;
+      }
+    }
+    .tool-call-call-name {
+      flex: 0 0 auto;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .tool-call-call-args {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .tool-call-call-duration,
+    .tool-call-call-cost {
+      flex: 0 0 auto;
+      color: var(--subtle);
+      font-variant-numeric: tabular-nums;
+    }
+    .tool-call-call-cost {
+      margin-left: 2px;
+    }
+    .tool-call-call-error {
+      margin-top: 1px;
+      padding-left: 19px;
+      color: var(--danger);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 11px/1.5 ui-monospace, monospace;
+    }
+    .tool-call-calls-more {
+      align-self: flex-start;
+      margin: 1px 0 2px 19px;
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--accent);
+      font: 10.5px/1.5 ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .tool-call-calls-more:hover {
+      text-decoration: underline;
+    }
+    .tool-call-calls-more:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+    .tool-call-calls-total {
+      border-top: 1px solid var(--panel-line);
+      padding: 6px 10px 7px;
+      color: var(--subtle);
+      font: 11px/1.5 ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* --- Result output (existing .tool-call-content; header already stripped) --- */
+    .tool-call-content {
+      border-top: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
+      background: color-mix(
+        in srgb,
+        var(--accent) 2%,
+        color-mix(in srgb, var(--surface) 97%, var(--canvas))
+      );
+    }
+    .tool-call-content > pre {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      padding: 9px 10px 4px;
+      color: inherit;
+      font: 11px/1.5 ui-monospace, monospace;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .tool-call-full-output {
+      padding: 0 10px 9px;
+      color: var(--muted);
+      font: 10px/1.5 ui-sans-serif, system-ui, sans-serif;
+    }
+    .tool-call-empty {
+      padding: 9px 10px;
+      color: var(--muted);
+      font: 11px/1.5 ui-sans-serif, system-ui, sans-serif;
+    }
+
+    /* “Today” reference card — dimmed so the proposal reads as the focus. */
+    .before {
+      border-color: var(--line);
+      background: var(--surface);
+      opacity: 0.85;
+    }
+    .before .tool-call-heading strong {
+      color: var(--ink);
+    }
+    .before .tool-call-heading > span:first-child {
+      color: var(--subtle);
+    }
+
+    @media (max-width: 480px) {
+      .tool-call-heading {
+        flex-wrap: wrap;
+      }
+      .tool-call-call-args {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="page-head">
+        <h1>codemode tool call — suggested presentation</h1>
+        <button class="theme-toggle" id="theme-toggle" type="button">
+          Toggle theme
+        </button>
+      </div>
+      <p class="intro">
+        One card, like the official TUI and <code>agegr/pi-web</code> renderers:
+        the script as the input, the calls the script made as live status rows
+        <em>inside</em> the card (never a separate card — they never reach the
+        model as tool calls), the model-call cost, and the script output with
+        its “Script completed / Wall time / Output:” header stripped. Data
+        source is Pi's existing <code>details.calls</code> (<code
+        >CodemodeToolDetails</code>), which pi-livecraft already receives but
+        currently ignores.
+      </p>
+
+      <div class="section-label">
+        While running · live <code>details.calls</code> snapshots
+      </div>
+
+      <article class="tool-call">
+        <button class="tool-call-heading" type="button" aria-expanded="true">
+          <span aria-hidden="true">⌘</span>
+          <span><strong>codemode</strong></span>
+          <span class="tool-call-command">
+            <code aria-label="Summary: 2 calls so far · bash, read"
+            >2 calls so far · bash, read</code>
+          </span>
+          <small class="summary">
+            <span aria-hidden="true">↘ 214 car.</span>
+            <span>In progress…</span>
+            <span
+              class="spinner"
+              role="status"
+              aria-label="Tool in progress"
+            ></span>
+          </small>
+        </button>
+        <div class="tool-call-actions" aria-label="Actions">
+          <button class="action-btn" title="Copy tool input" type="button">
+            ↘
+          </button>
+        </div>
+        <div class="tool-call-body">
+          <div class="tool-call-input">
+            <strong>Script</strong>
+            <pre><code><span class="tok-c">// Running — expanded input shows the script immediately, no click needed.</span>
+<span class="tok-k">const</span> paths = [<span class="tok-s">"src/features/conversation/ToolCallCard.tsx"</span>];
+<span class="tok-k">const</span> reads = <span class="tok-k">await</span> Promise.all(paths.map(<span class="tok-k">async</span> (path) =&gt; {
+  <span class="tok-k">const</span> file = <span class="tok-k">await</span> tools.read({ path, limit: <span class="tok-n">40</span> });
+  <span class="tok-k">const</span> count = <span class="tok-k">await</span> tools.bash({ command: <span class="tok-s">`rg -c "tool-call" ${path}`</span> });
+  <span class="tok-k">return</span> { path, lines: file.split(<span class="tok-s">"\n"</span>).length, matches: count.output.trim() };
+}));
+<span class="tok-k">return</span> reads;</code></pre>
+          </div>
+
+          <div class="tool-call-calls">
+            <div class="tool-call-calls-header">Tool calls</div>
+            <ul class="tool-call-calls-list">
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph ok" aria-label="ok">✓</span>
+                <span class="tool-call-call-name">read</span>
+                <span class="tool-call-call-args"
+                >{"path":"src/features/conversation/ToolCallCard.tsx","limit":40}</span>
+                <span class="tool-call-call-duration">120ms</span>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph running" aria-label="running"
+                >…</span>
+                <span class="tool-call-call-name">bash</span>
+                <span class="tool-call-call-args"
+                >{"command":"rg -c \"tool-call\"
+                  src/features/conversation/ToolCallCard.tsx"}</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="tool-call-content">
+            <pre>…running…</pre>
+          </div>
+        </div>
+      </article>
+
+      <div class="section-label">
+        Settled · final <code>details.calls</code> + stripped output
+      </div>
+
+      <article class="tool-call">
+        <button class="tool-call-heading" type="button" aria-expanded="true">
+          <span aria-hidden="true">⌘</span>
+          <span><strong>codemode</strong></span>
+          <span class="tool-call-command">
+            <code aria-label="Summary: 6 nested calls · 1 model call · $0.03"
+            >6 nested calls · 1 model call · $0.03</code>
+          </span>
+          <span class="tool-call-suffix" aria-label="Cost of model calls"
+          >$0.03</span>
+          <small
+            class="summary"
+            aria-label="Input: 1.3k characters. Output: 96 characters. Duration: 3.8s."
+          >
+            <span aria-hidden="true"
+            >↘ 1.3k car. · ↗ 96 car. · ⏱ 3.8s</span>
+          </small>
+        </button>
+        <div class="tool-call-actions" aria-label="Actions">
+          <button class="action-btn" title="Copy tool input" type="button">
+            ↘
+          </button>
+          <button class="action-btn" title="Copy tool output" type="button">
+            ↗
+          </button>
+        </div>
+        <div class="tool-call-body">
+          <div class="tool-call-input">
+            <strong>Script</strong>
+            <pre><code><span class="tok-c">// @options: {"max_output_tokens": 2000, "timeout_ms": 60000}</span>
+<span class="tok-k">const</span> paths = [<span class="tok-s">"src/features/conversation/ToolCallCard.tsx"</span>, <span class="tok-s">"src/features/conversation/tool-call.css"</span>];
+<span class="tok-k">const</span> reads = <span class="tok-k">await</span> Promise.all(paths.map(<span class="tok-k">async</span> (path) =&gt; {
+  <span class="tok-k">const</span> file = <span class="tok-k">await</span> tools.read({ path, limit: <span class="tok-n">40</span> });
+  <span class="tok-k">const</span> count = <span class="tok-k">await</span> tools.bash({ command: <span class="tok-s">`rg -c "tool-call" ${path}`</span> });
+  <span class="tok-k">return</span> { path, lines: file.split(<span class="tok-s">"\n"</span>).length, matches: count.output.trim() };
+}));</code></pre>
+            <span class="lines-more"
+            >… (6 more lines — click to expand to the full script)</span>
+          </div>
+
+          <div class="tool-call-calls">
+            <div class="tool-call-calls-header">Tool calls</div>
+            <ul class="tool-call-calls-list">
+              <li>
+                <button class="tool-call-calls-more" type="button">
+                  Show 3 earlier calls
+                </button>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph ok" aria-label="ok">✓</span>
+                <span class="tool-call-call-name">read</span>
+                <span class="tool-call-call-args"
+                >{"path":"src/features/conversation/ToolCallCard.tsx","limit":40}</span>
+                <span class="tool-call-call-duration">120ms</span>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph ok" aria-label="ok">✓</span>
+                <span class="tool-call-call-name">bash</span>
+                <span class="tool-call-call-args"
+                >{"command":"rg -c \"tool-call\"
+                  src/features/conversation/ToolCallCard.tsx"}</span>
+                <span class="tool-call-call-duration">640ms</span>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph error" aria-label="error"
+                >✗</span>
+                <span class="tool-call-call-name">bash</span>
+                <span class="tool-call-call-args"
+                >{"command":"rg -c \"tool-call\" tools/ --type ts"}</span>
+                <span class="tool-call-call-duration">310ms</span>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph ok" aria-label="ok">✓</span>
+                <span class="tool-call-call-name">grep</span>
+                <span class="tool-call-call-args"
+                >{"pattern":"codemode","glob":"*.ts"}</span>
+                <span class="tool-call-call-duration">95ms</span>
+              </li>
+              <li class="tool-call-call">
+                <span class="tool-call-call-glyph ok" aria-label="ok">✓</span>
+                <span class="tool-call-call-name">models.classify</span>
+                <span class="tool-call-call-args"
+                >{"provider":"typesafe","id":"jev-latest","questions":{"urgency":…}}</span>
+                <span class="tool-call-call-duration">1.9s</span>
+                <span class="tool-call-call-cost">$0.03</span>
+              </li>
+              <li class="tool-call-call">
+                <span
+                  class="tool-call-call-glyph cancelled"
+                  aria-label="cancelled"
+                >⊘</span>
+                <span class="tool-call-call-name">write</span>
+                <span class="tool-call-call-args"
+                >{"path":"/tmp/summary.json"}</span>
+              </li>
+            </ul>
+            <div class="tool-call-calls-total">Model calls: $0.03</div>
+          </div>
+
+          <div class="tool-call-content">
+            <pre><code>==&gt; text 1/2 &lt;==
+[
+  { "file": "src/features/conversation/ToolCallCard.tsx", "matches": 6 },
+  { "file": "src/features/conversation/tool-call.css", "matches": 14 }
+]
+==&gt; text 2/2 &lt;==
+classify → { sentiment: "positive", urgency: "no reply needed" }
+&lt;console_output&gt;
+4 tool calls completed in 3.8s · 1 model call
+&lt;/console_output&gt;</code></pre>
+          </div>
+          <div class="tool-call-full-output">
+            Full output: /tmp/pi-codemode-MgxP7R.txt
+          </div>
+        </div>
+      </article>
+
+      <div class="section-label">
+        For reference · what the same call shows today
+      </div>
+
+      <article class="tool-call before">
+        <button class="tool-call-heading" type="button" aria-expanded="false">
+          <span aria-hidden="true">⌘</span>
+          <span><strong>codemode</strong></span>
+          <small
+            class="summary"
+            aria-label="Input: 1.3k characters. Output: 96 characters."
+          >
+            <span aria-hidden="true">↘ 1.3k car. · ↗ 96 car.</span>
+          </small>
+        </button>
+        <div class="tool-call-actions" aria-label="Actions">
+          <button class="action-btn" title="Copy tool input" type="button">
+            ↘
+          </button>
+          <button class="action-btn" title="Copy tool output" type="button">
+            ↗
+          </button>
+        </div>
+        <div class="tool-call-body">
+          <div class="tool-call-content">
+            <pre><code>Script completed
+Wall time 3.8 seconds
+Output:
+==&gt; text 1/2 &lt;==
+[
+  { "file": "src/features/conversation/ToolCallCard.tsx", "matches": 6 },
+  { "file": "src/features/conversation/tool-call.css", "matches": 14 }</code></pre>
+            <span class="tool-call-full-output"
+            >4-line preview: “Script completed / Wall time…”, nested calls
+              invisible, script not shown while running.</span>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <script>
+    const toggle = document.getElementById('theme-toggle')
+    toggle.addEventListener('click', () => {
+      const root = document.documentElement
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
+      root.dataset.theme = next
+      toggle.textContent = next === 'dark'
+        ? 'Toggle theme (dark)'
+        : 'Toggle theme (light)'
+    })
+    if (
+      window.matchMedia
+      && window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      document.documentElement.dataset.theme = 'dark'
+      toggle.textContent = 'Toggle theme (dark)'
+    }
+    </script>
+  </body>
+</html>
