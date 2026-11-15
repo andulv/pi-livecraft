@@ -456,7 +456,8 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === 'POST' && url.pathname === '/api/quotas/qwen/login') {
     const body = await readJsonBody(request)
     // `reset` abandons a run still waiting on the browser and starts a fresh one.
-    sendJson(response, 200, qwenLogin.start(body.reset === true))
+    // The service resolves once the CLI has printed its login URL.
+    sendJson(response, 200, await qwenLogin.start(body.reset === true))
     return
   }
 

@@ -25,9 +25,11 @@ export class QwenLoginService {
   /**
    * Starts one login run. While one is in flight it is returned unchanged,
    * unless `abandon` kills a run still waiting on the browser callback so the
-   * user can restart a sign-in whose tab they closed.
+   * user can restart a sign-in whose tab they closed. The response is held
+   * briefly until the CLI prints its login URL, so the caller normally receives
+   * `waiting` with the URL directly instead of a transient `starting`.
    */
-  start(abandon = false): QwenLoginState {
+  async start(abandon = false): Promise<QwenLoginState> {
     if (!abandon && (this.#state.state === 'starting' || this.#state.state === 'waiting'))
       return this.#state
     this.#killChild()
@@ -66,7 +68,19 @@ export class QwenLoginService {
         ? { state: 'done' }
         : { state: 'failed', error: 'The Bailian CLI rejected the sign-in. Try again.' }
     })
-    return this.#state
+    return this.#waitForLoginUrl()
+  }
+
+  /** Resolves once the run carries a URL or ended; bounded so the request still answers. */
+  #waitForLoginUrl(timeoutMs = 5_000): Promise<QwenLoginState> {
+    const deadline = Date.now() + timeoutMs
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.#state.state !== 'starting' || Date.now() > deadline) resolve(this.#state)
+        else setTimeout(check, 50)
+      }
+      check()
+    })
   }
 
   status(): QwenLoginState {

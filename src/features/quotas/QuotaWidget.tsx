@@ -475,13 +475,33 @@ function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => vo
   // Keep the refresh callback out of the polling effect's identity.
   const signedInRef = useRef(onSignedIn)
   signedInRef.current = onSignedIn
+  // The tab opened during the click, held until the CLI reports its login URL.
+  const tabRef = useRef<Window | null>(null)
 
-  // Poll the backend while the CLI waits for the browser callback.
+  /** Points the held tab at the login URL, closing it when no sign-in is running. */
+  function settleTab(next: QwenLoginState): void {
+    const tab = tabRef.current
+    if (next.state === 'waiting') {
+      if (tab) {
+        tab.location = next.loginUrl
+        tabRef.current = null
+      }
+      return
+    }
+    if (next.state === 'done' || next.state === 'failed') {
+      // A blank tab from an attempt that never produced a URL must not linger.
+      if (tab && tab.location.href === 'about:blank') tab.close()
+      tabRef.current = null
+    }
+  }
+
+  // Poll the backend while a sign-in is starting or waiting on the callback.
   useEffect(() => {
-    if (login?.state !== 'waiting') return
+    if (login?.state !== 'starting' && login?.state !== 'waiting') return
     const interval = window.setInterval(() => {
       void getQwenLoginState()
         .then((next) => {
+          settleTab(next)
           setLogin(next)
           if (next.state === 'done') signedInRef.current()
         })
@@ -495,16 +515,17 @@ function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => vo
     setBusy(true)
     // The tab must open inside the click gesture; popup blockers reject later opens.
     // No `noopener` here: that flag makes window.open return null, losing the handle.
-    const tab = window.open('', '_blank')
+    tabRef.current?.close()
+    tabRef.current = window.open('', '_blank')
     try {
       const restart = login?.state === 'done' || login?.state === 'failed'
         || login?.state === 'waiting'
       const next = await startQwenLogin(restart)
       setLogin(next)
-      if (next.state === 'waiting' && tab) tab.location = next.loginUrl
-      else tab?.close()
+      settleTab(next)
     } catch {
-      tab?.close()
+      tabRef.current?.close()
+      tabRef.current = null
       setLogin({ state: 'failed', error: 'The sign-in request failed.' })
     } finally {
       setBusy(false)
@@ -518,6 +539,8 @@ function QwenSignIn({ error, onSignedIn }: { error: string; onSignedIn: () => vo
       <p className='quota-error' role='status'>
         {login?.state === 'done'
           ? 'Signed in. Reloading quotas…'
+          : login?.state === 'starting'
+          ? 'Starting the Bailian sign-in…'
           : login?.state === 'waiting'
           ? 'Complete the sign-in in the opened browser tab…'
           : failed ?? error}
