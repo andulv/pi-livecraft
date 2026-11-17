@@ -13,15 +13,17 @@
 .browser-picker {
   flex: 0 0 auto;
 }
+/* Anchored to the positioned toolbar, whose height is only one control row, so the
+   dropdown's own extent is bounded by the viewport rather than by that containing block. */
 .browser-picker-menu {
   position: absolute;
-  top: 38px;
+  top: calc(100% + 4px);
   left: 4px;
   z-index: 5;
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100% - 8px));
-  max-height: min(480px, calc(100% - 46px));
+  max-height: min(480px, 65dvh);
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
