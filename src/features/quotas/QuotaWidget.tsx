@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
+import { quotaAutostartEnvironment } from '../../../shared/quota-autostart.ts'
 import {
   getQwenLoginState,
   startQwenLogin,
@@ -30,13 +31,15 @@ import type {
 
 /** Displays normalized quota readings without deducing absent quota from provider responses. */
 export function QuotaWidget(
-  { onReset, onRefresh, quotas }: {
+  { onAutostartChange, onReset, onRefresh, quotas }: {
+    onAutostartChange: (enabled: boolean) => Promise<void>
     onReset: (target: QuotaResetTarget) => Promise<{ ok: boolean; error?: string }>
     onRefresh: () => Promise<void>
     quotas: QuotaSnapshot | null
   },
 ) {
   const [refreshing, setRefreshing] = useState(false)
+  const [savingAutostart, setSavingAutostart] = useState(false)
   const [usingReset, setUsingReset] = useState<QuotaResetTarget | null>(null)
   const [resetError, setResetError] = useState('')
   const now = useCurrentTime()
@@ -44,6 +47,7 @@ export function QuotaWidget(
   const glmResets = quotas?.glm.resets
   const anthropicResets = quotas?.anthropic.resets
   const anthropicCredits = quotas?.anthropic.credits
+  const autostart = quotas?.autostart
   const updatedAt = Math.max(
     quotas?.openai.updatedAt ?? 0,
     quotas?.anthropic.updatedAt ?? 0,
@@ -51,6 +55,15 @@ export function QuotaWidget(
     quotas?.glm.updatedAt ?? 0,
     quotas?.qwen.updatedAt ?? 0,
   )
+
+  async function changeAutostart(enabled: boolean): Promise<void> {
+    setSavingAutostart(true)
+    try {
+      await onAutostartChange(enabled)
+    } finally {
+      setSavingAutostart(false)
+    }
+  }
 
   /** Keeps the button disabled until the manual refresh completes, whether success or error. */
   async function refresh(): Promise<void> {
@@ -106,6 +119,31 @@ export function QuotaWidget(
       <div className='widget-content quota-content' aria-busy={refreshing || quotas?.refreshing}>
         {!quotas ? <QuotaSkeleton /> : (
           <>
+            <label className='quota-autostart'>
+              <input
+                checked={autostart?.enabled ?? false}
+                disabled={savingAutostart || !autostart?.available || autostart.overridden}
+                onChange={(event) => void changeAutostart(event.currentTarget.checked)}
+                type='checkbox'
+              />
+              <span>
+                <strong>Autostart unused period limits</strong>
+                <small>
+                  {autostart?.overridden
+                    ? `Controlled by ${quotaAutostartEnvironment}`
+                    : !autostart?.available
+                    ? 'Open a Pi session once to make this setting available.'
+                    : autostart.running
+                    ? 'Starting one inactive provider period…'
+                    : 'Uses one minimal request per inactive 5-hour or weekly plan.'}
+                </small>
+              </span>
+            </label>
+            {autostart?.error && (
+              <p className='quota-autostart-error' role='status'>
+                {autostart.error}
+              </p>
+            )}
             <div className='quota-legend' aria-label='Quota chart legend'>
               <span>
                 <i className='quota-legend-usage' />Usage

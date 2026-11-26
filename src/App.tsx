@@ -36,6 +36,7 @@ import {
   refreshEnvironment,
   refreshQuotas,
   resetQuota,
+  setQuotaAutostart,
   resetGitCommit,
   restartManager,
   revertGitCommit,
@@ -859,6 +860,14 @@ function LivecraftProjectApp(
     },
     [showToast],
   )
+
+  const changeQuotaAutostart = useCallback(async (enabled: boolean): Promise<void> => {
+    try {
+      setQuotas(await setQuotaAutostart(enabled))
+    } catch (cause) {
+      showToast('error', messageOf(cause))
+    }
+  }, [showToast])
 
   /** Redeems one banked reset; the extension republishes the report itself. */
   const redeemQuotaReset = useCallback(
@@ -2111,6 +2120,7 @@ function LivecraftProjectApp(
         width={rightSidebarWidth}
         workspacePath={workspacePath}
         onEnvironmentRefresh={() => refreshSessionEnvironment(selectedId)}
+        onQuotaAutostartChange={changeQuotaAutostart}
         onQuotaRefresh={() => refreshSessionQuotas(selectedId, false)}
         onQuotaReset={redeemQuotaReset}
         onWidgetSelect={(widget) =>

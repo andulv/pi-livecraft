@@ -20,9 +20,11 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 
 The widget never invents a missing limit or treats absent data as zero. An open Pi session is required to request a fresh reading. The last valid snapshot can remain visible while stale, which is more useful than replacing known data with an empty panel.
 
+At the top of the panel, **Autostart unused period limits** is an application-wide Pi extension setting. When enabled, the backend recognizes only provider windows whose reset timestamp is explicitly `null`, chooses the cheapest available model in that provider family, and sends one no-tools, no-context prompt in an isolated Pi process. It never guesses from zero usage or a missing field. One server-owned in-flight run deduplicates browser tabs; each provider is retried at most once per ten minutes if activation or verification fails. Claude model-scoped weekly windows and calendar/monthly quotas are deliberately excluded.
+
 ## Refresh behavior
 
-The refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart.
+The refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart. A successful autostart runs the same refresh once to verify that the provider now reports an active reset time.
 
 For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows its five-hour and weekly usage together when both are available. Qwen prefers its five-hour window. Copilot uses the first quota category returned by its provider report. The percentage is expressed as used quota. A stale rail value carries an additional warning marker.
 

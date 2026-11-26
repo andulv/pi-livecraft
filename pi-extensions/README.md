@@ -3,7 +3,7 @@
 These extensions are loaded into every persistent Pi session started by Pi Livecraft. Disposable isolated prompts disable extensions unless their caller explicitly supplies paths:
 
 - `ask-user-question.ts` registers the structured questionnaire tool and bridges its versioned payload through Pi's extension UI protocol.
-- `quotas.ts` registers the private `/livecraft-quotas` command and publishes normalized OpenAI, Anthropic, Copilot, Z.AI, and Qwen Token Plan usage through a versioned status payload.
+- `quotas.ts` registers the private `/livecraft-quotas` command, publishes normalized OpenAI, Anthropic, Copilot, Z.AI, and Qwen Token Plan usage through a versioned status payload, and publishes the shared period-autostart setting.
 - `response-controls.ts` registers the private `/livecraft-response-controls` command, persists per-session Responses-API verbosity and reasoning-summary overrides as session entries, and injects them into provider requests for supported GPT-5.x models.
 - `shub-agents/` registers one `subagent_<name>` tool per bundled TypeScript agent definition. Each call runs a bounded, isolated, persisted child Pi session; the agent owns its prompt, arguments, tools, model list, and effort levels, while the extension shares process control, budget enforcement, progress, and ownership markers. See [`shub-agents/README.md`](shub-agents/README.md).
 - `browser-session.ts` refreshes the unique `PLAYWRIGHT_CLI_SESSION` default on every logical session start (including pooled-process reuse), removes stale CDP hints, defaults `PLAYWRIGHT_MCP_CONFIG` to `playwright-cli.config.json` (automation markers hidden so Google sign-in works), and ensures the workspace `.playwright` marker exists. Shub children load it too.

@@ -1,28 +1,90 @@
-import type { ManagerEvent, QuotaSnapshot } from '../../../shared/types.ts'
+import type { ManagerEvent, QuotaAutostartSnapshot, QuotaSnapshot } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import {
+  quotaAutostartEnvironment,
+  quotaAutostartGroupName,
+  quotaAutostartSettingId,
+  QUOTA_SETTINGS,
+} from '../../../shared/quota-autostart.ts'
 import type { ManagerClient } from '../../manager-client.ts'
+import {
+  readExtensionSettings,
+  updateExtensionSetting,
+} from '../extension-settings/extension-settings.ts'
 import { QuotaCache } from './quota-cache.ts'
 
 const resetRefreshGracePeriodMs = 5_000
+const autostartRetryDelayMs = 10 * 60_000
 
-/** Coordinates quota snapshots and refresh commands without exposing Pi details to HTTP routing. */
+interface AutostartSetting {
+  enabled: boolean
+  available: boolean
+  overridden: boolean
+}
+
+interface QuotaServiceOptions {
+  readAutostartSetting?: () => Promise<AutostartSetting>
+  writeAutostartSetting?: (enabled: boolean) => Promise<void>
+  now?: () => number
+}
+
+interface AutostartTarget {
+  provider: 'openai' | 'anthropic' | 'glm' | 'qwen'
+  modelProvider: string
+}
+
+/** Coordinates quota snapshots, refreshes, and server-wide inactive-period starts. */
 export class QuotaService {
   readonly #cache = new QuotaCache()
   readonly #manager: ManagerClient
+  readonly #readAutostartSetting: () => Promise<AutostartSetting>
+  readonly #writeAutostartSetting: (enabled: boolean) => Promise<void>
+  readonly #now: () => number
   #refresh: Promise<QuotaSnapshot> | undefined
+  #autostart: Promise<void> | undefined
+  #autostartRunning = false
+  #autostartError: string | undefined
+  #lastAutostartAt = new Map<AutostartTarget['provider'], number>()
 
-  constructor(manager: ManagerClient) {
+  constructor(manager: ManagerClient, options: QuotaServiceOptions = {}) {
     this.#manager = manager
+    this.#readAutostartSetting = options.readAutostartSetting ?? readQuotaAutostartSetting
+    this.#writeAutostartSetting = options.writeAutostartSetting
+      ?? ((enabled) => writeQuotaAutostartSetting(enabled))
+    this.#now = options.now ?? Date.now
   }
 
   receiveManagerEvent(event: ManagerEvent): void {
-    this.#cache.receiveManagerEvent(event)
+    if (!this.#cache.receiveManagerEvent(event)) return
+    void this.autostartInactivePeriods().catch((error) => {
+      this.#autostartError = errorMessage(error)
+    })
   }
 
-  /** Reports cached quotas and whether a Pi session is required to refresh them. */
+  /** Reports cached quotas, setting state, and whether a Pi session is required. */
   async snapshot(): Promise<QuotaSnapshot> {
-    const sessions = await this.#manager.request({ action: 'list' })
-    return this.#cache.snapshot(!Array.isArray(sessions) || sessions.length === 0)
+    const [sessions, setting] = await Promise.all([
+      this.#manager.request({ action: 'list' }),
+      this.#readAutostartSetting().catch((): AutostartSetting => ({
+        enabled: false,
+        available: false,
+        overridden: false,
+      })),
+    ])
+    return this.#snapshot(
+      !Array.isArray(sessions) || sessions.length === 0,
+      setting,
+    )
+  }
+
+  /** Stores the shared setting and immediately attempts any inactive periods. */
+  async setAutostart(enabled: boolean): Promise<QuotaSnapshot> {
+    await this.#writeAutostartSetting(enabled)
+    if (enabled)
+      void this.autostartInactivePeriods().catch((error) => {
+        this.#autostartError = errorMessage(error)
+      })
+    return this.snapshot()
   }
 
   /** Deduplicates concurrent requests and lets the extension apply its automatic delay. */
@@ -38,7 +100,7 @@ export class QuotaService {
       } finally {
         this.#cache.setRefreshing(false)
       }
-      return this.#cache.snapshot(false)
+      return this.snapshot()
     })()
       .finally(() => {
         this.#refresh = undefined
@@ -59,6 +121,80 @@ export class QuotaService {
     } catch {
       // A manual refresh remains possible once the manager is available.
     }
+  }
+
+  /**
+   * Starts every provider with an explicitly inactive period. One promise protects all tabs and
+   * event sources, while a per-provider cooldown prevents a verification report from looping.
+   */
+  autostartInactivePeriods(): Promise<void> {
+    this.#autostart ??= this
+      .#runAutostart()
+      .finally(() => {
+        this.#autostart = undefined
+      })
+    return this.#autostart
+  }
+
+  async #runAutostart(): Promise<void> {
+    const setting = await this.#readAutostartSetting()
+    if (!setting.enabled) return
+    const snapshot = this.#cache.snapshot(false)
+    const targets = inactiveQuotaProviders(snapshot).filter((target) =>
+      this.#now() - (this.#lastAutostartAt.get(target.provider) ?? 0)
+        >= autostartRetryDelayMs
+    )
+    if (targets.length === 0) return
+
+    const sessions = await this.#manager.request({ action: 'list' })
+    const session = Array.isArray(sessions)
+      ? sessions.find((candidate) =>
+        isObject(candidate) && candidate.status === 'idle'
+        && typeof candidate.id === 'string'
+      )
+        ?? sessions.find((candidate) => isObject(candidate) && typeof candidate.id === 'string')
+      : undefined
+    if (!isObject(session) || typeof session.id !== 'string') return
+
+    this.#autostartRunning = true
+    this.#autostartError = undefined
+    const failures: string[] = []
+    let started = 0
+    try {
+      for (const target of targets) {
+        this.#lastAutostartAt.set(target.provider, this.#now())
+        try {
+          await this.#manager.request({
+            action: 'run_prompt',
+            sessionId: session.id,
+            prompt: 'Reply with OK.',
+            systemPrompt: 'Reply only with OK. Do not call tools.',
+            thinkingLevel: 'off',
+            modelProvider: target.modelProvider,
+            tools: [],
+            extensions: [],
+            includeContextFiles: false,
+          }, 120_000)
+          started += 1
+        } catch (error) {
+          failures.push(`${target.provider}: ${errorMessage(error)}`)
+        }
+      }
+      if (started > 0) await this.refresh(session.id, false)
+      if (failures.length > 0) this.#autostartError = failures.join('; ')
+    } finally {
+      this.#autostartRunning = false
+    }
+  }
+
+  #snapshot(sessionRequired: boolean, setting: AutostartSetting): QuotaSnapshot {
+    const snapshot = this.#cache.snapshot(sessionRequired)
+    const autostart: QuotaAutostartSnapshot = {
+      ...setting,
+      running: this.#autostartRunning,
+      ...(this.#autostartError ? { error: this.#autostartError } : {}),
+    }
+    return { ...snapshot, autostart }
   }
 
   /**
@@ -95,6 +231,49 @@ export class QuotaService {
   }
 }
 
+/** Reads the shared extension setting document without requiring a browser preference. */
+async function readQuotaAutostartSetting(): Promise<AutostartSetting> {
+  const snapshot = await readExtensionSettings()
+  const group = snapshot.groups.find((candidate) => candidate.name === quotaAutostartGroupName)
+  const definition = group?.settings.find((candidate) => candidate.id === quotaAutostartSettingId)
+  const override = snapshot.overrides.find((candidate) =>
+    candidate.extension === quotaAutostartGroupName && candidate.id === quotaAutostartSettingId
+  )
+  const stored = snapshot.values[quotaAutostartGroupName]?.[quotaAutostartSettingId]
+  const overrideValue = process.env[quotaAutostartEnvironment]?.trim().toLowerCase()
+  return {
+    enabled: overrideValue
+      ? ['1', 'true', 'on', 'yes'].includes(overrideValue)
+      : stored === undefined
+      ? QUOTA_SETTINGS.settings[0]?.defaultValue === true
+      : stored === true,
+    available: definition !== undefined,
+    overridden: override !== undefined,
+  }
+}
+
+async function writeQuotaAutostartSetting(enabled: boolean): Promise<void> {
+  await updateExtensionSetting(quotaAutostartGroupName, quotaAutostartSettingId, enabled)
+}
+
+/** Maps normalized inactive windows to a single cheap model request per provider. */
+function inactiveQuotaProviders(snapshot: QuotaSnapshot): AutostartTarget[] {
+  const targets: AutostartTarget[] = []
+  if (snapshot.openai.data.some((window) => window.started === false))
+    targets.push({ provider: 'openai', modelProvider: 'openai-codex' })
+  if (
+    snapshot.anthropic.data.some((window) =>
+      window.started === false && window.kind !== 'weekly-model'
+    )
+  ) targets.push({ provider: 'anthropic', modelProvider: 'anthropic' })
+  if (
+    snapshot.glm.data.some((window) => window.kind !== 'web-searches' && window.started === false)
+  ) targets.push({ provider: 'glm', modelProvider: 'zai' })
+  if (snapshot.qwen.data.some((window) => window.period !== 'monthly' && window.started === false))
+    targets.push({ provider: 'qwen', modelProvider: 'qwen' })
+  return targets
+}
+
 function resetCount(
   snapshot: QuotaSnapshot,
   target: 'openai' | 'glm-five-hour' | 'glm-week',
@@ -114,4 +293,8 @@ function waitForQuotaReport(report: Promise<void>): Promise<void> {
       resolve()
     })
   })
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

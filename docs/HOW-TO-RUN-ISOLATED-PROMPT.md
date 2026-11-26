@@ -52,17 +52,21 @@ const text: string = await runPrompt(sessionId, options)
 | `prompt` | `string` | **required** | The prompt sent to the model |
 | `systemPrompt` | `string` | `undefined` | System prompt for the disposable session |
 | `thinkingLevel` | `string` | `'off'` | `'off'`, `'low'`, `'medium'`, or `'high'` |
-| `model` | `{ provider, modelId }` | profile default, else cheapest | Model to use; see [Model selection](#model-selection) |
+| `model` | `{ provider, modelId }` | profile default, else cheapest | Exact model to use; see [Model selection](#model-selection) |
+| `modelProvider` | `string` | — | Select the cheapest listed model whose provider equals the value or begins with it plus `-` |
 | `extensions` | `string[]` | `undefined` | Extension paths to load; omit to disable all |
 | `tools` | `string[]` | `undefined` | Tool names to load; omit to disable all |
 | `includeContextFiles` | `boolean` | `true` | Whether Pi loads `AGENTS.md`/`CLAUDE.md` from parent directories. Set `false` to disable automatic context and provide your own via `systemPrompt`. |
 
 ### Model selection
 
-When `model` is omitted, the disposable process uses the default model recorded in its own profile
+When `model` and `modelProvider` are omitted, the disposable process uses the default model recorded in its own profile
 (`settings.json` → `defaultProvider`/`defaultModel`), and falls back to the cheapest listed model
-only when that default is unavailable. Point the isolated profile's default at a cheap local model
-to keep auxiliary work off the model you are conversing with.
+only when that default is unavailable. `modelProvider` is useful for internal maintenance work
+such as quota-period activation, where the cheapest model on a specific subscription plan is
+required. An explicit provider request never falls back to another provider. Point the isolated
+profile's default at a cheap local model to keep ordinary auxiliary work off the model you are
+conversing with.
 
 Pi registers extension-provided providers, such as the llama.cpp provider that publishes a running
 router's models, only some seconds after the process starts. The runner therefore polls

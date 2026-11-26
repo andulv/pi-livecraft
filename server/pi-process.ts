@@ -93,8 +93,10 @@ export class PiProcess extends EventEmitter {
         '--mode',
         'rpc',
         '--no-session',
-        ...(options.tools ? options.tools.flatMap((name) => ['--tool', name]) : ['--no-tools']),
-        ...(options.extensions
+        ...(options.tools?.length
+          ? options.tools.flatMap((name) => ['--tool', name])
+          : ['--no-tools']),
+        ...(options.extensions?.length
           ? options.extensions.flatMap((path) => ['--extension', path])
           : ['--no-extensions']),
         '--no-skills',

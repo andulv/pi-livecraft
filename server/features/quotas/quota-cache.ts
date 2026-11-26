@@ -251,6 +251,7 @@ function parseOpenAiWindow(value: unknown): OpenAiQuotaWindow | undefined {
     period: window.period,
     remainingPercent: Math.min(100, Math.max(0, window.remainingPercent)),
     ...(resetsAt ? { resetsAt } : {}),
+    ...(window.started === false ? { started: false } : {}),
   }
 }
 
@@ -270,6 +271,7 @@ function parseAnthropicWindow(value: unknown): AnthropicQuotaWindow | undefined 
     label: window.label.slice(0, 80),
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
+    ...(window.started === false ? { started: false } : {}),
     ...(allowance === undefined ? {} : { allowancePercentOfWeekly: allowance }),
   }
 }
@@ -353,6 +355,7 @@ function parseGlmWindow(value: unknown): GlmQuotaWindow | undefined {
     kind: window.kind,
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
+    ...(window.started === false ? { started: false } : {}),
   }
 }
 
@@ -367,6 +370,7 @@ function parseQwenWindow(value: unknown): QwenQuotaWindow | undefined {
     period: window.period,
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
+    ...(window.started === false ? { started: false } : {}),
   }
 }
 

@@ -62,6 +62,32 @@ test('falls back to the cheapest listed model when nothing is wanted', () => {
   })
 })
 
+test('selects the cheapest model within a requested provider family', () => {
+  const choice = selectIsolatedModel(
+    listed([
+      cheapRemote,
+      {
+        id: 'qwen-token-plan-pro',
+        provider: 'qwen-token-plan-individual',
+        reasoning: false,
+        cost: { input: 2, output: 4 },
+      },
+      {
+        id: 'qwen-token-plan-lite',
+        provider: 'qwen-token-plan-cn',
+        reasoning: false,
+        cost: { input: 0.5, output: 1 },
+      },
+    ]),
+    { requestedProvider: 'qwen' },
+  )
+  assert.deepEqual(choice, {
+    provider: 'qwen-token-plan-cn',
+    modelId: 'qwen-token-plan-lite',
+    source: 'cheapest',
+  })
+})
+
 test('returns undefined when nothing is listed yet', () => {
   assert.equal(selectIsolatedModel(listed([]), {}), undefined)
   assert.equal(selectIsolatedModel(undefined, {}), undefined)

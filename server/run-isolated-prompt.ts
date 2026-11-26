@@ -56,6 +56,8 @@ export interface RunIsolatedPromptOptions {
   thinkingLevel?: string
   /** Model to use. When omitted, the isolated profile's default model is used, falling back to the cheapest available. */
   model?: { provider: string; modelId: string }
+  /** Selects the cheapest model whose provider matches this name or one of its hyphenated variants. */
+  modelProvider?: string
   /** Extension paths to load. Omit to disable all extensions. */
   extensions?: string[]
   /** Tool names to load. Omit to disable all tools. */
@@ -94,7 +96,10 @@ export async function runIsolatedPrompt(
   try {
     const choice = await selectModel(pi, {
       requested: options.model,
-      profileDefault: options.model ? undefined : await isolatedProfileDefaultModel(),
+      requestedProvider: options.model ? undefined : options.modelProvider,
+      profileDefault: options.model || options.modelProvider
+        ? undefined
+        : await isolatedProfileDefaultModel(),
     })
     await pi.request({
       type: 'set_model',
@@ -133,7 +138,7 @@ interface AvailableModel {
 
 /** The model chosen for a disposable process, with the rule that selected it. */
 export interface IsolatedModelChoice extends AvailableModel {
-  /** `requested` = caller-supplied, `profile` = the isolated profile's default model, `cheapest` = last resort. */
+  /** `requested` = caller-supplied, `profile` = profile default, `cheapest` = provider/global fallback. */
   source: 'requested' | 'profile' | 'cheapest'
 }
 
@@ -157,7 +162,11 @@ export function availableModels(response: JsonObject | undefined): AvailableMode
  */
 export function selectIsolatedModel(
   response: JsonObject | undefined,
-  wanted: { requested?: AvailableModel; profileDefault?: AvailableModel },
+  wanted: {
+    requested?: AvailableModel
+    requestedProvider?: string
+    profileDefault?: AvailableModel
+  },
 ): IsolatedModelChoice | undefined {
   const target = wanted.requested ?? wanted.profileDefault
   if (target) {
@@ -166,10 +175,24 @@ export function selectIsolatedModel(
     return listed ? { ...target, source: wanted.requested ? 'requested' : 'profile' } : undefined
   }
 
-  const cheapest = cheapestAvailableModel(response ?? {})
-  return cheapest
-    ? { provider: cheapest.provider, modelId: cheapest.id, source: 'cheapest' }
+  const listed = isObject(response?.data) && Array.isArray(response.data.models)
+    ? response.data.models
+    : []
+  const requestedProvider = wanted.requestedProvider
+  const eligible = requestedProvider
+    ? listed.filter((model) =>
+      isObject(model) && typeof model.provider === 'string'
+      && providerMatches(model.provider, requestedProvider)
+    )
+    : listed
+  const choice = cheapestAvailableModel({ data: { models: eligible } })
+  return choice
+    ? { provider: choice.provider, modelId: choice.id, source: 'cheapest' }
     : undefined
+}
+
+function providerMatches(candidate: string, requested: string): boolean {
+  return candidate === requested || candidate.startsWith(`${requested}-`)
 }
 
 /** Reads the isolated profile's default model so auxiliary work uses what the user configured for it. */
@@ -198,7 +221,11 @@ async function isolatedProfileDefaultModel(): Promise<AvailableModel | undefined
  */
 async function selectModel(
   pi: PiProcess,
-  wanted: { requested?: AvailableModel; profileDefault?: AvailableModel },
+  wanted: {
+    requested?: AvailableModel
+    requestedProvider?: string
+    profileDefault?: AvailableModel
+  },
 ): Promise<IsolatedModelChoice> {
   const deadline = Date.now() + modelDiscoveryTimeoutMs
   let response: JsonObject | undefined
@@ -210,7 +237,7 @@ async function selectModel(
     await new Promise((resolve) => setTimeout(resolve, modelDiscoveryIntervalMs))
   }
 
-  if (!wanted.requested) {
+  if (!wanted.requested && !wanted.requestedProvider) {
     const fallback = selectIsolatedModel(response, {})
     if (fallback) return fallback
   }
@@ -220,6 +247,10 @@ async function selectModel(
   throw new Error(
     target
       ? `Model ${target.provider}/${target.modelId} is unavailable to the isolated Pi process. Providers listed: ${
+        providers.join(', ') || 'none'
+      }.`
+      : wanted.requestedProvider
+      ? `No model from provider ${wanted.requestedProvider} is available to the isolated Pi process. Providers listed: ${
         providers.join(', ') || 'none'
       }.`
       : 'No model is available to run the prompt',

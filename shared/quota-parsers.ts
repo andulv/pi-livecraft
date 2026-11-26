@@ -113,8 +113,14 @@ export function parseOpenAiUsage(value: unknown): OpenAiQuotaWindow[] {
         : '7d'
       const used = numberField(window, 'used_percent') ?? percentUsedFromRemaining(window)
       if (used === undefined) return []
-      const resetsAt = dateValue(window.reset_at ?? window.reset_time_ms)
-      return [{ period, remainingPercent: clamp(100 - used), ...(resetsAt ? { resetsAt } : {}) }]
+      const rawReset = window.reset_at !== undefined ? window.reset_at : window.reset_time_ms
+      const resetsAt = dateValue(rawReset)
+      return [{
+        period,
+        remainingPercent: clamp(100 - used),
+        ...(resetsAt ? { resetsAt } : {}),
+        ...(rawReset === null ? { started: false } : {}),
+      }]
     })
     .filter((window, index, windows) =>
       windows.findIndex(({ period }) => period === window.period) === index
@@ -151,6 +157,7 @@ export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
       label,
       usedPercent: clamp(usedPercent),
       ...(resetsAt ? { resetsAt } : {}),
+      ...(limit.resets_at === null ? { started: false } : {}),
       ...(allowance === undefined ? {} : { allowancePercentOfWeekly: clamp(allowance) }),
     }]
   })
@@ -170,6 +177,7 @@ export function parseAnthropicUsage(value: unknown): AnthropicQuotaWindow[] {
       label,
       usedPercent: clamp(usedPercent),
       ...(resetsAt ? { resetsAt } : {}),
+      ...(window?.resets_at === null ? { started: false } : {}),
     })
   }
   addWindow('five_hour', 'five-hour', fiveHourLimitLabel)
@@ -294,7 +302,10 @@ export function parseCopilotUsage(value: unknown): CopilotQuotaWindow[] {
 export function parseQwenUsage(value: unknown): QwenQuotaWindow[] {
   const root = object(value)
   if (!root) return []
-  const periods = new Map<QwenQuotaWindow['period'], { usedPercent?: number; resetsAt?: number }>()
+  const periods = new Map<
+    QwenQuotaWindow['period'],
+    { usedPercent?: number; resetsAt?: number; started?: boolean }
+  >()
   for (const field of Object.keys(root)) {
     const match = QWEN_WINDOW_FIELD_PATTERN.exec(field)
     if (!match) continue
@@ -308,6 +319,7 @@ export function parseQwenUsage(value: unknown): QwenQuotaWindow[] {
     } else if (kind === 'ResetTime') {
       const reset = dateValue(root[field])
       if (reset !== undefined) window.resetsAt = reset
+      else if (root[field] === null) window.started = false
     }
     periods.set(period, window)
   }
@@ -319,6 +331,7 @@ export function parseQwenUsage(value: unknown): QwenQuotaWindow[] {
         period,
         usedPercent: window.usedPercent,
         ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+        ...(window.started === false ? { started: false } : {}),
       }]
   })
 }
@@ -347,6 +360,7 @@ export function parseGlmUsage(value: unknown): GlmQuotaWindow[] {
       kind: 'session',
       usedPercent: sessionPercent,
       ...(resetsAt ? { resetsAt } : {}),
+      ...(session.nextResetTime === null ? { started: false } : {}),
     })
   }
 
@@ -354,7 +368,12 @@ export function parseGlmUsage(value: unknown): GlmQuotaWindow[] {
   const weeklyPercent = numberField(weekly, 'percentage')
   if (weekly && weeklyPercent !== undefined) {
     const resetsAt = dateValue(object(weekly)?.nextResetTime)
-    windows.push({ kind: 'weekly', usedPercent: weeklyPercent, ...(resetsAt ? { resetsAt } : {}) })
+    windows.push({
+      kind: 'weekly',
+      usedPercent: weeklyPercent,
+      ...(resetsAt ? { resetsAt } : {}),
+      ...(weekly.nextResetTime === null ? { started: false } : {}),
+    })
   }
 
   const searches = findGlmLimit(limits, 'TIME_LIMIT')

@@ -592,6 +592,15 @@ export async function refreshQuotas(
   })
 }
 
+/** Stores the application-wide quota autostart preference and starts work if possible. */
+export async function setQuotaAutostart(enabled: boolean): Promise<QuotaSnapshot> {
+  return request<QuotaSnapshot>('/api/quotas/autostart', {
+    method: 'POST',
+    headers: causeHeaders(enabled ? 'quotas:enable-autostart' : 'quotas:disable-autostart'),
+    body: JSON.stringify({ enabled }),
+  })
+}
+
 export type QuotaResetTarget = 'openai' | 'glm-five-hour' | 'glm-week'
 
 export async function resetQuota(
@@ -1161,6 +1170,7 @@ export interface RunPromptOptions {
   systemPrompt?: string
   thinkingLevel?: string
   model?: { provider: string; modelId: string }
+  modelProvider?: string
   extensions?: string[]
   tools?: string[]
   /** Disable automatic AGENTS.md/CLAUDE.md loading (default true). Set false to provide your own context. */

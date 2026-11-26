@@ -54,6 +54,31 @@ test('normalizes the Codex five-hour and weekly windows', () => {
   )
 })
 
+test('marks quota windows inactive only when reset time is explicitly null', () => {
+  const openai = parseOpenAiUsage({
+    rate_limit: { primary_window: { used_percent: 0, reset_at: null } },
+  })
+  const anthropic = parseAnthropicUsage({
+    limits: [{ kind: 'session', percent: 0, resets_at: null }],
+  })
+  const qwen = parseQwenUsage({ per5HourPercentage: 0, per5HourResetTime: null })
+  const glm = parseGlmUsage({
+    limits: [{ type: 'TOKENS_LIMIT', unit: 3, percentage: 0, nextResetTime: null }],
+  })
+  assert.equal(openai[0]?.started, false)
+  assert.equal(anthropic[0]?.started, false)
+  assert.equal(qwen[0]?.started, false)
+  assert.equal(glm[0]?.started, false)
+
+  assert.equal(
+    parseOpenAiUsage({
+      rate_limit: { primary_window: { used_percent: 0 } },
+    })[0]
+      ?.started,
+    undefined,
+  )
+})
+
 test('reads banked Codex resets from the usage and credit responses', () => {
   assert.deepEqual(
     parseOpenAiResets({ rate_limit_reset_credits: { available_count: 2 } }),
@@ -494,6 +519,55 @@ test('confirms a reset from the extension’s normal refreshed quota report', as
   }))
 
   assert.deepEqual(await service.reset('session-id', 'openai'), { ok: true })
+})
+
+test('sends one minimal isolated request for each inactive provider', async () => {
+  let service: QuotaService
+  const requests: Array<{ action: string; modelProvider?: string; prompt?: string }> = []
+  const manager = {
+    request: async (request: { action: string; modelProvider?: string; prompt?: string }) => {
+      requests.push(request)
+      if (request.action === 'list') return [{ id: 'session-id', status: 'idle' }]
+      if (request.action === 'command') {
+        setTimeout(() => {
+          service.receiveManagerEvent(statusEvent({
+            protocol: 'pi-livecraft.quotas',
+            version: 1,
+            refreshedAt: 200,
+            openai: { ok: true, data: [] },
+            anthropic: { ok: true, data: [] },
+            copilot: { ok: true, data: [] },
+          }))
+        }, 0)
+      }
+      return { success: true }
+    },
+  } as unknown as ManagerClient
+  service = new QuotaService(manager, {
+    readAutostartSetting: async () => ({ enabled: true, available: true, overridden: false }),
+    writeAutostartSetting: async () => undefined,
+    now: () => 60_000_000,
+  })
+  service.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 100,
+    openai: {
+      ok: true,
+      data: [{ period: '5h', remainingPercent: 100, started: false }],
+    },
+    anthropic: {
+      ok: true,
+      data: [{ kind: 'five-hour', label: '5-hour limit', usedPercent: 0, started: false }],
+    },
+    copilot: { ok: true, data: [] },
+  }))
+
+  await service.autostartInactivePeriods()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const prompts = requests.filter((request) => request.action === 'run_prompt')
+  assert.deepEqual(prompts.map((request) => request.modelProvider), ['openai-codex', 'anthropic'])
+  assert.ok(prompts.every((request) => request.prompt === 'Reply with OK.'))
 })
 
 test('retains a stale provider snapshot when its next refresh fails', () => {

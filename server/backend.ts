@@ -442,6 +442,14 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
+  if (method === 'POST' && url.pathname === '/api/quotas/autostart') {
+    const body = await readJsonBody(request)
+    if (typeof body.enabled !== 'boolean')
+      throw new HttpError(400, 'Quota autostart enabled must be true or false.')
+    sendJson(response, 200, await quotas.setAutostart(body.enabled))
+    return
+  }
+
   if (method === 'POST' && url.pathname === '/api/quotas/reset') {
     const body = await readJsonBody(request)
     if (typeof body.sessionId !== 'string' || !body.sessionId)
@@ -1123,6 +1131,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined,
       thinkingLevel: typeof body.thinkingLevel === 'string' ? body.thinkingLevel : undefined,
       model: isModelBody(body.model),
+      modelProvider: typeof body.modelProvider === 'string' ? body.modelProvider : undefined,
       extensions: Array.isArray(body.extensions)
         ? body.extensions.filter((e: unknown): e is string => typeof e === 'string')
         : undefined,

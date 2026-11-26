@@ -256,6 +256,8 @@ export interface ManagerRequest {
   extensions?: string[]
   tools?: string[]
   includeContextFiles?: boolean
+  /** Selects the cheapest available model from this provider for an isolated prompt. */
+  modelProvider?: string
   direction?: string
   /** Backend request that caused this manager request, for operation attribution. */
   origin?: OperationOrigin
@@ -624,6 +626,8 @@ export interface OpenAiQuotaWindow {
   period: '5h' | '7d'
   remainingPercent: number
   resetsAt?: number
+  /** False only when the provider explicitly reports an unstarted window. */
+  started?: boolean
 }
 
 /** Banked Codex rate-limit resets that can still be redeemed. */
@@ -655,6 +659,8 @@ export interface AnthropicQuotaWindow {
   label: string
   usedPercent: number
   resetsAt?: number
+  /** False only when the provider explicitly reports an unstarted window. */
+  started?: boolean
   /** Share of the weekly limit a scoped window may consume, when Anthropic states one. */
   allowancePercentOfWeekly?: number
 }
@@ -693,6 +699,8 @@ export interface GlmQuotaWindow {
   used?: number
   limit?: number
   resetsAt?: number
+  /** False only when the provider explicitly reports an unstarted window. */
+  started?: boolean
 }
 
 /**
@@ -703,6 +711,16 @@ export interface QwenQuotaWindow {
   period: '5h' | '7d' | 'monthly'
   usedPercent: number
   resetsAt?: number
+  /** False only when the provider explicitly reports an unstarted window. */
+  started?: boolean
+}
+
+export interface QuotaAutostartSnapshot {
+  enabled: boolean
+  available: boolean
+  overridden: boolean
+  running: boolean
+  error?: string
 }
 
 export interface QuotaProviderSnapshot<T> {
@@ -753,6 +771,7 @@ export interface QuotaSnapshot {
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
   refreshing: boolean
   sessionRequired: boolean
+  autostart?: QuotaAutostartSnapshot
 }
 
 export type QuotaProviderReport<T> =

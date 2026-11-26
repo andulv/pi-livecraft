@@ -56,6 +56,7 @@ export function RightSidebar({
   width,
   workspacePath,
   onEnvironmentRefresh,
+  onQuotaAutostartChange,
   onQuotaRefresh,
   onQuotaReset,
   onWidgetSelect,
@@ -90,6 +91,7 @@ export function RightSidebar({
   width: number
   workspacePath: string
   onEnvironmentRefresh: () => Promise<void>
+  onQuotaAutostartChange: (enabled: boolean) => Promise<void>
   onQuotaRefresh: () => Promise<void>
   onQuotaReset: (target: QuotaResetTarget) => Promise<{ ok: boolean; error?: string }>
   onWidgetSelect: (widget: RightWidget) => void
@@ -225,7 +227,12 @@ export function RightSidebar({
                 </WidgetLayout>
               ))}
             {activeWidget === 'quotas' && (
-              <QuotaWidget onRefresh={onQuotaRefresh} onReset={onQuotaReset} quotas={quotas} />
+              <QuotaWidget
+                onAutostartChange={onQuotaAutostartChange}
+                onRefresh={onQuotaRefresh}
+                onReset={onQuotaReset}
+                quotas={quotas}
+              />
             )}
             {activeWidget === 'environment' && (
               <SessionEnvironmentWidget

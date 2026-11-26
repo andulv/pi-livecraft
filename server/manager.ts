@@ -809,6 +809,10 @@ async function runPrompt(request: ManagerRequest): Promise<{ text: string }> {
     systemPrompt: typeof request.systemPrompt === 'string' ? request.systemPrompt : undefined,
     thinkingLevel: typeof request.thinkingLevel === 'string' ? request.thinkingLevel : undefined,
     model: isModelOption(request.model) ? request.model : undefined,
+    modelProvider: typeof request.modelProvider === 'string'
+        && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(request.modelProvider)
+      ? request.modelProvider
+      : undefined,
     extensions: Array.isArray(request.extensions)
       ? request.extensions.filter((e): e is string => typeof e === 'string')
       : undefined,

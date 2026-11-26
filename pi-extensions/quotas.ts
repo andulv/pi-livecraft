@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir, platform, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { isObject } from '../shared/is-object.ts'
+import { QUOTA_SETTINGS } from '../shared/quota-autostart.ts'
 import {
   glmBusinessError,
   parseAnthropicCredits,
@@ -29,6 +30,7 @@ import type {
   QuotaReport,
   QwenQuotaWindow,
 } from '../shared/types.ts'
+import { publishExtensionSettings } from './extension-settings-store.ts'
 
 const statusKey = 'pi-livecraft.quotas'
 const timeoutMs = 15_000
@@ -57,7 +59,8 @@ export default function registerQuotas(pi: ExtensionAPI): void {
     return pendingRefresh
   }
 
-  pi.on('session_start', (_event, ctx) => {
+  pi.on('session_start', async (_event, ctx) => {
+    await publishExtensionSettings(QUOTA_SETTINGS)
     void refresh(ctx, true)
   })
   pi.registerCommand('livecraft-quotas', {
