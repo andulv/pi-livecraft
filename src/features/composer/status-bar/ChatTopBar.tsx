@@ -5,17 +5,28 @@ import { SessionInfo } from './SessionInfo.tsx'
 import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
 
 type ConversationView = 'simple' | 'semi-detailed' | 'detailed'
+type ReasoningView = 'expanded' | 'live' | 'collapsed'
 
-/** Two-line session strip: identity first, usage and view controls second.
-    Workspace and Git context live in the sidebar; context usage lives in the composer. */
+/** Compact session strip with independent tool and reasoning display controls. */
 export const ChatTopBar = memo(function ChatTopBar(
-  { session, running, compacting, stats, conversationView, onConversationViewChange }: {
+  {
+    session,
+    running,
+    compacting,
+    stats,
+    conversationView,
+    reasoningView,
+    onConversationViewChange,
+    onReasoningViewChange,
+  }: {
     session: SessionSummary
     running: boolean
     compacting: boolean
     stats: SessionStats | null
     conversationView: ConversationView
+    reasoningView: ReasoningView
     onConversationViewChange: (view: ConversationView) => void
+    onReasoningViewChange: (view: ReasoningView) => void
   },
 ) {
   const formattedStats = formatSessionStats(stats)
@@ -29,16 +40,28 @@ export const ChatTopBar = memo(function ChatTopBar(
             </div>
           )
           : <SessionInfo name={session.name} active={running} />}
-        <select
-          aria-label='Conversation view'
-          className='chat-view-select'
-          onChange={(event) => onConversationViewChange(event.target.value as ConversationView)}
-          value={conversationView}
-        >
-          <option value='simple'>Simplified view</option>
-          <option value='semi-detailed'>Semi-detailed view</option>
-          <option value='detailed'>Detailed view</option>
-        </select>
+        <div className='chat-view-controls'>
+          <select
+            aria-label='Tool call display'
+            className='chat-view-select'
+            onChange={(event) => onConversationViewChange(event.target.value as ConversationView)}
+            value={conversationView}
+          >
+            <option value='simple'>Tools: Simplified</option>
+            <option value='semi-detailed'>Tools: Semi-detailed</option>
+            <option value='detailed'>Tools: Detailed</option>
+          </select>
+          <select
+            aria-label='Reasoning display'
+            className='chat-view-select'
+            onChange={(event) => onReasoningViewChange(event.target.value as ReasoningView)}
+            value={reasoningView}
+          >
+            <option value='expanded'>Reasoning: Expanded</option>
+            <option value='live'>Reasoning: Live only</option>
+            <option value='collapsed'>Reasoning: Collapsed</option>
+          </select>
+        </div>
       </div>
       <div className='chat-topbar-stats'>
         <SessionStatsBar {...formattedStats} />

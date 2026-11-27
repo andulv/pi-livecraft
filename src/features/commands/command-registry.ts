@@ -56,7 +56,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: 'focus-composer', label: 'Focus composer' },
   { id: 'next-session', label: 'Next session' },
   { id: 'previous-session', label: 'Previous session' },
-  { id: 'toggle-conversation-view', label: 'Toggle conversation view' },
+  { id: 'toggle-conversation-view', label: 'Cycle tool call display' },
   { id: 'open-explorer', label: 'Open folder in explorer' },
   ...rightWidgetDefinitions.map(({ id, label }) => ({
     id: rightWidgetCommandId(id),

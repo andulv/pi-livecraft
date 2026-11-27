@@ -78,6 +78,10 @@ import {
   type PiConnection,
 } from './features/conversation/activity.ts'
 import { Conversation } from './features/conversation/Conversation.tsx'
+import {
+  reasoningViewFromStorage,
+  type ReasoningView,
+} from './features/conversation/message-display.ts'
 import { useConversationRuntime } from './features/conversation/useConversationRuntime.ts'
 import { useClientErrorLog } from './features/diagnostics/useClientErrorLog.ts'
 import {
@@ -307,6 +311,13 @@ function LivecraftProjectApp(
   const changeConversationView = useCallback((next: ConversationView) => {
     setConversationView(next)
     window.localStorage.setItem('pi-livecraft.conversation-view', next)
+  }, [])
+  const [reasoningView, setReasoningView] = useState<ReasoningView>(() =>
+    reasoningViewFromStorage(window.localStorage.getItem('pi-livecraft.reasoning-view'))
+  )
+  const changeReasoningView = useCallback((next: ReasoningView) => {
+    setReasoningView(next)
+    window.localStorage.setItem('pi-livecraft.reasoning-view', next)
   }, [])
 
   // Dialogs and notifications
@@ -1887,7 +1898,9 @@ function LivecraftProjectApp(
                 stats={snapshot.stats}
                 compacting={displayedActivity?.kind === 'compacting'}
                 conversationView={conversationView}
+                reasoningView={reasoningView}
                 onConversationViewChange={changeConversationView}
+                onReasoningViewChange={changeReasoningView}
               />
               {((snapshotSessionId === selectedSession.id && conversationPainted)
                 || loadingPhase === 'exiting') && (
@@ -1897,6 +1910,7 @@ function LivecraftProjectApp(
                       activity={displayedActivity}
                       agentName={selectedSession.activeAgent}
                       conversationView={conversationView}
+                      reasoningView={reasoningView}
                       key={selectedSession.id}
                       liveMessages={deferredLiveMessages}
                       messages={deferredMessages}

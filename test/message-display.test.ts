@@ -3,10 +3,27 @@ import test from 'node:test'
 import {
   isVisibleConversationMessage,
   providerError,
+  reasoningExpandedByDefault,
   reasoningTextForDisplay,
+  reasoningViewFromStorage,
   supersededProviderFailures,
   userPromptText,
 } from '../src/features/conversation/message-display.ts'
+
+test('defaults reasoning display to live-only and rejects malformed stored values', () => {
+  assert.equal(reasoningViewFromStorage('expanded'), 'expanded')
+  assert.equal(reasoningViewFromStorage('live'), 'live')
+  assert.equal(reasoningViewFromStorage('collapsed'), 'collapsed')
+  assert.equal(reasoningViewFromStorage('unknown'), 'live')
+  assert.equal(reasoningViewFromStorage(null), 'live')
+})
+
+test('resolves reasoning expansion without affecting explicit disclosure controls', () => {
+  assert.equal(reasoningExpandedByDefault('expanded', false), true)
+  assert.equal(reasoningExpandedByDefault('live', true), true)
+  assert.equal(reasoningExpandedByDefault('live', false), false)
+  assert.equal(reasoningExpandedByDefault('collapsed', true), false)
+})
 
 test('removes standard CSI SGR truecolor styling and resets', () => {
   assert.equal(

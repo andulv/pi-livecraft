@@ -5,6 +5,18 @@ import type { JsonObject } from '../../../shared/types.ts'
 export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
 
+export type ReasoningView = 'expanded' | 'live' | 'collapsed'
+
+/** Resolves the stored display preference while keeping malformed values harmless. */
+export function reasoningViewFromStorage(value: string | null): ReasoningView {
+  return value === 'expanded' || value === 'collapsed' || value === 'live' ? value : 'live'
+}
+
+/** Keeps reasoning open while streaming in live-only mode, and always in expanded mode. */
+export function reasoningExpandedByDefault(view: ReasoningView, live: boolean): boolean {
+  return view === 'expanded' || (view === 'live' && live)
+}
+
 const ESC = String.fromCodePoint(0x1B)
 const C1_CSI = String.fromCodePoint(0x9B)
 const SGR_SEQUENCE = new RegExp(`(?:${ESC}\\[|${C1_CSI})[0-?]*[ -/]*m`, 'g')

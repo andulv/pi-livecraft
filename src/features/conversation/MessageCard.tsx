@@ -8,8 +8,10 @@ import { Markdown } from './Markdown.tsx'
 import {
   hasVisibleContent,
   providerError,
+  reasoningExpandedByDefault,
   reasoningTextForDisplay,
   type ProviderError,
+  type ReasoningView,
 } from './message-display.ts'
 import {
   formatCachePercent,
@@ -23,23 +25,33 @@ import {
 /** Renders a visible protocol message with the default or custom presentation. */
 export const MessageCard = memo(
   function MessageCard(
-    { message, onError, onFork, onDelete, onRetry }: {
+    { message, onError, onFork, onDelete, onRetry, live = false, reasoningView = 'live' }: {
       message: JsonObject
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
+      live?: boolean
+      reasoningView?: ReasoningView
     },
   ) {
     if (message.role === 'custom' && typeof message.customType === 'string')
-      return <DefaultCustomMessage message={message} />
+      return (
+        <DefaultCustomMessage
+          live={live}
+          message={message}
+          reasoningView={reasoningView}
+        />
+      )
     return (
       <DefaultMessageCard
+        live={live}
         message={message}
         onError={onError}
         onFork={onFork}
         onDelete={onDelete}
         onRetry={onRetry}
+        reasoningView={reasoningView}
       />
     )
   },
@@ -47,12 +59,14 @@ export const MessageCard = memo(
 
 const DefaultMessageCard = memo(
   function DefaultMessageCard(
-    { message, onError, onFork, onDelete, onRetry }: {
+    { message, onError, onFork, onDelete, onRetry, live, reasoningView }: {
       message: JsonObject
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
+      live: boolean
+      reasoningView: ReasoningView
     },
   ) {
     const role = String(message.role)
@@ -75,7 +89,11 @@ const DefaultMessageCard = memo(
           </div>
         )}
         <div className='content'>
-          {renderContent(message.content ?? message.output, message.role, onError)}
+          {renderContent(message.content ?? message.output, message.role, {
+            live,
+            onError,
+            reasoningView,
+          })}
         </div>
         {failure && <ProviderErrorCard failure={failure} onError={onError} onRetry={onRetry} />}
         {role === 'user' && time && (
@@ -143,9 +161,15 @@ function ProviderErrorCard(
 }
 
 /** Renders an unknown custom message without interpreting extension-specific details. */
-function DefaultCustomMessage({ message }: { message: JsonObject & { customType?: unknown } }) {
+function DefaultCustomMessage(
+  { message, live, reasoningView }: {
+    message: JsonObject & { customType?: unknown }
+    live: boolean
+    reasoningView: ReasoningView
+  },
+) {
   const content = hasVisibleContent(message.content)
-    ? renderContent(message.content, message.role)
+    ? renderContent(message.content, message.role, { live, reasoningView })
     : <p>Message has no displayable content.</p>
   return (
     <article className='message custom-message'>
@@ -212,7 +236,15 @@ function visibleText(content: unknown): string {
 function renderContent(
   content: unknown,
   role: unknown,
-  onError?: (cause: unknown) => void,
+  {
+    live = false,
+    onError,
+    reasoningView = 'live',
+  }: {
+    live?: boolean
+    onError?: (cause: unknown) => void
+    reasoningView?: ReasoningView
+  } = {},
 ): ReactNode {
   if (typeof content === 'string')
     return <Markdown copyablePre={role === 'assistant'} onError={onError}>{content}</Markdown>
@@ -234,10 +266,15 @@ function renderContent(
           return (
             <ReasoningBlock
               copyablePre={role === 'assistant'}
-              key={`reasoning-${contentIndex}`}
+              key={`reasoning-${contentIndex}-${
+                reasoningView === 'live' ? (live ? 'live' : 'history') : reasoningView
+              }`}
+              live={live}
               onError={onError}
+              reasoningView={reasoningView}
+              role={role}
             >
-              {reasoningTextForDisplay(role, part.thinking)}
+              {part.thinking}
             </ReasoningBlock>
           )
         if (part.type === 'text' && typeof part.text === 'string')
@@ -256,19 +293,38 @@ function renderContent(
   )
 }
 
-/** Presents thinking directly in the thread with a subtle hierarchy. */
+/** Lazily mounts reasoning Markdown behind a compact, keyboard-accessible disclosure. */
 function ReasoningBlock(
-  { children, copyablePre, live = false, onError }: {
+  { children, copyablePre, live, onError, reasoningView, role }: {
     children: string
     copyablePre: boolean
-    live?: boolean
+    live: boolean
     onError?: (cause: unknown) => void
+    reasoningView: ReasoningView
+    role: unknown
   },
 ) {
+  const [expanded, setExpanded] = useState<boolean>()
+  const defaultOpen = reasoningExpandedByDefault(reasoningView, live)
+  const open = expanded ?? defaultOpen
   return (
-    <div className={`reasoning${live ? ' conversation-entry' : ''}`}>
-      <Markdown copyablePre={copyablePre} onError={onError}>{children}</Markdown>
-    </div>
+    <details
+      className={`reasoning${live ? ' conversation-entry' : ''}`}
+      onToggle={(event) => {
+        const nextOpen = event.currentTarget.open
+        setExpanded((current) => (current ?? defaultOpen) === nextOpen ? current : nextOpen)
+      }}
+      open={open}
+    >
+      <summary className='reasoning-summary'>Reasoning</summary>
+      {open && (
+        <div className='reasoning-content'>
+          <Markdown copyablePre={copyablePre} onError={onError}>
+            {reasoningTextForDisplay(role, children)}
+          </Markdown>
+        </div>
+      )}
+    </details>
   )
 }
 

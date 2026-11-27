@@ -346,6 +346,10 @@
   min-height: 20px;
   padding-top: 3px;
 }
+.chat-topbar-name .composer-session {
+  flex: 1 1 0;
+  width: auto;
+}
 .chat-topbar-stats {
   min-height: 18px;
   overflow: hidden;
@@ -353,12 +357,18 @@
   padding-top: 2px;
   color: var(--muted);
 }
-.chat-view-select {
-  flex: 0 0 auto;
+.chat-view-controls {
+  display: flex;
+  flex: 0 1 310px;
+  gap: 5px;
   min-width: 0;
-  max-width: min(180px, 42%);
-  height: 20px;
   margin-left: auto;
+}
+.chat-view-select {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 20px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   padding: 1px 7px;
@@ -373,7 +383,7 @@
     background 180ms ease-out,
     color 180ms ease-out;
 }
-.chat-view-select:hover {
+.chat-view-select:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 32%, var(--line-strong));
   background: var(--surface);
   color: var(--ink);
@@ -383,8 +393,13 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
 }
-.chat-view-select:active {
+.chat-view-select:active:not(:disabled) {
   transform: scale(0.99);
+}
+.chat-view-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
 }
 .composer-session, .composer-stats {
   display: flex;

@@ -22,14 +22,20 @@ export interface LivecraftPreference {
 export const livecraftPreferences: LivecraftPreference[] = [
   {
     key: 'pi-livecraft.conversation-view',
-    label: 'Conversation view',
-    description: 'How much detail the transcript shows.',
+    label: 'Tool call display',
+    description: 'Simplified, semi-detailed, or detailed tool calls.',
+    section: 'preferences',
+  },
+  {
+    key: 'pi-livecraft.reasoning-view',
+    label: 'Reasoning display',
+    description: 'Expanded, live-only, or collapsed reasoning blocks.',
     section: 'preferences',
   },
   {
     key: 'pi-livecraft.detailed-view',
-    label: 'Detailed view',
-    description: 'Show tool calls and metadata inline.',
+    label: 'Legacy detailed view',
+    description: 'Previous tool call display preference kept for migration.',
     section: 'preferences',
   },
   {

@@ -29,6 +29,7 @@ import {
   providerError,
   supersededProviderFailures,
   userPromptText,
+  type ReasoningView,
 } from './message-display.ts'
 import { ToolCallCard } from './ToolCallCard.tsx'
 import {
@@ -39,7 +40,7 @@ import {
   suspendsAutoScrollAfterUpwardScroll,
 } from './conversation-scroll.ts'
 
-/** Assembles history, the live stream, and tool executions according to the selected detail level. */
+/** Assembles history, the live stream, and tool executions for the selected display policies. */
 export const Conversation = memo(function Conversation(
   {
     activity,
@@ -47,6 +48,7 @@ export const Conversation = memo(function Conversation(
     messages,
     liveMessages,
     conversationView,
+    reasoningView,
     navigationRequest,
     pendingSteering,
     repositoryRoot,
@@ -67,6 +69,7 @@ export const Conversation = memo(function Conversation(
     messages: JsonObject[]
     liveMessages: LiveMessage[]
     conversationView: 'simple' | 'semi-detailed' | 'detailed'
+    reasoningView: ReasoningView
     navigationRequest?: { id: number; target: ConversationNavigationTarget }
     pendingSteering: string[]
     repositoryRoot?: string | null
@@ -469,6 +472,7 @@ export const Conversation = memo(function Conversation(
                     onFork={onFork}
                     onDelete={onDelete}
                     onRetry={retryByMessage.get(message)}
+                    reasoningView={reasoningView}
                   />
                 )}
                 {calls.map((call) => {
@@ -538,6 +542,8 @@ export const Conversation = memo(function Conversation(
                         onFork={onFork}
                         onDelete={onDelete}
                         onRetry={retryByMessage.get(part.message)}
+                        live
+                        reasoningView={reasoningView}
                       />
                     )
                     : null
