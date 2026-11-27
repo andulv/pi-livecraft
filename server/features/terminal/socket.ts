@@ -44,7 +44,7 @@ export interface TerminalSocketOptions {
  * so instead of dropping, an outbound backlog pauses the PTY read (the session's congestion
  * gate) until the tab drains; the replay buffer resumes the tab from its last seen event id
  * after a reconnect. Input and resize arrive on the same socket. See
- * plans/proposals/browser-websocket-transport.md (rollout step 3).
+ * server/features/terminal/README.md.
  */
 export function attachTerminalSocket(
   socket: TerminalSocket,

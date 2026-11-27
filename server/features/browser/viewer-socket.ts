@@ -54,7 +54,7 @@ export interface ViewerSocketOptions {
  * the newest frame is retained. The browser's WebSocket API has no receive-side
  * backpressure, so this credit is the only signal of the tab's real pace. Input arrives on
  * the same socket and is dispatched to CDP sequentially, preserving order. See
- * plans/proposals/browser-websocket-transport.md.
+ * server/features/browser/README.md.
  */
 export function attachViewerSocket(
   socket: ViewerSocket,

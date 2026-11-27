@@ -2,7 +2,9 @@
 
 Pi Livecraft gets slower when features each fetch what they need on their own: one UI event can then start dozens of Git processes or session-file scans, and every open tab repeats the work. This guide is the shared contract for **how data is retrieved and when**. Read it before adding a fetch, a process spawn, a file scan, a Pi RPC path, or a new trigger for an existing one.
 
-Measurements come from the [operation ledger](/server/features/diagnostics/README.md#operation-ledger): the Diagnostics widget shows live totals per operation and per `route ← cause` trigger, and `pi-livecraft-app.log` keeps slow operations, bursts, and request fan-outs.
+Measurements come from the [operation ledger](/server/features/diagnostics/README.md#operation-ledger): the Diagnostics widget shows live totals per operation and per
+`route ← cause` trigger, and `pi-livecraft-app.log` keeps slow operations, bursts, and request fan-outs. What this guide does
+not cover, the cost of rendering in the browser, is in [performance](/docs/PERFORMANCE.md).
 
 ## Rules
 
@@ -77,11 +79,12 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 
 ## Long-lived connections
 
-Connections are a shared resource too. The app is served over HTTP/1.1, by the Vite proxy
-in development and by the backend in production, and Chrome allows **six concurrent
-connections per origin, shared by every tab of one browser profile**. Each stream below
-holds one connection for as long as it is open; ordinary requests (snapshots, Git, input,
-client logs) share whatever remains and queue when none is free.
+Connections are a shared resource too. The app is served over HTTP/1.1, by the Vite proxy in
+development and by the backend in production, and browsers allow **six concurrent HTTP/1.1
+connections per origin, shared by every tab of one browser profile** (verified in Chrome and Firefox
+156). Each stream below holds one connection for as long as it is open; ordinary requests
+(snapshots, Git, input, client logs) share whatever remains and queue when none is free. Six open
+event streams therefore hold the whole pool, and a seventh tab on the origin never finishes loading.
 
 | Stream | Route | Held by |
 |---|---|---|
@@ -102,7 +105,7 @@ Measured on 2026-10-01 with four tabs open and an agent working.
 
 - **Recent-sessions scans** averaged 1.1 s, peaked at 11 s, and ran up to six at once; 40 scans followed one manager restart within 36 s. The workspace folder held 174 session files (138 MB), about 112 of them sub-agent children. Main triggers: `projects:activity` and repeated `session_created` events. With the per-file metadata cache, an unchanged rescan of that folder takes about 3 ms; only the first scan after a backend start pays the full cost.
 - **Git tool-end refreshes** produced bursts of at least 40 `git` processes in 10 s throughout agent work, about 13 per refresh and tab, including after read-only tools.
-- **Full session snapshots** of a long session reached 6 MB and 1.9 s, dominated by `get_entries`; their serialization correlates with the backend's worst event-loop stalls. Findings and suggestions: [large snapshots investigation](/plans/investigations/large-snapshots.md).
+- **Full session snapshots** of a long session reached 6 MB and 1.9 s, dominated by `get_entries`; their serialization correlates with the backend's worst event-loop stalls. That wait was removed by the cursor read below. The payload itself keeps growing with the session (11.8 MB on 2026-11-27) and is serialized synchronously; the open work is listed in [performance](/docs/PERFORMANCE.md).
 - **`get_entries` is Pi-side serialization of the whole session file**, measured on 2026-10-27 at 2.5 s and 8.8 MB for a 2,569-entry session and 18.7 s and 23 MB for a 22 MB one. Pi answers every other RPC in that process only afterwards, so a settle refresh in a large session blocked `get_state`, `switch_session`, and session selection in the same Pi process, and the backend's worst event-loop stalls came from parsing the same response. Reading entries through Pi's entry-id cursor instead costs 2-4 ms once the session's conversation is retained: that snapshot went from 19.0 s to 0.30 s (full response) and 0.02 s (client delta), measured against the running app.
 
 ## Budgets

@@ -1,0 +1,157 @@
+# Performance
+
+The one place for what is measured, what is in place, what is open, and what is only suspected
+about Livecraft's performance. Contracts stay with their owners: [data flow](/docs/DATA-FLOW.md)
+for server reads and their budgets, [diagnostics](/server/features/diagnostics/README.md) and the
+[app log](/server/features/app-log/README.md) for telemetry, and the
+[conversation](/src/features/conversation/README.md) for rendering rules. Every number is dated;
+re-measure before acting on one that is more than a month old.
+
+## Rules of evidence
+
+- Measure in the browser the person uses, on the build they run. Agents test in Chromium on the
+  production build, which reproduces neither Firefox nor the development build.
+- Read `pi-livecraft-app.log` first. It answers which layer, which browser family, and how large.
+- Separate *busy now* from *grown large*. A freeze that appears only after hours is state, not
+  load, and minutes that freeze are no busier than minutes that do not.
+- Change one thing, then re-measure on the same page without reloading it.
+
+## Where the cost is
+
+Measured 2026-11-12 from 14 days of the app log and live `/proc` samples.
+
+| Layer | Cost | Source |
+|---|---|---|
+| Pi, both IPC hops, and the manager | `get_state` 4.5 ms mean round trip (n = 10,333), `get_entries` 16.3 ms; manager 0.3 % of a core | `performance-summary`, `/proc` |
+| Backend | event-loop delay p50 10 ms per 10 s window; 1.1 % of a core | `event-loop-lag`, `/proc` |
+| Browser main thread | 76–102 % of a core while streams rendered into a 714-message conversation; input delays of 15–29 s | `client-performance` (Firefox) |
+
+The server chain costs about two orders of magnitude less than the browser. Performance work
+belongs in the browser until a measurement says otherwise.
+
+## In place
+
+- **History is a window.** A conversation mounts its recent complete turns and loads one older
+  batch when the reader scrolls within a screen of the mounted top; offscreen entries skip style,
+  layout, and paint ([conversation](/src/features/conversation/README.md)). Measured 2026-11-27 in
+  Firefox 156 on the production build, 11.4 MB session: 541 → 37 mounted messages,
+  48,109 → 3,129 elements, about 230 MB per tab.
+- **Streamed commits are batched** to one render per animation frame, snapshots are deferred while
+  the tab is hidden, and a warm snapshot is a delta behind an entry cursor
+  ([conversation](/src/features/conversation/README.md), [data flow](/docs/DATA-FLOW.md)).
+- **Every expensive server operation is measured** at its chokepoint and attributed to the trigger
+  that caused it ([diagnostics](/server/features/diagnostics/README.md)).
+- **Each tab reports** its event volume, mounted size, hidden time, and worst input-to-paint delay
+  for every active minute ([app log](/server/features/app-log/README.md)).
+- **Browser and terminal viewers use WebSockets** with bounded buffers and one outstanding frame
+  credit per viewer ([browser](/server/features/browser/README.md),
+  [terminal](/server/features/terminal/README.md)).
+
+## Open issues
+
+Ranked by expected effect. None has an owner or a date.
+
+1. **Each streamed commit still costs more than the change it carries.** `useConversationRuntime`
+   is called in `src/App.tsx`, so every commit re-renders `App`; the workspace sidebar is not
+   memoized; and each completed tool call creates new `observedToolDurations` and
+   `observedRequestDurations` maps, which re-render the conversation, the session analysis, and the
+   session index. Next: measure one commit on the production build using the `dom` and `events`
+   fields, then narrow the blast radius. An earlier plan declined that refactor because layout
+   dominated; the reason is gone and the conclusion has not been re-tested.
+2. **Large sessions.** A cold open or reconnect fetches a full snapshot, up to 11.8 MB
+   (2026-11-27). The backend serializes it synchronously on its main loop (`sendJson` in
+   `server/backend.ts`); every tab then parses it. Gzip, serialization off the event loop, and a
+   server-side cap are all unimplemented. Deltas add 0.5–0.9 MB per refresh.
+3. **Every tab receives every session's events.** `broadcast` in `server/backend.ts` filters
+   nothing and `/api/events` takes no subscription. 8,000–10,000 events a minute were observed
+   across one day's sessions, parsed by every open tab. Each tab also holds one HTTP/1.1 connection
+   for that stream, so the seventh tab on an origin never finishes loading (verified in Firefox 156;
+   the limit of six is the same in Chrome). Fix shape: scope events per tab and carry them on one
+   connection per origin. It crosses the frontend, HTTP API, and manager boundaries, so it needs an
+   [architecture](/docs/ARCHITECTURE.md) review first.
+4. **SSE streams drop for an unknown reason** (2026-10-01 analysis). Of 817 drops, 815 were not
+   backend restarts; 256 ended the stream in more than one tab at once; recovery took a median of
+   1.0 s and a p99 of 11 s. Each drop costs every tab a reconciliation snapshot. The shared-browser
+   theory was neither confirmed nor rejected.
+5. **Session-file scanning.** `childSessionUsage` re-reads a sub-agent child's whole file for its
+   usage, the tail scan walks to its chunk limit on unrenamed children, and `list-recent` reached
+   13 s in the week ending 2026-11-12; the largest workspace folder now holds 1,104 session
+   files. The metadata cache makes an unchanged rescan cheap; whatever grew since the last scan is
+   still read in full.
+6. **Tool output is one element per syntax token.** A 541-message session was 48,109 elements. One
+   message holding hundreds of tool calls mounts as a single unit, and tool-result images are full
+   base64 data URLs: 2,214 screenshots, 365 MB as 1,957 distinct images, across stored sessions;
+   585 of them in catherder-dev.
+7. **One backend event loop** serves the HTTP API, SSE, the screencast relay (one base64 decode per
+   frame, capped near 12 fps), terminal I/O, and session scans. Windows with a worst delay of
+   1.5–2.9 s were recorded on 2026-11-27.
+8. **Telemetry cannot see inside Firefox.** Firefox has no Long Tasks API, so `longTasks`,
+   `blockedMs`, and `streamingBlockedMs` are always 0 there. Only interactions of 200 ms or more
+   are counted, without their queue, processing, and presentation parts, and the log never records
+   which session a tab was showing.
+9. **Daily use runs the development build** (Vite dev server with `StrictMode`): 3.7 times the
+   main-thread cost of the production build under the same stream (2026-11-27, Firefox).
+
+## Suspected, not proven
+
+- **A slow rise in retained memory per tool call.** A fresh tab gained about 1.3 MB per tool call
+  in a sawtooth that fell 150–215 MB at each collection, on a floor that kept rising (509 → 744 MB
+  over 222 calls). Whether the rise is allocator retention or a true leak needs a heap snapshot
+  before and after, taken in the failing tab.
+- **The point at which Firefox packs same-site tabs into one process.** Five windows each had their
+  own main thread; twelve were packed three to a thread, and blocking one froze its two room-mates
+  for the full 1.5 s. The threshold in between is unknown.
+
+## Ruled out
+
+- **Screenshots as the cause of multi-gigabyte tabs.** Cycling all 1,957 through one document
+  peaked at 844 MB, after which Firefox evicted down to about 0.5 GB. Firefox does keep an image in
+  memory after its element leaves the DOM, so images add to a large tab until that budget is hit.
+- **A leak of one object per event** in application state, console output, or viewer blob URLs.
+  Audited 2026-11-27: none.
+- **Self-sustaining work in an idle tab.** A tab at 76–102 % main thread while streams arrived fell
+  to 2 % when they stopped.
+- **Kernel memory pressure as the primary cause.** Memory-pressure stalls were negligible over a
+  13-hour boot (2026-11-27). Swap did reach 4–5 GB that evening while one tab held 7 GB, with
+  investigation processes also running.
+
+## Environment facts
+
+- **Firefox 156**: no Long Tasks API (Bugzilla 1348405); event timing is supported and its
+  `duration` is trustworthy (16–32 ms on a healthy tab); same-site tabs share content processes;
+  six HTTP/1.1 connections per origin; `content-visibility: auto` supported.
+- **Development build**: `StrictMode` and development React. Any number meant to describe
+  production needs `npm run build` and the backend's own port.
+- **Memory per element**: about 15 KB of Firefox content-process memory per conversation element,
+  on top of roughly 120 MB for an empty tab.
+
+## Measuring
+
+1. **Start with the log.** Views that never report a long task are Firefox. Per view, tab age,
+   `dom`, `msgs`, `events`, `hiddenMs`, and `worstInteractionMs` answer how large, how busy, and how
+   laggy; `event-loop-lag`, `slow-snapshot`, `stream-pressure`, and `sse-drop` answer what the
+   server was doing.
+2. **Reproduce in the person's browser and build**, with at least as many tabs as they keep. Use
+   the production build for any before-and-after comparison.
+3. **Split an input delay** into queue, processing, and presentation with `PerformanceEventTiming`
+   (`processingStart`, `processingEnd`) and a main-thread availability probe. `duration` alone
+   conflates them.
+4. **Watch content-process memory per tool call.** A sawtooth is garbage; a rising floor is
+   retention.
+5. **Inside the heap**, the person at the machine must capture `about:memory` or a Firefox Profiler
+   recording. A running instance cannot be attached to.
+
+Pitfalls: `longTasks=0` in Firefox does not mean no jank; hidden tabs throttle timers and defer
+paints; a probe that requests animation frames keeps a quiet page repainting and hides its real
+behaviour; and a development build never stands in for a production one.
+
+## Targets and baselines
+
+- Targets (set 2026-09): main thread blocked while streaming below 15 %; no long task above 300 ms.
+- Production baseline, 2026-10-04, Chromium, 286-message session: 0.5 % blocked, 74 ms longest task.
+- Firefox 156, development build, fresh tab of 22,000 elements, 73 tool calls in 66 s (2026-11-27):
+  6–16 % busy, longest block 70 ms, keystrokes answered within 56 ms.
+- Regression floor: the elements a conversation mounts must not grow with the length of the session.
+
+The investigations this page replaces (large snapshots, connection stability, session-scan reads,
+streaming-jank attribution, and the 2026-09 performance plan) are in the Git history of this file.

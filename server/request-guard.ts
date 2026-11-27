@@ -3,7 +3,7 @@
  * open in the user's browser can otherwise send state-changing "simple" requests (for
  * example a `text/plain` body, which needs no CORS preflight), including terminal input.
  *
- * Rules (see plans/proposals/browser-websocket-transport.md, Security):
+ * Rules:
  * - `Host` must exactly match an allowed application host on every API request
  *   (DNS-rebinding defense).
  * - State-changing methods must carry an `Origin` that exactly matches an allowed

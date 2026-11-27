@@ -36,16 +36,15 @@ never per frame). The last 60 windows (ten minutes) appear as `stability` in
 `GET /api/diagnostics` and in the widget's Stability section, with the peak stream count
 since backend start.
 
-The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms),
-`stream-pressure` (open **events** streams reach six, logged once per episode), `sse-close` (every
-`/api/events` closure with its lifetime and whether the server finished it or the transport
-closed), `browser-state` (an instance changed state between windows), and
-`browser-activity` (one capture summary per minute that had a viewer or frame). The
-stream threshold is Chrome's limit of six HTTP/1.1 connections per origin, shared by all
-tabs; only events streams hold one of those connections, so browser and terminal viewers
-(WebSockets, outside the pool) are counted in `byKind` but never raise the signal. Because
-the gauge still counts every client, it is an upper bound for one browser. See
-[long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
+The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms), `stream-pressure` (open **events**
+streams reach six, logged once per episode), `sse-close` (every `/api/events` closure with its lifetime and
+whether the server finished it or the transport closed), `browser-state` (an instance changed state between
+windows), and `browser-activity` (one capture summary per minute that had a viewer or frame). The stream
+threshold is the browser limit of six HTTP/1.1 connections per origin, shared by all tabs (verified
+in Chrome and Firefox 156): with six event streams open, a seventh tab on the origin never finishes
+loading. Only events streams hold one of those connections, so browser and terminal viewers
+(WebSockets, outside the pool) are counted in `byKind` but never raise the signal. Because the gauge
+still counts every client, it is an upper bound for one browser. See [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
 
 The sampler also drains the [performance recorder](performance.ts) once a minute. When the
 minute had any work (or event-loop delay of at least 200 ms) it writes one
