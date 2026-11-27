@@ -50,6 +50,7 @@ export function useClientPerformanceLog(scope: RefObject<ClientPerformanceScope>
       if (events > seenEvents) recorder.recordEvents(events - seenEvents)
       seenEvents = events
       recorder.recordScope(messages, tools)
+      recorder.recordDom(document.getElementsByTagName('*').length)
       const summary = recorder.drain(force)
       if (summary) void postClientLog('client-performance', formatClientPerformance(summary))
     }

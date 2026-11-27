@@ -19,6 +19,22 @@
 .conversation-content .content {
   cursor: text;
 }
+/*
+ * History entries outside the viewport skip style, layout, and paint, so the cost of a commit
+ * and of every frame follows what is visible rather than the length of the conversation. The
+ * remembered size keeps the scrollbar stable once an entry has been rendered; the placeholder
+ * stands in for entries that have not been rendered yet.
+ */
+.conversation-history-entry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}
+
+@media print {
+  .conversation-history-entry {
+    content-visibility: visible;
+  }
+}
 .scroll-to-bottom {
   position: sticky;
   bottom: 0;

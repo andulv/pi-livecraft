@@ -16,6 +16,8 @@ Pure protocol, reconciliation, and display rules stay separate:
 - `snapshot-gate.ts` decides when automatic snapshots may run and defers them while hidden.
 - `snapshot-merge.ts` folds full and delta snapshot responses into the held snapshot.
 
+History is mounted as a window, not in full. `Conversation.tsx` first renders the most recent complete user turns (`conversationHistoryStart`), then mounts one older batch only when the reader scrolls within a screen of the mounted top (`isNearHistoryTop`); the batch doubles with what is already mounted up to the cap in `nextHistoryBatchSize`, and the reader is returned to the message they were on before paint, because the browser's own scroll anchoring yields to a wheel scroll still in progress. The recent window is therefore the steady state: DOM, memory, and the work of each streamed commit do not grow with session length (Firefox measured about 15 KB of content-process memory per element). Navigating to an unmounted message still mounts everything first, and a window shorter than the viewport keeps loading until the conversation overflows. Offscreen entries skip style, layout, and paint through `content-visibility: auto` (`.conversation-history-entry`, sized by a remembered or placeholder height), so the cost of a frame follows what is visible; printing shows every entry. One consequence: the browser's find-in-page covers only mounted history.
+
 Presentation follows the same ownership boundaries:
 
 - `Conversation.tsx` assembles the thread and owns scrolling and navigation;

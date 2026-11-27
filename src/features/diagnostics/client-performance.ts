@@ -32,6 +32,8 @@ export interface ClientPerformanceSummary {
    * from `slowInteractions` instead of inflating it.
    */
   hiddenInteractions: number
+  /** Elements in the document when the window closed: the size every style and layout pass scales with. */
+  dom: number
 }
 
 /**
@@ -54,6 +56,7 @@ export class ClientPerformanceRecorder {
   #tools = 0
   #hiddenMs = 0
   #hiddenInteractions = 0
+  #dom = 0
   /** Closed hidden spans of this window, in the recorder's own time base. */
   #hiddenSpans: [number, number][] = []
   /** Start of the still-open hidden span, or undefined while visible. */
@@ -95,6 +98,11 @@ export class ClientPerformanceRecorder {
   recordScope(messages: number, tools: number): void {
     this.#messages = messages
     this.#tools = tools
+  }
+
+  /** Records the document's element count; the last call before a drain is the one reported. */
+  recordDom(dom: number): void {
+    this.#dom = dom
   }
 
   /**
@@ -150,6 +158,7 @@ export class ClientPerformanceRecorder {
       tools: this.#tools,
       hiddenMs: Math.round(this.#hiddenMs),
       hiddenInteractions: this.#hiddenInteractions,
+      dom: this.#dom,
     }
     this.#windowStartedAt = now
     this.#longTasks = 0
@@ -164,6 +173,7 @@ export class ClientPerformanceRecorder {
     this.#hiddenMs = 0
     this.#hiddenInteractions = 0
     this.#hiddenSpans = []
+    this.#dom = 0
     return had ? summary : undefined
   }
 }
@@ -175,5 +185,5 @@ export function formatClientPerformance(summary: ClientPerformanceSummary): stri
     + `worstInteractionMs=${summary.worstInteractionMs}; `
     + `streamingBlockedMs=${summary.streamingBlockedMs}; events=${summary.events}; `
     + `msgs=${summary.messages}; tools=${summary.tools}; hiddenMs=${summary.hiddenMs}; `
-    + `hiddenInteractions=${summary.hiddenInteractions}`
+    + `hiddenInteractions=${summary.hiddenInteractions}; dom=${summary.dom}`
 }

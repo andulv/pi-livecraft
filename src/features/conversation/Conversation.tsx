@@ -33,6 +33,8 @@ import {
 import { ToolCallCard } from './ToolCallCard.tsx'
 import {
   conversationHistoryStart,
+  isNearHistoryTop,
+  nextHistoryBatchSize,
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from './conversation-scroll.ts'
@@ -194,17 +196,64 @@ export const Conversation = memo(function Conversation(
   const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [highlightedTarget, setHighlightedTarget] = useState<string>()
 
-  /** Mounts older history in bounded batches after the recent conversation has painted. */
-  useEffect(() => {
-    if (renderedHistoryStart === 0) return
-    const nextHistoryStart = conversationHistoryStart(allMessages, renderedHistoryStart)
-    const frame = window.requestAnimationFrame(() => {
-      startTransition(() => {
-        setHistoryStart((current) => Math.min(current, nextHistoryStart))
-      })
+  /**
+   * Mounts older history only when the reader reaches for it. The recent window is then the
+   * steady state, so DOM, memory, and the work of each streamed commit no longer grow with the
+   * length of the session. The browser's scroll anchoring keeps the viewport in place when a
+   * batch is inserted above it; navigating to an unmounted target still mounts everything first.
+   */
+  const olderHistoryPendingRef = useRef(false)
+  /** First visible message when older history was requested, with its viewport position. */
+  const historyAnchorRef = useRef<{ element: Element; top: number } | undefined>(undefined)
+  const appliedHistoryStartRef = useRef(renderedHistoryStart)
+  const loadOlderHistory = useCallback((): void => {
+    const conversation = conversationRef.current
+    if (!conversation || olderHistoryPendingRef.current || renderedHistoryStart === 0) return
+    if (!isNearHistoryTop(conversation.scrollTop, conversation.clientHeight)) return
+    const nextHistoryStart = conversationHistoryStart(
+      allMessages,
+      renderedHistoryStart,
+      nextHistoryBatchSize(allMessages.length - renderedHistoryStart),
+    )
+    if (nextHistoryStart >= renderedHistoryStart) return
+    const viewportTop = conversation.getBoundingClientRect().top
+    const anchor = [...conversation.querySelectorAll('[data-message-index]')].find(
+      (entry) => entry.getBoundingClientRect().bottom > viewportTop,
+    )
+    if (anchor)
+      historyAnchorRef.current = {
+        element: anchor,
+        top: anchor.getBoundingClientRect().top,
+      }
+    olderHistoryPendingRef.current = true
+    startTransition(() => {
+      setHistoryStart((current) => Math.min(current, nextHistoryStart))
     })
-    return () => window.cancelAnimationFrame(frame)
   }, [allMessages, renderedHistoryStart])
+
+  // Once an older batch is inserted above the viewport, put the reader back on the message they
+  // were reading. The browser's own scroll anchoring is not dependable here, because it yields
+  // to a wheel scroll still in progress; without this the viewport would stay at the mounted top
+  // and skip everything in between.
+  useLayoutEffect(() => {
+    if (appliedHistoryStartRef.current === renderedHistoryStart) return
+    appliedHistoryStartRef.current = renderedHistoryStart
+    olderHistoryPendingRef.current = false
+    const conversation = conversationRef.current
+    const anchor = historyAnchorRef.current
+    historyAnchorRef.current = undefined
+    if (!conversation) return
+    if (anchor?.element.isConnected) {
+      const shift = anchor.element.getBoundingClientRect().top - anchor.top
+      if (Math.abs(shift) > 1) conversation.scrollTop += shift
+    }
+    previousScrollTopRef.current = conversation.scrollTop
+    if (renderedHistoryStart === 0) return
+    // A window shorter than the viewport leaves no room to scroll up, so it could never grow on
+    // scroll: look again after layout until the conversation overflows or is complete.
+    const frame = window.requestAnimationFrame(loadOlderHistory)
+    return () => window.cancelAnimationFrame(frame)
+  }, [renderedHistoryStart, loadOlderHistory])
 
   /** Keeps a followed conversation pinned to its latest rendered content before paint. */
   const scrollToLiveBottom = useCallback(() => {
@@ -316,6 +365,7 @@ export const Conversation = memo(function Conversation(
     const previousScrollTop = previousScrollTopRef.current
     previousScrollTopRef.current = el.scrollTop
     if (navigationInProgressRef.current) return
+    loadOlderHistory()
     if (
       upwardScrollIntentRef.current
       && suspendsAutoScrollAfterUpwardScroll(previousScrollTop, el.scrollTop)
@@ -407,8 +457,8 @@ export const Conversation = memo(function Conversation(
             return (
               <div
                 className={highlightedTarget === `message:${index}`
-                  ? 'conversation-target'
-                  : undefined}
+                  ? 'conversation-history-entry conversation-target'
+                  : 'conversation-history-entry'}
                 data-message-index={index}
                 key={entry.key}
               >

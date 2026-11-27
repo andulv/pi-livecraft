@@ -1,19 +1,42 @@
 const NEAR_BOTTOM_THRESHOLD = 50
 const HISTORY_RENDER_BATCH_SIZE = 50
+/** Largest single on-demand mount, so one commit stays small enough to interrupt. */
+const MAX_HISTORY_RENDER_BATCH_SIZE = 200
 
-/** Finds a bounded recent render boundary, preferring a nearby complete user turn. */
+/**
+ * Finds a bounded recent render boundary, preferring a nearby complete user turn. `batchSize`
+ * is how many messages the window may grow by; it defaults to the initial window.
+ */
 export function conversationHistoryStart(
   messages: readonly { role?: unknown }[],
   beforeIndex: number,
+  batchSize: number = HISTORY_RENDER_BATCH_SIZE,
 ): number {
   const end = Math.min(messages.length, Math.max(0, beforeIndex))
-  const tentativeStart = Math.max(0, end - HISTORY_RENDER_BATCH_SIZE)
+  const tentativeStart = Math.max(0, end - batchSize)
   if (tentativeStart === 0) return 0
-  const alignmentStart = Math.max(0, tentativeStart - HISTORY_RENDER_BATCH_SIZE)
+  const alignmentStart = Math.max(0, tentativeStart - batchSize)
   for (let index = tentativeStart; index >= alignmentStart; index -= 1) {
     if (messages[index]?.role === 'user') return index
   }
   return tentativeStart
+}
+
+/**
+ * Batch for the next on-demand mount. It starts at the initial window size and doubles with
+ * what is already mounted, so reaching the start of a long history takes a handful of loads
+ * while no single commit exceeds the cap.
+ */
+export function nextHistoryBatchSize(mountedMessages: number): number {
+  return Math.min(
+    MAX_HISTORY_RENDER_BATCH_SIZE,
+    Math.max(HISTORY_RENDER_BATCH_SIZE, mountedMessages),
+  )
+}
+
+/** True when the viewport is within one screen of the top of the mounted history. */
+export function isNearHistoryTop(scrollTop: number, clientHeight: number): boolean {
+  return scrollTop <= clientHeight
 }
 
 /** True when the viewport is within the threshold of the conversation bottom. */

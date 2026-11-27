@@ -32,12 +32,13 @@ test('summarizes jank per window with its scale, tagging streaming blocking', ()
     tools: 61,
     hiddenMs: 0,
     hiddenInteractions: 0,
+    dom: 0,
   })
   assert.equal(
     formatClientPerformance(summary),
     'longTasks=3; blockedMs=390; maxTaskMs=210; slowInteractions=2; '
       + 'worstInteractionMs=1200; streamingBlockedMs=330; events=40; msgs=286; tools=61; '
-      + 'hiddenMs=0; hiddenInteractions=0',
+      + 'hiddenMs=0; hiddenInteractions=0; dom=0',
   )
   assert.ok(formatClientPerformance(summary).length < 300, 'stays within the client-log bound')
 })
@@ -130,4 +131,17 @@ test('reports the last recorded scale and accumulates events within one window',
   assert.equal(summary.events, 15)
   assert.equal(summary.messages, 480)
   assert.equal(summary.tools, 33)
+})
+
+test('reports the last recorded element count of the window and resets it', () => {
+  let now = 0
+  const recorder = new ClientPerformanceRecorder(() => now)
+  recorder.recordDom(12_000)
+  recorder.recordDom(48_109)
+  recorder.recordLongTask(90, false)
+  now = 60_000
+  assert.equal(recorder.drain()!.dom, 48_109)
+  recorder.recordLongTask(90, false)
+  now = 120_000
+  assert.equal(recorder.drain()!.dom, 0)
 })
