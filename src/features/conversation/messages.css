@@ -65,7 +65,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 3px 8px;
-  margin: 2px 0 8px;
+  margin: 0 0 8px;
   padding-bottom: 10px;
   /* Turn separator: a step darker than the muted stats above it so the
      boundary between turns reads clearly. */
@@ -85,7 +85,7 @@
   margin-bottom: 8px;
 }
 .message.reasoning-only:has(+ .turn-usage) {
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 .turn-usage > span,
 .turn-usage > time {
@@ -184,9 +184,18 @@
 }
 .reasoning-content {
   min-width: 0;
-  margin-top: 1px;
+  margin-top: 0;
   border-left: 2px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-  padding: 3px 0 2px 9px;
+  padding: 0 0 1px 9px;
+}
+.reasoning-content > :is(p, ul, ol, blockquote, pre, table) {
+  margin-block: 0 7px;
+}
+.reasoning-content > :is(h1, h2, h3, h4, h5, h6) {
+  margin: 8px 0 3px;
+}
+.reasoning-content > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
 }
 .reasoning pre {
   overflow-x: auto;
