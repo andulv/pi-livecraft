@@ -52,7 +52,8 @@ belongs in the browser until a measurement says otherwise.
   backend stores and deduplicates its decoded bytes, pins images still referenced by a retained
   history, and sends only a hash in snapshots and events. The browser lazy-loads an image only when
   it enters the viewport. A 28.3 MB catherder-dev session with 91 screenshots carries 21 MB of image
-  data outside every full snapshot; the tab and Pi session no longer download/parse it repeatedly.- **Full and delta snapshots use gzip when accepted.** Small deltas stay on the plain JSON path;
+  data outside every full snapshot; the tab and Pi session no longer download/parse it repeatedly.
+- **Full and delta snapshots use gzip when accepted.** Small deltas stay on the plain JSON path;
   64 KiB and above compress asynchronously off the event loop. The externalized 7.56 MiB
   catherder snapshot compressed to 3.0 MiB (60.3%) in 131 ms; the browser decompresses it.
 
@@ -75,11 +76,12 @@ Ranked by expected effect. None has an owner or a date.
    session index. Commits are now capped at ten per second, which bounds the damage; the cost of
    each is still proportional to the whole application. Next: narrow the blast radius. An earlier
    plan declined that refactor because layout dominated; that reason is gone.
-2. **Large sessions.** A cold open or reconnect fetches a full snapshot, up to 11.8 MB
-   (2026-11-27). The backend serializes it synchronously on its main loop (`sendJson` in
-   `server/backend.ts`); every tab then parses the 7.1 MiB image-free JSON (about 3 MiB on the
-   wire with gzip). Serialization off the event loop and a server-side cap are still unimplemented.
-   Deltas add 0.3 MB per refresh when warm.
+2. **Cold opens of large sessions still read all entries from Pi.** This protocol has no backward
+   pagination command, so the backend reads the whole entry set once after a cold start and caches
+   it. The catherder session was 29.9 MB on disk; with images externalized it sent a 7.65 MiB JSON
+   snapshot (3.06 MiB gzip) in 12.7 s cold and a 19 KiB delta in 11 ms warm. A recent-window
+   change would hide the browser cost but not Pi's cold read, so it is not the next fix.
+   `pi-livecraft` now starts the production build to keep this cold read rare.
 3. **Event streams dropped for an unknown reason** while they were SSE (2026-10-01 analysis). Of 817 drops, 815 were not
    backend restarts; 256 ended the stream in more than one tab at once; recovery took a median of
    1.0 s and a p99 of 11 s. Each drop costs every tab a reconciliation snapshot. The shared-browser
@@ -100,10 +102,10 @@ Ranked by expected effect. None has an owner or a date.
    `blockedMs`, and `streamingBlockedMs` are always 0 there. Only interactions of 200 ms or more
    are counted, without their queue, processing, and presentation parts, and the log never records
    which session a tab was showing.
-8. **The default entry points still serve the development build.** `pi-livecraft` and `npm run dev`
-   are what a new developer runs, and that build (Vite dev server with `StrictMode`) costs 3.7
-   times the production one under the same stream (2026-11-27, Firefox). `npm start` and
-   `npm run dev:second` exist; nothing yet steers a heavy user to them beyond the README.
+8. **`npm run dev` is still the development entry point.** It deliberately runs Vite with
+   `StrictMode` and costs 3.7 times the production build under the same stream (2026-11-27,
+   Firefox). `pi-livecraft` now runs the production build; use `pi-livecraft --dev` only while
+   developing Livecraft, or `npm run dev:second` beside daily use.
 
 ## Suspected, not proven
 
