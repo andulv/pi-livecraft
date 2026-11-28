@@ -142,6 +142,8 @@ test('discovers the Livecraft processes of this checkout by their entry files', 
     { pid: '103', argv: ['/bin/sh', '-c', 'node server/backend.ts'], cwd: checkout },
     // The watch runner shares the backend entry file but is not the process serving requests.
     { pid: '105', argv: ['/usr/bin/node', '--watch', 'server/backend.ts'], cwd: checkout },
+    // The development watcher that replaced it starts the backend as its child.
+    { pid: '106', argv: ['/bin/sh', '-c', 'node server/dev-watcher.ts'], cwd: checkout },
     { pid: '104', argv: ['/usr/bin/node', 'node_modules/vite/bin/vite.js'], cwd: checkout },
     // Same entry file, another checkout: not this application.
     { pid: '201', argv: ['/usr/bin/node', 'server/manager.ts'], cwd: other },
@@ -166,6 +168,7 @@ test('discovers the Livecraft processes of this checkout by their entry files', 
     [100, 'supervisor'],
     [103, 'backend'],
     [105, 'backend-watcher'],
+    [106, 'backend-watcher'],
     [104, 'dev-server'],
   ])
   assert.equal(scan.sampleError, undefined)

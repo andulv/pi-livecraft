@@ -12,9 +12,13 @@ const entryRoles: Array<{ entry: string; role: LivecraftProcessRole }> = [
   { entry: 'server/manager-supervisor.ts', role: 'supervisor' },
   { entry: 'server/manager.ts', role: 'manager' },
   { entry: 'server/backend.ts', role: 'backend' },
+  { entry: 'server/dev-watcher.ts', role: 'backend-watcher' },
 ]
 
-/** `node --watch server/backend.ts` is the watcher, not the process serving requests. */
+/**
+ * `node --watch server/backend.ts`, which `server/dev-watcher.ts` replaced, is a watcher as well,
+ * not the process serving requests.
+ */
 const watchFlag = '--watch'
 
 /** Binaries that mean "the Vite dev server" when run from this checkout. */

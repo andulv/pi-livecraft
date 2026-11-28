@@ -104,7 +104,7 @@ loads at the beginning of the RPC phase; they do not identify a session or tab.
   Reading the previous run's tail on boot never blocks startup: an unreadable log is ignored.
 - **Crash semantics:** an uncaught exception logs `uncaught`, writes
   `shutdown {reason: 'crash'}`, then rethrows, keeping the terminal stack trace and
-  `node --watch` behavior unchanged. The next `boot` reports that run as
+  the development watcher's behavior unchanged. The next `boot` reports that run as
   `clean: false`; a `reason: 'exit'` shutdown reports `clean: true`.
 - **Backend restart starts a new segment** — the log itself survives.
 

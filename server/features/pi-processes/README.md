@@ -30,8 +30,9 @@ area turns the manager's `pi_processes` inventory into the payload the
   A process qualifies only when `/proc/<pid>/cwd` is this checkout **and** its command line names an
   entry file (`server/manager.ts`, `server/manager-supervisor.ts`, `server/backend.ts`) or a Vite
   binary, so another checkout or an unrelated Node process never appears. Arguments are also split
-  on whitespace because npm hands scripts to a shell as one string, and `node --watch
-  server/backend.ts` is reported as the watcher rather than as a second backend.
+  on whitespace because npm hands scripts to a shell as one string, and the development
+  watcher (`server/dev-watcher.ts`, or `node --watch server/backend.ts` before it) is reported as
+  the watcher rather than as a second backend.
 - Start times come from the kernel start time plus the `btime` boot time, so an uptime is a fact
   about the process rather than about the poll that read it.
 - `repoRoot` defaults to the repository this module lives in, so the backend's own working
