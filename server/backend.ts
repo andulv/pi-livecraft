@@ -59,7 +59,7 @@ import {
 } from './features/pi-processes/process-snapshot.ts'
 import { scanLivecraftProcesses } from './features/pi-processes/livecraft-processes.ts'
 import { createRequestGuard, isJsonContentType } from './request-guard.ts'
-import { WebSocketServer } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { attachViewerSocket } from './features/browser/viewer-socket.ts'
 import { attachTerminalSocket } from './features/terminal/socket.ts'
 import {
@@ -95,7 +95,7 @@ import { expandHomePath } from './home-path.ts'
 import {
   requestCauseHeader,
   type ClientLogRequestBody,
-  type ManagerEventFocusBody,
+  type ManagerEventFocusMessage,
   type DirectoryListing,
   type JsonObject,
   type ManagerEvent,
@@ -113,7 +113,7 @@ const managerPort = readPort('PI_LIVECRAFT_MANAGER_PORT', 43_120)
 const frontendPort = readPort('PI_LIVECRAFT_FRONTEND_PORT', 5173)
 const requestGuard = createRequestGuard({ backendPort: port, frontendPort })
 const manager = new ManagerClient(host, managerPort)
-const eventClients = new Set<ServerResponse>()
+const eventClients = new Set<WebSocket>()
 const eventScope = new EventScope()
 const activeSnapshotLoads = new Map<string, number>()
 let totalSnapshotLoads = 0
@@ -211,9 +211,12 @@ manager.start()
 
 // Default signal death skips 'exit' handlers, so clean stops must write their marker
 // here; afterwards 'unknown' really means an abnormal end (SIGKILL, OOM, hard crash).
+let stopping = false
 const stopForSignal = (): void => {
+  if (stopping) return
+  stopping = true
   appLog.shutdown('exit')
-  process.exit(0)
+  void closeSocketsCleanly(500).finally(() => process.exit(0))
 }
 process.on('SIGINT', stopForSignal)
 process.on('SIGTERM', stopForSignal)
@@ -253,7 +256,7 @@ const server = createServer((request, response) => {
     .finally(() => {
       operationLedger.closeRequest(operations)
       // Handler latency, not socket transfer time. Streams and static assets are not reads.
-      if (pathname.startsWith('/api/') && pathname !== '/api/events') {
+      if (pathname.startsWith('/api/')) {
         performanceRecorder.request(
           response.statusCode === 404 ? 'not-found' : operations.route,
           operations.cause,
@@ -276,6 +279,12 @@ const terminalSockets = new WebSocketServer({
   perMessageDeflate: false,
   maxPayload: 64 * 1024,
 })
+/** One manager event stream per tab. A WebSocket, so it holds no HTTP/1.1 connection. */
+const eventSockets = new WebSocketServer({
+  noServer: true,
+  perMessageDeflate: false,
+  maxPayload: 16 * 1024,
+})
 
 server.on('upgrade', (request, socket, head) => {
   const url = new URL(request.url ?? '/', `http://${host}`)
@@ -287,10 +296,19 @@ server.on('upgrade', (request, socket, head) => {
     /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/socket$/,
   )
   const terminalMatch = url.pathname.match(/^\/api\/terminal\/instances\/([^/]+)\/socket$/)
-  if (rejection || (!browserMatch && !terminalMatch)) {
+  const eventsStream = url.pathname === '/api/events'
+  if (rejection || (!browserMatch && !terminalMatch && !eventsStream)) {
     if (url.pathname.endsWith('/socket')) appLog.requestError('socket', 403)
     socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
     socket.destroy()
+    return
+  }
+  if (eventsStream) {
+    eventSockets.handleUpgrade(request, socket, head, (ws) => {
+      diagnostics.sseOpen()
+      appLog.sseOpen()
+      attachEventStream(ws)
+    })
     return
   }
   void (async () => {
@@ -379,55 +397,6 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     sendJson(response, manager.connected ? 200 : 503, {
       ok: true,
       managerConnected: manager.connected,
-    })
-    return
-  }
-
-  if (method === 'POST' && url.pathname === '/api/events/focus') {
-    diagnostics.request('events/focus')
-    const body = await readJsonBody(request)
-    if (!isEventFocusBody(body))
-      throw new HttpError(400, 'Event focus needs a view and a list of session ids')
-    eventScope.focus(body.view, body.sessionIds)
-    sendJson(response, 202, { focused: body.sessionIds.length })
-    return
-  }
-
-  if (method === 'GET' && url.pathname === '/api/events') {
-    diagnostics.sseOpen()
-    appLog.sseOpen()
-    response.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    })
-    response.write(
-      `retry: 500\n\ndata: ${
-        JSON.stringify({
-          kind: 'event',
-          event: manager.connected
-            ? 'manager_connected'
-            : 'manager_disconnected',
-          sessionId: '',
-        })
-      }\n\n`,
-    )
-    response.write(
-      `data: ${
-        JSON.stringify({
-          kind: 'event',
-          event: 'manager_status',
-          sessionId: '',
-          data: managerRuntime.status,
-        })
-      }\n\n`,
-    )
-    eventClients.add(response)
-    eventScope.attach(response, url.searchParams.get('view') ?? undefined)
-    stability.trackStream('events', response)
-    request.on('close', () => {
-      eventClients.delete(response)
-      eventScope.detach(response)
     })
     return
   }
@@ -1444,21 +1413,82 @@ async function serveStatic(
 }
 
 /**
- * Pushes one event to the SSE clients that `receives` accepts (every client when omitted).
- * Serialization happens once per event, but the write is per client, so the counters separate the volume Pi drives at us (`sse-events`,
- * `sse-pi-events`) from the fan-out cost of serving N open tabs (`sse-client-writes`).
+ * Pushes one event to the event streams that `receives` accepts (every stream when omitted).
+ * Serialization happens once per event, but the send is per stream, so the counters separate
+ * the volume Pi drives at us (`sse-events`, `sse-pi-events`) from the fan-out cost of serving
+ * N open tabs (`sse-client-writes`).
  */
-function broadcast(
-  event: unknown,
-  receives?: (client: ServerResponse) => boolean,
-): void {
-  const frame = `data: ${JSON.stringify(event)}\n\n`
+function broadcast(event: unknown, receives?: (client: WebSocket) => boolean): void {
+  const payload = JSON.stringify(event)
   performanceRecorder.count('sse-events')
-  performanceRecorder.count('sse-broadcast-chars', frame.length)
+  performanceRecorder.count('sse-broadcast-chars', payload.length)
   for (const client of eventClients) {
+    if (client.readyState !== WebSocket.OPEN) continue
     if (receives && !receives(client)) continue
     performanceRecorder.count('sse-client-writes')
-    client.write(frame)
+    client.send(payload)
+  }
+}
+
+/**
+ * Serves one tab's manager event stream. The first frames report the manager state; afterwards
+ * the tab names the sessions whose stream it renders, which applies until the socket closes.
+ */
+function attachEventStream(ws: WebSocket): void {
+  stability.trackStream('events', ws)
+  eventClients.add(ws)
+  ws.on('message', (data) => {
+    let message: unknown
+    try {
+      message = JSON.parse(String(data))
+    } catch {
+      return
+    }
+    if (isEventFocusMessage(message)) eventScope.focus(ws, message.sessionIds)
+  })
+  ws.on('close', () => eventClients.delete(ws))
+  ws.send(
+    JSON.stringify({
+      kind: 'event',
+      event: manager.connected ? 'manager_connected' : 'manager_disconnected',
+      sessionId: '',
+    }),
+  )
+  ws.send(
+    JSON.stringify({
+      kind: 'event',
+      event: 'manager_status',
+      sessionId: '',
+      data: managerRuntime.status,
+    }),
+  )
+}
+
+/**
+ * Stops accepting connections and sends every open WebSocket a "going away" close frame, then
+ * resolves once they have closed or the bound has passed. A browser counts a connection that
+ * vanishes without a close frame as failed and delays its later connections to this host; Firefox
+ * compounds that across every tab, which held all tabs offline for seconds after each restart.
+ */
+function closeSocketsCleanly(boundMs: number): Promise<void> {
+  try {
+    server.close()
+    const sockets = [...eventSockets.clients, ...viewerSockets.clients, ...terminalSockets.clients]
+    if (sockets.length === 0) return Promise.resolve()
+    return new Promise((resolve) => {
+      let open = sockets.length
+      setTimeout(resolve, boundMs).unref()
+      for (const socket of sockets) {
+        socket.once('close', () => {
+          open -= 1
+          if (open === 0) resolve()
+        })
+        socket.close(1001, 'Backend stopping')
+      }
+    })
+  } catch {
+    // A signal during startup can arrive before the servers exist; nothing is open yet.
+    return Promise.resolve()
   }
 }
 
@@ -1486,15 +1516,14 @@ function isModelBody(value: unknown): { provider: string; modelId: string } | un
   return { provider: value.provider, modelId: value.modelId }
 }
 
-/** Logs only the safe summary Pi stores for an unsuccessful provider response. */
-/** Validates the client-log body without trusting client input. */
-/** The view token is the page-lifetime id `src/api.ts` generates; focus is tiny and bounded. */
-function isEventFocusBody(body: unknown): body is ManagerEventFocusBody {
-  return isObject(body) && typeof body.view === 'string' && /^[0-9a-f]{8}$/.test(body.view)
-    && Array.isArray(body.sessionIds) && body.sessionIds.length <= 64
-    && body.sessionIds.every((id) => typeof id === 'string')
+/** Focus is tiny and bounded; anything else on the socket is ignored. */
+function isEventFocusMessage(message: unknown): message is ManagerEventFocusMessage {
+  return isObject(message) && message.type === 'focus' && Array.isArray(message.sessionIds)
+    && message.sessionIds.length <= 64
+    && message.sessionIds.every((id) => typeof id === 'string')
 }
 
+/** Validates the client-log body without trusting client input. */
 function isClientLogBody(body: unknown): body is ClientLogRequestBody {
   if (!isObject(body)) return false
   const knownSources = [
@@ -1560,6 +1589,7 @@ async function readPiProcessSnapshot(): Promise<PiProcessSnapshot> {
   }
 }
 
+/** Logs only the safe summary Pi stores for an unsuccessful provider response. */
 function logProviderFailure(sessionId: string, event: JsonObject): void {
   if (event.type !== 'message_end' || !isObject(event.message)) return
   const failure = providerFailure(event.message)

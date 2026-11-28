@@ -4,7 +4,7 @@ Pi Livecraft separates the interface, local HTTP API, and Pi processes so that r
 
 ```text
 React browser
-    │ HTTP + SSE
+        │ HTTP + WebSockets
     ▼
 server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.ts ─── Pi public RPC ──▶ pi --mode rpc
                                                         ▲
@@ -14,7 +14,7 @@ server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.t
 
 ## Frontend
 
-`src/App.tsx` remains the cross-cutting orchestrator: it receives the SSE stream, applies effects that span features (dialogs, Git, quotas, notifications, and manager state), and connects the panels. Workspace/session lifecycle belongs to `useWorkspaceSessions`; selected-conversation snapshots, replay, streaming, and tool execution state belong to `useConversationRuntime`. Area-specific logic and rendering live in `src/features/`:
+`src/App.tsx` remains the cross-cutting orchestrator: it receives the manager event stream, applies effects that span features (dialogs, Git, quotas, notifications, and manager state), and connects the panels. Workspace/session lifecycle belongs to `useWorkspaceSessions`; selected-conversation snapshots, replay, streaming, and tool execution state belong to `useConversationRuntime`. Area-specific logic and rendering live in `src/features/`:
 
 - `browser/` — workspace-scoped Playwright CLI session and tab discovery, with live viewing and input for the selected page;
 - `terminal/` — the viewer pane's workspace-scoped embedded shell: PTY output stream plus input forwarding, distinct from the external-launcher terminal action;
@@ -29,30 +29,30 @@ server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.t
 
 Use the [`src/features/` map](/src/features/README.md) to locate frontend ownership. Features with non-obvious contracts add a short README beside their code rather than expanding this system overview.
 
-`src/api.ts` is the frontend's only HTTP and SSE boundary. It owns request encoding, error conversion, manager-event parsing and validation, and the `EventSource` subscriptions: native retries handle a `CONNECTING` stream, and a `CLOSED` manager or terminal stream is reopened explicitly. A tab names the session it shows when it opens `/api/events` (`POST /api/events/focus`), and the backend withholds other sessions' stream deltas from that stream while delivering every other event to every tab (`server/event-scope.ts`). Every stream holds one HTTP/1.1 connection for its lifetime, which counts against the browser's per-origin connection limit; see [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections). SSE does not replay missed Pi events: after a detected reconnect or a return from a hidden tab, the selected conversation reconciles against a Pi snapshot. A component does not communicate directly with the manager or a Pi process.
+`src/api.ts` is the frontend's only HTTP and WebSocket boundary. It owns request encoding, error conversion, manager-event parsing and validation, and the long-lived sockets: manager events arrive on one WebSocket per tab at `/api/events`, browser and terminal viewers have their own, and each is reopened with bounded backoff when it closes. On its event socket a tab names the session it shows, and the backend withholds other sessions' stream deltas from it while delivering every other event to every tab (`server/event-scope.ts`). WebSockets hold none of the browser's six HTTP/1.1 connections per origin, so the number of open tabs never starves requests or keeps a new tab from loading; see [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections). The event stream does not replay missed Pi events: after a detected reconnect or a return from a hidden tab, the selected conversation reconciles against a Pi snapshot. A component does not communicate directly with the manager or a Pi process.
 
 `src/App.css` orders the stylesheets. Global and responsive rules live in `src/styles/`; feature-specific rules are colocated with their feature.
 
 ## Backend and manager
 
-`server/backend.ts` exposes the web API, validates HTTP requests, serves the build, and broadcasts SSE events. Every API request passes the request guard (`server/request-guard.ts`): an allowed `Host` always, an allowed `Origin` on state-changing requests (a missing `Origin` only without `Sec-Fetch-Site`, admitting local non-browser clients), and `application/json` bodies for JSON routes — so a web page cannot drive the loopback API cross-site. Domain behavior for Git, quotas, terminal launching, livecast browsers, and embedded terminals lives in `server/features/`; route definitions remain in the backend. `BrowserService` discovers CLI-owned Chromium sessions by canonical workspace and connects lazily using the browser's matching installed Playwright client. It also starts, adds tabs to, and stops those sessions through `playwright-cli` when a person acts in the Browser pane, always naming a new browser after the selected Pi session so that agent can take it over; the backend still owns no browser process or profile. Each `BrowserSession` observes one page; no browser process or profile belongs to the backend. `TerminalService` groups embedded terminal sessions by canonical workspace path and terminal ID; each `TerminalSession` owns one shell PTY, a bounded replay buffer, and SSE fan-out with resumable event ids. The terminal registry kills its children when the backend exits; CLI browser processes survive observer disconnection. Other neighboring modules provide workspace files, recent sessions, and system integrations.
+`server/backend.ts` exposes the web API, validates HTTP requests, serves the build, and pushes manager events to each tab's event socket. Every API request passes the request guard (`server/request-guard.ts`): an allowed `Host` always, an allowed `Origin` on state-changing requests (a missing `Origin` only without `Sec-Fetch-Site`, admitting local non-browser clients), and `application/json` bodies for JSON routes — so a web page cannot drive the loopback API cross-site. Domain behavior for Git, quotas, terminal launching, livecast browsers, and embedded terminals lives in `server/features/`; route definitions remain in the backend. `BrowserService` discovers CLI-owned Chromium sessions by canonical workspace and connects lazily using the browser's matching installed Playwright client. It also starts, adds tabs to, and stops those sessions through `playwright-cli` when a person acts in the Browser pane, always naming a new browser after the selected Pi session so that agent can take it over; the backend still owns no browser process or profile. Each `BrowserSession` observes one page; no browser process or profile belongs to the backend. `TerminalService` groups embedded terminal sessions by canonical workspace path and terminal ID; each `TerminalSession` owns one shell PTY, a bounded replay buffer, and socket fan-out with resumable event ids. The terminal registry kills its children when the backend exits; CLI browser processes survive observer disconnection. Other neighboring modules provide workspace files, recent sessions, and system integrations.
 
 `server/manager.ts` is the sole owner of `pi --mode rpc` processes. `server/pi-process.ts` starts them with the extensions from `pi-extensions/` and the agent-browser skill from `pi-skills/`, while `server/manager-client.ts` carries backend requests over local JSON Lines. Keeping this ownership outside the backend preserves Pi sessions across backend restarts. The browser identity extension refreshes `PLAYWRIGHT_CLI_SESSION` from the logical Pi session ID on every session start/switch and ensures a `.playwright` workspace marker exists.
 
 `server/manager-supervisor.ts` starts the manager with the SHA-256 revision of the files declared in `server/manager-runtime-files.json`. It never replaces the manager because files changed or because it crashed: replacement happens only when the manager accepts a restart request and exits with the reserved code. After a crash, the supervisor stays alive and the backend reports the outage.
 
-`server/manager-runtime-monitor.ts` runs in the backend. It compares the running revision with the current declared files, emits `manager_status` through SSE, and coordinates the guarded restart. The manager reconciles live Pi state and rejects the restart while work is active; the monitor rejects concurrent restart requests. Once accepted, the manager closes its Pi children before the supervisor starts the replacement; closed idle sessions remain available in history. The focused [manager lifecycle guide](/docs/MANAGER-LIFECYCLE.md) documents this contract and its validation.
+`server/manager-runtime-monitor.ts` runs in the backend. It compares the running revision with the current declared files, emits `manager_status` on the event stream, and coordinates the guarded restart. The manager reconciles live Pi state and rejects the restart while work is active; the monitor rejects concurrent restart requests. Once accepted, the manager closes its Pi children before the supervisor starts the replacement; closed idle sessions remain available in history. The focused [manager lifecycle guide](/docs/MANAGER-LIFECYCLE.md) documents this contract and its validation.
 
 ## Shared contracts
 
-`shared/` contains types and protocols exchanged between layers. HTTP, SSE, manager, and RPC formats are observable contracts: an internal move must not change them implicitly.
+`shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly.
 
 ## Main flows
 
 1. The frontend calls a function from `src/api.ts`.
 2. `server/backend.ts` validates the request and handles local capabilities directly, or forwards it to the manager.
 3. The manager creates, reopens, or commands the relevant Pi process.
-4. Pi events travel back to the backend and then to the browser through SSE.
+4. Pi events travel back to the backend and then to the browser over each tab's event socket.
 5. `App` updates cross-cutting state and delegates rendering to the relevant feature.
 
 ## Restart semantics
@@ -61,7 +61,7 @@ The layers restart independently. What users lose depends on which layer restart
 
 | Event | Pi sessions | Browser instances | Embedded terminals | Manager event stream |
 |---|---|---|---|---|
-| Frontend reload | survive | survive; the pane reattaches | survive; the pane replays the session buffer | `EventSource` reconnects |
+| Frontend reload | survive | survive; the pane reattaches | survive; the pane replays the session buffer | the event socket reconnects |
 | Backend restart | survive — the manager owns the processes | survive — Playwright CLI owns the browsers; viewers rediscover pages | restart with the backend; the shell state is lost | auto-reconnects |
 | Accepted manager restart | active Pi sessions close (idle ones stay in history) | unaffected | unaffected | reconnects when the replacement starts |
 

@@ -17,14 +17,13 @@ and work from that evidence instead of simulating heavy usage.
 | `uncaught` | `uncaughtException` / `unhandledRejection` | `source`, `message`, `stack` |
 | `request-error` | failed HTTP request with status ≥ 500 | `route` (template, e.g. `sessions/:id/snapshot`; fixed routes like `sessions/recent` stay whole), `status`. 4xx validation failures are counted in diagnostics only |
 | `manager` | manager connect/disconnect | `state` |
-| `sse-open` | SSE stream opened (loads and reconnects) | — |
+| `sse-open` | a manager event stream opened (loads and reconnects) | — |
 | `slow-snapshot` | successful snapshot ≥ 1000 ms | `mode`, `rpcMs`, `buildMs`, `templatesMs`, `totalMs`, `bytes`, `rpcWaitMs`, `sameSessionInFlight`, `totalInFlight` |
 | `slow-operation` | one measured operation ≥ 1000 ms | `process` (`backend`/`manager`), `operation` (kind), `detail`, `route`, `cause`, `durationMs`, `ok`, `inFlight` |
 | `operation-burst` | one operation kind reaches its threshold within 10 s (once per window) | `process`, `operation` (kind), `count`, `windowMs`, `topTriggers` (`route ← cause` with operation counts) |
 | `request-fanout` | one request performed ≥ 20 operations | `process`, `route`, `cause`, `operations`, `byKind`, `durationMs` |
 | `event-loop-lag` | a 10 s window whose worst backend event-loop delay is ≥ 200 ms | `p50Ms`, `p99Ms`, `maxMs`, `windowMs`, `streams` (open by kind), `browserFrames` |
-| `stream-pressure` | open **events** streams reach 6 (once per episode) | `open` (events only), `byKind` (`events`, `browser-socket`, `terminal`) |
-| `sse-close` | an `/api/events` stream closed | `lifetimeMs`, `reason` (`transport-closed` / `server-finished`), `open` (remaining streams by kind) |
+| `sse-close` | a manager event stream closed | `lifetimeMs`, `reason` (`transport-closed`; a WebSocket is never finished by the server), `open` (remaining streams by kind) |
 | `browser-state` | a shared-browser instance changed state between samples | `from`, `to` |
 | `browser-activity` | once per minute with any viewer or captured frame | `live`, `maxViewers`, `frames`, `bytes`, `fps`, `durationMs` |
 | `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
@@ -32,6 +31,9 @@ and work from that evidence instead of simulating heavy usage.
 | `provider-failure` | Pi provider request failed | `model`, `message` (truncated) |
 | `client` | client POST `/api/client-log` | `source`, `message`, `suppressed` (reports the tab dropped before this one, when any) |
 | `client-cap` | client cap reached | `note`, `windowMs` (once per minute) |
+
+The `sse-` names predate the manager event stream's move from SSE to a WebSocket on 2026-11-28 and
+are kept so the log stays comparable across it.
 
 Client sources: `window-error`, `unhandled-rejection`, `fetch-failure` (network errors
 and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse-drop`,
@@ -47,7 +49,7 @@ workspace, or Pi session. `client-performance` is the browser counterpart of the
 `performance-summary`: once per active minute (and on tab hide) it reports main-thread jank
 measured by the browser's own `PerformanceObserver`, together with the scale and event volume
 that make the jank interpretable —
-`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>; events=<manager SSE events delivered>; msgs=<conversation messages rendered>; tools=<live tool executions rendered>; hiddenMs=<ms the tab was hidden>; hiddenInteractions=<slow interactions that began while hidden>; dom=<elements in the document>` —
+`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>; events=<manager events delivered>; msgs=<conversation messages rendered>; tools=<live tool executions rendered>; hiddenMs=<ms the tab was hidden>; hiddenInteractions=<slow interactions that began while hidden>; dom=<elements in the document>` —
 so UI freezes (for example composer typing lag during streaming) are visible without any
 payload or identifier. `blockedMs` against `events` separates the volume Pi streams from our
 per-event render cost, and `msgs`/`tools` are the denominator that lets one blocked minute be
@@ -56,19 +58,19 @@ style and layout pass scales with. Rendering is throttled while a tab
 is hidden, so an interaction that began hidden counts as `hiddenInteractions` and is excluded
 from `slowInteractions`; its input-to-paint latency reflects the browser, not the app. Idle
 minutes with no jank produce nothing, and a window whose only interactions were hidden stays
-silent. Manager-stream drops and recoveries include browser visibility, EventSource `readyState`
-(`connecting`, `open`, or `closed`), and time since the last valid SSE frame. That interval can also mean an idle stream; it is not proof
+silent. Manager-stream drops and recoveries include browser visibility, the event socket's state
+(`connecting`, `open`, or `closed`), and time since the last valid event. That interval can also mean an idle stream; it is not proof
 of a broken connection. The recovery duration uses wall-clock time, so laptop suspension counts.
-Repeated EventSource retry errors during the same outage stay silent.
+Reopen attempts during the same outage stay silent.
 
 `session-reconcile` reports one selected-session recovery on a detected reconnect, or on
 returning to a tab that was hidden for at least 10 seconds, received appended messages, or
 could not apply its snapshot. It includes reason, elapsed hidden and snapshot times, counts of selected Pi events and settle
 events handled while hidden (which can include snapshot replay), time since the last selected Pi
-event and manager SSE frame, result (`applied`, `failed`, or `stale`), message count (appended messages for delta, returned history for full), and Pi streaming status.
+event and manager event, result (`applied`, `failed`, or `stale`), message count (appended messages for delta, returned history for full), and Pi streaming status.
 `connection-stall` is sent once when the in-conversation cable label remains current for at
-least ten seconds in an existing view, including a background tab. It distinguishes a connecting backend SSE transport from
-a session still starting and includes the browser's EventSource state, session status (not ID),
+least ten seconds in an existing view, including a background tab. It distinguishes a connecting event stream from
+a session still starting and includes the event socket's state, session status (not ID),
 visibility, and stream silence. The timer is not a heartbeat and says nothing about Pi work.
 
 A fetch failure while the backend is unreachable cannot be reported until a later successful

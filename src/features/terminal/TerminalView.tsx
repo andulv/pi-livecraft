@@ -15,7 +15,7 @@ import { terminalKeyAction } from './terminal-key.ts'
 /** Client-side scrollback lines; the server keeps only the bounded replay buffer. */
 const scrollbackLines = 5000
 
-/** Human-driven embedded shell backed by a backend PTY and the SSE output stream. */
+/** Human-driven embedded shell backed by a backend PTY and its output socket. */
 export function TerminalView({ terminalId, workspacePath }: {
   terminalId: string
   workspacePath: string

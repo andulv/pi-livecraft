@@ -24,9 +24,7 @@ const pollIntervalMs = 5_000
 const slowOperationMs = 1_000
 const eventLoopNearMs = 50
 const eventLoopOverMs = 150
-/** Only events streams use the HTTP pool; Chrome allows six HTTP/1.1 connections per origin. */
-const eventStreamNear = 5
-const eventStreamOver = 6
+
 const counterRows = 10
 const stageRows = 8
 const eventRows = 12
@@ -127,10 +125,9 @@ function SummaryStrip({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
         },
         {
           label: 'Open streams',
-          title: 'Events streams hold an HTTP connection and are the only ones that can starve the '
-            + 'six-per-origin pool; browser and terminal viewers are WebSockets, outside it. '
-            + 'The tone judges events only; the breakdown and peak count every client.',
-          tone: budgetTone(streams['events'], eventStreamNear, eventStreamOver),
+          title:
+            'Long-lived WebSockets across every client: manager events (e), browser viewers (w), '
+            + 'and terminals (t). None holds one of the browser\'s HTTP/1.1 connections.',
           value: `${openStreams} (e${streams['events']}/w${streams['browser-socket']}/t${
             streams['terminal']
           }) · peak ${snapshot.stability.peakStreams}`,
@@ -174,7 +171,7 @@ function SnapshotGroup({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
             label: 'Delta',
             value: `${snapshot.snapshots.delta} · ${formatBytes(snapshot.snapshots.deltaBytes)}`,
           },
-          { label: 'SSE opens', value: String(snapshot.sseOpens) },
+          { label: 'Event stream opens', value: String(snapshot.sseOpens) },
           {
             label: 'Metadata cache',
             title: 'Workspace and session metadata answered from cache versus read again',

@@ -424,12 +424,11 @@ export interface ClientLogRequestBody {
 }
 
 /**
- * Names the sessions whose streamed output one tab renders. A tab sends it when the session it
- * shows changes and whenever its manager event stream opens; see `POST /api/events/focus`.
+ * Names the sessions whose streamed output one tab renders, sent on that tab's manager event
+ * socket. A tab sends it when the session it shows changes and whenever the socket opens.
  */
-export interface ManagerEventFocusBody {
-  /** The page-lifetime token the tab opened `/api/events` with. */
-  view: string
+export interface ManagerEventFocusMessage {
+  type: 'focus'
   /** Session ids; empty while the tab shows no session. */
   sessionIds: string[]
 }
@@ -449,7 +448,7 @@ export interface DiagnosticsSnapshot {
   stability: StabilitySnapshot
 }
 
-/** Long-lived connections: HTTP SSE for events; WebSockets for browser and terminal viewers. */
+/** Long-lived streams, all WebSockets: manager events, browser viewers, and terminal viewers. */
 export type StabilityStreamKind = 'events' | 'browser-socket' | 'terminal'
 
 /** One sampling window of backend stability signals. */

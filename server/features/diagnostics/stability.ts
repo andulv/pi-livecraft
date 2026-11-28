@@ -11,14 +11,6 @@ export const stabilityWindowMs = 10_000
 const maxRecentWindows = 60
 /** A window whose worst event-loop delay reaches this is logged as `event-loop-lag`. */
 export const eventLoopLagThresholdMs = 200
-/**
- * Chrome allows six concurrent HTTP/1.1 connections per origin, shared by every tab of one
- * browser profile; requests beyond them queue until a connection frees. Long-lived streams
- * hold their connection, so reaching six events streams can starve ordinary requests.
- * WebSockets do not consume this pool. Counts span clients, so even the events-only gauge
- * is an upper bound for any single browser, not proof of starvation.
- */
-export const streamPressureThreshold = 6
 /** Browser capture is summarized at most once per this many windows (one minute). */
 const browserActivityWindows = 6
 
@@ -33,7 +25,6 @@ export interface BrowserCaptureSample {
 
 export type StabilityLogKind =
   | 'event-loop-lag'
-  | 'stream-pressure'
   | 'sse-close'
   | 'browser-activity'
   | 'browser-state'
@@ -52,7 +43,7 @@ export interface LoopDelayHistogram {
 /** The subset of a `ServerResponse` needed to track a long-lived stream. */
 export interface TrackedResponse {
   once(event: 'close', listener: () => void): unknown
-  /** Only HTTP responses have it; socket kinds never log `sse-close`. */
+  /** Only HTTP responses have it, so a WebSocket's closure is logged as `transport-closed`. */
   readonly writableFinished?: boolean
 }
 
@@ -91,7 +82,6 @@ export class StabilityMonitor {
   readonly #browserTotals = new WeakMap<object, BrowserTotals>()
   #recent: StabilityWindow[] = []
   #peakStreams = 0
-  #pressureReported = false
   #windowsSinceBrowserLog = 0
   #pendingActivity = { frames: 0, bytes: 0, viewers: 0, live: 0 }
   #timer: ReturnType<typeof setInterval> | undefined
@@ -119,22 +109,17 @@ export class StabilityMonitor {
   }
 
   /**
-   * Counts one long-lived response until it closes. `/api/events` closures are logged with
-   * their lifetime and whether the server finished the stream or the transport closed it.
+   * Counts one long-lived stream until it closes. Manager event stream closures are logged
+   * with their lifetime and who closed them.
    */
   trackStream(kind: StabilityStreamKind, response: TrackedResponse): void {
     const openedAt = this.#now()
     this.#open[kind] += 1
     const total = this.#totalOpen()
     this.#peakStreams = Math.max(this.#peakStreams, total)
-    if (this.#open.events >= streamPressureThreshold && !this.#pressureReported) {
-      this.#pressureReported = true
-      this.#sink('stream-pressure', { open: this.#open.events, byKind: { ...this.#open } })
-    }
     response.once('close', () => {
       this.#open[kind] = Math.max(0, this.#open[kind] - 1)
-      // Re-arms below the threshold so one sustained episode logs once.
-      if (this.#open.events < streamPressureThreshold - 1) this.#pressureReported = false
+
       if (kind !== 'events') return
       this.#sink('sse-close', {
         lifetimeMs: Math.max(0, this.#now() - openedAt),

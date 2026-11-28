@@ -127,7 +127,7 @@ export function useConversationRuntime(
     scheduler.schedule()
   }, [flushLiveUpdates])
 
-  /** Queues a complete public-RPC assistant message without rendering every SSE delta. */
+  /** Queues a complete public-RPC assistant message without rendering every streamed delta. */
   const queueLiveMessage = useCallback((message: JsonObject) => {
     const index = liveMessageIndexRef.current
     if (index < 0) return
@@ -309,7 +309,7 @@ export function useConversationRuntime(
     void refreshSnapshot(sessionId, cause)
   }, [refreshSnapshot])
 
-  /** Returning to a tab reconciles even if its SSE stream missed every event. */
+  /** Returning to a tab reconciles even if its event stream missed every event. */
   useEffect(() => {
     const onVisibilityChange = (): void => {
       if (document.hidden) {

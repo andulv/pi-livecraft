@@ -54,7 +54,7 @@ For a bug, trace the common cause before protecting symptoms. For any extra tool
 - The React frontend communicates with the backend only through `src/api.ts`.
 - `src/App.tsx` orchestrates cross-cutting state. Area-specific rendering and logic belong in `src/features/<feature>/`.
 - Colocate feature CSS. Reserve `src/styles/` for global and responsive rules; `src/App.css` remains the ordered entry point.
-- `server/backend.ts` owns the HTTP API and SSE stream and may restart without interrupting Pi.
+- `server/backend.ts` owns the HTTP API and the event streams and may restart without interrupting Pi.
 - `server/manager.ts` alone owns `pi --mode rpc` processes; never move that ownership into the backend.
 - Manager runtime files are declared in `server/manager-runtime-files.json`; keep it aligned with runtime imports. Edits are detected without interrupting Pi and take effect only after the user requests the guarded restart. Never restart the manager or supervisor yourself, bypass that lifecycle, or change its contract without explicit approval.
 - Use Pi's public RPC protocol. Do not inspect internal files to reproduce an RPC capability.

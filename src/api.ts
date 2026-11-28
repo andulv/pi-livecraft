@@ -10,7 +10,7 @@ import type {
   BrowserPageUi,
   ClientLogRequestBody,
   ClientLogSource,
-  ManagerEventFocusBody,
+  ManagerEventFocusMessage,
   BrowserSessionStatus,
   BrowserSessionInfo,
   BrowserTabInfo,
@@ -63,7 +63,7 @@ function causeHeaders(cause: RequestCause): Record<string, string> {
 const viewId = crypto.randomUUID().slice(0, 8)
 const clientLogLimit = new ClientLogLimit()
 let lastManagerMessageAt: number | undefined
-let managerStream: EventSource | undefined
+let managerStream: EventSocket | undefined
 
 /** This tab's long-lived streams; closed ones are pruned when the load is reported. */
 const trackedStreams = new Map<{ readyState: number }, 'events' | 'frames' | 'terminal'>()
@@ -82,13 +82,13 @@ function trackStream<T extends { readyState: number }>(
 
 /**
  * Summarizes this tab's open streams (events/frames/terminal) and pending requests for drop
- * and stall reports. Every stream holds one HTTP/1.1 connection, and Chrome shares six per
- * origin across all tabs, so this shows whether requests could be queued behind them.
+ * and stall reports. All three are WebSockets, so none holds an HTTP/1.1 connection; the
+ * counts show what a restart or a stall affects.
  */
 export function connectionLoad(): string {
   const counts = { events: 0, frames: 0, terminal: 0 }
   for (const [source, kind] of trackedStreams) {
-    // EventSource CLOSED is 2; WebSocket CLOSING/CLOSED are 2 and 3.
+    // WebSocket CLOSING and CLOSED are 2 and 3.
     if (source.readyState >= 2) trackedStreams.delete(source)
     else counts[kind] += 1
   }
@@ -108,7 +108,7 @@ function requestRouteTemplate(path: string): string {
     .replace(/instances\/[^/]+/, 'instances/:id')
 }
 
-/** The browser's manager EventSource state, not the backend-to-manager connection state. */
+/** This tab's manager event socket state, not the backend-to-manager connection state. */
 export function managerEventStreamState(): 'connecting' | 'open' | 'closed' | 'none' {
   if (!managerStream) return 'none'
   if (managerStream.readyState === 0) return 'connecting'
@@ -116,7 +116,7 @@ export function managerEventStreamState(): 'connecting' | 'open' | 'closed' | 'n
   return 'closed'
 }
 
-/** Time since this page received a validated manager SSE frame; idle streams can be silent. */
+/** Time since this page received a validated manager event; idle streams can be silent. */
 export function managerStreamSilenceMs(): number | undefined {
   return lastManagerMessageAt === undefined
     ? undefined
@@ -134,7 +134,7 @@ const managerEventNames: readonly ManagerEvent['event'][] = [
   'pi',
 ]
 
-/** Parses and validates an event received from the backend SSE boundary. */
+/** Parses and validates an event received on the backend's event stream. */
 export function parseManagerEvent(data: string): ManagerEvent | null {
   try {
     const value: unknown = JSON.parse(data)
@@ -154,6 +154,32 @@ export function parseManagerEvent(data: string): ManagerEvent | null {
 }
 
 let focusedSessionIds: readonly string[] | undefined
+/** Retry interval for the manager event socket while an outage is still short. */
+const managerStreamQuickRetryMs = 500
+/** How long an outage may last before the manager event socket backs off. */
+const managerStreamQuickRetryWindowMs = 10_000
+
+/** The part of the manager event socket this module reads; tests pass a fake. */
+interface EventSocket {
+  readyState: number
+  close: () => void
+  send?: (data: string) => void
+}
+
+interface ManagerEventSocket extends EventSocket {
+  onopen: ((event: Event) => void) | null
+  onmessage: ((event: MessageEvent) => void) | null
+  onclose: ((event: Event) => void) | null
+}
+
+function openManagerEventSocket(): ManagerEventSocket | undefined {
+  const location = (globalThis as { location?: { protocol: string; host: string } }).location
+  if (!location) return undefined
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+  return new WebSocket(
+    `${scheme}://${location.host}/api/events`,
+  ) as unknown as ManagerEventSocket
+}
 
 /**
  * Names the sessions whose streamed output this tab renders. The backend then withholds other
@@ -168,31 +194,25 @@ export function setManagerEventFocus(sessionIds: readonly string[]): void {
     && focusedSessionIds.every((id, index) => id === sessionIds[index])
   ) return
   focusedSessionIds = sessionIds
-  postManagerEventFocus()
+  sendManagerEventFocus(managerStream)
 }
 
-function postManagerEventFocus(): void {
-  if (focusedSessionIds === undefined) return
-  // Raw fetch, not request(): focus must not recurse through failure reporting.
-  void fetch('/api/events/focus', {
-    method: 'POST',
-    signal: AbortSignal.timeout(5_000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(
+function sendManagerEventFocus(socket: EventSocket | undefined): void {
+  if (focusedSessionIds === undefined || socket?.readyState !== 1 || !socket.send) return
+  socket.send(
+    JSON.stringify(
       {
-        view: viewId,
+        type: 'focus',
         sessionIds: [...focusedSessionIds],
-      } satisfies ManagerEventFocusBody,
+      } satisfies ManagerEventFocusMessage,
     ),
-  })
-    .catch(() => undefined)
+  )
 }
 
 /**
- * Subscribes to validated manager events, using native retries for CONNECTING and a
- * bounded explicit reopen for CLOSED streams that cannot recover on their own.
- * Opening proves the backend transport recovered; its first event still reports whether the
- * manager itself is connected or disconnected.
+ * Subscribes to validated manager events over a WebSocket, which holds no HTTP/1.1 connection.
+ * It is reopened with bounded backoff whenever it closes. Opening proves the backend transport
+ * recovered; its first event still reports whether the manager itself is connected.
  */
 export function subscribeManagerEvents(
   onEvent: (event: ManagerEvent) => void,
@@ -200,7 +220,7 @@ export function subscribeManagerEvents(
   onOpen?: () => void,
   isHidden?: () => boolean,
 ): () => void {
-  let source: EventSource | undefined
+  let socket: EventSocket | undefined
   let droppedAt: number | undefined
   let reopenTimer: ReturnType<typeof setTimeout> | undefined
   let retryDelayMs = 500
@@ -209,19 +229,13 @@ export function subscribeManagerEvents(
 
   const open = (): void => {
     if (disposed) return
-    const stream = trackStream('events', new EventSource(`/api/events?view=${viewId}`))
-    source = stream
+    const stream = openManagerEventSocket()
+    if (!stream) return
+    socket = trackStream('events', stream)
     managerStream = stream
-    stream.onmessage = ({ data }) => {
-      const event = parseManagerEvent(data)
-      if (event) {
-        lastManagerMessageAt = Date.now()
-        onEvent(event)
-      }
-    }
     stream.onopen = () => {
       retryDelayMs = 500
-      postManagerEventFocus()
+      sendManagerEventFocus(stream)
       onOpen?.()
       if (droppedAt === undefined) return
       const durationMs = Math.max(0, Date.now() - droppedAt)
@@ -235,34 +249,46 @@ export function subscribeManagerEvents(
         }; state=${managerEventStreamState()}; ${connectionLoad()}`,
       )
     }
-    stream.onerror = () => {
+    stream.onmessage = ({ data }) => {
+      const event = parseManagerEvent(String(data))
+      if (event) {
+        lastManagerMessageAt = Date.now()
+        onEvent(event)
+      }
+    }
+    stream.onclose = () => {
+      if (disposed) return
       if (droppedAt === undefined) {
         droppedAt = Date.now()
         void postClientLog(
           'sse-drop',
-          `manager event stream error; silenceMs=${managerStreamSilenceMs() ?? 'none'}; hidden=${
+          `manager event stream closed; silenceMs=${managerStreamSilenceMs() ?? 'none'}; hidden=${
             isHidden?.() ?? 'unknown'
           }; state=${managerEventStreamState()}; ${connectionLoad()}`,
         )
         onError()
       }
-      // CONNECTING retries natively. CLOSED cannot recover without a new EventSource.
-      if (stream.readyState !== EventSource.CLOSED || disposed || reopenTimer !== undefined)
-        return
-      stream.close()
+      // A WebSocket has no native retry. Through a backend restart, which takes a few seconds, it
+      // retries every 500 ms as EventSource did; a longer outage backs off to 30 s.
+      if (reopenTimer !== undefined) return
+      const outageMs = Date.now() - (droppedAt ?? Date.now())
+      let delayMs = managerStreamQuickRetryMs
+      if (outageMs >= managerStreamQuickRetryWindowMs) {
+        retryDelayMs = Math.min(retryDelayMs * 2, 30_000)
+        delayMs = retryDelayMs
+      }
       reopenTimer = setTimeout(() => {
         reopenTimer = undefined
         open()
-      }, retryDelayMs)
-      retryDelayMs = Math.min(retryDelayMs * 2, 30_000)
+      }, delayMs)
     }
   }
   open()
   return () => {
     disposed = true
     if (reopenTimer !== undefined) clearTimeout(reopenTimer)
-    source?.close()
-    if (managerStream === source) managerStream = undefined
+    socket?.close()
+    if (managerStream === socket) managerStream = undefined
   }
 }
 

@@ -148,7 +148,7 @@ export function sessionFileName(sessionPath: string | undefined): string {
 export const livecraftRoleNotes: Record<LivecraftProcessRole, string> = {
   manager: 'Owns every Pi process and decides when a guarded restart is safe.',
   supervisor: 'Starts one manager and replaces it only after the reserved restart code.',
-  backend: 'Serves the HTTP API and SSE stream; it can restart without interrupting Pi.',
+  backend: 'Serves the HTTP API and event streams; it can restart without interrupting Pi.',
   'backend-watcher': 'Runs the backend under Node watch and relaunches it when its files change.',
   'dev-server': 'Vite dev server, present only while running the frontend with npm run dev.',
 }

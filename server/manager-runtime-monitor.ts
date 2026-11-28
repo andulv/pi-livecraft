@@ -192,7 +192,7 @@ export class ManagerRuntimeMonitor {
     }, 200)
   }
 
-  /** Emits only observable state changes to avoid redundant SSE traffic. */
+  /** Emits only observable state changes to avoid redundant event traffic. */
   #publish(status: ManagerRuntimeStatus): void {
     if (JSON.stringify(status) === JSON.stringify(this.#status)) return
     this.#status = status

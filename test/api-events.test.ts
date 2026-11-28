@@ -44,184 +44,178 @@ test('parses a valid manager event', () => {
   )
 })
 
-test('reports one manager stream drop and its recovery per outage', async () => {
-  class FakeEventSource {
-    static latest: FakeEventSource | undefined
-    onmessage: ((event: MessageEvent) => void) | null = null
-    onopen: ((event: Event) => void) | null = null
-    onerror: ((event: Event) => void) | null = null
-    closed = false
-    readyState = 0
-    readonly url: string
+class FakeManagerSocket {
+  static readonly instances: FakeManagerSocket[] = []
+  onopen: ((event: Event) => void) | null = null
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onclose: ((event: Event) => void) | null = null
+  readyState = 0
+  closed = false
+  readonly sent: string[] = []
 
-    constructor(url: string) {
-      this.url = url
-      FakeEventSource.latest = this
-    }
+  readonly url: string
 
-    close(): void {
-      this.closed = true
-    }
+  constructor(url: string) {
+    this.url = url
+    FakeManagerSocket.instances.push(this)
   }
 
-  const originalEventSource = globalThis.EventSource
+  send(data: string): void {
+    this.sent.push(data)
+  }
+
+  close(): void {
+    this.closed = true
+    this.readyState = 3
+  }
+}
+
+function fakeManagerSockets() {
+  const originalWebSocket = globalThis.WebSocket
+  const originalLocation = (globalThis as { location?: unknown }).location
   const originalFetch = globalThis.fetch
   const logs: Array<{ source: string; message: string }> = []
-  globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
+  FakeManagerSocket.instances.length = 0
+  globalThis.WebSocket = FakeManagerSocket as unknown as typeof WebSocket
+  ;(globalThis as { location?: unknown }).location = { protocol: 'http:', host: '127.0.0.1:5173' }
   globalThis.fetch = (async (_input, init) => {
     logs.push(JSON.parse(String(init?.body)))
     return new Response(null, { status: 202 })
   }) as typeof fetch
+  return {
+    logs,
+    restore() {
+      globalThis.WebSocket = originalWebSocket
+      ;(globalThis as { location?: unknown }).location = originalLocation
+      globalThis.fetch = originalFetch
+    },
+  }
+}
 
+test('reports one manager stream drop and its recovery per outage, and stops after unsubscribe', async () => {
+  const fake = fakeManagerSockets()
+  let unsubscribe: (() => void) | undefined
   try {
+    const events: string[] = []
     let errors = 0
     let opens = 0
-    const events: string[] = []
-    const unsubscribe = subscribeManagerEvents(
+    unsubscribe = subscribeManagerEvents(
       (event) => events.push(event.event),
       () => errors += 1,
       () => opens += 1,
       () => false,
     )
-    const source = FakeEventSource.latest!
-
+    const first = FakeManagerSocket.instances[0]!
+    assert.equal(first.url, 'ws://127.0.0.1:5173/api/events')
     assert.equal(managerEventStreamState(), 'connecting')
-    source.readyState = 1
-    source.onopen?.(new Event('open'))
-    assert.equal(managerEventStreamState(), 'open')
+    first.readyState = 1
+    first.onopen?.(new Event('open'))
     assert.equal(opens, 1)
-    assert.equal(logs.length, 0)
-
-    source.readyState = 0
-    source.onerror?.(new Event('error'))
-    source.onerror?.(new Event('error'))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    assert.equal(errors, 1)
-    assert.equal(logs[0]?.source, 'sse-drop')
-    assert.match(
-      logs[0]?.message ?? '',
-      /^view=[a-f0-9]{8} manager event stream error; silenceMs=none; hidden=false; state=connecting; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
-    )
-
-    source.readyState = 1
-    source.onopen?.(new Event('open'))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    assert.equal(opens, 2)
-    assert.equal(logs[1]?.source, 'sse-reopen')
-    assert.match(
-      logs[1]?.message ?? '',
-      /^view=[a-f0-9]{8} manager event stream recovered after \d+ ms; silenceMs=none; hidden=false; state=open; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
-    )
-    source.onmessage?.({
+    assert.equal(managerEventStreamState(), 'open')
+    first.onmessage?.({
       data: JSON.stringify({ kind: 'event', event: 'manager_connected', sessionId: '' }),
     } as MessageEvent)
     assert.deepEqual(events, ['manager_connected'])
 
-    source.readyState = 0
-    source.onerror?.(new Event('error'))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    assert.equal(errors, 2)
-    assert.equal(logs[2]?.source, 'sse-drop')
-    assert.match(
-      logs[2]?.message ?? '',
-      /silenceMs=\d+; hidden=false; state=connecting; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
-    )
-    assert.equal(logs[0]?.message.slice(0, 13), logs[2]?.message.slice(0, 13))
-
-    source.readyState = 2
-    assert.equal(managerEventStreamState(), 'closed')
-    unsubscribe()
-    assert.equal(managerEventStreamState(), 'none')
-    assert.equal(source.closed, true)
-    assert.match(source.url, /^\/api\/events\?view=[0-9a-f]{8}$/)
-  } finally {
-    globalThis.EventSource = originalEventSource
-    globalThis.fetch = originalFetch
-  }
-})
-
-test('reopens a closed manager stream and cancels a pending reopen on unsubscribe', async () => {
-  class FakeEventSource {
-    static readonly CLOSED = 2
-    static readonly instances: FakeEventSource[] = []
-    onmessage: ((event: MessageEvent) => void) | null = null
-    onopen: ((event: Event) => void) | null = null
-    onerror: ((event: Event) => void) | null = null
-    readyState = 0
-    closed = false
-    readonly url: string
-
-    constructor(url: string) {
-      this.url = url
-      FakeEventSource.instances.push(this)
-    }
-
-    close(): void {
-      this.closed = true
-      this.readyState = 2
-    }
-  }
-
-  const originalEventSource = globalThis.EventSource
-  const originalFetch = globalThis.fetch
-  const logs: Array<{ source: string; message: string }> = []
-  globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
-  globalThis.fetch = (async (_input, init) => {
-    logs.push(JSON.parse(String(init?.body)))
-    return new Response(null, { status: 202 })
-  }) as typeof fetch
-
-  let unsubscribe: (() => void) | undefined
-  try {
-    const events: string[] = []
-    let errors = 0
-    unsubscribe = subscribeManagerEvents(
-      (event) => events.push(event.event),
-      () => errors++,
-    )
-    const first = FakeEventSource.instances[0]!
-    first.readyState = 1
-    first.onopen?.(new Event('open'))
-    first.readyState = 2
-    first.onerror?.(new Event('error'))
+    first.readyState = 3
+    first.onclose?.(new Event('close'))
     assert.equal(errors, 1)
     assert.equal(managerEventStreamState(), 'closed')
-    assert.equal(FakeEventSource.instances.length, 1)
+    assert.equal(fake.logs[0]?.source, 'sse-drop')
+    assert.match(
+      fake.logs[0]?.message ?? '',
+      /^view=[a-f0-9]{8} manager event stream closed; silenceMs=\d+; hidden=false; state=closed; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
+    )
 
+    // A WebSocket has no native retry: the closed stream is reopened with backoff.
     await new Promise((resolve) => setTimeout(resolve, 550))
-    const second = FakeEventSource.instances[1]!
-    assert.equal(first.closed, true)
-    assert.match(second.url, /^\/api\/events\?view=[0-9a-f]{8}$/)
+    assert.equal(FakeManagerSocket.instances.length, 2)
+    const second = FakeManagerSocket.instances[1]!
     assert.equal(managerEventStreamState(), 'connecting')
     second.readyState = 1
     second.onopen?.(new Event('open'))
-    second.onmessage?.({
-      data: JSON.stringify({ kind: 'event', event: 'manager_connected', sessionId: '' }),
-    } as MessageEvent)
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    assert.deepEqual(events, ['manager_connected'])
-    assert.deepEqual(logs.map((entry) => entry.source), ['sse-drop', 'sse-reopen'])
+    assert.equal(opens, 2)
+    assert.equal(fake.logs[1]?.source, 'sse-reopen')
     assert.match(
-      logs[0]!.message,
-      /state=closed; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
-    )
-    assert.match(
-      logs[1]!.message,
-      /state=open; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
+      fake.logs[1]?.message ?? '',
+      /^view=[a-f0-9]{8} manager event stream recovered after \d+ ms; silenceMs=\d+; hidden=false; state=open; streams=e\d\/f\d\/t\d; pending=\d+; oldestPendingMs=\d+$/,
     )
 
-    second.readyState = 2
-    second.onerror?.(new Event('error'))
     unsubscribe()
     unsubscribe = undefined
-    await new Promise((resolve) => setTimeout(resolve, 550))
-    assert.equal(FakeEventSource.instances.length, 2)
     assert.equal(second.closed, true)
     assert.equal(managerEventStreamState(), 'none')
+    second.readyState = 3
+    second.onclose?.(new Event('close')) // after unsubscribe: neither reported nor reopened
+    assert.equal(errors, 1)
+    await new Promise((resolve) => setTimeout(resolve, 550))
+    assert.equal(FakeManagerSocket.instances.length, 2)
   } finally {
     unsubscribe?.()
-    globalThis.EventSource = originalEventSource
-    globalThis.fetch = originalFetch
+    fake.restore()
+  }
+})
+
+test('retries the manager event socket every 500 ms through a short outage', async () => {
+  const fake = fakeManagerSockets()
+  let unsubscribe: (() => void) | undefined
+  try {
+    unsubscribe = subscribeManagerEvents(() => undefined, () => undefined)
+    const first = FakeManagerSocket.instances[0]!
+    first.readyState = 1
+    first.onopen?.(new Event('open'))
+    first.readyState = 3
+    first.onclose?.(new Event('close'))
+    // Each attempt fails while the backend restarts; none may wait longer than the first.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 550))
+      assert.equal(FakeManagerSocket.instances.length, attempt + 1, `attempt ${attempt}`)
+      const failed = FakeManagerSocket.instances[attempt]!
+      failed.readyState = 3
+      failed.onclose?.(new Event('close'))
+    }
+    unsubscribe()
+    unsubscribe = undefined
+  } finally {
+    unsubscribe?.()
+    fake.restore()
+  }
+})
+
+test('names the sessions the tab shows, on change and whenever its stream opens', async () => {
+  const fake = fakeManagerSockets()
+  let unsubscribe: (() => void) | undefined
+  try {
+    setManagerEventFocus(['session-1'])
+    setManagerEventFocus(['session-1']) // unchanged: nothing to send
+    unsubscribe = subscribeManagerEvents(() => undefined, () => undefined)
+    const first = FakeManagerSocket.instances[0]!
+    assert.deepEqual(first.sent, []) // the socket is not open yet
+    first.readyState = 1
+    first.onopen?.(new Event('open'))
+    assert.deepEqual(first.sent, [JSON.stringify({ type: 'focus', sessionIds: ['session-1'] })])
+
+    setManagerEventFocus(['session-1']) // unchanged: not sent again
+    assert.equal(first.sent.length, 1)
+    setManagerEventFocus([])
+    assert.deepEqual(
+      first.sent.map((sent) => JSON.parse(sent)),
+      [{ type: 'focus', sessionIds: ['session-1'] }, { type: 'focus', sessionIds: [] }],
+    )
+
+    // A reopened stream, for example after a backend restart, names the sessions again.
+    first.readyState = 3
+    first.onclose?.(new Event('close'))
+    await new Promise((resolve) => setTimeout(resolve, 550))
+    const second = FakeManagerSocket.instances[1]!
+    second.readyState = 1
+    second.onopen?.(new Event('open'))
+    assert.deepEqual(second.sent, [JSON.stringify({ type: 'focus', sessionIds: [] })])
+    unsubscribe()
+    unsubscribe = undefined
+  } finally {
+    unsubscribe?.()
+    fake.restore()
   }
 })
 
@@ -426,67 +420,6 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
   } finally {
     ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket
     ;(globalThis as { location?: unknown }).location = originalLocation
-    globalThis.fetch = originalFetch
-  }
-})
-
-test('names the sessions the tab shows, on change and whenever its stream opens', async () => {
-  class FakeEventSource {
-    static latest: FakeEventSource | undefined
-    onmessage: ((event: MessageEvent) => void) | null = null
-    onopen: ((event: Event) => void) | null = null
-    onerror: ((event: Event) => void) | null = null
-    closed = false
-    readyState = 0
-    readonly url: string
-
-    constructor(url: string) {
-      this.url = url
-      FakeEventSource.latest = this
-    }
-
-    close(): void {
-      this.closed = true
-    }
-  }
-
-  const originalEventSource = globalThis.EventSource
-  const originalFetch = globalThis.fetch
-  const posts: Array<{ url: string; body: { view: string; sessionIds: string[] } }> = []
-  globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
-  globalThis.fetch = (async (input, init) => {
-    posts.push({ url: String(input), body: JSON.parse(String(init?.body)) })
-    return new Response(null, { status: 202 })
-  }) as typeof fetch
-
-  try {
-    setManagerEventFocus(['session-1'])
-    setManagerEventFocus(['session-1']) // unchanged: not sent again
-    assert.equal(posts.length, 1)
-    assert.equal(posts[0].url, '/api/events/focus')
-    assert.match(posts[0].body.view, /^[0-9a-f]{8}$/)
-    assert.deepEqual(posts[0].body.sessionIds, ['session-1'])
-
-    const events: string[] = []
-    const unsubscribe = subscribeManagerEvents(
-      (event) => events.push(event.event),
-      () => undefined,
-    )
-    const source = FakeEventSource.latest!
-    assert.equal(source.url, `/api/events?view=${posts[0].body.view}`)
-
-    // A reopened stream, for example after a backend restart, names its sessions again.
-    source.readyState = 1
-    source.onopen?.(new Event('open'))
-    assert.equal(posts.length, 2)
-    assert.deepEqual(posts[1].body, posts[0].body)
-
-    setManagerEventFocus([])
-    assert.equal(posts.length, 3)
-    assert.deepEqual(posts[2].body.sessionIds, [])
-    unsubscribe()
-  } finally {
-    globalThis.EventSource = originalEventSource
     globalThis.fetch = originalFetch
   }
 })

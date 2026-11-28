@@ -40,9 +40,11 @@ belongs in the browser until a measurement says otherwise.
   one per 100 ms, snapshots are deferred while the tab is hidden, and a warm snapshot is a delta
   behind an entry cursor ([conversation](/src/features/conversation/README.md),
   [data flow](/docs/DATA-FLOW.md)).
-- **Stream deltas are scoped.** A tab receives the stream of the session it shows and lifecycle
-  events for all sessions (`server/event-scope.ts`); with several sessions working, that is most
-  of what Pi emits.
+- **Event streams are WebSockets, and their deltas are scoped.** No long-lived stream holds one of
+  the browser's six HTTP/1.1 connections per origin, so any number of tabs loads and requests never
+  queue behind streams. A tab receives the stream of the session it shows and lifecycle events for
+  all sessions (`server/event-scope.ts`); with several sessions working, that is most of what Pi
+  emits.
 - **A production daily driver and a separate development instance** are scripted: `npm start`
   builds once and serves the app without the Vite dev server, and `npm run dev:second` runs an
   independent instance on other ports with its own app log.
@@ -69,34 +71,28 @@ Ranked by expected effect. None has an owner or a date.
    (2026-11-27). The backend serializes it synchronously on its main loop (`sendJson` in
    `server/backend.ts`); every tab then parses it. Gzip, serialization off the event loop, and a
    server-side cap are all unimplemented. Deltas add 0.5–0.9 MB per refresh.
-3. **One event connection per tab.** Stream deltas now reach only the tabs showing that session,
-   but every tab still holds one HTTP/1.1 connection for its event stream, so the seventh tab on
-   an origin never finishes loading (verified in Firefox 156; the limit of six is the same in
-   Chrome). Lifecycle events still reach every tab; 8,000–10,000 events a minute were observed
-   across one day's sessions before scoping. Fix shape: carry manager events on one connection per
-   origin. It crosses the frontend and HTTP API boundaries, so it needs an
-   [architecture](/docs/ARCHITECTURE.md) review first.
-4. **SSE streams drop for an unknown reason** (2026-10-01 analysis). Of 817 drops, 815 were not
+3. **Event streams dropped for an unknown reason** while they were SSE (2026-10-01 analysis). Of 817 drops, 815 were not
    backend restarts; 256 ended the stream in more than one tab at once; recovery took a median of
    1.0 s and a p99 of 11 s. Each drop costs every tab a reconciliation snapshot. The shared-browser
-   theory was neither confirmed nor rejected.
-5. **Session-file scanning.** `childSessionUsage` re-reads a sub-agent child's whole file for its
+   theory was neither confirmed nor rejected. The stream has been a WebSocket since 2026-11-28;
+   whether drops continue is not yet known.
+4. **Session-file scanning.** `childSessionUsage` re-reads a sub-agent child's whole file for its
    usage, the tail scan walks to its chunk limit on unrenamed children, and `list-recent` reached
    13 s in the week ending 2026-11-12; the largest workspace folder now holds 1,104 session
    files. The metadata cache makes an unchanged rescan cheap; whatever grew since the last scan is
    still read in full.
-6. **Tool output is one element per syntax token.** A 541-message session was 48,109 elements. One
+5. **Tool output is one element per syntax token.** A 541-message session was 48,109 elements. One
    message holding hundreds of tool calls mounts as a single unit, and tool-result images are full
    base64 data URLs: 2,214 screenshots, 365 MB as 1,957 distinct images, across stored sessions;
    585 of them in catherder-dev.
-7. **One backend event loop** serves the HTTP API, SSE, the screencast relay (one base64 decode per
+6. **One backend event loop** serves the HTTP API, the event streams, the screencast relay (one base64 decode per
    frame, capped near 12 fps), terminal I/O, and session scans. Windows with a worst delay of
    1.5–2.9 s were recorded on 2026-11-27.
-8. **Telemetry cannot see inside Firefox.** Firefox has no Long Tasks API, so `longTasks`,
+7. **Telemetry cannot see inside Firefox.** Firefox has no Long Tasks API, so `longTasks`,
    `blockedMs`, and `streamingBlockedMs` are always 0 there. Only interactions of 200 ms or more
    are counted, without their queue, processing, and presentation parts, and the log never records
    which session a tab was showing.
-9. **The default entry points still serve the development build.** `pi-livecraft` and `npm run dev`
+8. **The default entry points still serve the development build.** `pi-livecraft` and `npm run dev`
    are what a new developer runs, and that build (Vite dev server with `StrictMode`) costs 3.7
    times the production one under the same stream (2026-11-27, Firefox). `npm start` and
    `npm run dev:second` exist; nothing yet steers a heavy user to them beyond the README.
@@ -128,7 +124,10 @@ Ranked by expected effect. None has an owner or a date.
 
 - **Firefox 156**: no Long Tasks API (Bugzilla 1348405); event timing is supported and its
   `duration` is trustworthy (16–32 ms on a healthy tab); same-site tabs share content processes;
-  six HTTP/1.1 connections per origin; `content-visibility: auto` supported.
+  six HTTP/1.1 connections per origin, which no long-lived stream uses; a WebSocket that ends
+  without a close frame counts as a failed connection, and later connections to the host wait
+  about 1.5 times longer per failure across all tabs (`network.websocket.delay-failed-reconnects`;
+  8 tabs: 4.6–5.7 s to reconnect instead of 0.53 s); `content-visibility: auto` supported.
 - **Development build**: `StrictMode` and development React. Any number meant to describe
   production needs `npm run build` and the backend's own port.
 - **Memory per element**: about 15 KB of Firefox content-process memory per conversation element,
@@ -138,7 +137,7 @@ Ranked by expected effect. None has an owner or a date.
 
 1. **Start with the log.** Views that never report a long task are Firefox. Per view, tab age,
    `dom`, `msgs`, `events`, `hiddenMs`, and `worstInteractionMs` answer how large, how busy, and how
-   laggy; `event-loop-lag`, `slow-snapshot`, `stream-pressure`, and `sse-drop` answer what the
+   laggy; `event-loop-lag`, `slow-snapshot`, and `sse-drop` answer what the
    server was doing.
 2. **Reproduce in the person's browser and build**, with at least as many tabs as they keep. Use
    the production build for any before-and-after comparison.

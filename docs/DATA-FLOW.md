@@ -60,7 +60,7 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 | The project registry loads or the project changes | `projects:discovery`, `projects:activity` | Per tab: one Git project per registered project, then one recent-sessions scan per worktree of every project. |
 | Session selected | `snapshot:selection`, `environment:selection` | Per tab: a full snapshot and the environment report. Stale remembered paths are tried once, forgotten, and excluded from the newest-session fallback; no extra session-file scan is added. |
 | New session / navigation away from an unmessaged session | — | The New session action reuses a workspace's live empty session or creates one Pi runtime; no durable conversation file is created until prompt delivery. Navigation closes only draft-empty transient sessions. Nonempty text drafts retain their existing runtime and restore from browser-local storage, with no additional backend read or process spawn. |
-| Tab becomes visible after missed events, or SSE reconnects | `snapshot:visible`, `snapshot:reconnect` | Per tab: a delta snapshot reconciliation. |
+| Tab becomes visible after missed events, or its event stream reconnects | `snapshot:visible`, `snapshot:reconnect` | Per tab: a delta snapshot reconciliation. |
 | Session starts, is renamed, moved to another worktree, closed, or a dialog closes | `sessions:session-started`, `sessions:rename`, `sessions:move`, `sessions:close`, `sessions:dialog-*` | Live session list + recent-sessions scan. A move scans both the source and destination worktree. |
 | Git widget action or manual refresh | `git:after-*`, `git:manual` | The action, then one Git snapshot. |
 | Pinned sessions load or manual refresh | `pins:mount`, `pins:manual` | One session-file read per pin. |
@@ -82,22 +82,24 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 Connections are a shared resource too. The app is served over HTTP/1.1, by the Vite proxy in
 development and by the backend in production, and browsers allow **six concurrent HTTP/1.1
 connections per origin, shared by every tab of one browser profile** (verified in Chrome and Firefox
-156). Each stream below holds one connection for as long as it is open; ordinary requests
-(snapshots, Git, input, client logs) share whatever remains and queue when none is free. Six open
-event streams therefore hold the whole pool, and a seventh tab on the origin never finishes loading.
+156). A long-lived stream on HTTP would hold one of them for as long as it is open, so every
+long-lived stream is a WebSocket, outside that pool: the six connections are left to ordinary
+requests (snapshots, Git, input, client logs), whatever the number of open tabs.
 
 | Stream | Route | Held by |
 |---|---|---|
-| Manager events | `GET /api/events` | every open tab, always |
-| Browser frames and input | one WebSocket per selected-page viewer (`/api/browser/sessions/:id/tabs/:pageId/socket`; outside the HTTP pool) | every visible tab showing the Browser pane; hidden tabs close it |
-| Terminal output, input, and resize | one WebSocket per viewer (`.../socket`; outside the HTTP pool) | every tab showing an embedded terminal |
+| Manager events, and the session the tab shows | one WebSocket per tab (`/api/events`) | every open tab, always |
+| Browser frames and input | one WebSocket per selected-page viewer (`/api/browser/sessions/:id/tabs/:pageId/socket`) | every visible tab showing the Browser pane; hidden tabs close it |
+| Terminal output, input, and resize | one WebSocket per viewer (`.../socket`) | every tab showing an embedded terminal |
 
-Today only `/api/events` remains on HTTP: one connection per tab, which the pool absorbs.
-A new long-lived stream therefore needs a strong reason; prefer carrying its events on an
-existing socket. The [stability monitor](/server/features/diagnostics/README.md#stability-monitor)
-reports open streams by kind, and client drop and stall reports include each tab's own load.
-Only events streams hold an HTTP connection, so stream-pressure is raised by them alone;
-browser and terminal viewers are WebSockets outside the pool.
+Until 2026-11-28 the manager event stream was SSE: one HTTP connection per tab, so six open tabs held
+the whole pool and a seventh never finished loading. A new long-lived stream belongs on a
+WebSocket, preferably an existing one. When the backend stops it sends every WebSocket a close
+frame first: a browser counts a connection that vanishes without one as failed and delays its
+next connections to the host, and Firefox compounds that across every tab, so an abrupt end held
+all tabs offline for seconds after each restart. The
+[stability monitor](/server/features/diagnostics/README.md#stability-monitor) reports open streams
+by kind, and client drop and stall reports include each tab's own load.
 
 ## Measured hotspots
 

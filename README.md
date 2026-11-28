@@ -211,7 +211,7 @@ flowchart LR
         Manager["Pi process manager"]
         Supervisor["Manager supervisor"]
 
-        Browser <-->|"HTTP + SSE"| Backend
+        Browser <-->|"HTTP + WebSockets"| Backend
         Backend <-->|"Local JSON Lines"| Manager
         Supervisor -.->|"guarded lifecycle"| Manager
     end

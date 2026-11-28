@@ -17,7 +17,7 @@ const slowInteractionMs = 200
 export interface ClientPerformanceScope {
   /** True while Pi is streaming into the selected session. */
   streaming: boolean
-  /** Manager SSE events delivered since the page loaded; monotonic. */
+  /** Manager events delivered since the page loaded; monotonic. */
   events: number
   /** Conversation messages rendered for the selected session. */
   messages: number

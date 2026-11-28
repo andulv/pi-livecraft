@@ -18,7 +18,7 @@ export interface ClientPerformanceSummary {
   worstInteractionMs: number
   /** Blocked ms that landed while the agent was streaming — the composer-freeze case. */
   streamingBlockedMs: number
-  /** Manager SSE events delivered to this page in the window: the volume Pi drives at us. */
+  /** Manager events delivered to this page in the window: the volume Pi drives at us. */
   events: number
   /** Conversation messages rendered when the window closed — the scale denominator. */
   messages: number
@@ -89,7 +89,7 @@ export class ClientPerformanceRecorder {
     this.#worstInteractionMs = Math.max(this.#worstInteractionMs, durationMs)
   }
 
-  /** Adds manager SSE events delivered since the previous call. */
+  /** Adds manager events delivered since the previous call. */
   recordEvents(count: number): void {
     this.#events += count
   }

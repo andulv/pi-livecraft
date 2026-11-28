@@ -6,9 +6,7 @@ import {
   type LoopDelayHistogram,
   StabilityMonitor,
   type StabilityLogKind,
-  streamPressureThreshold,
 } from '../server/features/diagnostics/stability.ts'
-import type { StabilityWindow } from '../shared/types.ts'
 
 class FakeHistogram implements LoopDelayHistogram {
   max = 0
@@ -47,50 +45,6 @@ function monitorFixture(samples: () => BrowserCaptureSample[] = () => []) {
     },
   }
 }
-
-test('raises stream pressure from events alone and emits every sampled window', () => {
-  const logged: Array<{ kind: StabilityLogKind; fields: Record<string, unknown> }> = []
-  const windows: StabilityWindow[] = []
-  const monitor = new StabilityMonitor({
-    sink: (kind, fields) => logged.push({ kind, fields }),
-    loopDelay: new FakeHistogram(),
-    now: () => 0,
-    onSample: (window) => windows.push(window),
-  })
-  // WebSockets outside the HTTP pool never raise pressure, however many are open.
-  for (let index = 0; index < streamPressureThreshold - 2; index++) {
-    monitor.trackStream('events', new FakeResponse())
-  }
-  for (let index = 0; index < 5; index++) monitor.trackStream('browser-socket', new FakeResponse())
-  monitor.trackStream('terminal', new FakeResponse())
-  assert.equal(logged.filter(({ kind }) => kind === 'stream-pressure').length, 0)
-
-  monitor.trackStream('events', new FakeResponse())
-  monitor.trackStream('events', new FakeResponse())
-  const pressure = logged.filter(({ kind }) => kind === 'stream-pressure')
-  assert.equal(pressure.length, 1)
-  assert.equal(pressure[0]?.fields.open, streamPressureThreshold)
-
-  monitor.sample()
-  monitor.sample()
-  assert.equal(windows.length, 2)
-  assert.equal(windows[0]?.streams.events, streamPressureThreshold)
-})
-
-test('logs stream pressure once per episode and re-arms after it eases', () => {
-  const { monitor, logged } = monitorFixture()
-  const responses = Array.from({ length: streamPressureThreshold + 1 }, () => new FakeResponse())
-  responses.forEach((response, index) =>
-    monitor.trackStream(index === 0 ? 'terminal' : 'events', response)
-  )
-  assert.equal(logged.filter(({ kind }) => kind === 'stream-pressure').length, 1)
-  assert.equal(monitor.snapshotState().peakStreams, streamPressureThreshold + 1)
-
-  for (const response of responses.slice(0, 3)) response.emit('close')
-  monitor.trackStream('events', new FakeResponse())
-  monitor.trackStream('events', new FakeResponse())
-  assert.equal(logged.filter(({ kind }) => kind === 'stream-pressure').length, 2)
-})
 
 test('records how long an events stream lived and who closed it', () => {
   const { monitor, logged, advance } = monitorFixture()

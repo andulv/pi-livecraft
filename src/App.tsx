@@ -498,7 +498,7 @@ function LivecraftProjectApp(
           ? current
           : null)
     )
-    // Resolve stale agent selectors that were missed during an SSE disconnect.
+    // Resolve stale agent selectors that were missed while the event stream was disconnected.
     // Options are fetched on demand when the user opens the dropdown.
     for (const session of nextSessions) {
       for (const request of session.pendingUi) {

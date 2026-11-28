@@ -6,7 +6,7 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
 
 ## Policy
 
-- **Collected:** per-route request counters, the [operation ledger](#operation-ledger), failed-request count, SSE stream openings,
+- **Collected:** per-route request counters, the [operation ledger](#operation-ledger), failed-request count, manager event stream openings,
   snapshot totals (full/delta counts and byte totals), and the last stage timings per
   snapshot (RPC phase, individual overlapping RPC waits, active-message build, template reads,
   total, bytes, mode, and concurrent snapshot loads at RPC start).
@@ -36,15 +36,12 @@ never per frame). The last 60 windows (ten minutes) appear as `stability` in
 `GET /api/diagnostics` and in the widget's Stability section, with the peak stream count
 since backend start.
 
-The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms), `stream-pressure` (open **events**
-streams reach six, logged once per episode), `sse-close` (every `/api/events` closure with its lifetime and
-whether the server finished it or the transport closed), `browser-state` (an instance changed state between
-windows), and `browser-activity` (one capture summary per minute that had a viewer or frame). The stream
-threshold is the browser limit of six HTTP/1.1 connections per origin, shared by all tabs (verified
-in Chrome and Firefox 156): with six event streams open, a seventh tab on the origin never finishes
-loading. Only events streams hold one of those connections, so browser and terminal viewers
-(WebSockets, outside the pool) are counted in `byKind` but never raise the signal. Because the gauge
-still counts every client, it is an upper bound for one browser. See [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
+The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms), `sse-close`
+(every manager event stream closure with its lifetime), `browser-state` (an instance changed state
+between windows), and `browser-activity` (one capture summary per minute that had a viewer or
+frame). All long-lived streams are WebSockets, outside the browser's HTTP/1.1 connection pool, so
+the open-stream counts describe load, not a connection limit; see
+[long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
 
 The sampler also drains the [performance recorder](performance.ts) once a minute. When the
 minute had any work (or event-loop delay of at least 200 ms) it writes one
@@ -53,8 +50,9 @@ counters, worst event-loop delay, resident and heap bytes, the cost of logging i
 suppressed client reports. Unlike the anomaly signals it is a baseline — the denominator for
 the slow outliers — rather than a threshold crossing.
 
-The work counters include the SSE push path, which the operation ledger does not cover because a
-streamed event is pushed rather than requested: `sse-pi-events` (Pi events received from the manager), `sse-events`
+The work counters include the event push path, which the operation ledger does not cover because a
+streamed event is pushed rather than requested (the `sse-` prefix predates the stream's move to a
+WebSocket): `sse-pi-events` (Pi events received from the manager), `sse-events`
 (all events broadcast, including this backend's own), `sse-broadcast-chars` (serialized frame size, one
 serialization per event) and `sse-client-writes` (one per stream that received the event: every tab for lifecycle
 events, only the tabs showing that session for its stream deltas). They are the server-side
@@ -111,7 +109,7 @@ large operation count.
   Pi processes 6, project maps 5, diagrams 20, browser debug 20) and `request-fanout` (one request performing ≥ 20
   operations). Each line carries `process` (`backend` or `manager`). The manager sends its
   anomalies as `operation_anomaly` events; the backend validates them, keeps only known
-  fields, writes them as the app log's single writer, and never broadcasts them over SSE.
+  fields, writes them as the app log's single writer, and never broadcasts them to tabs.
   Manager anomalies raised while no backend is connected are lost. Thresholds are
   heuristics for finding regressions; adjust them in `operations.ts` when real usage shows
   they are noisy.

@@ -31,7 +31,7 @@ export interface SnapshotStageMeasurement {
 
 /**
  * Bounded, content-free diagnostics for the local backend: route counters, error and
- * SSE-open counts, snapshot totals, and ring buffers of recent events and snapshot
+ * event-stream-open counts, snapshot totals, and ring buffers of recent events and snapshot
  * stages. Entries never carry session ids, paths, payloads, or prompts; routes are
  * stored as caller-provided templates. State is memory-only and resets on restart.
  */
@@ -63,7 +63,7 @@ export class DiagnosticsRecorder {
     this.#push({ kind: 'error', route, ok: false })
   }
 
-  /** Counts one SSE stream opening (reconnects included). */
+  /** Counts one manager event stream opening (reconnects included). */
   sseOpen(): void {
     this.#sseOpens += 1
     this.#push({ kind: 'sse-open', ok: true })

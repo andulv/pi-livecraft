@@ -127,7 +127,7 @@ export class AppLog {
     this.#write('manager', { state })
   }
 
-  /** Records an SSE stream opening (page loads and reconnects). */
+  /** Records a manager event stream opening (page loads and reconnects). */
   sseOpen(): void {
     this.#write('sse-open', {})
   }

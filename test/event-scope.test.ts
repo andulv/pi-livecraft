@@ -2,13 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventScope } from '../server/event-scope.ts'
 
-test('a stream receives everything until its tab names the sessions it shows', () => {
+test('a stream receives everything until it names the sessions its tab shows', () => {
   const scope = new EventScope()
-  const stream = {}
   const delta = { event: 'pi', sessionId: 'a', data: { type: 'message_update' } }
-  assert.equal(scope.delivers(stream, delta), true)
-  scope.attach(stream, 'abcd1234')
-  assert.equal(scope.delivers(stream, delta), true)
+  assert.equal(scope.delivers({}, delta), true)
 })
 
 test('stream deltas reach only the tabs showing that session; everything else reaches every tab', () => {
@@ -17,13 +14,9 @@ test('stream deltas reach only the tabs showing that session; everything else re
   const showingB = {}
   const showingNone = {}
   const neverReported = {}
-  scope.attach(showingA, 'aaaaaaaa')
-  scope.attach(showingB, 'bbbbbbbb')
-  scope.attach(showingNone, 'cccccccc')
-  scope.attach(neverReported, 'dddddddd')
-  scope.focus('aaaaaaaa', ['session-a'])
-  scope.focus('bbbbbbbb', ['session-b'])
-  scope.focus('cccccccc', [])
+  scope.focus(showingA, ['session-a'])
+  scope.focus(showingB, ['session-b'])
+  scope.focus(showingNone, [])
   const streams = [showingA, showingB, showingNone, neverReported]
 
   for (
@@ -59,18 +52,18 @@ test('stream deltas reach only the tabs showing that session; everything else re
   }
 })
 
-test('focus may arrive before the stream opens and is forgotten when the stream closes', () => {
+test('focus belongs to one stream: a newer stream of the same tab starts unscoped', () => {
   const scope = new EventScope()
-  const first = {}
-  const second = {}
   const delta = { event: 'pi', sessionId: 'other', data: { type: 'message_update' } }
-
-  scope.focus('abcd1234', ['mine'])
-  scope.attach(first, 'abcd1234')
-  assert.equal(scope.delivers(first, delta), false)
-
-  scope.detach(first)
-  // The tab names its sessions again when its stream reopens; until then it receives everything.
-  scope.attach(second, 'abcd1234')
-  assert.equal(scope.delivers(second, delta), true)
+  const before = {}
+  scope.focus(before, ['mine'])
+  assert.equal(scope.delivers(before, delta), false)
+  // A reopened stream names its sessions again on open; until then it receives everything.
+  const after = {}
+  assert.equal(scope.delivers(after, delta), true)
+  scope.focus(after, ['mine'])
+  assert.equal(scope.delivers(after, delta), false)
+  // Refocusing replaces the previous set.
+  scope.focus(after, ['other'])
+  assert.equal(scope.delivers(after, delta), true)
 })

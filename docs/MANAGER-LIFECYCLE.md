@@ -41,7 +41,7 @@ A revision mismatch changes the public state to `stale`; it does not restart or 
 | `disconnected` | No manager connection is available. |
 | `unknown` | The revision or replacement identity could not be verified. |
 
-The backend emits these states through the `manager_status` SSE event. `canRestart` is true only for a stale manager that identifies itself as supervised.
+The backend emits these states through the `manager_status` event on each tab's event stream. `canRestart` is true only for a stale manager that identifies itself as supervised.
 
 ## Guarded restart
 
