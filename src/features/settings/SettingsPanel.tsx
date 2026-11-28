@@ -141,6 +141,7 @@ function ThemeSettings(
     if (!theme) return
     const root = document.documentElement
     root.dataset.theme = theme.mode
+    root.dataset.themeAppearance = theme.appearance ?? 'standard'
     applyThemePalette(root, theme.palette)
     const shadows = shadowForMode(theme.mode)
     root.style.setProperty('--shadow', shadows.shadow)

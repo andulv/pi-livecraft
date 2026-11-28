@@ -1,0 +1,523 @@
+/* Inter Variable (Latin), SIL OFL 1.1. See ../assets/INTER-LICENSE.txt. */
+@font-face {
+  font-family: "CatHerder Inter";
+  src: url("../assets/inter-latin-wght-normal.woff2")
+    format("woff2-variations");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+  unicode-range:
+    U+0000-00FF,
+    U+0131,
+    U+0152-0153,
+    U+02BB-02BC,
+    U+02C6,
+    U+02DA,
+    U+02DC,
+    U+0304,
+    U+0308,
+    U+0329,
+    U+2000-206F,
+    U+20AC,
+    U+2122,
+    U+2191,
+    U+2193,
+    U+2212,
+    U+2215,
+    U+FEFF,
+    U+FFFD;
+}
+
+/*
+ * CatHerder appearance. The sampled application is Inter over a slate scale
+ * (slate-50/100/200/300/400/500/600/800) with a sharp indigo accent, flat
+ * role-tinted chat bubbles, and neutral ink markdown. Derived tokens are
+ * restated here so borders, muted text, and hover accents land on the same
+ * slate ramp instead of drifting toward the editable palette.
+ */
+:root[data-theme-appearance="catherder"] {
+  --catherder-font-sans:
+    "CatHerder Inter",
+    Inter,
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  --catherder-font-mono:
+    "Cascadia Mono",
+    "Cascadia Code",
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  --catherder-heading-rule: #94a3b8;
+  --catherder-code-block: #f1f5f9;
+  --line: #e2e8f0;
+  --panel-line: #f1f5f9;
+  --line-strong: #cbd5e1;
+  --muted: #64748b;
+  --subtle: #94a3b8;
+  --sidebar: #f8fafc;
+  --surface-raised: #f8fafc;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --secondary-soft: #eff6ff;
+  --success-soft: #f0fdf4;
+  --warning-strong: #b45309;
+  --danger-soft: #fef2f2;
+  font-family: var(--catherder-font-sans);
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-appearance="catherder"][data-theme="dark"] {
+  --catherder-heading-rule: #475569;
+  --catherder-code-block: #0f172a;
+  --line: #334155;
+  --panel-line: #1e293b;
+  --line-strong: #475569;
+  --muted: #94a3b8;
+  --subtle: #64748b;
+  --sidebar: #0f172a;
+  --surface-raised: #1e293b;
+  --accent-hover: #a5b4fc;
+  --accent-soft: color-mix(in srgb, #818cf8 12%, #1e293b);
+  --secondary-soft: color-mix(in srgb, #60a5fa 12%, #1e293b);
+  --success-soft: color-mix(in srgb, #4ade80 12%, #1e293b);
+  --warning-strong: #fbbf24;
+  --danger-soft: color-mix(in srgb, #f87171 12%, #1e293b);
+}
+
+/* ── Chat surface ─────────────────────────────────────────────────── */
+
+:root[data-theme-appearance="catherder"] .conversation {
+  padding: 12px max(8px, calc((100% - 944px) / 2)) 18px;
+}
+
+:root[data-theme-appearance="catherder"] .message {
+  margin-bottom: 14px;
+}
+
+:root[data-theme-appearance="catherder"] .message.user:not(.pending-steering) {
+  width: fit-content;
+  max-width: 82%;
+  margin-right: auto;
+  margin-left: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  color: var(--ink);
+  box-shadow: none;
+}
+
+:root[data-theme-appearance="catherder"]
+  .message.assistant:not(.reasoning-only) {
+  width: fit-content;
+  max-width: min(100%, 944px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+}
+
+:root[data-theme-appearance="catherder"] .message-time {
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--catherder-font-sans);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+/* ── Markdown: neutral ink, slate rules, mono code ────────────────── */
+
+:root[data-theme-appearance="catherder"] .content {
+  font-family: var(--catherder-font-sans);
+  font-size: 14.4px;
+  line-height: 1.6;
+}
+
+:root[data-theme-appearance="catherder"] .content p {
+  margin: 0 0 10px;
+}
+
+:root[data-theme-appearance="catherder"] .message.assistant .content h1,
+:root[data-theme-appearance="catherder"] .message.assistant .content h2,
+:root[data-theme-appearance="catherder"] .message.assistant .content h3,
+:root[data-theme-appearance="catherder"] .message.assistant .content h4,
+:root[data-theme-appearance="catherder"] .message.assistant .content h5,
+:root[data-theme-appearance="catherder"] .message.assistant .content h6 {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+:root[data-theme-appearance="catherder"] .content h1 {
+  font-size: 19.2px;
+}
+
+:root[data-theme-appearance="catherder"] .content h2 {
+  font-size: 17.28px;
+}
+
+:root[data-theme-appearance="catherder"] .content h3 {
+  font-size: 16px;
+}
+
+:root[data-theme-appearance="catherder"] .content h4,
+:root[data-theme-appearance="catherder"] .content h5,
+:root[data-theme-appearance="catherder"] .content h6 {
+  font-size: 14.4px;
+}
+
+:root[data-theme-appearance="catherder"] .content h1,
+:root[data-theme-appearance="catherder"] .content h2,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h1,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h2,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h1,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h2 {
+  border-bottom-color: var(--catherder-heading-rule);
+}
+
+:root[data-theme-appearance="catherder"] .message.assistant .content strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+:root[data-theme-appearance="catherder"]
+  .message.assistant
+  .content
+  ul ::marker,
+:root[data-theme-appearance="catherder"]
+  .message.assistant
+  .content
+  ol ::marker {
+  color: var(--ink);
+}
+
+:root[data-theme-appearance="catherder"] .content a,
+:root[data-theme-appearance="catherder"] .message.user .content a {
+  color: var(--ink);
+  text-decoration-color: var(--subtle);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+:root[data-theme-appearance="catherder"] .content a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+:root[data-theme-appearance="catherder"] .content :not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font-family: var(--catherder-font-mono);
+  font-size: 0.92em;
+}
+
+:root[data-theme-appearance="catherder"] .content pre {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--catherder-code-block);
+  font-family: var(--catherder-font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root[data-theme-appearance="catherder"] .content table th {
+  background: var(--surface-raised);
+}
+
+:root[data-theme-appearance="catherder"] .message.user .content pre {
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+:root[data-theme-appearance="catherder"] .reasoning pre {
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+/* ── Tool rows: flat blue-tinted panels, Inter labels, mono payloads ── */
+
+:root[data-theme-appearance="catherder"]
+  .tool-call:not(.error):not(.interrupted):not(.subagent-call) {
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--secondary) 8%, var(--surface));
+  color: var(--ink);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call {
+  font: 12.5px/1.45 var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-heading {
+  padding: 4px 6px;
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-heading > span:first-child,
+:root[data-theme-appearance="catherder"] .tool-call-heading strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-heading small {
+  color: var(--muted);
+  font: 11px/1.4 var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-command,
+:root[data-theme-appearance="catherder"] .tool-call-command > code {
+  font-family: var(--catherder-font-mono);
+  font-size: 12px;
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-arguments,
+:root[data-theme-appearance="catherder"] .tool-call-measurement,
+:root[data-theme-appearance="catherder"] .tool-call-input pre,
+:root[data-theme-appearance="catherder"] .tool-call-input strong,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview,
+:root[data-theme-appearance="catherder"] .tool-call-markdown,
+:root[data-theme-appearance="catherder"] .tool-call-content {
+  font-family: var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call pre,
+:root[data-theme-appearance="catherder"] .tool-call code,
+:root[data-theme-appearance="catherder"] .tool-call-syntax,
+:root[data-theme-appearance="catherder"] .tool-call-numbered-pre,
+:root[data-theme-appearance="catherder"] .tool-call-edit-line {
+  font-family: var(--catherder-font-mono);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-content,
+:root[data-theme-appearance="catherder"] .tool-call-raw-args,
+:root[data-theme-appearance="catherder"] .tool-call-preview {
+  background: transparent;
+}
+
+/* Previewed files follow the same neutral markdown treatment as messages. */
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h1,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h2,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h3,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h4,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h5,
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview h6,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h1,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h2,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h3,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h4,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h5,
+:root[data-theme-appearance="catherder"] .tool-call-markdown h6 {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview strong,
+:root[data-theme-appearance="catherder"] .tool-call-markdown strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+:root[data-theme-appearance="catherder"]
+  .tool-call-markdown-preview
+  ul ::marker,
+:root[data-theme-appearance="catherder"]
+  .tool-call-markdown-preview
+  ol ::marker,
+:root[data-theme-appearance="catherder"] .tool-call-markdown ul ::marker,
+:root[data-theme-appearance="catherder"] .tool-call-markdown ol ::marker {
+  color: var(--ink);
+}
+
+:root[data-theme-appearance="catherder"]
+  .tool-call-markdown-preview
+  :not(pre)
+  > code,
+:root[data-theme-appearance="catherder"] .tool-call-markdown :not(pre) > code {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font-family: var(--catherder-font-mono);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-markdown-preview pre,
+:root[data-theme-appearance="catherder"] .tool-call-markdown pre {
+  border: 0;
+  border-radius: 4px;
+  background: var(--catherder-code-block);
+  font-family: var(--catherder-font-mono);
+}
+
+:root[data-theme-appearance="catherder"] .tool-call-preview:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+/* ── Metadata rows: Inter 11 px like CatHerder's usage line ───────── */
+
+:root[data-theme-appearance="catherder"] .chat-topbar-stats,
+:root[data-theme-appearance="catherder"] .composer-session,
+:root[data-theme-appearance="catherder"] .composer-stats,
+:root[data-theme-appearance="catherder"] .turn-usage,
+:root[data-theme-appearance="catherder"] .pending-steering-status,
+:root[data-theme-appearance="catherder"] .composer-compacting {
+  color: var(--muted);
+  font: 11px/1.6 var(--catherder-font-sans);
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-appearance="catherder"] .turn-usage {
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme-appearance="catherder"] .composer-stats b,
+:root[data-theme-appearance="catherder"] .composer-stats small,
+:root[data-theme-appearance="catherder"] .composer-session strong {
+  font-family: var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .composer-stats b {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-appearance="catherder"] .composer-session strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:root[data-theme-appearance="catherder"] .context-warning-weak {
+  color: var(--muted);
+}
+
+:root[data-theme-appearance="catherder"] .pi-activity {
+  color: var(--muted);
+  font: 12.5px/1.5 var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .reasoning-summary {
+  font: 600 11px/1.4 var(--catherder-font-sans);
+}
+
+:root[data-theme-appearance="catherder"] .reasoning-content {
+  border-left-color: var(--line-strong);
+}
+
+/* Keep Pi's contextual actions usable without changing the bubble silhouette. */
+:root[data-theme-appearance="catherder"] .message.user:has(> .message-actions) {
+  padding-right: 48px;
+}
+
+:root[data-theme-appearance="catherder"]
+  .message.user:has(> .message-actions > :nth-child(2)) {
+  padding-right: 80px;
+}
+
+@media (hover: hover) {
+  :root[data-theme-appearance="catherder"]
+    .message.user:has(> .message-actions),
+  :root[data-theme-appearance="catherder"]
+    .message.user:has(> .message-actions > :nth-child(2)) {
+    padding-right: 8px;
+  }
+}
+
+/* ── Composer: flat outlined paper, 6 px radius ──────────────────── */
+
+:root[data-theme-appearance="catherder"] .composer {
+  margin-bottom: 10px;
+  border-color: var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+:root[data-theme-appearance="catherder"] .composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent)
+    inset;
+}
+
+:root[data-theme-appearance="catherder"] .composer textarea {
+  min-height: 68px;
+  padding: 10px 8px 12px;
+  font-family: var(--catherder-font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-appearance="catherder"] .composer textarea::placeholder {
+  color: var(--subtle);
+}
+
+:root[data-theme-appearance="catherder"] .composer-footer {
+  border-radius: 0 0 5px 5px;
+  background: var(--surface);
+}
+
+:root[data-theme-appearance="catherder"] .composer-actions {
+  padding: 6px 8px;
+}
+
+:root[data-theme-appearance="catherder"] .composer-select,
+:root[data-theme-appearance="catherder"] .composer-toggle,
+:root[data-theme-appearance="catherder"] .icon-button {
+  border-radius: 6px;
+}
+
+:root[data-theme-appearance="catherder"] .composer-select {
+  border-color: var(--line);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+:root[data-theme-appearance="catherder"] .composer-select:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+:root[data-theme-appearance="catherder"] .icon-button.send {
+  border-radius: 6px;
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+:root[data-theme-appearance="catherder"]
+  .composer-send-group
+  .composer-select.behavior {
+  border-radius: 0 6px 6px 0;
+  box-shadow: none;
+}
+
+:root[data-theme-appearance="catherder"] .composer-select-content,
+:root[data-theme-appearance="catherder"] .model-menu,
+:root[data-theme-appearance="catherder"] .slash-commands {
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  :root[data-theme-appearance="catherder"]
+    .message.user:not(.pending-steering) {
+    max-width: 92%;
+  }
+}
+
+@media (max-width: 480px) {
+  :root[data-theme-appearance="catherder"] .conversation {
+    padding: 12px 6px 16px;
+  }
+
+  :root[data-theme-appearance="catherder"]
+    .message.assistant:not(.reasoning-only) {
+    max-width: 100%;
+  }
+}

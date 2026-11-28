@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from 'react'
 import './App.css'
+import './styles/catherder.css'
 import {
   commitChanges,
   createSession,
@@ -803,6 +804,7 @@ function LivecraftProjectApp(
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = activeTheme.mode
+    root.dataset.themeAppearance = activeTheme.appearance ?? 'standard'
     applyThemePalette(root, activeTheme.palette)
     const shadows = shadowForMode(activeTheme.mode)
     root.style.setProperty('--shadow', shadows.shadow)

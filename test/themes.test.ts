@@ -86,6 +86,17 @@ test('parseThemePreferences retourne fallback quand active pointe vers un thème
   assert.deepEqual(result.themes, [])
 })
 
+test('parseThemePreferences conserve un thème au rendu inconnu et retire son apparence', () => {
+  const palette = BUILT_IN_THEMES[0].palette
+  const result = parseThemePreferences({
+    active: 'x',
+    themes: [{ id: 'x', name: 'Future', mode: 'light', palette, appearance: 'future' }],
+  }, null)
+  assert.equal(result.themes.length, 1)
+  assert.equal(result.themes[0].name, 'Future')
+  assert.equal(result.themes[0].appearance, undefined)
+})
+
 test('parseThemePreferences restaure les overrides des thèmes intégrés', () => {
   const palette = { ...BUILT_IN_THEMES[0].palette, accent: '#abcdef' }
   const result = parseThemePreferences({
@@ -113,12 +124,16 @@ test('les thèmes intégrés sont disponibles par défaut', () => {
   assert.deepEqual(BUILT_IN_THEMES.map((theme) => theme.name), [
     'Light',
     'Dark',
+    'CatHerder',
+    'CatHerder Dark',
     'Néon',
     'GiPiTy',
     'AntTropik',
     'Acid Pop',
   ])
-  assert.equal(allThemes(basePrefs).length, 6)
+  assert.equal(allThemes(basePrefs).length, 8)
+  assert.equal(resolveActiveTheme({ active: 'catherder', themes: [] }).appearance, 'catherder')
+  assert.equal(resolveActiveTheme({ active: 'catherder-dark', themes: [] }).mode, 'dark')
   assert.equal(resolveActiveTheme({ active: 'neon', themes: [] }).mode, 'dark')
   assert.equal(resolveActiveTheme({ active: 'acidpop', themes: [] }).palette.secondary, '#99ff33')
   assert.equal(setActiveTheme(basePrefs, 'neon').active, 'neon')
@@ -201,6 +216,12 @@ test('duplicateTheme duplique un thème preset (dark)', () => {
   assert.equal(result.themes.length, 1)
   assert.equal(result.themes[0].name, 'My Dark')
   assert.equal(result.themes[0].mode, 'dark')
+})
+
+test('duplicateTheme conserve l’apparence CatHerder', () => {
+  const result = duplicateTheme(basePrefs, 'catherder', 'My CatHerder')
+  assert.equal(result.themes[0].appearance, 'catherder')
+  assert.equal(result.themes[0].palette.accent, '#4f46e5')
 })
 
 // ── renameTheme ────────────────────────────────────────────────────

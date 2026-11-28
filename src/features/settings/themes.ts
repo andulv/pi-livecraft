@@ -13,16 +13,27 @@ export const THEME_VARIABLES = [
 export type ThemeVariable = (typeof THEME_VARIABLES)[number]
 
 export type ThemeMode = 'light' | 'dark'
+/** Optional visual identity that cannot be expressed by palette variables alone. */
+export type ThemeAppearance = 'catherder'
 
 export type ThemePalette = Record<ThemeVariable, string>
 
-export type BuiltInThemeId = 'light' | 'dark' | 'gipity' | 'anttropik' | 'neon' | 'acidpop'
+export type BuiltInThemeId =
+  | 'light'
+  | 'dark'
+  | 'catherder'
+  | 'catherder-dark'
+  | 'gipity'
+  | 'anttropik'
+  | 'neon'
+  | 'acidpop'
 
 export interface ThemePreset {
   id: BuiltInThemeId
   name: string
   mode: ThemeMode
   palette: ThemePalette
+  appearance?: ThemeAppearance
   builtIn: true
 }
 
@@ -31,6 +42,7 @@ export interface UserTheme {
   name: string
   mode: ThemeMode
   palette: ThemePalette
+  appearance?: ThemeAppearance
 }
 
 export interface BuiltInThemeOverride {
@@ -70,6 +82,28 @@ const DARK_PALETTE: ThemePalette = {
   success: '#59ba7c',
   warning: '#d6aa45',
   danger: '#e26e63',
+}
+
+const CATHERDER_PALETTE: ThemePalette = {
+  canvas: '#f8fafc',
+  surface: '#ffffff',
+  ink: '#1e293b',
+  accent: '#4f46e5',
+  secondary: '#2563eb',
+  success: '#16a34a',
+  warning: '#d97706',
+  danger: '#dc2626',
+}
+
+const CATHERDER_DARK_PALETTE: ThemePalette = {
+  canvas: '#0f172a',
+  surface: '#1e293b',
+  ink: '#e2e8f0',
+  accent: '#818cf8',
+  secondary: '#60a5fa',
+  success: '#4ade80',
+  warning: '#fbbf24',
+  danger: '#f87171',
 }
 
 const GIPITY_PALETTE: ThemePalette = {
@@ -119,6 +153,22 @@ const ACID_POP_PALETTE: ThemePalette = {
 export const BUILT_IN_THEMES: ThemePreset[] = [
   { id: 'light', name: 'Light', mode: 'light', palette: LIGHT_PALETTE, builtIn: true },
   { id: 'dark', name: 'Dark', mode: 'dark', palette: DARK_PALETTE, builtIn: true },
+  {
+    id: 'catherder',
+    name: 'CatHerder',
+    mode: 'light',
+    palette: CATHERDER_PALETTE,
+    appearance: 'catherder',
+    builtIn: true,
+  },
+  {
+    id: 'catherder-dark',
+    name: 'CatHerder Dark',
+    mode: 'dark',
+    palette: CATHERDER_DARK_PALETTE,
+    appearance: 'catherder',
+    builtIn: true,
+  },
   { id: 'neon', name: 'Néon', mode: 'dark', palette: NEON_PALETTE, builtIn: true },
   { id: 'gipity', name: 'GiPiTy', mode: 'light', palette: GIPITY_PALETTE, builtIn: true },
   { id: 'anttropik', name: 'AntTropik', mode: 'light', palette: ANTTROPIK_PALETTE, builtIn: true },
@@ -213,6 +263,11 @@ function validateUserTheme(value: unknown): value is UserTheme {
     && normalizePalette(t.palette) !== null
 }
 
+/** Keeps only appearances this build can render. */
+function normalizeAppearance(value: unknown): ThemeAppearance | undefined {
+  return value === 'catherder' ? 'catherder' : undefined
+}
+
 function validateThemePreferences(value: unknown): value is ThemePreferences {
   if (typeof value !== 'object' || value === null) return false
   const p = value as Record<string, unknown>
@@ -245,7 +300,7 @@ function normalizeBuiltInOverrides(
   return Object.keys(normalized).length > 0 ? normalized : undefined
 }
 
-/** Normalizes stored source palettes and built-in overrides. */
+/** Normalizes stored source palettes, appearances, and built-in overrides. */
 function normalizePreferences(prefs: ThemePreferences): ThemePreferences {
   const normalized: ThemePreferences = {
     active: prefs.active,
@@ -253,7 +308,12 @@ function normalizePreferences(prefs: ThemePreferences): ThemePreferences {
       .themes
       .map((t) => {
         const palette = normalizePalette(t.palette)
-        return palette ? { ...t, palette } : t
+        if (!palette) return t
+        // An unknown appearance belongs to a newer build; keep the theme and drop it.
+        const appearance = normalizeAppearance((t as { appearance?: unknown }).appearance)
+        const normalizedTheme: UserTheme = { id: t.id, name: t.name, mode: t.mode, palette }
+        if (appearance) normalizedTheme.appearance = appearance
+        return normalizedTheme
       })
       .filter((t) => normalizePalette(t.palette) !== null),
   }
@@ -354,6 +414,7 @@ export function createTheme(
   name: string,
   mode: ThemeMode,
   sourcePalette?: ThemePalette,
+  appearance?: ThemeAppearance,
 ): ThemePreferences {
   const palette = sourcePalette ? { ...sourcePalette } : { ...LIGHT_PALETTE }
   const allNames = allThemes(prefs).map((t) => t.name)
@@ -362,6 +423,7 @@ export function createTheme(
     name: uniqueName(name.trim() || 'Custom', allNames),
     mode,
     palette,
+    ...(appearance ? { appearance } : {}),
   }
   return { ...prefs, themes: [...prefs.themes, theme] }
 }
@@ -374,7 +436,13 @@ export function duplicateTheme(
 ): ThemePreferences {
   const source = allThemes(prefs).find((theme) => theme.id === sourceId)
   if (!source) return prefs
-  return createTheme(prefs, newName || `${source.name} copy`, source.mode, source.palette)
+  return createTheme(
+    prefs,
+    newName || `${source.name} copy`,
+    source.mode,
+    source.palette,
+    source.appearance,
+  )
 }
 
 /** Renames a theme, deduplicating the name across built-in and user themes. */
