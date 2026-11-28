@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EnvironmentCache } from '../server/features/session-environment/environment-cache.ts'
+import { EnvironmentService } from '../server/features/session-environment/environment-service.ts'
+import type { ManagerClient } from '../server/manager-client.ts'
+import {
+  nextActiveToolSelection,
+  parseToolToggleRequest,
+  readSavedToolSelection,
+} from '../pi-extensions/session-environment-tools.ts'
 import {
   buildResourceInventory,
   findExtensionSettingGroup,
@@ -29,6 +36,7 @@ const fullReport = JSON.stringify({
       name: 'read',
       description: 'Read file contents',
       active: true,
+      exposure: 'direct',
       source: 'builtin',
       owner: 'pi',
       sourceScope: 'temporary',
@@ -37,6 +45,7 @@ const fullReport = JSON.stringify({
     {
       name: 'ketch_search',
       active: false,
+      exposure: 'codemode',
       source: 'extension',
       owner: 'external',
       sourceName: 'index.ts',
@@ -118,8 +127,10 @@ test('accepts the versioned environment payload', () => {
   const snapshot = cache.snapshot('session-1', false)
   assert.equal(snapshot.tools.length, 2)
   assert.equal(snapshot.tools[0].name, 'read')
+  assert.equal(snapshot.tools[0].exposure, 'direct')
   assert.deepEqual(snapshot.tools[0].params?.[0], { name: 'path', type: 'string', required: true })
   assert.equal(snapshot.tools[1].active, false)
+  assert.equal(snapshot.tools[1].exposure, 'codemode')
   assert.equal(snapshot.tools[1].owner, 'external')
   assert.equal(snapshot.tools[1].sourcePath, '/home/user/.pi/agent/extensions/pi-ketch/index.ts')
   assert.equal(snapshot.tools[1].sourceScope, 'user')
@@ -415,6 +426,79 @@ test('matches extension setting groups by source path or stable extension identi
   }
   assert.equal(findExtensionSettingGroup(quotas, [quotaGroup, shubGroup]), quotaGroup)
   assert.equal(findExtensionSettingGroup(shub, [quotaGroup, shubGroup]), shubGroup)
+})
+
+test('validates and updates one active tool selection', () => {
+  assert.deepEqual(parseToolToggleRequest('{"tool":"read","active":false}'), {
+    tool: 'read',
+    active: false,
+  })
+  assert.equal(parseToolToggleRequest('{"tool":"read"}'), undefined)
+  const definitions = [
+    { name: 'read', exposure: 'direct' },
+    { name: 'mcp_lookup', exposure: 'deferred' },
+    { name: 'internal', exposure: 'hidden' },
+  ]
+  assert.deepEqual(nextActiveToolSelection(definitions, ['read'], 'mcp_lookup', true), [
+    'read',
+    'mcp_lookup',
+  ])
+  assert.deepEqual(nextActiveToolSelection(definitions, ['read'], 'read', false), [])
+  assert.throws(
+    () => nextActiveToolSelection(definitions, ['read'], 'internal', true),
+    /cannot be activated/,
+  )
+  assert.throws(
+    () => nextActiveToolSelection(definitions, ['read'], 'missing', true),
+    /Unknown Pi tool/,
+  )
+  assert.deepEqual(
+    readSavedToolSelection([
+      { type: 'custom', customType: 'pi-livecraft.tools', data: { activeTools: ['read'] } },
+      { type: 'message' },
+      { type: 'custom', customType: 'pi-livecraft.tools', data: { activeTools: ['mcp_lookup'] } },
+    ]),
+    ['mcp_lookup'],
+  )
+})
+
+test('environment service sends the private tool toggle command and returns its report', async () => {
+  let service: EnvironmentService
+  const requests: unknown[] = []
+  const manager = {
+    async request(request: unknown) {
+      requests.push(request)
+      service.receiveManagerEvent({
+        kind: 'event',
+        event: 'pi',
+        sessionId: 'session-1',
+        data: {
+          type: 'extension_ui_request',
+          method: 'setStatus',
+          statusKey: 'pi-livecraft.environment',
+          statusText: JSON.stringify({
+            protocol: 'pi-livecraft.environment',
+            version: 1,
+            refreshedAt: 8_000,
+            tools: [{ name: 'read', active: false, exposure: 'direct', source: 'builtin' }],
+          }),
+        },
+      } as never)
+      return { success: true }
+    },
+  } as unknown as ManagerClient
+  service = new EnvironmentService(manager)
+  const snapshot = await service.setToolActive('session-1', 'read', false)
+  assert.equal(snapshot.tools[0]?.active, false)
+  assert.equal(snapshot.updatedAt, 8_000)
+  assert.deepEqual(requests, [{
+    action: 'command',
+    sessionId: 'session-1',
+    command: {
+      type: 'prompt',
+      message: '/livecraft-set-tool {"tool":"read","active":false}',
+    },
+  }])
 })
 
 test('snapshot reports session requirement and refresh state', () => {

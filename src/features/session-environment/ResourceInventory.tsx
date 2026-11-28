@@ -21,7 +21,10 @@ interface ResourceInventoryProps {
   commands: readonly JsonObject[]
   environment: SessionEnvironmentSnapshot | null
   extensionSettings: ExtensionSettingsSnapshot | null
+  toolsLocked: boolean
+  toolsLockedReason?: string
   onOpenSettings: (extensionGroup: string) => void
+  onToolActiveChange: (tool: string, active: boolean) => Promise<void>
 }
 
 const kindLabels: Record<ResourceInventoryKind, { singular: string; plural: string }> = {
@@ -46,20 +49,50 @@ const ownerLabels: Record<SessionEnvironmentResourceOwner, string> = {
  * skills, and prompts are alternate views rather than duplicates underneath it.
  */
 export function ResourceInventory(
-  { commands, environment, extensionSettings, onOpenSettings }: ResourceInventoryProps,
+  {
+    commands,
+    environment,
+    extensionSettings,
+    toolsLocked,
+    toolsLockedReason,
+    onOpenSettings,
+    onToolActiveChange,
+  }: ResourceInventoryProps,
 ) {
   const [kind, setKind] = useState<ResourceInventoryKind>('extension')
   const [query, setQuery] = useState('')
   const [expandedResource, setExpandedResource] = useState<string | null>(null)
+  const [updatingTool, setUpdatingTool] = useState<string | null>(null)
+  const [activeOverrides, setActiveOverrides] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
+  )
   const inventory = useMemo(
     () => buildResourceInventory(environment, commands),
     [commands, environment],
   )
-  const activeTools = new Map(
-    inventory
-      .filter((item) => item.kind === 'tool')
-      .map((item) => [item.name, item.active === true]),
+  const toolItems = useMemo(
+    () =>
+      new Map(inventory.filter((item) => item.kind === 'tool').map((item) => [item.name, item])),
+    [inventory],
   )
+  const activeTools = new Map(
+    [...toolItems].map(([name, item]) => [name, activeOverrides.get(name) ?? item.active === true]),
+  )
+  const changeToolActive = async (tool: string, active: boolean): Promise<void> => {
+    if (toolsLocked || updatingTool) return
+    setUpdatingTool(tool)
+    setActiveOverrides((current) => new Map(current).set(tool, active))
+    try {
+      await onToolActiveChange(tool, active)
+    } finally {
+      setActiveOverrides((current) => {
+        const next = new Map(current)
+        next.delete(tool)
+        return next
+      })
+      setUpdatingTool(null)
+    }
+  }
   const counts = Object.fromEntries(kindOrder.map((candidate) => [
     candidate,
     inventory.filter((item) => item.kind === candidate).length,
@@ -144,6 +177,11 @@ export function ResourceInventory(
                 item={item}
                 key={item.key}
                 onOpenSettings={onOpenSettings}
+                onToolActiveChange={changeToolActive}
+                toolItems={toolItems}
+                toolsLocked={toolsLocked}
+                toolsLockedReason={toolsLockedReason}
+                updatingTool={updatingTool}
                 onToggle={() =>
                   setExpandedResource((current) => current === item.key ? null : item.key)}
                 settingsGroup={findExtensionSettingGroup(item, extensionSettings?.groups ?? [])}
@@ -159,13 +197,30 @@ export function ResourceInventory(
 }
 
 function InventoryRow(
-  { activeTools, expanded, item, onOpenSettings, onToggle, settingsGroup }: {
+  {
+    activeTools,
+    expanded,
+    item,
+    onOpenSettings,
+    onToggle,
+    onToolActiveChange,
+    settingsGroup,
+    toolItems,
+    toolsLocked,
+    toolsLockedReason,
+    updatingTool,
+  }: {
     activeTools: ReadonlyMap<string, boolean>
     expanded: boolean
     item: ResourceInventoryItem
     onOpenSettings: (extensionGroup: string) => void
     onToggle: () => void
+    onToolActiveChange: (tool: string, active: boolean) => Promise<void>
     settingsGroup?: ExtensionSettingGroup
+    toolItems: ReadonlyMap<string, ResourceInventoryItem>
+    toolsLocked: boolean
+    toolsLockedReason?: string
+    updatingTool: string | null
   },
 ) {
   const commands = item.commands ?? []
@@ -179,7 +234,7 @@ function InventoryRow(
         <button
           aria-expanded={expanded}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${displayName(item)}`}
-          className='environment-resource-row-toggle'
+          className={`environment-resource-row-toggle${item.kind === 'tool' ? ' tool' : ''}`}
           onClick={onToggle}
           type='button'
         >
@@ -190,11 +245,21 @@ function InventoryRow(
             {displayName(item)}
           </span>
           {summary && <span className='environment-resource-summary'>{summary}</span>}
-          <span className={status.className}>{status.label}</span>
+          {item.kind !== 'tool' && <span className={status.className}>{status.label}</span>}
           <span aria-hidden='true' className='environment-resource-chevron'>
             {expanded ? '⌄' : '›'}
           </span>
         </button>
+        {item.kind === 'tool' && (
+          <ToolToggle
+            active={activeTools.get(item.name) === true}
+            disabled={toolsLocked || updatingTool !== null}
+            disabledReason={toolsLocked ? toolsLockedReason : undefined}
+            item={item}
+            onChange={(active) => void onToolActiveChange(item.name, active)}
+            updating={updatingTool === item.name}
+          />
+        )}
         {settingsGroup && (
           <Tooltip label={`Open settings for ${settingsGroup.name}`}>
             <button
@@ -234,25 +299,48 @@ function InventoryRow(
               <span className='environment-resource-detail-label'>Tools</span>
               <div className='environment-resource-tools'>
                 {tools.map((tool) => {
+                  const definition = toolItems.get(tool)
                   const active = activeTools.get(tool) === true
                   return (
                     <span className='environment-resource-tool' key={tool}>
                       <span title={tool}>{tool}</span>
-                      <span
-                        className={active ? 'environment-chip accent' : 'environment-chip warn'}
-                      >
-                        {active ? 'active' : 'off'}
-                      </span>
+                      {definition
+                        ? (
+                          <ToolToggle
+                            active={active}
+                            disabled={toolsLocked || updatingTool !== null}
+                            disabledReason={toolsLocked ? toolsLockedReason : undefined}
+                            item={definition}
+                            onChange={(next) => void onToolActiveChange(tool, next)}
+                            updating={updatingTool === tool}
+                          />
+                        )
+                        : (
+                          <span
+                            className={active ? 'environment-chip accent' : 'environment-chip warn'}
+                          >
+                            {active ? 'active' : 'off'}
+                          </span>
+                        )}
                     </span>
                   )
                 })}
               </div>
             </div>
           )}
-          {item.kind === 'tool' && item.estimatedContextChars !== undefined && (
-            <span className='environment-chip muted'>
-              {formatPromptFootprint(item.estimatedContextChars)} estimated
-            </span>
+          {item.kind === 'tool' && (
+            <div className='environment-resource-chips'>
+              {item.exposure && (
+                <Tooltip label={toolExposureHint(item.exposure)}>
+                  <span className='environment-chip muted'>{item.exposure}</span>
+                </Tooltip>
+              )}
+              {item.estimatedContextChars !== undefined && (
+                <span className='environment-chip muted'>
+                  {formatPromptFootprint(item.estimatedContextChars)} estimated
+                </span>
+              )}
+            </div>
           )}
           {item.kind === 'tool' && item.params && item.params.length > 0 && (
             <div className='environment-tool-params'>
@@ -274,6 +362,51 @@ function InventoryRow(
         </div>
       )}
     </div>
+  )
+}
+
+function ToolToggle(
+  { active, disabled, disabledReason, item, onChange, updating }: {
+    active: boolean
+    disabled: boolean
+    disabledReason?: string
+    item: ResourceInventoryItem
+    onChange: (active: boolean) => void
+    updating: boolean
+  },
+) {
+  const hidden = item.exposure === 'hidden'
+  const indirectlyCallable = item.exposure === 'codemode' || item.exposure === 'deferred'
+  const unavailable = hidden || disabled
+  const hint = hidden
+    ? 'This tool is hidden and cannot be activated.'
+    : disabled
+    ? disabledReason ?? 'Wait for the current tool change to finish.'
+    : active
+    ? 'Remove this tool from the current model tool set.'
+    : indirectlyCallable
+    ? 'Declare this tool to the model. It remains callable indirectly while off.'
+    : 'Declare this tool to the model for this session.'
+  return (
+    <Tooltip label={hint}>
+      <label
+        aria-busy={updating || undefined}
+        className='environment-tool-switch'
+        title={hint}
+      >
+        <input
+          aria-label={`${active ? 'Disable' : 'Enable'} ${item.name} for this session`}
+          checked={active}
+          disabled={unavailable}
+          onChange={(event) => onChange(event.target.checked)}
+          role='switch'
+          type='checkbox'
+        />
+        <span aria-hidden='true' className='environment-tool-switch-track'>
+          <span className='environment-tool-switch-thumb' />
+        </span>
+      </label>
+    </Tooltip>
   )
 }
 
@@ -342,6 +475,17 @@ function resourceStatus(
     }
   }
   return { label: 'loaded', className: 'environment-resource-status muted' }
+}
+
+function toolExposureHint(exposure: NonNullable<ResourceInventoryItem['exposure']>): string {
+  if (exposure === 'hidden') return 'Registered but unreachable; Pi ignores activation.'
+  if (exposure === 'codemode')
+    return 'Callable from codemode scripts while off; the switch controls direct model declaration.'
+  if (exposure === 'deferred')
+    return 'Searchable and indirectly callable while off; the switch controls direct model declaration.'
+  if (exposure === 'model-only')
+    return 'Declared to the model while active, but not callable by nested tools.'
+  return 'Declared and callable directly while active.'
 }
 
 function provenance(item: ResourceInventoryItem): string {

@@ -838,10 +838,19 @@ export interface SessionEnvironmentSkill {
   baseDir?: string
 }
 
+export type SessionEnvironmentToolExposure =
+  | 'direct'
+  | 'model-only'
+  | 'codemode'
+  | 'deferred'
+  | 'hidden'
+
 export interface SessionEnvironmentTool {
   name: string
   description?: string
   active: boolean
+  /** How Pi exposes the tool to the model; absent in older reports. */
+  exposure?: SessionEnvironmentToolExposure
   /** 'builtin', 'sdk', or 'extension' for dynamically registered tools. */
   source: string
   /** Runtime ownership, derived from Pi's canonical source metadata. */

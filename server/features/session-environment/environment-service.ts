@@ -8,6 +8,7 @@ export class EnvironmentService {
   readonly #cache = new EnvironmentCache()
   readonly #manager: ManagerClient
   #refresh = new Map<string, Promise<SessionEnvironmentSnapshot>>()
+  #toolUpdates = new Map<string, Promise<void>>()
 
   constructor(manager: ManagerClient) {
     this.#manager = manager
@@ -21,6 +22,34 @@ export class EnvironmentService {
   async snapshot(sessionId: string): Promise<SessionEnvironmentSnapshot> {
     const sessions = await this.#manager.request({ action: 'list' })
     return this.#cache.snapshot(sessionId, !Array.isArray(sessions) || sessions.length === 0)
+  }
+
+  /** Serializes one active-state change per session and returns the republished environment. */
+  async setToolActive(
+    sessionId: string,
+    tool: string,
+    active: boolean,
+  ): Promise<SessionEnvironmentSnapshot> {
+    const previous = this.#toolUpdates.get(sessionId) ?? Promise.resolve()
+    const update = previous
+      .catch(() => undefined)
+      .then(async () => {
+        await this.#manager.request({
+          action: 'command',
+          sessionId,
+          command: {
+            type: 'prompt',
+            message: `/livecraft-set-tool ${JSON.stringify({ tool, active })}`,
+          },
+        }, 60_000)
+      })
+    this.#toolUpdates.set(sessionId, update)
+    try {
+      await update
+    } finally {
+      if (this.#toolUpdates.get(sessionId) === update) this.#toolUpdates.delete(sessionId)
+    }
+    return this.#cache.snapshot(sessionId, false)
   }
 
   /** Deduplicates concurrent refreshes per session; the payload is assembled locally in Pi, so no throttle is needed. */

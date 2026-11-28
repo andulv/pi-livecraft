@@ -37,6 +37,7 @@ import {
   refreshEnvironment,
   refreshQuotas,
   resetQuota,
+  setEnvironmentToolActive,
   setQuotaAutostart,
   resetGitCommit,
   restartManager,
@@ -974,6 +975,40 @@ function LivecraftProjectApp(
     },
     [showToast],
   )
+
+  /** Toggles one model tool for the selected branch and keeps the environment snapshot current. */
+  const changeEnvironmentTool = useCallback(async (
+    tool: string,
+    active: boolean,
+  ): Promise<void> => {
+    const sessionId = selectedId
+    if (!sessionId) {
+      showToast('error', 'An open Pi session is required to change tools.')
+      return
+    }
+    const previousEnvironment = environmentRef.current
+    setEnvironment((current) => {
+      if (!current) return current
+      return {
+        ...current,
+        tools: current.tools.map((entry) => entry.name === tool ? { ...entry, active } : entry),
+      }
+    })
+    try {
+      const next = await setEnvironmentToolActive(
+        sessionId,
+        tool,
+        active,
+        'environment:tool-toggle',
+      )
+      if (sessionId === selectedIdRef.current) setEnvironment(next)
+    } catch (cause) {
+      showToast('error', messageOf(cause))
+      const restored = await getEnvironment(sessionId, 'environment:tool-toggle-error')
+        .catch(() => previousEnvironment)
+      if (sessionId === selectedIdRef.current) setEnvironment(restored)
+    }
+  }, [selectedId, showToast])
 
   /** Sends /agent to Pi, intercepts the resulting selector silently, and caches its options. */
   const fetchAgentOptions = useCallback((sessionId: string) => {
@@ -2288,6 +2323,7 @@ function LivecraftProjectApp(
         width={rightSidebarWidth}
         workspacePath={workspacePath}
         onEnvironmentRefresh={() => refreshSessionEnvironment(selectedId)}
+        onEnvironmentToolActiveChange={changeEnvironmentTool}
         onQuotaAutostartChange={changeQuotaAutostart}
         onQuotaRefresh={() => refreshSessionQuotas(selectedId, false)}
         onQuotaReset={redeemQuotaReset}

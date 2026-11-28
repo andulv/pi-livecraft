@@ -535,6 +535,17 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
+  if (method === 'POST' && url.pathname === '/api/environment/tools') {
+    const body = await readJsonBody(request)
+    const tool = typeof body.tool === 'string' ? body.tool.trim() : ''
+    if (
+      typeof body.sessionId !== 'string' || !body.sessionId
+      || !tool || tool.length > 120 || typeof body.active !== 'boolean'
+    ) throw new HttpError(400, 'A session, tool name, and active state are required.')
+    sendJson(response, 200, await environment.setToolActive(body.sessionId, tool, body.active))
+    return
+  }
+
   if (method === 'GET' && url.pathname === '/api/extension-settings') {
     try {
       sendJson(response, 200, await readExtensionSettings())

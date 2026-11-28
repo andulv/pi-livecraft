@@ -58,6 +58,7 @@ export function RightSidebar({
   width,
   workspacePath,
   onEnvironmentRefresh,
+  onEnvironmentToolActiveChange,
   onQuotaAutostartChange,
   onQuotaRefresh,
   onQuotaReset,
@@ -94,6 +95,7 @@ export function RightSidebar({
   width: number
   workspacePath: string
   onEnvironmentRefresh: () => Promise<void>
+  onEnvironmentToolActiveChange: (tool: string, active: boolean) => Promise<void>
   onQuotaAutostartChange: (enabled: boolean) => Promise<void>
   onQuotaRefresh: () => Promise<void>
   onQuotaReset: (target: QuotaResetTarget) => Promise<{ ok: boolean; error?: string }>
@@ -244,6 +246,8 @@ export function RightSidebar({
                 extensionSettings={extensionSettings}
                 onOpenSettings={onOpenSettings}
                 onRefresh={onEnvironmentRefresh}
+                onToolActiveChange={onEnvironmentToolActiveChange}
+                sessionId={activeSessionId}
                 shubAgentName={shubAgentName}
                 stats={sessionStats}
                 state={sessionState}

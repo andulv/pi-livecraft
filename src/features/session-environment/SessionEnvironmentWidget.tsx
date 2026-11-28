@@ -24,6 +24,8 @@ export function SessionEnvironmentWidget(
     extensionSettings,
     onOpenSettings,
     onRefresh,
+    onToolActiveChange,
+    sessionId,
     shubAgentName,
     stats,
     state,
@@ -33,6 +35,8 @@ export function SessionEnvironmentWidget(
     extensionSettings: ExtensionSettingsSnapshot | null
     onOpenSettings: (extensionGroup: string) => void
     onRefresh: () => Promise<void>
+    onToolActiveChange: (tool: string, active: boolean) => Promise<void>
+    sessionId: string
     shubAgentName?: string
     stats: SessionStats | null
     state: JsonObject | null
@@ -145,7 +149,13 @@ export function SessionEnvironmentWidget(
           commands={commands}
           environment={environment}
           extensionSettings={extensionSettings}
+          key={sessionId}
           onOpenSettings={onOpenSettings}
+          onToolActiveChange={onToolActiveChange}
+          toolsLocked={environment?.sessionRequired === true || !toolControlsAvailable(commands)}
+          toolsLockedReason={toolControlsAvailable(commands)
+            ? undefined
+            : 'Reopen this Pi session to load tool controls.'}
         />
 
         {systemPrompt && (
@@ -320,6 +330,10 @@ function extensionSourceLabel(
     ? parts.at(-3)
     : immediateParent
   return /^index\.(ts|js)$/i.test(file) && parent ? `${parent} / ${file}` : file
+}
+
+function toolControlsAvailable(commands: readonly JsonObject[]): boolean {
+  return commands.some((command) => command.name === 'livecraft-set-tool')
 }
 
 function readModel(state: JsonObject | null): { label: string; thinkingLevel?: string } | null {

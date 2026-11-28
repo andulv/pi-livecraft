@@ -7,6 +7,12 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent'
 import { isObject } from '../shared/is-object.ts'
+import {
+  nextActiveToolSelection,
+  parseToolToggleRequest,
+  readSavedToolSelection,
+  toolStateCustomType,
+} from './session-environment-tools.ts'
 import type {
   SessionEnvironmentContextFile,
   SessionEnvironmentPromptPart,
@@ -17,6 +23,7 @@ import type {
   SessionEnvironmentSkill,
   SessionEnvironmentSystemPrompt,
   SessionEnvironmentTool,
+  SessionEnvironmentToolExposure,
   SessionEnvironmentToolParam,
 } from '../shared/types.ts'
 
@@ -41,14 +48,41 @@ const livecraftSkillRoot = fileURLToPath(new URL('../pi-skills/', import.meta.ur
  * or guessing which hook-only extension paths were loaded from the command line.
  */
 export default function registerSessionEnvironment(pi: ExtensionAPI): void {
-  pi.on('session_start', (_event, ctx) => {
-    // A command context is needed for system-prompt options; report tools only at start.
+  const restoreAndPublish = (ctx: ExtensionContext): void => {
+    restoreToolSelection(pi, ctx.sessionManager.getBranch())
+    // A command context is needed for prompt offsets; restore and publish the tool set first.
     publish(pi, ctx, undefined)
-  })
+  }
+  pi.on('session_start', (_event, ctx) => restoreAndPublish(ctx))
+  pi.on('session_tree', (_event, ctx) => restoreAndPublish(ctx))
   pi.registerCommand('livecraft-environment', {
     description: 'Refresh the Pi Livecraft session environment',
     handler: async (_args, ctx) => publish(pi, ctx, ctx.getSystemPromptOptions()),
   })
+  pi.registerCommand('livecraft-set-tool', {
+    description: 'Set one tool active state for this Pi session',
+    handler: async (args, ctx) => {
+      const request = parseToolToggleRequest(args)
+      if (!request) throw new Error('A valid tool name and active state are required')
+      const activeTools = nextActiveToolSelection(
+        pi.getAllTools(),
+        pi.getActiveTools(),
+        request.tool,
+        request.active,
+      )
+      pi.setActiveTools(activeTools)
+      pi.appendEntry<{ activeTools: string[] }>(toolStateCustomType, { activeTools })
+      publish(pi, ctx, ctx.getSystemPromptOptions())
+    },
+  })
+}
+
+/** Restores the most recent tool selection from the current branch, if one exists. */
+function restoreToolSelection(pi: ExtensionAPI, entries: readonly unknown[]): void {
+  const saved = readSavedToolSelection(entries)
+  if (!saved) return
+  const available = new Set(pi.getAllTools().map((tool) => tool.name))
+  pi.setActiveTools(saved.filter((name) => available.has(name)))
 }
 
 function publish(
@@ -84,6 +118,7 @@ function buildTools(
     const entry: SessionEnvironmentTool = {
       name: tool.name,
       active: active.has(tool.name),
+      exposure: toolExposure(tool.exposure),
       source: source === 'builtin' || source === 'sdk' ? source : 'extension',
       owner: resourceOwner(sourcePath, source, tool.sourceInfo?.scope, cwd),
     }
@@ -108,6 +143,13 @@ function buildTools(
  * Approximates the tool definition's prompt footprint without exposing its schema.
  * Providers and tokenizers serialize tools differently, so callers must label this as an estimate.
  */
+function toolExposure(value: unknown): SessionEnvironmentToolExposure {
+  return value === 'model-only' || value === 'codemode' || value === 'deferred'
+      || value === 'hidden'
+    ? value
+    : 'direct'
+}
+
 function estimateToolContextChars(
   tool: { name: string; description?: string; parameters?: unknown },
 ): number {

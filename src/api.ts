@@ -1235,6 +1235,20 @@ export async function refreshEnvironment(
   })
 }
 
+/** Changes whether one registered tool is declared to this Pi session. */
+export async function setEnvironmentToolActive(
+  sessionId: string,
+  tool: string,
+  active: boolean,
+  cause: RequestCause,
+): Promise<SessionEnvironmentSnapshot> {
+  return request<SessionEnvironmentSnapshot>('/api/environment/tools', {
+    method: 'POST',
+    headers: causeHeaders(cause),
+    body: JSON.stringify({ sessionId, tool, active }),
+  })
+}
+
 /** Requests an isolated rewrite without adding the draft or result to the active Pi session. */
 export async function improvePrompt(
   sessionId: string,

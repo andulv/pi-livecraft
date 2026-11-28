@@ -11,6 +11,7 @@ import type {
   SessionEnvironmentSkill,
   SessionEnvironmentSystemPrompt,
   SessionEnvironmentTool,
+  SessionEnvironmentToolExposure,
   SessionEnvironmentToolParam,
 } from '../../../shared/types.ts'
 
@@ -144,6 +145,8 @@ function parseTool(value: unknown): SessionEnvironmentTool | undefined {
   }
   if (typeof tool.description === 'string' && tool.description)
     entry.description = tool.description.slice(0, 300)
+  const exposure = parseToolExposure(tool.exposure)
+  if (exposure) entry.exposure = exposure
   const owner = parseResourceOwner(tool.owner)
   if (owner) entry.owner = owner
   if (typeof tool.sourceName === 'string' && tool.sourceName)
@@ -183,6 +186,20 @@ function parseSkill(value: unknown): SessionEnvironmentSkill | undefined {
   if (nonEmptyString(skill.origin)) entry.origin = skill.origin.slice(0, 40)
   if (nonEmptyString(skill.baseDir)) entry.baseDir = skill.baseDir.slice(0, 1000)
   return entry
+}
+
+const toolExposures = new Set<SessionEnvironmentToolExposure>([
+  'direct',
+  'model-only',
+  'codemode',
+  'deferred',
+  'hidden',
+])
+
+function parseToolExposure(value: unknown): SessionEnvironmentToolExposure | undefined {
+  return typeof value === 'string' && toolExposures.has(value as SessionEnvironmentToolExposure)
+    ? value as SessionEnvironmentToolExposure
+    : undefined
 }
 
 const resourceKinds = new Set(['extension', 'skill', 'prompt'])
