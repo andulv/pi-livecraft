@@ -302,7 +302,7 @@
   justify-content: center;
   flex-direction: column;
   gap: 6px;
-  padding: 16px;
+  padding: 12px;
   background: color-mix(in srgb, var(--canvas) 78%, transparent);
   color: var(--muted);
   font-size: 12px;
@@ -395,7 +395,7 @@
 }
 .browser-hint {
   margin: 0;
-  padding: 14px;
+  padding: 10px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;

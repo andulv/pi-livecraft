@@ -39,7 +39,7 @@ export function CodeFilePreview({ content, language }: {
       <Suspense fallback={<pre className='file-content-code-plain'>{content}</pre>}>
         <LazyCodeHighlighter
           className='file-content-code-syntax'
-          customStyle={{ background: 'transparent', margin: 0, padding: '13px 14px' }}
+          customStyle={{ background: 'transparent', margin: 0, padding: '13px 10px' }}
           language={language}
           lineNumberStyle={codeLineNumberStyle}
           PreTag='div'

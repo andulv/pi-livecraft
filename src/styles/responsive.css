@@ -77,7 +77,7 @@
     display: none;
   }
   .conversation {
-    padding: 28px 20px;
+    padding: 28px 16px;
   }
   .composer, .ask-user-question {
     width: calc(100% - 32px);
@@ -151,7 +151,7 @@
     font-size: 22px;
   }
   .conversation {
-    padding: 20px 12px;
+    padding: 20px 10px;
   }
   .message.assistant {
     padding-inline: 2px;

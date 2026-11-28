@@ -1,7 +1,7 @@
 .project-home {
   min-height: 100dvh;
   overflow-y: auto;
-  padding: clamp(24px, 5vw, 64px);
+  padding: clamp(20px, 3vw, 36px);
   background: var(--canvas);
   color: var(--ink);
 }
@@ -9,7 +9,7 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 20px;
   background: var(--canvas);
   color: var(--ink);
 }
@@ -18,8 +18,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  width: min(1040px, 100%);
-  margin: 0 auto 30px;
+  width: min(1120px, 100%);
+  margin: 0 auto 22px;
 }
 .project-home-brand {
   display: flex;
@@ -70,9 +70,9 @@
 }
 .project-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-  gap: 14px;
-  width: min(1040px, 100%);
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  width: min(1120px, 100%);
   margin: 0 auto;
 }
 .project-card {
@@ -91,7 +91,7 @@
   width: 100%;
   min-width: 0;
   border: 0;
-  padding: 18px 18px 48px;
+  padding: 14px 14px 42px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -161,10 +161,10 @@
 }
 .project-home-empty {
   width: min(520px, 100%);
-  margin: clamp(48px, 22vh, 180px) auto 0;
+  margin: clamp(40px, 16vh, 120px) auto 0;
   border: 1px solid var(--line-strong);
   border-radius: 13px;
-  padding: 28px;
+  padding: 20px;
   background: var(--surface);
   box-shadow: var(--shadow-soft);
   text-align: center;
@@ -179,7 +179,7 @@
   line-height: 1.5;
 }
 .project-home-error {
-  width: min(1040px, 100%);
+  width: min(1120px, 100%);
   margin: -16px auto 18px;
   color: var(--danger);
   font-size: 12px;

@@ -46,7 +46,7 @@
 }
 .debug-content {
   min-width: 0;
-  padding: 2px 12px 20px;
+  padding: 2px 8px 20px;
 }
 .debug-error,
 .debug-warning,
@@ -477,7 +477,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
-  padding: 10px 14px;
+  padding: 10px;
 }
 .debug-actions button {
   min-width: 0;

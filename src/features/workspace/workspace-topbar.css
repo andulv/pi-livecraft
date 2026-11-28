@@ -6,7 +6,7 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 4px 14px;
+  padding: 4px 10px;
   border-bottom: 2px solid var(--line-strong);
   background: var(--sidebar);
 }

@@ -9,7 +9,7 @@
   animation: command-palette-backdrop-in 160ms ease-out both;
 }
 .command-palette {
-  width: min(560px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--surface);
@@ -45,7 +45,7 @@
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 16px;
+  padding: 14px 12px;
   background: transparent;
   color: var(--ink);
   outline: 0;
@@ -60,10 +60,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   width: 100%;
   border: 0;
   border-radius: 7px;
-  padding: 11px 12px;
+  padding: 10px;
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -75,17 +76,25 @@
 .command-palette-list button:disabled {
   opacity: 0.45;
 }
+.command-palette-list button > span {
+  min-width: 0;
+}
+.command-palette-list strong {
+  overflow-wrap: anywhere;
+}
 .command-palette-list small {
   display: block;
   color: var(--muted);
   font-size: 11px;
 }
 .command-palette-list kbd {
+  flex: 0 0 auto;
   color: var(--muted);
   font: 11px ui-monospace, monospace;
+  white-space: nowrap;
 }
 .command-palette-list p {
-  padding: 14px;
+  padding: 10px;
   color: var(--muted);
   font-size: 13px;
 }

@@ -365,7 +365,7 @@
 .git-diff-line {
   display: grid;
   grid-template-columns: 38px 38px 14px minmax(0, 1fr);
-  padding: 0 14px;
+  padding: 0 10px;
   white-space: pre-wrap;
 }
 .git-diff-line > span {
@@ -411,7 +411,7 @@
   resize: none;
   border: 0;
   outline: 0;
-  padding: 13px 14px;
+  padding: 13px 10px;
   background: var(--surface-raised);
   color: var(--ink);
   font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -441,7 +441,7 @@
   margin: 0;
   border: 0;
   border-radius: 0;
-  padding: 13px 14px;
+  padding: 13px 10px;
   background: transparent;
   color: var(--ink);
   font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -454,7 +454,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px 14px;
+  padding: 12px 10px;
   background: var(--surface-raised);
 }
 .file-content-csv .csv-table {
@@ -636,7 +636,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 18px;
+  padding: 16px 12px;
   overflow-wrap: anywhere;
   font: 14px/1.7 ui-sans-serif, system-ui, sans-serif;
 }
@@ -666,7 +666,7 @@
 }
 .file-content-markdown pre {
   overflow-x: auto;
-  padding: 13px 14px;
+  padding: 13px 10px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: color-mix(in srgb, var(--canvas) 60%, var(--surface));
@@ -694,7 +694,7 @@
 }
 .file-content-markdown th,
 .file-content-markdown td {
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
   text-align: left;
   overflow-wrap: anywhere;
@@ -706,7 +706,7 @@
 }
 .file-content-status, .file-content-empty {
   margin: 0;
-  padding: 16px;
+  padding: 12px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;

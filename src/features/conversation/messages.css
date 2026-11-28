@@ -6,7 +6,7 @@
   width: fit-content;
   max-width: 78%;
   margin-left: auto;
-  padding: 13px 16px;
+  padding: 12px 14px;
   border-radius: 14px 14px 4px;
   background: var(--accent);
   color: var(--surface);
@@ -41,15 +41,15 @@
 }
 .message.assistant {
   position: relative;
-  max-width: 760px;
+  max-width: 880px;
   padding: 0 2px;
 }
 .message.assistant > .content {
-  padding-right: 42px;
+  padding-right: 34px;
 }
 .custom-message {
-  max-width: 760px;
-  padding: 11px 13px;
+  max-width: 880px;
+  padding: 10px 11px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface-raised);
@@ -229,7 +229,7 @@
 }
 .content pre {
   overflow-x: auto;
-  padding: 13px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: color-mix(in srgb, var(--canvas) 60%, var(--surface));
@@ -256,7 +256,7 @@
   table-layout: fixed;
 }
 .content th, .content td {
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
   text-align: left;
   overflow-wrap: anywhere;
