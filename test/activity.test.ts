@@ -54,6 +54,12 @@ test('keeps a current activity through thinking, tool preparation, execution, an
   assert.equal(activityForPiEvent(activity, { type: 'agent_settled' }), null)
 })
 
+test('turn start keeps the resumed run visibly active', () => {
+  assert.deepEqual(activityForPiEvent({ kind: 'compacting' }, { type: 'turn_start' }), {
+    kind: 'working',
+  })
+})
+
 test('keeps thinking content out of the activity label', () => {
   let activity = activityForPiEvent(null, {
     type: 'message_update',
@@ -83,14 +89,27 @@ test('reports compaction until Pi continues or settles', () => {
 
   assert.deepEqual(compacting, { kind: 'compacting' })
   assert.equal(activityText(compacting, 'pi'), 'Pi is compacting the session…')
+  assert.deepEqual(
+    activityForPiEvent(compacting, {
+      type: 'compaction_end',
+      reason: 'threshold',
+      result: { summary: 'Checkpoint' },
+    }),
+    { kind: 'working' },
+  )
   assert.equal(
-    activityForPiEvent(compacting, { type: 'compaction_end', reason: 'threshold' }),
+    activityForPiEvent(compacting, {
+      type: 'compaction_end',
+      reason: 'threshold',
+      errorMessage: 'Summary failed',
+    }),
     null,
   )
   assert.deepEqual(
     activityForPiEvent(compacting, {
       type: 'compaction_end',
       reason: 'overflow',
+      result: { summary: 'Checkpoint' },
       willRetry: true,
     }),
     { kind: 'working' },
@@ -131,6 +150,13 @@ test('distinguishes the two causes of a lingering connection cable', () => {
 test('a settled snapshot clears stale thinking after missed completion events', () => {
   const thinking = { kind: 'thinking' as const, thinking: 'Old work' }
   assert.equal(activityAfterSnapshot(thinking, { isStreaming: false }, []), null)
+  assert.deepEqual(
+    activityAfterSnapshot(thinking, {
+      isStreaming: false,
+      pendingMessageCount: 1,
+    }, []),
+    { kind: 'working' },
+  )
   assert.deepEqual(activityAfterSnapshot(thinking, { isStreaming: true }, []), {
     kind: 'working',
   })
@@ -142,8 +168,16 @@ test('a settled snapshot clears stale thinking after missed completion events', 
 
 test('Pi state reconciles a session status even when its settle event was missed', () => {
   assert.equal(sessionStatusAfterSnapshot({ isStreaming: false }), 'idle')
+  assert.equal(sessionStatusAfterSnapshot({ isStreaming: false }, true), 'running')
   assert.equal(sessionStatusAfterSnapshot({ isStreaming: true }), 'running')
   assert.equal(sessionStatusAfterSnapshot({ isStreaming: false, isCompacting: true }), 'running')
+  assert.equal(
+    sessionStatusAfterSnapshot({
+      isStreaming: false,
+      pendingMessageCount: 2,
+    }),
+    'running',
+  )
   assert.equal(sessionStatusAfterSnapshot(null), undefined)
 })
 

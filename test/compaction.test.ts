@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { PiSettingsSnapshot } from '../shared/pi-settings.ts'
 import {
   applyCompactionEvent,
+  compactionContinuesRun,
   compactionMessageMatchesOperation,
   compactionRecord,
   compactionSettings,
@@ -57,6 +58,61 @@ test('tracks compaction reason, retries, elapsed result, and recovery continuati
   assert.equal(operation?.endedAt, 12_000)
   assert.equal(operation?.willRetry, true)
   assert.equal(operation?.result?.estimatedTokensAfter, 32_000)
+})
+
+test('detects compaction events that continue the session run', () => {
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'threshold',
+      result: { summary: 'Checkpoint' },
+      willRetry: false,
+    }),
+    true,
+  )
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'overflow',
+      result: { summary: 'Checkpoint' },
+      willRetry: true,
+    }),
+    true,
+  )
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'overflow',
+      result: { summary: 'Checkpoint' },
+      willRetry: false,
+    }),
+    false,
+  )
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'manual',
+      result: { summary: 'Checkpoint' },
+      willRetry: false,
+    }),
+    false,
+  )
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'threshold',
+      errorMessage: 'Failed',
+    }),
+    false,
+  )
+  assert.equal(
+    compactionContinuesRun({
+      type: 'compaction_end',
+      reason: 'threshold',
+      aborted: true,
+    }),
+    false,
+  )
 })
 
 test('preserves cancelled and failed compaction outcomes', () => {

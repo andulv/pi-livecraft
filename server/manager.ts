@@ -18,6 +18,7 @@ import {
 } from './prompt-improvement.ts'
 import { runIsolatedPrompt } from './run-isolated-prompt.ts'
 import { operationLedger, parseOperationOrigin } from './features/diagnostics/operations.ts'
+import { compactionContinuesRun } from '../shared/compaction.ts'
 import { isObject } from '../shared/is-object.ts'
 import { fallbackSessionTitle, placeholderSessionTitle } from '../shared/session-title.ts'
 import type {
@@ -71,6 +72,8 @@ interface ManagedSession {
   inFlightRequests: number
   switching: boolean
   bufferedEvents: JsonObject[]
+  /** Pi is between a successful compaction and the next automatic turn/low-level run. */
+  continuingAfterCompaction: boolean
   idleSince: number | undefined
   /** Times this Pi process was reassigned to another session instead of starting a new one. */
   switches: number
@@ -248,7 +251,8 @@ async function refreshSessionActivity(): Promise<SessionActivityReconciliation> 
     summary.status !== 'exited' && !switching
   )
   const results = await Promise.allSettled(managedSessions.map(async (session) => {
-    const running = piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000))
+    const running = session.continuingAfterCompaction
+      || piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000))
     if (running) markSessionRunning(session)
     else markSessionIdle(session)
     return running || session.pendingUi.size > 0
@@ -491,7 +495,8 @@ async function moveSession(
   const wasLive = managed !== undefined
   if (managed) {
     if (managed.switching) throw new Error('Pi session is switching')
-    const running = piHasActiveWork(await requestPi(managed, { type: 'get_state' }, 5_000))
+    const running = managed.continuingAfterCompaction
+      || piHasActiveWork(await requestPi(managed, { type: 'get_state' }, 5_000))
     if (running || managed.pendingUi.size > 0)
       throw new Error('Finish or stop the session before moving it to another worktree')
     await managed.pi.terminate()
@@ -540,6 +545,7 @@ async function startSession(summary: SessionSummary): Promise<void> {
     inFlightRequests: 0,
     switching: false,
     bufferedEvents: [],
+    continuingAfterCompaction: false,
     idleSince: undefined,
     switches: 0,
     rpcTotals: new Map(),
@@ -580,9 +586,8 @@ async function reuseSession(session: ManagedSession, summary: SessionSummary): P
   session.switching = true
   session.bufferedEvents = []
   try {
-    const running = piHasActiveWork(
-      await requestPi(session, { type: 'get_state' }, 5_000),
-    )
+    const running = session.continuingAfterCompaction
+      || piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000))
     if (running) markSessionRunning(session)
     else markSessionIdle(session)
     if (running || session.pendingUi.size > 0) {
@@ -621,6 +626,7 @@ async function reuseSession(session: ManagedSession, summary: SessionSummary): P
     session.summary = summary
     session.named = hasPersistedName(state)
     session.pendingUi.clear()
+    session.continuingAfterCompaction = false
     markSessionIdle(session, true)
     sessions.set(summary.id, session)
     session.switching = false
@@ -884,8 +890,22 @@ function handlePiEvent(session: ManagedSession, event: JsonObject): void {
     session.summary.name = name || placeholderSessionTitle
     session.named = name !== ''
   }
-  if (event.type === 'agent_start') markSessionRunning(session)
-  if (event.type === 'agent_settled') markSessionIdle(session, true)
+  if (event.type === 'compaction_start') {
+    session.continuingAfterCompaction = false
+    if (event.reason === 'threshold' || event.reason === 'overflow') markSessionRunning(session)
+  }
+  if (event.type === 'compaction_end' && compactionContinuesRun(event)) {
+    session.continuingAfterCompaction = true
+    markSessionRunning(session)
+  }
+  if (event.type === 'agent_start' || event.type === 'turn_start') {
+    session.continuingAfterCompaction = false
+    markSessionRunning(session)
+  }
+  if (event.type === 'agent_settled') {
+    session.continuingAfterCompaction = false
+    markSessionIdle(session, true)
+  }
   if (
     event.type === 'extension_ui_request' && event.method === 'setStatus'
     && event.statusKey === 'agent'

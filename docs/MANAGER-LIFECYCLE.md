@@ -18,6 +18,8 @@ Process ownership must not move into the backend: doing so would make backend re
 
 ## Pi process allocation
 
+Successful threshold or overflow-recovery compaction keeps its session marked running through the short handoff to Pi's next turn or low-level run; only the subsequent `agent_settled` event makes it idle. This prevents `get_state` from briefly presenting the handoff gap as reusable idle work.
+
 When a session is created or reopened, the manager first keeps three live Pi processes for the same canonical working directory: the first three sessions always start their own process. Once that minimum is reached, it reassigns only an idle process that has remained unused for more than three minutes through Pi's public `new_session` or `switch_session` RPC command. A process is not reusable while it has running work, an in-flight RPC request, pending blocking UI, or recent activity; if no process qualifies, the manager starts another one. The pool may therefore grow beyond three processes during bursts, while the replaced session remains persisted in Pi history and can be reopened later.
 
 The manager also shrinks that burst. Every minute it releases processes that a workspace holds beyond the same three-process floor, taking the longest-idle ones first so the most recently touched sessions survive. A process is released only while its session is idle past `PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS` (default 30 minutes) and has no running work, in-flight RPC request, pending blocking UI, or in-progress switch. Release reports `session_exited` with reason `idle_reaped`, keeps the session record, and leaves the persisted session reopenable exactly as an explicit close does. Set the horizon far into the future to disable the sweep.

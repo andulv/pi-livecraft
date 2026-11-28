@@ -1,4 +1,5 @@
 import type { JsonObject, SessionSnapshot, SessionSummary } from '../../../shared/types.ts'
+import { compactionContinuesRun } from '../../../shared/compaction.ts'
 import { isObject } from '../../../shared/is-object.ts'
 
 export type PiConnection = 'connecting' | 'connected' | 'disconnected'
@@ -32,8 +33,12 @@ export interface Activity {
 
 /** Converts Pi events into a stable activity state for the conversation indicator. */
 export function activityForPiEvent(current: Activity | null, event: JsonObject): Activity | null {
-  if (event.type === 'agent_start' || event.type === 'message_start') return { kind: 'working' }
-  if (event.type === 'compaction_end') return event.willRetry === true ? { kind: 'working' } : null
+  if (
+    event.type === 'agent_start' || event.type === 'turn_start'
+    || event.type === 'message_start'
+  ) return { kind: 'working' }
+  if (event.type === 'compaction_end')
+    return compactionContinuesRun(event) ? { kind: 'working' } : null
   if (event.type === 'compaction_start') return { kind: 'compacting' }
   if (event.type === 'agent_settled') return null
   if (event.type === 'auto_retry_start') {
@@ -64,8 +69,13 @@ export function activityForPiEvent(current: Activity | null, event: JsonObject):
 /** Pi's public state reconciles session status when completion events were missed. */
 export function sessionStatusAfterSnapshot(
   state: SessionSnapshot['state'],
+  continuingAfterCompaction = false,
 ): 'running' | 'idle' | undefined {
-  if (state?.isStreaming === true || state?.isCompacting === true) return 'running'
+  if (continuingAfterCompaction) return 'running'
+  if (
+    state?.isStreaming === true || state?.isCompacting === true
+    || pendingSnapshotMessageCount(state) > 0
+  ) return 'running'
   if (state?.isStreaming === false) return 'idle'
   return undefined
 }
@@ -77,7 +87,8 @@ export function activityAfterSnapshot(
   liveEvents: SessionSnapshot['liveEvents'],
 ): Activity | null {
   if (state?.isCompacting === true) return { kind: 'compacting' }
-  if (state?.isStreaming === false) return null
+  if (state?.isStreaming === false)
+    return pendingSnapshotMessageCount(state) > 0 ? { kind: 'working' } : null
   if (state?.isStreaming !== true) return current
   let activity: Activity | null = null
   for (const event of liveEvents) activity = activityForPiEvent(activity, event.data)
@@ -128,4 +139,10 @@ export function activityActionText(activity: Activity): string {
 export function activityAgentName(agentName: string | undefined): string {
   const name = agentName?.trim()
   return name ? name[0].toUpperCase() + name.slice(1) : 'Pi'
+}
+
+/** Pi reports queued steering/follow-up as session-level work even between low-level runs. */
+function pendingSnapshotMessageCount(state: SessionSnapshot['state']): number {
+  const count = state?.pendingMessageCount
+  return typeof count === 'number' && Number.isFinite(count) && count > 0 ? count : 0
 }

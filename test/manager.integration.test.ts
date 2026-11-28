@@ -629,6 +629,51 @@ test('completes a manual compact without timeout', { timeout: 10_000 }, async ()
   }
 })
 
+test(
+  'keeps a successful threshold compaction active until Pi settles',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+      },
+      stdio: 'ignore',
+    })
+    const client = await connectManager(port)
+    try {
+      const opened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Continuing',
+        sessionPath: join(directory, 'continuing.jsonl'),
+      })
+      const id = sessionId(opened)
+      const continued = await client.request('command', {
+        sessionId: id,
+        command: { type: 'compaction_continuation_test' },
+      })
+      assert.equal(continued.ok, true)
+      assert.equal(sessionStatus(await client.request('list', {}), id), 'running')
+
+      const settled = await client.request('command', {
+        sessionId: id,
+        command: { type: 'compaction_settled_test' },
+      })
+      assert.equal(settled.ok, true)
+      assert.equal(sessionStatus(await client.request('list', {}), id), 'idle')
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
+
 test('closes a Pi session without deleting its manager summary', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
   const port = 45_000 + (process.pid % 10_000)
@@ -1141,6 +1186,17 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   }
   if (!isolated && command.type === 'hold_test') {
     setTimeout(() => console.log(JSON.stringify({ type: 'response', id: command.id, success: true, data: {} })), 150)
+    return
+  }
+  if (!isolated && command.type === 'compaction_continuation_test') {
+    console.log(JSON.stringify({ type: 'compaction_start', reason: 'threshold' }))
+    console.log(JSON.stringify({ type: 'compaction_end', reason: 'threshold', aborted: false, willRetry: false, result: { summary: 'Checkpoint' } }))
+    console.log(JSON.stringify({ type: 'response', id: command.id, success: true, data: {} }))
+    return
+  }
+  if (!isolated && command.type === 'compaction_settled_test') {
+    console.log(JSON.stringify({ type: 'agent_settled', aborted: false }))
+    console.log(JSON.stringify({ type: 'response', id: command.id, success: true, data: {} }))
     return
   }
   if (!isolated && command.type === 'compact') {

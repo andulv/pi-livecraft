@@ -67,6 +67,7 @@ import type {
   SessionEnvironmentSnapshot,
   SessionSummary,
 } from '../shared/types.ts'
+import { compactionContinuesRun } from '../shared/compaction.ts'
 import { isObject } from '../shared/is-object.ts'
 import { placeholderSessionTitle } from '../shared/session-title.ts'
 import { ChatTopBar } from './features/composer/status-bar/ChatTopBar.tsx'
@@ -297,6 +298,7 @@ function LivecraftProjectApp(
 
   // Workspace and sessions
   const [compactingSessionIds, setCompactingSessionIds] = useState<ReadonlySet<string>>(new Set())
+  const continuingAfterCompactionRef = useRef(new Set<string>())
 
   // Conversation and Pi lifecycle
   const [piConnection, setPiConnection] = useState<PiConnection>('connecting')
@@ -685,7 +687,10 @@ function LivecraftProjectApp(
     handleWorkspaceError,
     replayPiEvent,
     (sessionId, state) => {
-      const status = sessionStatusAfterSnapshot(state)
+      const status = sessionStatusAfterSnapshot(
+        state,
+        continuingAfterCompactionRef.current.has(sessionId),
+      )
       if (status) updateSession(sessionId, { status })
       if (typeof state?.isCompacting === 'boolean')
         setCompactingSessionIds((current) => {
@@ -1139,23 +1144,34 @@ function LivecraftProjectApp(
           : placeholderSessionTitle
         renameSession(sessionId, name)
       }
-      if (event.type === 'agent_start') {
+      if (event.type === 'agent_start' || event.type === 'turn_start') {
+        continuingAfterCompactionRef.current.delete(sessionId)
         updateSession(sessionId, { status: 'running' })
-        clearSessionFailure(sessionId)
+        if (event.type === 'agent_start') clearSessionFailure(sessionId)
       }
       if (event.type === 'agent_settled') {
+        continuingAfterCompactionRef.current.delete(sessionId)
         updateSession(sessionId, { status: 'idle' })
         markSessionCompleted(sessionId)
       }
-      if (event.type === 'compaction_start')
+      if (event.type === 'compaction_start') {
+        continuingAfterCompactionRef.current.delete(sessionId)
+        if (event.reason === 'threshold' || event.reason === 'overflow')
+          updateSession(sessionId, { status: 'running' })
         setCompactingSessionIds((current) => new Set(current).add(sessionId))
-      if (event.type === 'compaction_end')
+      }
+      if (event.type === 'compaction_end') {
+        if (compactionContinuesRun(event)) {
+          continuingAfterCompactionRef.current.add(sessionId)
+          updateSession(sessionId, { status: 'running' })
+        }
         setCompactingSessionIds((current) => {
           if (!current.has(sessionId)) return current
           const next = new Set(current)
           next.delete(sessionId)
           return next
         })
+      }
       if (
         event.type === 'auto_retry_end' && event.success === false && typeof event
             .finalError === 'string'
@@ -1275,6 +1291,7 @@ function LivecraftProjectApp(
         managerEvent.event === 'manager_connected' || managerEvent.event === 'manager_disconnected'
       ) {
         setPiConnection(managerEvent.event === 'manager_connected' ? 'connected' : 'disconnected')
+        continuingAfterCompactionRef.current.clear()
         if (managerEvent.event === 'manager_connected') {
           clearManagerUnavailableToasts()
           if (needsSnapshotAfterReconnectRef.current) {
@@ -1290,13 +1307,18 @@ function LivecraftProjectApp(
       if (managerEvent.event === 'provider_failure')
         markSessionFailedRef.current(managerEvent.sessionId)
       if (managerEvent.event === 'session_exited') {
+        continuingAfterCompactionRef.current.delete(managerEvent.sessionId)
         updateSessionRef.current(managerEvent.sessionId, { status: 'exited' })
         clearSessionCaches(managerEvent.sessionId)
         sessionCwdRef.current.delete(managerEvent.sessionId)
       } else if (
         managerEvent.event === 'manager_connected' || managerEvent.event === 'session_created'
         || managerEvent.event === 'session_reassigned'
-      ) sessionEventRefresh.schedule(`sessions:${managerEvent.event}`)
+      ) {
+        if (managerEvent.event === 'session_reassigned')
+          continuingAfterCompactionRef.current.delete(managerEvent.sessionId)
+        sessionEventRefresh.schedule(`sessions:${managerEvent.event}`)
+      }
       if (managerEvent.event === 'pi' && isObject(managerEvent.data))
         replayPiEventRef.current(
           managerEvent.sessionId,
@@ -1305,6 +1327,7 @@ function LivecraftProjectApp(
         )
     }, () => {
       needsSnapshotAfterReconnectRef.current = true
+      continuingAfterCompactionRef.current.clear()
       resetEventSequence()
       setPiConnection('connecting')
       clearActivity()

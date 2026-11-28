@@ -2,6 +2,7 @@ import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import { readSettingPath } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+export { compactionContinuesRun } from '../../../shared/compaction.ts'
 
 export type CompactionReason = 'manual' | 'threshold' | 'overflow'
 export type CompactionStatus =
