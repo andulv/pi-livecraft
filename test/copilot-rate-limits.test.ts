@@ -12,6 +12,7 @@ const failure = {
 
 type AssistantMessage = typeof failure
 type Hooks = {
+  session_start(): void
   before_provider_request(): void
   after_provider_response(
     event: { status: number; headers: Record<string, string> },
@@ -23,18 +24,31 @@ type Hooks = {
 // Pi supplies its SDK at runtime; it is not a Livecraft dependency.
 const { default: register } = await import(
   new URL('../pi-extensions/copilot-rate-limits.ts', import.meta.url).href
-) as { default: (pi: { on<K extends keyof Hooks>(event: K, handler: Hooks[K]): void }) => void }
+) as {
+  default: (pi: {
+    on<K extends keyof Hooks>(event: K, handler: Hooks[K]): void
+    appendEntry(customType: string, data: unknown): void
+  }) => void
+}
 
 function request() {
   const hooks: Partial<Hooks> = {}
+  const samples: { customType: string; data: unknown }[] = []
   register({
     on: (event, handler) => {
       hooks[event] = handler
     },
+    appendEntry: (customType, data) => {
+      samples.push({ customType, data })
+    },
   })
+  const activate = () => hooks.session_start!()
   const start = () => hooks.before_provider_request!()
+  activate()
   start()
   return {
+    activate,
+    samples,
     start,
     response: (status: number, headers: Record<string, string>, model = copilot) =>
       hooks.after_provider_response!({ status, headers }, { model }),
@@ -57,6 +71,48 @@ test('appends only concise, allowlisted details from a Copilot 429', (t) => {
       `${failure.errorMessage} · Retry after 2030-01-01 00:01 UTC · Session: 0% left, resets 2030-01-01 00:02 UTC · Weekly: 12.5% left`,
   })
   assert.equal(turn.end(), undefined)
+})
+
+test('records one bounded, allowlisted header sample per session activation', () => {
+  const turn = request()
+  const responseHeaders = {
+    'retry-after': '60',
+    'x-github-request-id': ' 123A:456B ',
+    'x-ratelimit-limit-requests': '9',
+    'x-usage-ratelimit-session': 'ent=100&rem=5',
+    'x-ratelimit-reset-tokens': '9'.repeat(513),
+    'x-request-id': 'not\nprintable',
+    'set-cookie': 'not collected',
+    'authorization': 'not collected',
+    'x-ratelimit-unknown': 'not collected',
+  }
+  turn.response(200, responseHeaders)
+  turn.response(429, responseHeaders, { provider: 'openai', id: copilot.id })
+  assert.deepEqual(turn.samples, [])
+
+  turn.response(429, responseHeaders)
+  turn.start()
+  turn.response(429, { 'retry-after': '120' })
+  assert.deepEqual(turn.samples, [{
+    customType: 'pi-livecraft.copilot-429',
+    data: {
+      headers: {
+        'retry-after': '60',
+        'x-github-request-id': '123A:456B',
+        'x-ratelimit-limit-requests': '9',
+        'x-usage-ratelimit-session': 'ent=100&rem=5',
+      },
+    },
+  }])
+
+  turn.activate()
+  turn.start()
+  turn.response(429, {})
+  assert.equal(turn.samples.length, 2)
+  assert.deepEqual(turn.samples[1], {
+    customType: 'pi-livecraft.copilot-429',
+    data: { headers: {} },
+  })
 })
 
 test('accepts absolute retry dates and prefers the millisecond header like Pi', (t) => {

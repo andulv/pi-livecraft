@@ -1,10 +1,38 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 
 const provider = 'github-copilot'
+const diagnosticHeaders = [
+  'retry-after',
+  'retry-after-ms',
+  'x-usage-ratelimit-session',
+  'x-usage-ratelimit-weekly',
+  'ratelimit',
+  'ratelimit-policy',
+  'ratelimit-limit',
+  'ratelimit-remaining',
+  'ratelimit-reset',
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset',
+  'x-ratelimit-resource',
+  'x-ratelimit-limit-requests',
+  'x-ratelimit-remaining-requests',
+  'x-ratelimit-reset-requests',
+  'x-ratelimit-limit-tokens',
+  'x-ratelimit-remaining-tokens',
+  'x-ratelimit-reset-tokens',
+  'x-github-request-id',
+  'x-request-id',
+  'request-id',
+] as const
 
-/** Adds allowlisted HTTP 429 details to Pi's existing provider error message. */
+/** Adds HTTP 429 hints and saves one header sample per session activation. */
 export default function registerCopilotRateLimits(pi: ExtensionAPI): void {
   let pending: { model: string; hint: string } | undefined
+  let sampled = false
+  pi.on('session_start', () => {
+    sampled = false
+  })
   pi.on('before_provider_request', () => {
     pending = undefined
   })
@@ -14,6 +42,16 @@ export default function registerCopilotRateLimits(pi: ExtensionAPI): void {
     if (status !== 429 || model?.provider !== provider) return
     const hint = formatRateLimitHint(headers, Date.now())
     if (hint) pending = { model: model.id, hint }
+    if (!sampled) {
+      sampled = true
+      const sample: Record<string, string> = {}
+      for (const name of diagnosticHeaders) {
+        const value = headers[name]?.trim()
+        if (value && value.length <= 512 && !/[^ -~]/.test(value)) sample[name] = value
+      }
+      // Even an empty sample distinguishes a response without usable headers from no capture.
+      pi.appendEntry('pi-livecraft.copilot-429', { headers: sample })
+    }
   })
   pi.on('message_end', ({ message }) => {
     if (message.role !== 'assistant') return
