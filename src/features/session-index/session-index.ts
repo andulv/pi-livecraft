@@ -167,6 +167,8 @@ function compactionIndexEntry(
   message: JsonObject,
   messageIndex: number,
 ): SessionIndexCompactionEntry | undefined {
+  // Failed attempts render as cards but are not checkpoints, so the index skips them.
+  if (message.customType !== 'compaction') return undefined
   const record = compactionRecord(message)
   if (!record) return undefined
   const readFiles = stringList(record.details?.readFiles)

@@ -108,6 +108,7 @@ import {
   type SessionSnapshot,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+import { readCompactionInput } from './compaction-inputs.ts'
 import { providerFailure } from '../shared/provider-failure.ts'
 
 const host = '127.0.0.1'
@@ -465,6 +466,36 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     })
     response.end(image.bytes)
     return
+  }
+
+  const compactionInputMatch = method === 'GET'
+    ? url.pathname.match(/^\/api\/sessions\/([^/]+)\/compaction-inputs\/([^/]+)$/)
+    : null
+  if (compactionInputMatch) {
+    diagnostics.request('compaction-input')
+    const state = await piCommand(decodeURIComponent(compactionInputMatch[1]!), {
+      type: 'get_state',
+    })
+    const sessionFile = isObject(state.data) ? state.data.sessionFile : undefined
+    if (typeof sessionFile !== 'string' || !sessionFile)
+      throw new HttpError(404, 'This session has no session file')
+    const read = await readCompactionInput(
+      sessionFile,
+      decodeURIComponent(compactionInputMatch[2]!),
+    )
+    if (read.status === 'ok') {
+      sendJson(response, 200, read.capture)
+      return
+    }
+    if (read.status === 'invalid-run') throw new HttpError(400, 'Invalid compaction run id')
+    throw new HttpError(
+      read.status === 'missing' ? 404 : 422,
+      read.status === 'missing'
+        ? 'The captured compaction input no longer exists'
+        : read.status === 'too-large'
+        ? 'The captured compaction input is too large to load'
+        : 'The captured compaction input could not be read',
+    )
   }
 
   if (method === 'GET' && url.pathname === '/api/sessions') {

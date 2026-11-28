@@ -5,6 +5,11 @@ import {
 import type { ConversationMessage, JsonObject, ResponseControlsState } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import {
+  type CompactionRun,
+  compactionRunCustomType,
+  parseCompactionRun,
+} from '../shared/compaction-run.ts'
+import {
   parseResponseControlsState,
   responseControlsProtocol,
 } from '../shared/response-controls.ts'
@@ -177,9 +182,12 @@ export function extendSessionHistory(
   }
   if (!anchored) return null
   const derived = messagesFromChain(appended.reverse(), forkEntryIds, history.thinkingLevel)
+  const previous = derived.detachedRuns.length
+    ? attachCompactionRuns(history.messages, derived.detachedRuns)
+    : history.messages
   return {
     cursor: leafId,
-    messages: appended.length ? [...history.messages, ...derived.messages] : history.messages,
+    messages: appended.length ? [...previous, ...derived.messages] : history.messages,
     thinkingLevel: derived.thinkingLevel,
     controls: derived.controls ?? history.controls,
     bytes: history.bytes + derived.bytes,
@@ -219,10 +227,14 @@ function messagesFromChain(
   thinkingLevel: string
   controls?: ResponseControlsState
   bytes: number
+  /** Successful runs whose compaction entry was derived by an earlier read. */
+  detachedRuns: CompactionRun[]
 } {
   let thinkingLevel = thinkingLevelIn
   let controls: ResponseControlsState | undefined
   let bytes = 0
+  const compactions = new Map<string, ConversationMessage>()
+  const detachedRuns: CompactionRun[] = []
   const messages = visibleSessionMessages(
     chain.flatMap((entry) => {
       // Pi records reasoning-effort switches as separate entries; assistant messages
@@ -235,12 +247,34 @@ function messagesFromChain(
         controls = parseResponseControlsState(entry.data)
         return []
       }
+      if (entry.type === 'custom' && entry.customType === compactionRunCustomType) {
+        const run = parseCompactionRun(entry.data)
+        if (!run) return []
+        if (run.outcome !== 'succeeded') {
+          // A failed or cancelled attempt leaves no compaction entry; the run is its only trace.
+          return [{
+            ...(typeof entry.id === 'string' ? { entryId: entry.id } : {}),
+            role: 'custom',
+            customType: 'compaction-failed',
+            content: '',
+            display: true,
+            compaction: { run } as unknown as JsonObject,
+            timestamp: run.endedAt,
+          }]
+        }
+        const target = run.compactionEntryId ? compactions.get(run.compactionEntryId) : undefined
+        if (target) target.compaction = { ...asObject(target.compaction), run } as JsonObject
+        else detachedRuns.push(run)
+        return []
+      }
       return messageFromEntry(entry, forkEntryIds).map((message) => {
         bytes += estimateMessageBytes(message)
-        const stamped = {
+        const stamped: ConversationMessage = {
           ...(typeof entry.id === 'string' ? { entryId: entry.id } : {}),
           ...message,
         }
+        if (entry.type === 'compaction' && typeof entry.id === 'string')
+          compactions.set(entry.id, stamped)
         return message.role === 'assistant' && thinkingLevel !== ''
             && message.thinkingLevel === undefined
           ? { ...stamped, thinkingLevel }
@@ -248,7 +282,25 @@ function messagesFromChain(
       })
     }),
   )
-  return { messages, thinkingLevel, controls, bytes }
+  return { messages, thinkingLevel, controls, bytes, detachedRuns }
+}
+
+/** Attaches runs to compaction messages an earlier incremental read already derived. */
+function attachCompactionRuns(
+  messages: ConversationMessage[],
+  runs: CompactionRun[],
+): ConversationMessage[] {
+  const byEntryId = new Map(runs.map((run) => [run.compactionEntryId, run]))
+  return messages.map((message) => {
+    const run = typeof message.entryId === 'string' ? byEntryId.get(message.entryId) : undefined
+    return run && message.customType === 'compaction'
+      ? { ...message, compaction: { ...asObject(message.compaction), run } as JsonObject }
+      : message
+  })
+}
+
+function asObject(value: unknown): JsonObject {
+  return isObject(value) ? value : {}
 }
 
 /**
@@ -331,6 +383,9 @@ function messageFromEntry(
     if (isObject(entry.usage)) compaction.usage = entry.usage
     if (entry.details !== undefined) compaction.details = entry.details
     if (entry.fromHook === true) compaction.fromHook = true
+    if (typeof entry.parentId === 'string') compaction.parentId = entry.parentId
+    // The full prompt and tool state Pi carries across this boundary.
+    if (isObject(entry.systemMessage)) compaction.systemMessage = entry.systemMessage
     const timestamp = typeof entry.timestamp === 'number'
       ? entry.timestamp
       : typeof entry.timestamp === 'string'

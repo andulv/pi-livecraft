@@ -3,6 +3,7 @@ import type {
   ExtensionSettingValue,
 } from '../shared/extension-settings.ts'
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
+import type { CompactionInputCapture } from '../shared/compaction-run.ts'
 import type {
   BrowserDialogAnswer,
   BrowserInputEvent,
@@ -643,6 +644,16 @@ export async function getSnapshot(
   return request<SessionSnapshotResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/snapshot${query}`,
     { headers: causeHeaders(cause) },
+  )
+}
+
+/** Summarization input the compaction telemetry extension captured for one run, on request. */
+export async function getCompactionInput(
+  sessionId: string,
+  runId: string,
+): Promise<CompactionInputCapture> {
+  return request<CompactionInputCapture>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/compaction-inputs/${encodeURIComponent(runId)}`,
   )
 }
 

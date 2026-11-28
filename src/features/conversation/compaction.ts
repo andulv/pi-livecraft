@@ -2,6 +2,7 @@ import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import { readSettingPath } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { type CompactionRun, parseCompactionRun } from '../../../shared/compaction-run.ts'
 export { compactionContinuesRun } from '../../../shared/compaction.ts'
 
 export type CompactionReason = 'manual' | 'threshold' | 'overflow'
@@ -46,9 +47,16 @@ export interface CompactionOperation {
 
 export interface CompactionRecord {
   details?: JsonObject
+  /** Pi's compaction entry id; absent for a failed attempt, which has no entry. */
+  entryId?: string
   firstKeptEntryId?: string
   fromHook?: boolean
+  parentId?: string
+  /** Telemetry from `pi-extensions/compaction-telemetry.ts`, when it observed this run. */
+  run?: CompactionRun
   summary: string
+  /** Prompt and tool state Pi persisted at this boundary. */
+  systemMessage?: JsonObject
   timestamp?: number
   tokensBefore?: number
   usage?: JsonObject
@@ -230,10 +238,14 @@ export function isCompactionActive(operation: CompactionOperation | null): boole
 /** Reads metadata that the snapshot now preserves with a durable compaction entry. */
 export function compactionRecord(message: JsonObject): CompactionRecord | null {
   if (
-    message.role !== 'custom' || message.customType !== 'compaction'
+    message.role !== 'custom'
+    || (message.customType !== 'compaction' && message.customType !== 'compaction-failed')
     || typeof message.content !== 'string'
   ) return null
   const stored = isObject(message.compaction) ? message.compaction : {}
+  const run = parseCompactionRun(stored.run)
+  // A failed attempt is only represented by its run record.
+  if (message.customType === 'compaction-failed' && !run) return null
   const timestamp = typeof message.timestamp === 'number' && Number.isFinite(message.timestamp)
     ? message.timestamp
     : undefined
@@ -241,6 +253,12 @@ export function compactionRecord(message: JsonObject): CompactionRecord | null {
   const usage = isObject(stored.usage) ? stored.usage : undefined
   return {
     ...(details ? { details } : {}),
+    ...(message.customType === 'compaction' && typeof message.entryId === 'string'
+      ? { entryId: message.entryId }
+      : {}),
+    ...(typeof stored.parentId === 'string' ? { parentId: stored.parentId } : {}),
+    ...(run ? { run } : {}),
+    ...(isObject(stored.systemMessage) ? { systemMessage: stored.systemMessage } : {}),
     ...(typeof stored.firstKeptEntryId === 'string'
       ? { firstKeptEntryId: stored.firstKeptEntryId }
       : {}),
@@ -251,6 +269,28 @@ export function compactionRecord(message: JsonObject): CompactionRecord | null {
       ? { tokensBefore: nonNegativeNumber(stored.tokensBefore) }
       : {}),
     ...(usage ? { usage } : {}),
+  }
+}
+
+/** Rebuilds the finished lifecycle of a historical card from its persisted telemetry. */
+export function operationFromRun(run: CompactionRun): CompactionOperation {
+  const status: CompactionStatus = run.outcome === 'succeeded'
+    ? 'succeeded'
+    : run.outcome === 'aborted'
+    ? 'aborted'
+    : 'failed'
+  return {
+    ...(run.customInstructions ? { customInstructions: run.customInstructions } : {}),
+    endedAt: run.startedAt + run.durationMs,
+    ...(status === 'failed'
+      ? { errorMessage: run.errorMessage ?? 'Pi reported that compaction failed.' }
+      : status === 'aborted'
+      ? { errorMessage: run.errorMessage ?? 'Compaction was cancelled.' }
+      : {}),
+    reason: run.reason,
+    startedAt: run.startedAt,
+    status,
+    ...(run.willRetry ? { willRetry: true } : {}),
   }
 }
 
@@ -351,6 +391,13 @@ export function formatCompactionTokens(tokens: number): string {
   if (tokens >= 1_000_000) return `${compactNumberFormat.format(tokens / 1_000_000)}m`
   if (tokens >= 1_000) return `${compactNumberFormat.format(tokens / 1_000)}k`
   return compactNumberFormat.format(tokens)
+}
+
+/** Character counts for compaction input and output, compact above 10k. */
+export function formatCompactionChars(value: number): string {
+  return value >= 10_000
+    ? `${formatCompactionTokens(value)} chars`
+    : `${value.toLocaleString()} chars`
 }
 
 function compactionResult(value: unknown): CompactionResult | undefined {

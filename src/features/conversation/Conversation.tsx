@@ -11,6 +11,7 @@ import {
   type WheelEvent,
 } from 'react'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
+import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import type { Activity } from './activity.ts'
 import {
@@ -82,6 +83,7 @@ export const Conversation = memo(function Conversation(
     piSettingsLoading,
     onOpenPiSettings,
     onRequestPiSettings,
+    onLoadCompactionInput,
     messages,
     liveMessages,
     conversationView,
@@ -112,6 +114,7 @@ export const Conversation = memo(function Conversation(
     piSettingsLoading?: boolean
     onOpenPiSettings?: () => void
     onRequestPiSettings?: () => void
+    onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
     messages: JsonObject[]
     liveMessages: LiveMessage[]
     conversationView: 'simple' | 'semi-detailed' | 'detailed'
@@ -642,6 +645,7 @@ export const Conversation = memo(function Conversation(
                   onDelete={onDelete}
                   onOpenPiSettings={onOpenPiSettings}
                   onRequestPiSettings={onRequestPiSettings}
+                  onLoadCompactionInput={onLoadCompactionInput}
                   piSettings={piSettings}
                   piSettingsError={piSettingsError}
                   piSettingsLoading={piSettingsLoading}
@@ -685,6 +689,7 @@ export const Conversation = memo(function Conversation(
                     onDelete={onDelete}
                     onOpenPiSettings={onOpenPiSettings}
                     onRequestPiSettings={onRequestPiSettings}
+                    onLoadCompactionInput={onLoadCompactionInput}
                     onRetry={retryByMessage.get(message)}
                     piSettings={piSettings}
                     piSettingsError={piSettingsError}
@@ -771,6 +776,7 @@ export const Conversation = memo(function Conversation(
                         onDelete={onDelete}
                         onOpenPiSettings={onOpenPiSettings}
                         onRequestPiSettings={onRequestPiSettings}
+                        onLoadCompactionInput={onLoadCompactionInput}
                         onRetry={retryByMessage.get(part.message)}
                         piSettings={piSettings}
                         piSettingsError={piSettingsError}
@@ -882,6 +888,7 @@ export const Conversation = memo(function Conversation(
               onError={onError}
               onOpenPiSettings={onOpenPiSettings}
               onRequestPiSettings={onRequestPiSettings}
+              onLoadCompactionInput={onLoadCompactionInput}
               operation={transientCompaction}
               piSettings={piSettings}
               piSettingsError={piSettingsError}

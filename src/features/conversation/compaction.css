@@ -115,6 +115,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.compaction-header-meta
+  > span:not(.compaction-duration-label)
+  + span:not(.compaction-duration-label)::before {
+  margin-right: 7px;
+  color: var(--subtle);
+  content: "·";
+}
 .compaction-duration-label {
   display: inline-flex;
   align-items: center;
@@ -309,6 +316,69 @@
 .compaction-output-actions .conversation-action-button {
   width: 26px;
   height: 26px;
+}
+.compaction-section-heading .compaction-duration + .compaction-output-actions {
+  margin-left: 0;
+}
+.compaction-capture-load {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.compaction-capture-load .compaction-settings-action {
+  margin-left: 0;
+}
+.compaction-capture {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 9px;
+}
+.compaction-capture-part {
+  min-width: 0;
+}
+.compaction-raw {
+  max-height: min(42vh, 420px);
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 11px/1.45 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.compaction-raw:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.compaction-raw-disclosure {
+  margin-top: 8px;
+}
+.compaction-raw-disclosure > summary {
+  width: fit-content;
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+  font: 650 10px/1.6 ui-sans-serif, system-ui, sans-serif;
+  transition: color 180ms ease;
+}
+.compaction-raw-disclosure > summary:hover {
+  color: var(--accent-hover);
+}
+.compaction-raw-disclosure > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.compaction-raw-disclosure[open] > summary {
+  margin-bottom: 8px;
+}
+.compaction-settings-note code {
+  font: 10px/1.4 ui-monospace, monospace;
 }
 .compaction-summary {
   max-height: min(52vh, 520px);

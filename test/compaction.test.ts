@@ -11,6 +11,7 @@ import {
   formatCompactionDuration,
   formatCompactionTokens,
   manualCompactionOperation,
+  operationFromRun,
   reconcileCompactionState,
 } from '../src/features/conversation/compaction.ts'
 
@@ -293,4 +294,43 @@ test('reconciles missed compaction state without inventing an elapsed start', ()
   assert.equal(formatCompactionDuration(65_000), '01:05')
   assert.equal(formatCompactionDuration(3_665_000), '1:01:05')
   assert.equal(formatCompactionTokens(148_900), '148.9k')
+})
+
+test('rebuilds historical lifecycle and failed attempts from compaction telemetry', () => {
+  const run = {
+    v: 1,
+    runId: '11111111-1111-4111-8111-111111111111',
+    outcome: 'failed',
+    errorMessage: 'Compaction failed: timeout',
+    reason: 'manual',
+    willRetry: false,
+    fromExtension: false,
+    startedAt: 10_000,
+    endedAt: 14_100,
+    durationMs: 4_000,
+    customInstructions: 'keep decisions',
+  }
+  const failed = compactionRecord({
+    entryId: 'run-entry',
+    role: 'custom',
+    customType: 'compaction-failed',
+    content: '',
+    display: true,
+    compaction: { run },
+  })
+  assert.equal(failed?.run?.outcome, 'failed')
+  // The run entry is not a compaction entry, so it is not offered as one.
+  assert.equal(failed?.entryId, undefined)
+  assert.equal(
+    compactionRecord({ role: 'custom', customType: 'compaction-failed', content: '' }),
+    null,
+  )
+  assert.deepEqual(operationFromRun(failed!.run!), {
+    customInstructions: 'keep decisions',
+    endedAt: 14_000,
+    errorMessage: 'Compaction failed: timeout',
+    reason: 'manual',
+    startedAt: 10_000,
+    status: 'failed',
+  })
 })

@@ -119,6 +119,8 @@ export class PiProcess extends EventEmitter {
         '--extension',
         fileURLToPath(new URL('../pi-extensions/copilot-rate-limits.ts', import.meta.url)),
         '--extension',
+        fileURLToPath(new URL('../pi-extensions/compaction-telemetry.ts', import.meta.url)),
+        '--extension',
         fileURLToPath(new URL('../pi-extensions/shub-agents/index.ts', import.meta.url)),
         '--extension',
         fileURLToPath(new URL('../pi-extensions/response-controls.ts', import.meta.url)),

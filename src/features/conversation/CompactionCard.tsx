@@ -1,17 +1,26 @@
-import { memo, useEffect, useState, type SyntheticEvent } from 'react'
+import { memo, useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import { CompactingIcon } from '../../components/CompactingIcon.tsx'
+import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { Markdown } from './Markdown.tsx'
 import {
+  CompactionFact,
+  CompactionInputSection,
+  CompactionRunConfiguration,
+  CompactionSystemMessage,
+} from './CompactionDetails.tsx'
+import {
   compactionRecord,
   compactionSettings,
+  formatCompactionChars as chars,
   formatCompactionDuration,
   formatCompactionTokens,
   isCompactionActive,
   type CompactionOperation,
+  operationFromRun,
 } from './compaction.ts'
 
 interface CompactionCardProps {
@@ -20,6 +29,7 @@ interface CompactionCardProps {
   message?: JsonObject
   model?: JsonObject
   onError: (cause: unknown) => void
+  onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
   onOpenPiSettings?: () => void
   onRequestPiSettings?: () => void
   operation?: CompactionOperation | null
@@ -35,16 +45,28 @@ export const CompactionCard = memo(function CompactionCard({
   message,
   model,
   onError,
+  onLoadCompactionInput,
   onOpenPiSettings,
   onRequestPiSettings,
-  operation,
+  operation: liveOperation,
   piSettings = null,
   piSettingsError,
   piSettingsLoading = false,
 }: CompactionCardProps) {
   const [expanded, setExpanded] = useState(false)
+  const record = useMemo(() => message ? compactionRecord(message) : null, [message])
+  const run = record?.run
+  // Historical cards rebuild their finished lifecycle (trigger, timing, outcome) from telemetry.
+  const operation = useMemo(
+    () =>
+      liveOperation && isCompactionActive(liveOperation)
+        ? liveOperation
+        : run
+        ? { ...liveOperation, ...operationFromRun(run), result: liveOperation?.result }
+        : liveOperation,
+    [liveOperation, run],
+  )
   const now = useElapsedTime(operation)
-  const record = message ? compactionRecord(message) : null
   const result = operation?.result
   const summary = record?.summary ?? result?.summary
   const tokensBefore = result?.tokensBefore ?? record?.tokensBefore
@@ -74,6 +96,9 @@ export const CompactionCard = memo(function CompactionCard({
     : undefined
   const usage = result?.usage ?? record?.usage
   const headerUsage = usage ? compactionUsageLabel(usage) : undefined
+  const sentChars = run?.input?.serializedChars === undefined
+    ? undefined
+    : run.input.serializedChars + (run.input.turnPrefixSerializedChars ?? 0)
   const statusLabel = compactionStatusLabel(operation, now, Boolean(record))
   const reasonLabel = compactionReasonLabel(reason, record?.fromHook === true)
   const headerTokens = tokensBefore === undefined
@@ -148,7 +173,7 @@ export const CompactionCard = memo(function CompactionCard({
               <CompactionFact label='Status' value={statusLabel} />
               {record?.timestamp !== undefined && (
                 <CompactionFact
-                  label='Completed'
+                  label={status === 'succeeded' ? 'Completed' : 'Ended'}
                   value={new Date(record.timestamp).toLocaleString()}
                 />
               )}
@@ -187,6 +212,16 @@ export const CompactionCard = memo(function CompactionCard({
               )}
             </dl>
           </section>
+
+          {run && <CompactionRunConfiguration run={run} tokensBefore={tokensBefore} />}
+
+          {run && (
+            <CompactionInputSection
+              onError={onError}
+              onLoadCompactionInput={onLoadCompactionInput}
+              run={run}
+            />
+          )}
 
           {(tokensBefore !== undefined || estimatedTokensAfter !== undefined
             || result?.firstKeptEntryId || record?.firstKeptEntryId || usage) && (
@@ -232,6 +267,29 @@ export const CompactionCard = memo(function CompactionCard({
                   </>
                 )}
                 {usage && <CompactionUsage usage={usage} />}
+                {summary && (
+                  <CompactionFact
+                    label='Summary size'
+                    value={summarySizeLabel(summary.length, sentChars)}
+                    wrap
+                  />
+                )}
+                {record
+                  ?.entryId && (
+                  <CompactionFact
+                    code
+                    label='Entry'
+                    value={record.entryId}
+                  />
+                )}
+                {record
+                  ?.parentId && (
+                  <CompactionFact
+                    code
+                    label='After entry'
+                    value={record.parentId}
+                  />
+                )}
               </dl>
               {(readFiles
                     .length > 0 || modifiedFiles
@@ -281,10 +339,18 @@ export const CompactionCard = memo(function CompactionCard({
                 </p>
               )}
             <p className='compaction-settings-note'>
-              These values are current configuration; Pi does not persist the resolved settings with
-              each historical compaction.
+              {run?.settings
+                ? 'Current configuration, for comparison with the run configuration recorded above.'
+                : 'These values are current configuration; no settings were recorded with this compaction.'}
             </p>
           </section>
+
+          {record?.systemMessage && (
+            <CompactionSystemMessage
+              onError={onError}
+              systemMessage={record.systemMessage}
+            />
+          )}
 
           {summary
             ? (
@@ -294,6 +360,10 @@ export const CompactionCard = memo(function CompactionCard({
               >
                 <div className='compaction-section-heading'>
                   <h3>Summary</h3>
+                  <span className='compaction-duration'>
+                    {chars(summary.length)}
+                    {record?.fromHook || run?.fromExtension ? '' : ' · ends with Pi’s file lists'}
+                  </span>
                   <div className='compaction-output-actions'>
                     <CopyButton
                       label='Copy compaction summary'
@@ -329,25 +399,12 @@ export const CompactionCard = memo(function CompactionCard({
   )
 })
 
-function CompactionFact({
-  code = false,
-  label,
-  value,
-  wrap = false,
-}: {
-  code?: boolean
-  label: string
-  value: string
-  wrap?: boolean
-}) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd className={wrap ? 'wrap' : undefined}>
-        {code ? <code title={value}>{value}</code> : value}
-      </dd>
-    </div>
-  )
+/** Summary length, and its share of the text the summarizer received when recorded. */
+function summarySizeLabel(summaryChars: number, sentChars: number | undefined): string {
+  if (!sentChars) return chars(summaryChars)
+  const percent = summaryChars / sentChars * 100
+  const share = percent < 1 ? percent.toFixed(1) : String(Math.round(percent))
+  return `${chars(summaryChars)} from ${chars(sentChars)} sent (${share}% of input)`
 }
 
 function CompactionUsage({ usage }: { usage: JsonObject }) {

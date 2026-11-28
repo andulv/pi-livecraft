@@ -22,6 +22,7 @@ import {
   getEnvironment,
   getExtensionSettings,
   getPiSettings,
+  getCompactionInput,
   getQuotas,
   improvePrompt,
   openExplorer,
@@ -1151,6 +1152,14 @@ function LivecraftProjectApp(
       loadPiSettings('pi-settings:compaction-card')
   }, [loadPiSettings, piSettings, piSettingsError, piSettingsLoading])
 
+  const loadCompactionInput = useCallback(
+    (runId: string) => {
+      if (!selectedId) return Promise.reject(new Error('No session selected'))
+      return getCompactionInput(selectedId, runId)
+    },
+    [selectedId],
+  )
+
   const changePiSetting = useCallback(
     (scope: PiSettingsScope, id: string, value: PiSettingValue | null) => {
       void updatePiSetting(scope, workspacePath, id, value)
@@ -2104,6 +2113,7 @@ function LivecraftProjectApp(
                       onOpenShubAgentSession={handleOpenShubAgentSession}
                       onOpenPiSettings={openPiSettings}
                       onRequestPiSettings={requestCompactionPiSettings}
+                      onLoadCompactionInput={loadCompactionInput}
                       onRetry={retryConversationPrompt}
                       onRetractSteering={handleRetractSteering}
                       pendingSteering={pendingSteering}

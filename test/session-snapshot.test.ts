@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   activeSessionMessages,
+  extendSessionHistory,
   LiveSessionEvents,
+  sessionHistoryFromEntries,
   sliceSnapshotDelta,
   snapshotCursor,
   visibleSessionMessages,
@@ -154,6 +156,7 @@ test('keeps the active conversation before and after compaction', () => {
       customType: 'compaction',
       content: 'Summary',
       display: true,
+      compaction: { parentId: 'assistant-1' },
     },
     { entryId: 'user-2', role: 'user', content: 'Continue' },
   ])
@@ -190,6 +193,74 @@ test('preserves durable compaction result metadata', () => {
       fromHook: true,
     },
   }])
+})
+
+function compactionRun(overrides: Record<string, unknown>) {
+  return {
+    v: 1,
+    runId: '11111111-1111-4111-8111-111111111111',
+    outcome: 'succeeded',
+    reason: 'threshold',
+    willRetry: false,
+    fromExtension: false,
+    startedAt: 1_000,
+    endedAt: 5_000,
+    durationMs: 4_000,
+    ...overrides,
+  }
+}
+
+test('attaches compaction telemetry and surfaces failed attempts as their own cards', () => {
+  const entries = [
+    { type: 'message', id: 'user-1', parentId: null, message: { role: 'user', content: 'Hi' } },
+    {
+      type: 'custom',
+      id: 'run-failed',
+      parentId: 'user-1',
+      customType: 'livecraft.compaction-run',
+      data: compactionRun({ outcome: 'failed', errorMessage: 'Compaction failed: timeout' }),
+    },
+    {
+      type: 'compaction',
+      id: 'compact-1',
+      parentId: 'run-failed',
+      summary: 'Summary',
+      firstKeptEntryId: 'user-1',
+      tokensBefore: 1000,
+      systemMessage: { role: 'system', content: 'You are Pi', timestamp: 1 },
+    },
+    {
+      type: 'custom',
+      id: 'run-1',
+      parentId: 'compact-1',
+      customType: 'livecraft.compaction-run',
+      data: compactionRun({ compactionEntryId: 'compact-1' }),
+    },
+  ]
+  const messages = activeSessionMessages(entries, 'run-1')
+
+  assert.deepEqual(messages.map((message) => [message.entryId, message.customType]), [
+    ['user-1', undefined],
+    ['run-failed', 'compaction-failed'],
+    ['compact-1', 'compaction'],
+  ])
+  const failed = messages[1]!.compaction as { run: { outcome: string } }
+  assert.equal(failed.run.outcome, 'failed')
+  const compaction = messages[2]!.compaction as Record<string, unknown>
+  assert.equal(compaction.parentId, 'run-failed')
+  assert.deepEqual(compaction.systemMessage, {
+    role: 'system',
+    content: 'You are Pi',
+    timestamp: 1,
+  })
+  assert.equal((compaction.run as { durationMs: number }).durationMs, 4_000)
+
+  // An incremental read that sees only the run entry still attaches it to the earlier card.
+  const history = sessionHistoryFromEntries(entries.slice(0, 3), 'compact-1')
+  const extended = extendSessionHistory(history, entries.slice(3), 'run-1')
+  const attached = extended?.messages.find((message) => message.entryId === 'compact-1')
+  const attachedRun = (attached?.compaction as { run?: { runId: string } } | undefined)?.run
+  assert.equal(attachedRun?.runId, '11111111-1111-4111-8111-111111111111')
 })
 
 test('stamps assistant messages with the thinking level recorded before them', () => {

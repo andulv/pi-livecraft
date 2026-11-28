@@ -1,5 +1,6 @@
 import { memo, useState, type ReactNode } from 'react'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
+import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import { isSessionImagePart, type SessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { sessionImageUrl } from '../../api.ts'
@@ -49,6 +50,7 @@ export const MessageCard = memo(
       piSettingsLoading,
       onOpenPiSettings,
       onRequestPiSettings,
+      onLoadCompactionInput,
     }: {
       message: JsonObject
       compactionOperation?: CompactionOperation | null
@@ -59,6 +61,7 @@ export const MessageCard = memo(
       piSettingsLoading?: boolean
       onOpenPiSettings?: () => void
       onRequestPiSettings?: () => void
+      onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
@@ -68,7 +71,10 @@ export const MessageCard = memo(
       reasoningView?: ReasoningView
     },
   ) {
-    if (message.role === 'custom' && message.customType === 'compaction')
+    if (
+      message.role === 'custom'
+      && (message.customType === 'compaction' || message.customType === 'compaction-failed')
+    )
       return (
         <CompactionCard
           autoCompactionEnabled={autoCompactionEnabled}
@@ -78,6 +84,7 @@ export const MessageCard = memo(
           onError={onError}
           onOpenPiSettings={onOpenPiSettings}
           onRequestPiSettings={onRequestPiSettings}
+          onLoadCompactionInput={onLoadCompactionInput}
           operation={compactionOperation}
           piSettings={piSettings}
           piSettingsError={piSettingsError}
