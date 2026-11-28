@@ -384,6 +384,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   }
 
   if (method === 'POST' && url.pathname === '/api/events/focus') {
+    diagnostics.request('events/focus')
     const body = await readJsonBody(request)
     if (!isEventFocusBody(body))
       throw new HttpError(400, 'Event focus needs a view and a list of session ids')
