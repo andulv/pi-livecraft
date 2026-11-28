@@ -274,10 +274,20 @@ export function parseCopilotUsage(value: unknown): CopilotQuotaWindow[] {
       const quota = object(snapshots[key])
       if (!quota || quota.unlimited === true) return []
       const limit = numberField(quota, 'entitlement')
-      const remaining = numberField(quota, 'remaining') ?? numberField(quota, 'quota_remaining')
-      return limit && remaining !== undefined
-        ? [{ name, used: Math.max(0, limit - remaining), limit, ...(resetsAt ? { resetsAt } : {}) }]
-        : []
+      if (limit === undefined || limit <= 0) return []
+      // The integer remaining field can lose fractional usage.
+      let remaining = numberField(quota, 'quota_remaining') ?? numberField(quota, 'remaining')
+      if (remaining === undefined) {
+        const percent = numberField(quota, 'percent_remaining')
+        if (percent === undefined || percent < 0 || percent > 100) return []
+        remaining = limit * (percent / 100)
+      }
+      return [{
+        name,
+        used: Math.max(0, limit - remaining),
+        limit,
+        ...(resetsAt ? { resetsAt } : {}),
+      }]
     })
   }
   const limits = object(root?.monthly_quotas)

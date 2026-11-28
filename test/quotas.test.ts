@@ -262,6 +262,35 @@ test('keeps only finite monthly Copilot quotas', () => {
   )
 })
 
+test('prefers the precise Copilot balance over the rounded remaining count', () => {
+  assert.deepEqual(
+    parseCopilotUsage({
+      quota_snapshots: {
+        premium_interactions: {
+          entitlement: 300,
+          percent_remaining: 31.17,
+          quota_remaining: 93.5,
+          remaining: 93,
+        },
+      },
+    }),
+    [{ name: 'Premium interactions', used: 206.5, limit: 300 }],
+  )
+})
+
+test('accepts a Copilot percentage-only balance without inventing missing quota', () => {
+  assert.deepEqual(
+    parseCopilotUsage({
+      quota_snapshots: {
+        premium_interactions: { entitlement: 200, percent_remaining: 87.5 },
+        chat: { entitlement: 100, percent_remaining: 101 },
+        completions: { entitlement: 100 },
+      },
+    }),
+    [{ name: 'Premium interactions', used: 25, limit: 200 }],
+  )
+})
+
 test('extracts GLM Coding Plan session, weekly, and web-search windows', () => {
   assert.deepEqual(
     parseGlmUsage({
