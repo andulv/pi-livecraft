@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
@@ -128,56 +127,36 @@ const quotas = new QuotaService(manager)
 const qwenLogin = new QwenLoginService()
 const environment = new EnvironmentService(manager)
 const workspaceSitePreviewPrefix = '/api/files/site/'
-const workspaceSitePreviewWorkspaces = new Map<string, string>()
-const workspaceSitePreviewTokens = new Map<string, string>()
 /**
  * Local HTML runs with scripts in an opaque-origin iframe. This policy keeps
  * every resource on the workspace-site route and blocks external network
- * requests, forms, frames and plugins. The sandbox remains the parent boundary.
+ * requests, forms, frames and plugins. The `sandbox` directive also forces an
+ * opaque origin on a direct top-level navigation to a served document. No CORS
+ * header is sent, so no other origin can read these responses; the trade-off
+ * is that fetch()/XHR inside a previewed page cannot read local assets either.
  */
 const workspaceSitePreviewPolicy = 'default-src \'none\'; '
   + 'script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' blob:; '
   + 'style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; '
   + 'font-src \'self\' data:; media-src \'self\' blob:; '
   + 'connect-src \'self\'; worker-src \'self\' blob:; '
-  + 'frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'self\''
+  + 'frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'self\'; '
+  + 'sandbox allow-scripts'
 
-/** Issues an unguessable, backend-local capability for one canonical workspace. */
-function createWorkspaceSiteToken(cwd: string): string {
-  const existing = workspaceSitePreviewTokens.get(cwd)
-  if (existing) return existing
-  const token = randomBytes(24).toString('base64url')
-  workspaceSitePreviewTokens.set(cwd, token)
-  workspaceSitePreviewWorkspaces.set(token, cwd)
-  return token
-}
-
-/** Resolves a site capability and decodes the requested relative path. */
+/** Decodes the workspace and requested relative path from the site-preview URL. */
 function parseWorkspaceSitePath(pathname: string): { cwd: string; path: string } | null {
   if (!pathname.startsWith(workspaceSitePreviewPrefix)) return null
   const encoded = pathname.slice(workspaceSitePreviewPrefix.length)
   const separator = encoded.indexOf('/')
   if (separator <= 0 || separator === encoded.length - 1) return null
-  const cwd = workspaceSitePreviewWorkspaces.get(encoded.slice(0, separator))
-  if (!cwd) return null
   try {
     return {
-      cwd,
+      cwd: decodeURIComponent(encoded.slice(0, separator)),
       path: encoded.slice(separator + 1).split('/').map(decodeURIComponent).join('/'),
     }
   } catch {
     return null
   }
-}
-
-/** Adds the selected preview zoom after document styles so it remains authoritative. */
-function withWorkspaceSiteZoom(html: string, requestedZoom: string | null): string {
-  const parsed = Number.parseInt(requestedZoom ?? '100', 10)
-  const zoom = Number.isFinite(parsed) ? Math.min(400, Math.max(25, parsed)) : 100
-  const style = `<style data-livecraft-preview-zoom>:root{zoom:${zoom}% !important}</style>`
-  if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, `${style}$&`)
-  if (/<head(?:\s[^>]*)?>/i.test(html)) return html.replace(/<head(?:\s[^>]*)?>/i, `$&${style}`)
-  return `${style}${html}`
 }
 const diagnostics = new DiagnosticsRecorder()
 // The file has a single writer, so an instance on other ports names its own.
@@ -744,37 +723,22 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
-  if (method === 'GET' && url.pathname === '/api/files/site-token') {
-    const cwd = await resolveWorkingDirectory(url.searchParams.get('cwd') ?? '~/.pi')
-    sendJson(response, 200, { token: createWorkspaceSiteToken(cwd) })
-    return
-  }
-
   if (method === 'GET' && url.pathname.startsWith(workspaceSitePreviewPrefix)) {
     const sitePath = parseWorkspaceSitePath(url.pathname)
     if (!sitePath) throw new HttpError(400, 'Invalid site preview path')
     try {
       const cwd = await resolveWorkingDirectory(sitePath.cwd)
       const file = await readWorkspaceSiteFile(cwd, sitePath.path)
-      const isHtml = file.mimeType.startsWith('text/html')
-      const bytes = isHtml
-        ? Buffer.from(withWorkspaceSiteZoom(
-          file.bytes.toString('utf8'),
-          url.searchParams.get('zoom'),
-        ))
-        : file.bytes
       response.writeHead(200, {
         'Content-Type': file.mimeType,
-        'Content-Length': bytes.length,
+        'Content-Length': file.bytes.length,
         'Cache-Control': 'no-store',
         'Content-Security-Policy': workspaceSitePreviewPolicy,
-        'Access-Control-Allow-Origin': 'null',
-        'Cross-Origin-Resource-Policy': 'cross-origin',
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
       })
-      response.end(bytes)
+      response.end(file.bytes)
     } catch (error) {
       if (error instanceof WorkspaceFileError) throw new HttpError(error.status, error.message)
       throw error

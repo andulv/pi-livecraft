@@ -9,12 +9,7 @@ import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
-import {
-  getWorkspaceDiagram,
-  getWorkspaceFile,
-  getWorkspaceFileRaw,
-  getWorkspaceSitePreviewToken,
-} from '../../api.ts'
+import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
 import {
   classifyWorkspaceFilePreview,
   codeLanguageFor,
@@ -39,8 +34,6 @@ interface FileState {
   content: string | null
   /** Server-rendered SVG for `.reladraw` files; null for every other kind. */
   rendered: string | null
-  /** Opaque-origin site capability for local HTML and its relative assets. */
-  siteToken: string | null
   url: string | null
   error: string | null
   loading: boolean
@@ -140,7 +133,6 @@ export function FileContentPane({
     path: null,
     content: null,
     rendered: null,
-    siteToken: null,
     url: null,
     error: null,
     loading: false,
@@ -153,6 +145,12 @@ export function FileContentPane({
   // Source text highlights with the shared language table, including the raw
   // mode of markup kinds, whose rendered view is something else entirely.
   const sourceLanguage = activePath ? codeLanguageFor(activePath) : null
+  // Renderable formats default to Preview.
+  const viewRaw = activePath ? (rawByPath[activePath] ?? false) : false
+  // The HTML preview is served straight into the iframe; its source text is
+  // only fetched when the Source view is actually shown, so a large document
+  // never hits the text endpoint's size budget just to be previewed.
+  const htmlPreviewOnly = previewKind === 'html' && !viewRaw
 
   useEffect(() => {
     setRawByPath({})
@@ -164,15 +162,14 @@ export function FileContentPane({
     // Only retain content during refresh of this same active file, never across tabs.
     setFile((current) => ({
       path: activePath,
-      content: current.path === activePath ? current.content : null,
+      content: current.path === activePath && !htmlPreviewOnly ? current.content : null,
       rendered: current.path === activePath ? current.rendered : null,
-      siteToken: current.path === activePath ? current.siteToken : null,
       url: current.path === activePath ? current.url : null,
       error: null,
-      loading: activePath !== null,
+      loading: activePath !== null && !htmlPreviewOnly,
       stale: false,
     }))
-    if (!activePath) return
+    if (!activePath || htmlPreviewOnly) return
     const path = activePath
     void (async () => {
       try {
@@ -193,7 +190,6 @@ export function FileContentPane({
             path,
             content: text.status === 'fulfilled' ? text.value.content : current.content,
             rendered: diagram.status === 'fulfilled' ? diagram.value.svg : current.rendered,
-            siteToken: null,
             url: null,
             error: diagram.status === 'rejected'
               ? messageOf(diagram.reason)
@@ -206,24 +202,6 @@ export function FileContentPane({
           }))
           return
         }
-        if (previewKind === 'html') {
-          const [text, site] = await Promise.all([
-            getWorkspaceFile(workspacePath, path, controller.signal),
-            getWorkspaceSitePreviewToken(workspacePath, controller.signal),
-          ])
-          if (controller.signal.aborted) return
-          setFile({
-            path,
-            content: text.content,
-            rendered: null,
-            siteToken: site.token,
-            url: null,
-            error: null,
-            loading: false,
-            stale: false,
-          })
-          return
-        }
         const media = isRawMediaPreviewKind(previewKind)
         const result = media
           ? await getWorkspaceFileRaw(workspacePath, path, controller.signal)
@@ -233,7 +211,6 @@ export function FileContentPane({
           path,
           content: result instanceof Blob ? null : result.content,
           rendered: null,
-          siteToken: null,
           url: result instanceof Blob ? URL.createObjectURL(result) : null,
           error: null,
           loading: false,
@@ -250,7 +227,7 @@ export function FileContentPane({
       }
     })()
     return () => controller.abort()
-  }, [activePath, workspacePath, previewKind, reload])
+  }, [activePath, workspacePath, previewKind, reload, htmlPreviewOnly])
 
   // Revoke only after replacement, so a media refresh keeps the old preview visible.
   useEffect(() => () => {
@@ -259,14 +236,10 @@ export function FileContentPane({
 
   const activeFile = activePath && file.path === activePath ? file : undefined
   const activeGitDiff = gitDiffTabs.find((tab) => tab.id === activeGitDiffId)
-  // Renderable formats default to Preview; local HTML assets and scripts are
-  // served separately by the opaque-origin site-preview route.
-  const viewRaw = activePath ? (rawByPath[activePath] ?? false) : false
   // Kinds with a header toggle between a rendered view and the source text,
-  // and markup kinds whose rendered view the zoom controls scale.
+  // and srcDoc markup kinds whose rendered view the zoom controls scale.
   const togglesRenderedView = hasRenderedPreview(previewKind)
-  const zoomsRenderedView = previewKind === 'html' || previewKind === 'svg'
-    || previewKind === 'diagram'
+  const zoomsRenderedView = previewKind === 'svg' || previewKind === 'diagram'
   const zoomPercent = activePath ? (zoomByPath[activePath] ?? 100) : 100
   // While the percent field is focused it holds the text being typed; on commit
   // it clears and the field falls back to the effective level.
@@ -636,6 +609,14 @@ export function FileContentPane({
                   url={activeFile.url}
                 />
               )
+              : htmlPreviewOnly
+              ? (
+                <LocalSitePreview
+                  key={reload}
+                  path={activePath}
+                  workspacePath={workspacePath}
+                />
+              )
               : activeFile && activeFile.content !== null
                 && (hasRenderedPreview(previewKind) && !viewRaw
                   ? previewKind === 'markdown'
@@ -665,15 +646,6 @@ export function FileContentPane({
                       )
                     : previewKind === 'csv'
                     ? <CsvFilePreview content={activeFile.content} path={activePath} />
-                    : previewKind === 'html'
-                    ? activeFile.siteToken !== null && (
-                      <LocalSitePreview
-                        path={activePath}
-                        revision={reload}
-                        siteToken={activeFile.siteToken}
-                        zoomPercent={zoomPercent}
-                      />
-                    )
                     : (
                       <SandboxedMarkupPreview
                         content={activeFile.content}

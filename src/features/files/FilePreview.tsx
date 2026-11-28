@@ -153,16 +153,9 @@ export function SandboxedMarkupPreview({ content, path, zoomPercent }: {
  * route. The iframe deliberately has an opaque origin: scripts can make the
  * mockup interactive, but cannot read the parent app or its local-storage data.
  */
-export function LocalSitePreview({
-  path,
-  revision,
-  siteToken,
-  zoomPercent,
-}: {
+export function LocalSitePreview({ path, workspacePath }: {
   path: string
-  revision: number
-  siteToken: string
-  zoomPercent: number
+  workspacePath: string
 }) {
   const filename = path.split(/[\\/]/).at(-1) ?? path
   return (
@@ -170,7 +163,7 @@ export function LocalSitePreview({
       className='file-content-iframe'
       referrerPolicy='no-referrer'
       sandbox='allow-scripts'
-      src={getWorkspaceSitePreviewUrl(siteToken, path, zoomPercent, revision)}
+      src={getWorkspaceSitePreviewUrl(workspacePath, path)}
       title={`${filename} preview`}
     />
   )

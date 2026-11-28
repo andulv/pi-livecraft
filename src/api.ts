@@ -414,34 +414,15 @@ export async function getWorkspaceFile(
   )
 }
 
-/** Gets the backend-scoped capability used by an opaque-origin HTML preview. */
-export async function getWorkspaceSitePreviewToken(
-  cwd: string,
-  signal?: AbortSignal,
-): Promise<{ token: string }> {
-  return request<{ token: string }>(
-    `/api/files/site-token?cwd=${encodeURIComponent(cwd)}`,
-    { signal },
-  )
-}
-
 /**
  * Builds the document URL for an opaque-origin local-site preview. Keeping the
- * path in URL segments lets HTML assets resolve relative to their real folder;
- * revision only busts the iframe document after a pane refresh.
+ * path in URL segments lets HTML assets resolve relative to their real folder.
+ * The route sends no CORS header and a CSP `sandbox` directive, so the document
+ * is only ever rendered, never readable by another origin.
  */
-export function getWorkspaceSitePreviewUrl(
-  token: string,
-  path: string,
-  zoomPercent: number,
-  revision: number,
-): string {
+export function getWorkspaceSitePreviewUrl(cwd: string, path: string): string {
   const pathSegments = path.split(/[\\/]/).map(encodeURIComponent).join('/')
-  const query = new URLSearchParams({
-    revision: String(revision),
-    zoom: String(zoomPercent),
-  })
-  return `/api/files/site/${token}/${pathSegments}?${query}`
+  return `/api/files/site/${encodeURIComponent(cwd)}/${pathSegments}`
 }
 
 export async function openWorkspaceFile(cwd: string, path: string): Promise<void> {
