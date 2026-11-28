@@ -1,6 +1,9 @@
 import { memo, useState, type ReactNode } from 'react'
+import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { CompactionCard } from './CompactionCard.tsx'
+import type { CompactionOperation } from './compaction.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { DeleteFromButton } from './DeleteFromButton.tsx'
 import { ForkButton } from './ForkButton.tsx'
@@ -36,8 +39,24 @@ export const MessageCard = memo(
       live = false,
       mergeReasoning = false,
       reasoningView = 'live',
+      compactionOperation,
+      compactionModel,
+      autoCompactionEnabled,
+      piSettings,
+      piSettingsError,
+      piSettingsLoading,
+      onOpenPiSettings,
+      onRequestPiSettings,
     }: {
       message: JsonObject
+      compactionOperation?: CompactionOperation | null
+      compactionModel?: JsonObject
+      autoCompactionEnabled?: boolean
+      piSettings?: PiSettingsSnapshot | null
+      piSettingsError?: string | null
+      piSettingsLoading?: boolean
+      onOpenPiSettings?: () => void
+      onRequestPiSettings?: () => void
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
@@ -47,6 +66,22 @@ export const MessageCard = memo(
       reasoningView?: ReasoningView
     },
   ) {
+    if (message.role === 'custom' && message.customType === 'compaction')
+      return (
+        <CompactionCard
+          autoCompactionEnabled={autoCompactionEnabled}
+          live={live}
+          message={message}
+          model={compactionModel}
+          onError={onError}
+          onOpenPiSettings={onOpenPiSettings}
+          onRequestPiSettings={onRequestPiSettings}
+          operation={compactionOperation}
+          piSettings={piSettings}
+          piSettingsError={piSettingsError}
+          piSettingsLoading={piSettingsLoading}
+        />
+      )
     if (message.role === 'custom' && typeof message.customType === 'string')
       return (
         <DefaultCustomMessage

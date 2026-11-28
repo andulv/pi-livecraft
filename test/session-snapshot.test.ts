@@ -65,6 +65,35 @@ test('retains the latest steering queue for snapshot replay', () => {
   assert.deepEqual(live.snapshot(), [])
 })
 
+test('retains compaction lifecycle events for selected-session snapshot replay', () => {
+  const live = new LiveSessionEvents()
+  live.receive({ type: 'compaction_start', reason: 'threshold' }, 1)
+  live.receive({
+    type: 'summarization_retry_scheduled',
+    attempt: 1,
+    delayMs: 1000,
+  }, 2)
+  live.receive({
+    type: 'compaction_end',
+    reason: 'threshold',
+    aborted: false,
+    result: { summary: 'Summary' },
+  }, 3)
+
+  assert.deepEqual(live.snapshot().map(({ data }) => data.type), [
+    'compaction_start',
+    'summarization_retry_scheduled',
+    'compaction_end',
+  ])
+  assert.equal(live.snapshot().every(({ observedAt }) => typeof observedAt === 'number'), true)
+  live.receive({ type: 'agent_settled' }, 4)
+  assert.deepEqual(live.snapshot().map(({ data }) => data.type), [
+    'compaction_start',
+    'summarization_retry_scheduled',
+    'compaction_end',
+  ])
+})
+
 test('stores an assembled assistant message for delta-only replay', () => {
   const live = new LiveSessionEvents()
   live.receive({ type: 'message_start', message: { role: 'assistant', content: [] } }, 1)
@@ -128,6 +157,39 @@ test('keeps the active conversation before and after compaction', () => {
     },
     { entryId: 'user-2', role: 'user', content: 'Continue' },
   ])
+})
+
+test('preserves durable compaction result metadata', () => {
+  const messages = activeSessionMessages([
+    {
+      type: 'compaction',
+      id: 'compact-1',
+      parentId: null,
+      timestamp: '2026-11-28T10:00:00.000Z',
+      summary: 'Summary',
+      firstKeptEntryId: 'entry-8',
+      tokensBefore: 150000,
+      usage: { totalTokens: 3200 },
+      details: { readFiles: ['README.md'], modifiedFiles: ['src/App.tsx'] },
+      fromHook: true,
+    },
+  ], 'compact-1')
+
+  assert.deepEqual(messages, [{
+    entryId: 'compact-1',
+    role: 'custom',
+    customType: 'compaction',
+    content: 'Summary',
+    display: true,
+    timestamp: Date.parse('2026-11-28T10:00:00.000Z'),
+    compaction: {
+      firstKeptEntryId: 'entry-8',
+      tokensBefore: 150000,
+      usage: { totalTokens: 3200 },
+      details: { readFiles: ['README.md'], modifiedFiles: ['src/App.tsx'] },
+      fromHook: true,
+    },
+  }])
 })
 
 test('stamps assistant messages with the thinking level recorded before them', () => {

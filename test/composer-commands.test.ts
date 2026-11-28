@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  compactCommandInstructions,
   ensureLocalCommands,
   isCommandDraft,
   isCompactCommandDraft,
@@ -21,9 +22,15 @@ test('detects /compact with no arguments', () => {
   assert.equal(isCompactCommandDraft('  /compact  '), true)
 })
 
-test('rejects /compact with trailing arguments', () => {
+test('supports focused /compact instructions', () => {
   assert.equal(isCompactCommandDraft('/compact foo'), false)
-  assert.equal(isCompactCommandDraft('/compact '), true) // selectSlashCommand appends a space
+  assert.equal(compactCommandInstructions('/compact foo'), 'foo')
+  assert.equal(
+    compactCommandInstructions('  /COMPACT   focus on file changes  '),
+    'focus on file changes',
+  )
+  assert.equal(compactCommandInstructions('/compact '), '') // slash selection appends a space
+  assert.equal(compactCommandInstructions('/agent'), null)
 })
 
 test('rejects unrelated input', () => {

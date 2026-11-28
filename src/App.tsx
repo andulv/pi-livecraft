@@ -361,6 +361,7 @@ function LivecraftProjectApp(
   const [extensionSettingsError, setExtensionSettingsError] = useState<string | null>(null)
   const [piSettings, setPiSettings] = useState<PiSettingsSnapshot | null>(null)
   const [piSettingsError, setPiSettingsError] = useState<string | null>(null)
+  const [piSettingsLoading, setPiSettingsLoading] = useState(false)
   const [browserSelection, setBrowserSelection] = useState<BrowserSelection>()
   const [interactiveBrowserPage, setInteractiveBrowserPage] = useState<BrowserSelection>()
   /** A page the user opened here: it starts interactive with its address selected. */
@@ -408,6 +409,11 @@ function LivecraftProjectApp(
     setSettingsInitialTab('extensions')
     setSettingsOpen(true)
   }, [])
+  const openPiSettings = useCallback(() => {
+    setExtensionSettingsDialogGroup(null)
+    setSettingsInitialTab('pi-settings')
+    setSettingsOpen(true)
+  }, [])
 
   // Transient UI requests and measurements
   type LoadingPhase = 'hidden' | 'entering' | 'visible' | 'exiting'
@@ -430,11 +436,11 @@ function LivecraftProjectApp(
   // Workspace and session synchronization
   const selectedIdRef = useRef('')
   const replayPiEventRef = useRef<
-    (sessionId: string, event: JsonObject, sequence?: number) => void
+    (sessionId: string, event: JsonObject, sequence?: number, observedAt?: number) => void
   >(() => undefined)
   const replayPiEvent = useCallback(
-    (sessionId: string, event: JsonObject, sequence?: number): void => {
-      replayPiEventRef.current(sessionId, event, sequence)
+    (sessionId: string, event: JsonObject, sequence?: number, observedAt?: number): void => {
+      replayPiEventRef.current(sessionId, event, sequence, observedAt)
     },
     [],
   )
@@ -655,7 +661,11 @@ function LivecraftProjectApp(
     activity,
     addOptimisticUserMessage,
     addPendingSteering,
+    beginManualCompaction,
     clearActivity,
+    compaction,
+    completeManualCompaction,
+    failManualCompaction,
     flushLiveUpdates,
     handlePiEvent,
     liveMessages,
@@ -1069,17 +1079,28 @@ function LivecraftProjectApp(
     [showToast],
   )
 
-  // Pi settings: read from Pi's own settings.json files when the modal opens or the workspace changes.
-  const loadPiSettings = useCallback(() => {
+  // Pi settings: read from Pi's own files when Settings or an expanded compaction asks for them.
+  const loadPiSettings = useCallback((cause: RequestCause = 'pi-settings:manual') => {
     setPiSettingsError(null)
-    void getPiSettings(workspacePath)
+    setPiSettingsLoading(true)
+    void getPiSettings(workspacePath, cause)
       .then(setPiSettings)
       .catch((cause) => setPiSettingsError(messageOf(cause)))
+      .finally(() => setPiSettingsLoading(false))
   }, [workspacePath])
 
   useEffect(() => {
-    if (settingsOpen) loadPiSettings()
+    setPiSettings(null)
+    setPiSettingsError(null)
+    setPiSettingsLoading(false)
+  }, [workspacePath])
+  useEffect(() => {
+    if (settingsOpen) loadPiSettings('pi-settings:modal')
   }, [settingsOpen, loadPiSettings])
+  const requestCompactionPiSettings = useCallback(() => {
+    if (piSettings === null && piSettingsError === null && !piSettingsLoading)
+      loadPiSettings('pi-settings:compaction-card')
+  }, [loadPiSettings, piSettings, piSettingsError, piSettingsLoading])
 
   const changePiSetting = useCallback(
     (scope: PiSettingsScope, id: string, value: PiSettingValue | null) => {
@@ -1111,7 +1132,7 @@ function LivecraftProjectApp(
   // Pi event stream
   /** Routes a live or replayed Pi event through cross-feature effects before the conversation runtime. */
   const handleManagerPiEvent = useCallback(
-    (sessionId: string, event: JsonObject, sequence?: number): void => {
+    (sessionId: string, event: JsonObject, sequence?: number, observedAt?: number): void => {
       if (event.type === 'session_info_changed') {
         const name = typeof event.name === 'string' && event.name.trim()
           ? event.name.trim()
@@ -1210,7 +1231,7 @@ function LivecraftProjectApp(
 
       const selected = sessionId === selectedIdRef.current
       if (selected && event.type === 'agent_settled') void refreshSessionQuotas(sessionId, true)
-      handlePiEvent(sessionId, event, sequence)
+      handlePiEvent(sessionId, event, sequence, observedAt)
       if (selected && event.type === 'agent_settled' && canAutoFocusComposer())
         setFocusComposerRequest((current) => current + 1)
     },
@@ -1413,11 +1434,36 @@ function LivecraftProjectApp(
   )
   /** Executes a composer command and synchronizes capabilities affected by it. */
   const handleComposerCommand = useCallback(async (command: JsonObject) => {
-    const result = await sendPiCommand(selectedId, command)
+    const compacting = command.type === 'compact'
+    const customInstructions = typeof command.customInstructions === 'string'
+      ? command.customInstructions
+      : undefined
+    if (compacting) beginManualCompaction(customInstructions)
+    let result: JsonObject
+    try {
+      result = await sendPiCommand(selectedId, command)
+    } catch (cause) {
+      if (compacting) failManualCompaction(cause, customInstructions)
+      throw cause
+    }
+    if (compacting) {
+      completeManualCompaction(result, customInstructions)
+      if (result.success === false)
+        showToast(
+          'error',
+          typeof result.error === 'string' ? result.error : 'Pi could not compact the session.',
+        )
+    }
     await refreshSnapshot(selectedId, 'snapshot:composer-command')
-    if (command.type === 'compact') showToast('notice', 'Session compacted.')
     return result
-  }, [refreshSnapshot, selectedId, showToast])
+  }, [
+    beginManualCompaction,
+    completeManualCompaction,
+    failManualCompaction,
+    refreshSnapshot,
+    selectedId,
+    showToast,
+  ])
   /** Sends the current draft with the behavior supported by the active session. */
   const handleComposerSend = useCallback(
     async (
@@ -1968,6 +2014,14 @@ function LivecraftProjectApp(
                     <Conversation
                       activity={displayedActivity}
                       agentName={selectedSession.activeAgent}
+                      autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
+                          === 'boolean'
+                        ? snapshot.state.autoCompactionEnabled
+                        : undefined}
+                      compaction={compaction}
+                      compactionModel={isObject(snapshot.state?.model)
+                        ? snapshot.state.model
+                        : undefined}
                       conversationView={conversationView}
                       reasoningView={reasoningView}
                       turnView={turnView}
@@ -1979,9 +2033,14 @@ function LivecraftProjectApp(
                       onFork={handleForkConversation}
                       onDelete={handleDeleteConversation}
                       onOpenShubAgentSession={handleOpenShubAgentSession}
+                      onOpenPiSettings={openPiSettings}
+                      onRequestPiSettings={requestCompactionPiSettings}
                       onRetry={retryConversationPrompt}
                       onRetractSteering={handleRetractSteering}
                       pendingSteering={pendingSteering}
+                      piSettings={piSettings}
+                      piSettingsError={piSettingsError}
+                      piSettingsLoading={piSettingsLoading}
                       repositoryRoot={workspaceGit[workspacePath]?.root}
                       requestDurations={observedRequestDurations}
                       scrollToBottomRequest={scrollToBottomRequest}

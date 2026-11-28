@@ -19,11 +19,11 @@ import type {
 import { canAutoFocusComposer } from './composer-focus.ts'
 import { maxComposerImages, prepareComposerImage, type ComposerImage } from './composer-images.ts'
 import {
+  compactCommandInstructions,
   composerDraftKey,
   ensureLocalCommands,
   formatSessionStats,
   isCommandDraft,
-  isCompactCommandDraft,
   isNameCommandDraft,
   isObject,
   nameCommandArgument,
@@ -402,8 +402,12 @@ export const Composer = memo(function Composer({
     setDraftMessage('', false)
     setImages([])
     try {
-      if (isCompactCommandDraft(nextMessage)) {
-        await onCommand({ type: 'compact' })
+      const compactInstructions = compactCommandInstructions(nextMessage)
+      if (compactInstructions !== null) {
+        await onCommand({
+          type: 'compact',
+          ...(compactInstructions ? { customInstructions: compactInstructions } : {}),
+        })
         return
       }
       // /name renames the live session through Pi's native RPC; a draft without an

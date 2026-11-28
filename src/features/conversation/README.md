@@ -23,14 +23,17 @@ Presentation follows the same ownership boundaries:
 - `Conversation.tsx` assembles the thread and owns scrolling and navigation;
 - `MessageCard.tsx` renders protocol messages, optional reasoning, and turn usage (including the model and reasoning effort behind each response);
 - `ActivityIndicator.tsx` renders the current Pi activity;
+- `CompactionCard.tsx` and `compaction.ts` own durable compaction cards plus the live start/retry/end lifecycle;
 - `Markdown.tsx` owns Markdown and front matter rendering;
 - `ToolCallCard.tsx` owns tool state, actions, and expansion;
 - `ToolCallOutput.tsx` renders file previews and expanded output;
 - `ToolCallEditDiff.tsx` renders edit diffs.
 
-Styles are split by the same surfaces: `conversation.css` for the viewport and empty/loading states, `messages.css`, `tool-call.css`, `conversation-actions.css`, `activity.css`, and `conversation-motion.css`. Composer slash-command styles remain in `composer.css`.
+Styles are split by the same surfaces: `conversation.css` for the viewport and empty/loading states, `messages.css`, `tool-call.css`, `compaction.css`, `conversation-actions.css`, `activity.css`, and `conversation-motion.css`. Composer slash-command styles remain in `composer.css`.
 
 Tool call display is simplified (messages only), semi-detailed (tool headers only; expanded calls show their full output with the existing scroll limits), or detailed (calls with their previews). Reasoning display is independent: expanded, live-only, collapsed, or hidden. Hidden reasoning does not render even its disclosure and suppresses reasoning-only message shells. Live-only is the default and expands only the current streamed response; completed reasoning stays behind a native disclosure. Manual expansion wins within the selected policy, and closed Markdown is not mounted until requested, keeping history rendering cheap. Turn metadata is independently shown for all assistant model calls, shown only for user-facing response messages, or hidden. Hidden mode skips turn-usage calculation as well as rendering the footer and separator. Modes that omit reasoning-only turn footers coalesce consecutive visible reasoning-only calls into one compact disclosure while keeping completed and live streams separate; adjacent reasoning parts inside one message coalesce under those modes. Response-only mode omits tool/reasoning-only calls and renumbers the visible response markers.
+
+Compaction is a first-class conversation operation, not a tool call. `server/session-snapshot.ts` preserves the durable entry's timestamp, retained-entry id, token count, usage, and details alongside its summary; `CompactionCard` keeps the summary Markdown unmounted until the native disclosure opens. While Pi is compacting, `useConversationRuntime` folds public start/retry/end events into one transient card with trigger, stage, elapsed time, focused instructions, result, and error/abort state. The backend retains the last completed lifecycle with receipt times until a later compaction replaces it, so reconnects restore elapsed time instead of inventing a new start. No percentage is invented because Pi reports no intermediate percentage. The expanded card resolves current global/project compaction settings on demand; historical cards explicitly label those values as current rather than per-run; Pi does not persist the event-only estimated-after token count, which the historical card reports as unavailable. `/compact` with trailing text forwards that text as `customInstructions`.
 
 ## Tool call presentations
 

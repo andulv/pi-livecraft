@@ -354,7 +354,7 @@ export interface SessionSnapshot {
   commands: JsonObject[]
   promptTemplates: PromptTemplate[]
   stats: SessionStats | null
-  liveEvents: Array<{ data: JsonObject; sequence: number }>
+  liveEvents: Array<{ data: JsonObject; sequence: number; observedAt?: number }>
   /** Names the returned history for incremental fetches: `<count>:<last entryId>`. */
   cursor?: string
 }

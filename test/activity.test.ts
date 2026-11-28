@@ -83,8 +83,16 @@ test('reports compaction until Pi continues or settles', () => {
 
   assert.deepEqual(compacting, { kind: 'compacting' })
   assert.equal(activityText(compacting, 'pi'), 'Pi is compacting the session…')
-  assert.deepEqual(
+  assert.equal(
     activityForPiEvent(compacting, { type: 'compaction_end', reason: 'threshold' }),
+    null,
+  )
+  assert.deepEqual(
+    activityForPiEvent(compacting, {
+      type: 'compaction_end',
+      reason: 'overflow',
+      willRetry: true,
+    }),
     { kind: 'working' },
   )
 })

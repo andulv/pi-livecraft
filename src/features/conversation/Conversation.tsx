@@ -10,8 +10,15 @@ import {
   type KeyboardEvent,
   type WheelEvent,
 } from 'react'
+import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import type { Activity } from './activity.ts'
+import {
+  compactionMessageMatchesOperation,
+  isCompactionActive,
+  type CompactionOperation,
+} from './compaction.ts'
+import { CompactionCard } from './CompactionCard.tsx'
 import { turnUsageByMessage, type MessageUsage } from './message-usage.ts'
 import {
   assistantTurnParts,
@@ -67,6 +74,14 @@ export const Conversation = memo(function Conversation(
   {
     activity,
     agentName,
+    compaction,
+    compactionModel,
+    autoCompactionEnabled,
+    piSettings,
+    piSettingsError,
+    piSettingsLoading,
+    onOpenPiSettings,
+    onRequestPiSettings,
     messages,
     liveMessages,
     conversationView,
@@ -89,6 +104,14 @@ export const Conversation = memo(function Conversation(
   }: {
     activity: Activity | null
     agentName?: string
+    compaction?: CompactionOperation | null
+    compactionModel?: JsonObject
+    autoCompactionEnabled?: boolean
+    piSettings?: PiSettingsSnapshot | null
+    piSettingsError?: string | null
+    piSettingsLoading?: boolean
+    onOpenPiSettings?: () => void
+    onRequestPiSettings?: () => void
     messages: JsonObject[]
     liveMessages: LiveMessage[]
     conversationView: 'simple' | 'semi-detailed' | 'detailed'
@@ -114,6 +137,21 @@ export const Conversation = memo(function Conversation(
   const showToolCalls = conversationView !== 'simple'
   const semiDetailed = conversationView === 'semi-detailed'
   const allMessages = messages
+  const persistedCompaction = useMemo(() => {
+    if (!compaction) return false
+    if (allMessages.some((message) => compactionMessageMatchesOperation(message, compaction)))
+      return true
+    return compaction.status === 'unknown' && compaction.startedAt === undefined
+      && allMessages.some((message) =>
+        message.role === 'custom' && message.customType === 'compaction'
+      )
+  }, [allMessages, compaction])
+  const transientCompaction = compaction && !persistedCompaction ? compaction : null
+  const operationForMessage = useCallback(
+    (message: JsonObject) =>
+      compactionMessageMatchesOperation(message, compaction ?? null) ? compaction : undefined,
+    [compaction],
+  )
   const messageEntries = useMemo(() => conversationMessageEntries(allMessages, liveMessages), [
     allMessages,
     liveMessages,
@@ -547,10 +585,18 @@ export const Conversation = memo(function Conversation(
                   />
                 ))}
                 <MessageCard
+                  autoCompactionEnabled={autoCompactionEnabled}
+                  compactionModel={compactionModel}
+                  compactionOperation={operationForMessage(message)}
                   message={message}
                   onError={onError}
                   onFork={onFork}
                   onDelete={onDelete}
+                  onOpenPiSettings={onOpenPiSettings}
+                  onRequestPiSettings={onRequestPiSettings}
+                  piSettings={piSettings}
+                  piSettingsError={piSettingsError}
+                  piSettingsLoading={piSettingsLoading}
                   live={live}
                   mergeReasoning
                   reasoningView={reasoningView}
@@ -582,11 +628,19 @@ export const Conversation = memo(function Conversation(
               >
                 {messageVisible && (
                   <MessageCard
+                    autoCompactionEnabled={autoCompactionEnabled}
+                    compactionModel={compactionModel}
+                    compactionOperation={operationForMessage(message)}
                     message={message}
                     onError={onError}
                     onFork={onFork}
                     onDelete={onDelete}
+                    onOpenPiSettings={onOpenPiSettings}
+                    onRequestPiSettings={onRequestPiSettings}
                     onRetry={retryByMessage.get(message)}
+                    piSettings={piSettings}
+                    piSettingsError={piSettingsError}
+                    piSettingsLoading={piSettingsLoading}
                     mergeReasoning={turnView !== 'show'}
                     reasoningView={reasoningView}
                   />
@@ -659,12 +713,20 @@ export const Conversation = memo(function Conversation(
                   return messageVisible
                     ? (
                       <MessageCard
+                        autoCompactionEnabled={autoCompactionEnabled}
+                        compactionModel={compactionModel}
+                        compactionOperation={operationForMessage(part.message)}
                         key='message'
                         message={part.message}
                         onError={onError}
                         onFork={onFork}
                         onDelete={onDelete}
+                        onOpenPiSettings={onOpenPiSettings}
+                        onRequestPiSettings={onRequestPiSettings}
                         onRetry={retryByMessage.get(part.message)}
+                        piSettings={piSettings}
+                        piSettingsError={piSettingsError}
+                        piSettingsLoading={piSettingsLoading}
                         live
                         mergeReasoning={turnView !== 'show'}
                         reasoningView={reasoningView}
@@ -755,6 +817,7 @@ export const Conversation = memo(function Conversation(
         ))}
         {visibleMessages.length === 0 && visibleLiveMessages.length === 0 && pendingSteering
               .length === 0
+          && !transientCompaction
           && (
             <div className='empty-conversation'>
               <span aria-hidden='true' className='brand-mark large'>π</span>
@@ -762,7 +825,23 @@ export const Conversation = memo(function Conversation(
               <p>Send a message or use a command from your Pi installation.</p>
             </div>
           )}
-        {activity && (
+        {transientCompaction && (
+          <div className='conversation-entry'>
+            <CompactionCard
+              autoCompactionEnabled={autoCompactionEnabled}
+              live
+              model={compactionModel}
+              onError={onError}
+              onOpenPiSettings={onOpenPiSettings}
+              onRequestPiSettings={onRequestPiSettings}
+              operation={transientCompaction}
+              piSettings={piSettings}
+              piSettingsError={piSettingsError}
+              piSettingsLoading={piSettingsLoading}
+            />
+          </div>
+        )}
+        {activity && !(compaction && isCompactionActive(compaction)) && (
           <div className='conversation-activity'>
             <ActivityIndicator activity={activity} agentName={agentName} />
           </div>

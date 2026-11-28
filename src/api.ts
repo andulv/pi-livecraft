@@ -758,9 +758,12 @@ export async function updateExtensionSetting(
 }
 
 /** Reads Pi's global and project settings files with the curated field registry. */
-export async function getPiSettings(cwd?: string): Promise<PiSettingsSnapshot> {
+export async function getPiSettings(
+  cwd?: string,
+  cause: RequestCause = 'pi-settings:manual',
+): Promise<PiSettingsSnapshot> {
   const query = cwd ? `?cwd=${encodeURIComponent(cwd)}` : ''
-  return request<PiSettingsSnapshot>(`/api/pi-settings${query}`)
+  return request<PiSettingsSnapshot>(`/api/pi-settings${query}`, { headers: causeHeaders(cause) })
 }
 
 /** Stores or clears one curated Pi setting; `null` restores Pi's default. */

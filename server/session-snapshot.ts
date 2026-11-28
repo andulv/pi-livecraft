@@ -12,19 +12,43 @@ import {
 export interface SequencedPiEvent {
   data: JsonObject
   sequence: number
+  /** Server receipt time, present for compaction lifecycle replay. */
+  observedAt?: number
 }
 
-/** Keeps only the current turn events needed to rebuild transient conversation state. */
+/** Keeps current-turn events plus the last completed compaction needed to rebuild transient state. */
 export class LiveSessionEvents {
   readonly #events = new Map<string, SequencedPiEvent>()
   #assistantMessage: JsonObject | null = null
+  #compactionActive = false
 
   receive(data: JsonObject, sequence: number): void {
     const type = data.type
+    const observedAt = Date.now()
     if (type === 'agent_settled') {
+      const completedCompaction = this.#events.has('compaction:end')
+        ? [...this.#events].filter(([key]) => key.startsWith('compaction:'))
+        : []
       this.#events.clear()
+      for (const [key, value] of completedCompaction) this.#events.set(key, value)
       this.#assistantMessage = null
+      this.#compactionActive = false
       return
+    }
+    if (type === 'compaction_start') {
+      this.#deletePrefix('compaction:')
+      this.#compactionActive = true
+      this.#events.set('compaction:start', { data, sequence, observedAt })
+    }
+    if (
+      (type === 'summarization_retry_scheduled'
+        || type === 'summarization_retry_attempt_start'
+        || type === 'summarization_retry_finished')
+      && (data.source === 'compaction' || this.#compactionActive)
+    ) this.#events.set('compaction:retry', { data, sequence, observedAt })
+    if (type === 'compaction_end') {
+      this.#compactionActive = false
+      this.#events.set('compaction:end', { data, sequence, observedAt })
     }
     if (type === 'agent_start') this.#events.set('agent', { data, sequence })
     if (type === 'queue_update') this.#events.set('queue', { data, sequence })
@@ -298,13 +322,29 @@ function messageFromEntry(
       : undefined
     return [forkEntryId ? { ...entry.message, forkEntryId } : entry.message]
   }
-  if (entry.type === 'compaction' && typeof entry.summary === 'string')
+  if (entry.type === 'compaction' && typeof entry.summary === 'string') {
+    const compaction: JsonObject = {}
+    if (typeof entry.firstKeptEntryId === 'string')
+      compaction.firstKeptEntryId = entry.firstKeptEntryId
+    if (typeof entry.tokensBefore === 'number' && Number.isFinite(entry.tokensBefore))
+      compaction.tokensBefore = entry.tokensBefore
+    if (isObject(entry.usage)) compaction.usage = entry.usage
+    if (entry.details !== undefined) compaction.details = entry.details
+    if (entry.fromHook === true) compaction.fromHook = true
+    const timestamp = typeof entry.timestamp === 'number'
+      ? entry.timestamp
+      : typeof entry.timestamp === 'string'
+      ? Date.parse(entry.timestamp)
+      : undefined
     return [{
       role: 'custom',
       customType: 'compaction',
       content: entry.summary,
       display: true,
+      ...(Object.keys(compaction).length > 0 ? { compaction } : {}),
+      ...(timestamp !== undefined && Number.isFinite(timestamp) ? { timestamp } : {}),
     }]
+  }
   if (entry.type !== 'custom_message' || typeof entry.customType !== 'string') return []
   return [{
     role: 'custom',

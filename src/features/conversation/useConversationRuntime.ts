@@ -8,6 +8,14 @@ import {
 import { isObject } from '../../../shared/is-object.ts'
 import type { JsonObject, SessionSnapshot, SessionSnapshotResponse } from '../../../shared/types.ts'
 import { activityAfterSnapshot, activityForPiEvent, type Activity } from './activity.ts'
+import {
+  applyCompactionEvent,
+  failedManualCompaction,
+  finishManualCompaction,
+  manualCompactionOperation,
+  reconcileCompactionState,
+  type CompactionOperation,
+} from './compaction.ts'
 import { advanceEventSequence } from './event-sequence.ts'
 import { addMessageUsage, messageUsage } from './message-usage.ts'
 import { mergeSnapshotResponse } from './snapshot-merge.ts'
@@ -59,7 +67,12 @@ interface SnapshotRefreshRequest {
 export function useConversationRuntime(
   selectedId: string,
   onError: (cause: unknown) => void,
-  replayEvent: (sessionId: string, event: JsonObject, sequence?: number) => void,
+  replayEvent: (
+    sessionId: string,
+    event: JsonObject,
+    sequence?: number,
+    observedAt?: number,
+  ) => void,
   onSnapshotState: (sessionId: string, state: SessionSnapshot['state']) => void,
 ) {
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(emptySnapshot)
@@ -67,6 +80,7 @@ export function useConversationRuntime(
   const [liveMessages, setLiveMessages] = useState<LiveMessage[]>([])
   const [pendingSteering, setPendingSteering] = useState<string[]>([])
   const [activity, setActivity] = useState<Activity | null>(null)
+  const [compaction, setCompaction] = useState<CompactionOperation | null>(null)
   const [toolExecutions, setToolExecutions] = useState<ToolExecution[]>([])
   const [observedToolDurations, setObservedToolDurations] = useState<ReadonlyMap<string, number>>(
     new Map(),
@@ -172,6 +186,7 @@ export function useConversationRuntime(
       snapshotCursorRef.current = ''
       setSnapshot(emptySnapshot)
       setSnapshotSessionId('')
+      setCompaction(null)
       return Promise.resolve(undefined)
     }
     const current = snapshotRefreshRef.current
@@ -225,7 +240,7 @@ export function useConversationRuntime(
             setActivity(null)
             appliedPiEventSequenceRef.current = 0
             for (const liveEvent of response.liveEvents) {
-              replayEvent(sessionId, liveEvent.data, liveEvent.sequence)
+              replayEvent(sessionId, liveEvent.data, liveEvent.sequence, liveEvent.observedAt)
             }
           } else if (appliedPiEventSequenceRef.current === sequenceAtStart) {
             // A settled turn clears the backend's live-event buffer. Reconcile transient
@@ -233,6 +248,9 @@ export function useConversationRuntime(
             onSnapshotStateRef.current(sessionId, response.state)
             if (response.state?.isStreaming === false && response.state.isCompacting !== true)
               clearLiveUpdates()
+            setCompaction((current) =>
+              reconcileCompactionState(current, response.state?.isCompacting)
+            )
             setActivity((current) =>
               activityAfterSnapshot(current, response.state, response.liveEvents)
             )
@@ -342,7 +360,12 @@ export function useConversationRuntime(
 
   /** Applies a selected-session Pi event once, preserving stream sequence and replay order. */
   const handlePiEvent = useCallback(
-    (sessionId: string, event: JsonObject, sequence?: number): void => {
+    (
+      sessionId: string,
+      event: JsonObject,
+      sequence?: number,
+      observedAt?: number,
+    ): void => {
       if (sessionId !== selectedIdRef.current) return
       const nextSequence = advanceEventSequence(appliedPiEventSequenceRef.current, sequence)
       if (nextSequence === null) return
@@ -352,6 +375,7 @@ export function useConversationRuntime(
         hiddenPiEventsRef.current += 1
         if (event.type === 'agent_settled') hiddenSettlesRef.current += 1
       }
+      setCompaction((current) => applyCompactionEvent(current, event, observedAt ?? Date.now()))
       if (event.type === 'queue_update' && Array.isArray(event.steering)) {
         const steering = event.steering.filter((message): message is string =>
           typeof message === 'string'
@@ -490,6 +514,7 @@ export function useConversationRuntime(
     setPendingSteering([])
     queueUpdateVersionRef.current += 1
     setActivity(null)
+    setCompaction(null)
     setObservedToolDurations(new Map())
     setObservedRequestDurations(new Map())
     toolStartedAtRef.current.clear()
@@ -528,6 +553,21 @@ export function useConversationRuntime(
   }, [])
 
   const clearActivity = useCallback((): void => setActivity(null), [])
+  const beginManualCompaction = useCallback((customInstructions?: string): void => {
+    setCompaction(manualCompactionOperation(customInstructions))
+  }, [])
+  const completeManualCompaction = useCallback((
+    response: JsonObject,
+    customInstructions?: string,
+  ): void => {
+    setCompaction((current) => finishManualCompaction(current, response, customInstructions))
+  }, [])
+  const failManualCompaction = useCallback((
+    cause: unknown,
+    customInstructions?: string,
+  ): void => {
+    setCompaction((current) => failedManualCompaction(current, cause, customInstructions))
+  }, [])
   const resetEventSequence = useCallback((): void => {
     appliedPiEventSequenceRef.current = 0
   }, [])
@@ -536,7 +576,11 @@ export function useConversationRuntime(
     activity,
     addOptimisticUserMessage,
     addPendingSteering,
+    beginManualCompaction,
     clearActivity,
+    compaction,
+    completeManualCompaction,
+    failManualCompaction,
     flushLiveUpdates,
     handlePiEvent,
     liveMessages,

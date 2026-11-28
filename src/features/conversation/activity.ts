@@ -32,10 +32,8 @@ export interface Activity {
 
 /** Converts Pi events into a stable activity state for the conversation indicator. */
 export function activityForPiEvent(current: Activity | null, event: JsonObject): Activity | null {
-  if (
-    event.type === 'agent_start' || event.type === 'message_start'
-    || event.type === 'compaction_end'
-  ) return { kind: 'working' }
+  if (event.type === 'agent_start' || event.type === 'message_start') return { kind: 'working' }
+  if (event.type === 'compaction_end') return event.willRetry === true ? { kind: 'working' } : null
   if (event.type === 'compaction_start') return { kind: 'compacting' }
   if (event.type === 'agent_settled') return null
   if (event.type === 'auto_retry_start') {

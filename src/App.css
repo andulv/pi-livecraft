@@ -10,6 +10,7 @@
 @import "./features/conversation/conversation.css";
 @import "./features/conversation/messages.css";
 @import "./features/conversation/tool-call.css";
+@import "./features/conversation/compaction.css";
 @import "./features/conversation/conversation-actions.css";
 @import "./features/conversation/activity.css";
 @import "./features/conversation/conversation-motion.css";

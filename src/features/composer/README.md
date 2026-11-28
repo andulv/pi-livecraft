@@ -68,7 +68,9 @@ The compact more-actions menu combines draft improvement with prompt-template pr
 insertion, and saving.
 
 `ThinkingSelect` lists `snapshot.thinkingLevels`, which the backend fills from Pi's
-`get_available_thinking_levels` for the current model. `VerbositySelect` and `SummarySelect`
+`get_available_thinking_levels` for the current model. The local `/compact` command accepts optional
+text and sends it to Pi as `customInstructions`; the selected conversation renders the operation's
+progress and result as a dedicated compaction card. `VerbositySelect` and `SummarySelect`
 render only while `snapshot.responseControls.supported` is true; the backend derives that report
 from the current model, the extension's registered command, and the newest response-controls
 session entry, so no model list is duplicated in the frontend.

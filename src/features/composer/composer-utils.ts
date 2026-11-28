@@ -91,9 +91,16 @@ export function isCommandDraft(text: string, commands: JsonObject[]): boolean {
     && commands.some((command) => String(command.name).toLowerCase() === name)
 }
 
-/** Returns true when the trimmed draft is exactly the /compact slash command with no arguments. */
+/** Returns trimmed manual compaction instructions, or null when the draft is not /compact. */
+export function compactCommandInstructions(text: string): string | null {
+  const match = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text.trim())
+  if (!match) return null
+  return match[1]?.trim() ?? ''
+}
+
+/** Returns true when the draft is /compact without custom instructions. */
 export function isCompactCommandDraft(text: string): boolean {
-  return text.trim() === '/compact'
+  return compactCommandInstructions(text) === ''
 }
 
 /** Returns true when the draft invokes the local /name command, with or without an argument. */
@@ -110,7 +117,8 @@ export function nameCommandArgument(text: string): string {
 export function ensureLocalCommands(commands: JsonObject[]): JsonObject[] {
   const names = new Set(commands.map((command) => String(command.name).toLowerCase()))
   const local: JsonObject[] = []
-  if (!names.has('compact')) local.push({ name: 'compact' })
+  if (!names.has('compact'))
+    local.push({ name: 'compact', description: 'Compact session context' })
   if (!names.has('name')) local.push({ name: 'name', description: 'Rename this session' })
   return local.length === 0 ? commands : [...local, ...commands]
 }
