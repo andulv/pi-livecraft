@@ -437,6 +437,16 @@
 }
 .extension-settings-group {
   margin-bottom: 18px;
+  outline: 0;
+  scroll-margin: 16px;
+}
+.extension-settings-group.focused {
+  margin-right: -10px;
+  margin-left: -10px;
+  border-radius: 9px;
+  padding: 10px;
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .extension-settings-group > p {
   margin: 0 0 4px;

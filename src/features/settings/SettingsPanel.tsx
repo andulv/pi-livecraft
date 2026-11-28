@@ -66,6 +66,8 @@ interface SettingsPanelProps {
   extensionSettingsError: string | null
   piSettings: PiSettingsSnapshot | null
   piSettingsError: string | null
+  initialTab?: SettingsTabId
+  initialExtensionGroup?: string
   onChange: (id: CommandId, shortcut: string) => void
   onTerminalCommandChange: (value: string) => void
   onExtensionSettingChange: (
@@ -326,6 +328,8 @@ export function SettingsPanel({
   activeThemeId,
   extensionSettings,
   extensionSettingsError,
+  initialExtensionGroup,
+  initialTab,
   piSettings,
   piSettingsError,
   onChange,
@@ -344,7 +348,7 @@ export function SettingsPanel({
   onReset,
   onClose,
 }: SettingsPanelProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('themes')
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? 'themes')
   const [capturing, setCapturing] = useState<CommandId | null>(null)
   const [themeName, setThemeName] = useState('')
   const conflicts = shortcutConflicts(shortcuts)
@@ -448,6 +452,7 @@ export function SettingsPanel({
             >
               <ExtensionSettings
                 error={extensionSettingsError}
+                focusGroup={initialExtensionGroup}
                 onChange={onExtensionSettingChange}
                 onRetry={onExtensionSettingsReload}
                 snapshot={extensionSettings}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
+import type { ExtensionSettingsSnapshot } from '../../../shared/extension-settings.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import type {
   JsonObject,
@@ -20,6 +21,8 @@ export function SessionEnvironmentWidget(
   {
     commands,
     environment,
+    extensionSettings,
+    onOpenSettings,
     onRefresh,
     shubAgentName,
     stats,
@@ -27,6 +30,8 @@ export function SessionEnvironmentWidget(
   }: {
     commands: readonly JsonObject[]
     environment: SessionEnvironmentSnapshot | null
+    extensionSettings: ExtensionSettingsSnapshot | null
+    onOpenSettings: (extensionGroup: string) => void
     onRefresh: () => Promise<void>
     shubAgentName?: string
     stats: SessionStats | null
@@ -136,7 +141,12 @@ export function SessionEnvironmentWidget(
           )}
         </section>
 
-        <ResourceInventory commands={commands} environment={environment} />
+        <ResourceInventory
+          commands={commands}
+          environment={environment}
+          extensionSettings={extensionSettings}
+          onOpenSettings={onOpenSettings}
+        />
 
         {systemPrompt && (
           <section className='environment-section'>

@@ -737,8 +737,12 @@ export async function getEnvironment(
 }
 
 /** Reports settings published by the installed Pi extensions and their stored values. */
-export async function getExtensionSettings(): Promise<ExtensionSettingsSnapshot> {
-  return request<ExtensionSettingsSnapshot>('/api/extension-settings')
+export async function getExtensionSettings(
+  cause: RequestCause,
+): Promise<ExtensionSettingsSnapshot> {
+  return request<ExtensionSettingsSnapshot>('/api/extension-settings', {
+    headers: causeHeaders(cause),
+  })
 }
 
 /** Stores or clears one published extension setting; `null` restores the extension default. */

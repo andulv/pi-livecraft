@@ -25,7 +25,11 @@ export class ExtensionSettingsError extends Error {}
 const DOCUMENT_NAME = 'extension-settings.json'
 
 interface SettingsDocument {
-  definitions: Record<string, { description?: string; settings: ExtensionSettingDefinition[] }>
+  definitions: Record<string, {
+    description?: string
+    sourcePath?: string
+    settings: ExtensionSettingDefinition[]
+  }>
   values: Record<string, Record<string, ExtensionSettingValue>>
 }
 
@@ -81,7 +85,12 @@ function snapshot(document: SettingsDocument): ExtensionSettingsSnapshot {
             env,
           })
       }
-      return { name, description: entry.description, settings: entry.settings }
+      return {
+        name,
+        description: entry.description,
+        ...(entry.sourcePath ? { sourcePath: entry.sourcePath } : {}),
+        settings: entry.settings,
+      }
     })
   return { path: documentPath(), groups, values: document.values, overrides }
 }
@@ -168,6 +177,9 @@ async function readDocument(): Promise<SettingsDocument> {
       if (settings.length === 0) continue
       document.definitions[name] = {
         description: typeof entry.description === 'string' ? entry.description : undefined,
+        ...(typeof entry.sourcePath === 'string' && entry.sourcePath
+          ? { sourcePath: entry.sourcePath.slice(0, 1000) }
+          : {}),
         settings,
       }
     }

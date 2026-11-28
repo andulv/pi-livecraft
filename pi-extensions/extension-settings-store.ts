@@ -26,7 +26,11 @@ import type {
 const DOCUMENT_NAME = 'extension-settings.json'
 
 interface SettingsDocument {
-  definitions: Record<string, { description?: string; settings: ExtensionSettingDefinition[] }>
+  definitions: Record<string, {
+    description?: string
+    sourcePath?: string
+    settings: ExtensionSettingDefinition[]
+  }>
   values: Record<string, Record<string, ExtensionSettingValue>>
 }
 
@@ -45,7 +49,11 @@ function documentPath(): string {
  */
 export async function publishExtensionSettings(group: ExtensionSettingGroup): Promise<void> {
   const document = await readDocument()
-  const published = { description: group.description, settings: group.settings }
+  const published = {
+    description: group.description,
+    ...(group.sourcePath ? { sourcePath: group.sourcePath } : {}),
+    settings: group.settings,
+  }
   const existing = document.definitions[group.name]
   if (existing && JSON.stringify(existing) === JSON.stringify(published)) return
   document.definitions[group.name] = published
@@ -126,6 +134,9 @@ async function readDocument(): Promise<SettingsDocument> {
       if (!isObject(entry) || !Array.isArray(entry.settings)) continue
       document.definitions[name] = {
         description: typeof entry.description === 'string' ? entry.description : undefined,
+        ...(typeof entry.sourcePath === 'string' && entry.sourcePath
+          ? { sourcePath: entry.sourcePath }
+          : {}),
         settings: entry.settings as ExtensionSettingDefinition[],
       }
     }

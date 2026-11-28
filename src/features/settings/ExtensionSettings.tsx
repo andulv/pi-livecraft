@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   ExtensionSettingDefinition,
   ExtensionSettingsSnapshot,
@@ -8,6 +8,7 @@ import type {
 interface ExtensionSettingsProps {
   snapshot: ExtensionSettingsSnapshot | null
   error: string | null
+  focusGroup?: string
   onChange: (extension: string, id: string, value: ExtensionSettingValue | null) => void
   onRetry: () => void
 }
@@ -18,8 +19,23 @@ interface ExtensionSettingsProps {
  * in Pi's own configuration and are shared with the `pi` command line.
  */
 export function ExtensionSettings(
-  { snapshot, error, onChange, onRetry }: ExtensionSettingsProps,
+  { snapshot, error, focusGroup, onChange, onRetry }: ExtensionSettingsProps,
 ) {
+  const focusedGroup = useRef<string | null>(null)
+  useEffect(() => {
+    if (!snapshot || !focusGroup || focusedGroup.current === focusGroup) return
+    const group = snapshot.groups.find((candidate) => candidate.name === focusGroup)
+    if (!group) return
+    const frame = window.requestAnimationFrame(() => {
+      const element = document.getElementById(extensionSettingsGroupId(group.name))
+      if (!element) return
+      element.scrollIntoView({ block: 'center' })
+      element.focus({ preventScroll: true })
+      focusedGroup.current = focusGroup
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [focusGroup, snapshot])
+
   if (error) {
     return (
       <section className='extension-settings'>
@@ -59,7 +75,12 @@ export function ExtensionSettings(
         const primary = group.settings.filter((definition) => !definition.advanced)
         const advanced = group.settings.filter((definition) => definition.advanced)
         return (
-          <div className='extension-settings-group' key={group.name}>
+          <div
+            className={`extension-settings-group${group.name === focusGroup ? ' focused' : ''}`}
+            id={extensionSettingsGroupId(group.name)}
+            key={group.name}
+            tabIndex={-1}
+          >
             <h3>{group.name}</h3>
             {group.description && <p>{group.description}</p>}
             {primary.map((definition) => (
@@ -91,6 +112,10 @@ export function ExtensionSettings(
       <small className='extension-settings-path'>{snapshot.path}</small>
     </section>
   )
+}
+
+function extensionSettingsGroupId(name: string): string {
+  return `extension-settings-group-${encodeURIComponent(name)}`
 }
 
 /** Formats a default for the label column, matching how the control words booleans. */

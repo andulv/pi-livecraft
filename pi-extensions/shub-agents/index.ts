@@ -29,7 +29,8 @@ import {
   type ShubProgress,
 } from './runner.ts'
 
-const extensionDirectory = dirname(fileURLToPath(import.meta.url))
+const extensionPath = fileURLToPath(import.meta.url)
+const extensionDirectory = dirname(extensionPath)
 const SESSION_MARKER_EXTENSION = resolve(extensionDirectory, 'session-marker.ts')
 const BUDGET_GUARD_EXTENSION = resolve(extensionDirectory, 'budget-guard.ts')
 const DEFAULT_PI_BIN = 'pi'
@@ -37,6 +38,7 @@ const SESSION_HEAD_BYTES = 8192
 
 export const SHUB_SETTINGS: ExtensionSettingGroup = {
   name: 'shub-agents',
+  sourcePath: extensionPath,
   description: 'Runtime path used by bounded delegated agents.',
   settings: [
     {

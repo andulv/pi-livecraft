@@ -388,6 +388,11 @@ function LivecraftProjectApp(
   const activeTheme = useMemo(() => resolveActiveTheme(themePreferences), [themePreferences])
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsExtensionGroup, setSettingsExtensionGroup] = useState<string | null>(null)
+  const openSettings = useCallback((extensionGroup?: string) => {
+    setSettingsExtensionGroup(extensionGroup ?? null)
+    setSettingsOpen(true)
+  }, [])
 
   // Transient UI requests and measurements
   type LoadingPhase = 'hidden' | 'entering' | 'visible' | 'exiting'
@@ -1015,16 +1020,24 @@ function LivecraftProjectApp(
     )
   }, [selectedId])
 
-  // Pi extension settings: published by the extensions themselves, read when the modal opens.
-  const loadExtensionSettings = useCallback(() => {
+  // Pi extension settings: published by extensions, then read for inventory actions and the modal.
+  const loadExtensionSettings = useCallback((cause: RequestCause) => {
     setExtensionSettingsError(null)
-    void getExtensionSettings()
+    void getExtensionSettings(cause)
       .then(setExtensionSettings)
       .catch((cause) => setExtensionSettingsError(messageOf(cause)))
   }, [])
 
   useEffect(() => {
-    if (settingsOpen) loadExtensionSettings()
+    loadExtensionSettings('extension-settings:mount')
+  }, [loadExtensionSettings])
+
+  useEffect(() => {
+    if (environment?.updatedAt) loadExtensionSettings('extension-settings:environment')
+  }, [environment?.updatedAt, loadExtensionSettings])
+
+  useEffect(() => {
+    if (settingsOpen) loadExtensionSettings('extension-settings:modal')
   }, [settingsOpen, loadExtensionSettings])
 
   const changeExtensionSetting = useCallback(
@@ -1556,7 +1569,7 @@ function LivecraftProjectApp(
       return
     }
     if (id === 'open-settings') {
-      setSettingsOpen(true)
+      openSettings()
       return
     }
     if (id === 'open-terminal') {
@@ -1640,6 +1653,7 @@ function LivecraftProjectApp(
     }
   }, [
     openRightWidget,
+    openSettings,
     recentSessions,
     recentWorkspacePaths,
     selectWorkspace,
@@ -2139,7 +2153,7 @@ function LivecraftProjectApp(
           setBrowserSelection(selection)
           viewerState.handleOpenBrowser()
         }}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
         onResize={updateRightSidebarWidth}
         sessionMessages={snapshot.messages}
         sessionMessagesAvailable={selectedSession !== undefined
@@ -2147,6 +2161,7 @@ function LivecraftProjectApp(
         sessionRequestDurations={observedRequestDurations}
         quotas={quotas}
         environment={environment}
+        extensionSettings={extensionSettings}
         shubAgentName={selectedShubAgentName}
         sessionCommands={snapshot.commands}
         sessionState={snapshot.state}
@@ -2203,10 +2218,12 @@ function LivecraftProjectApp(
           activeThemeId={activeTheme.id}
           extensionSettings={extensionSettings}
           extensionSettingsError={extensionSettingsError}
+          initialExtensionGroup={settingsExtensionGroup ?? undefined}
+          initialTab={settingsExtensionGroup ? 'extensions' : 'themes'}
           piSettings={piSettings}
           piSettingsError={piSettingsError}
           onExtensionSettingChange={changeExtensionSetting}
-          onExtensionSettingsReload={loadExtensionSettings}
+          onExtensionSettingsReload={() => loadExtensionSettings('extension-settings:manual')}
           onPiSettingChange={changePiSetting}
           onPiSettingsSaveDocument={savePiSettings}
           onPiSettingsReload={loadPiSettings}
@@ -2229,7 +2246,10 @@ function LivecraftProjectApp(
             setShortcuts(defaultShortcuts)
             window.localStorage.setItem('pi-livecraft.shortcuts', JSON.stringify(defaultShortcuts))
           }}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false)
+            setSettingsExtensionGroup(null)
+          }}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
+import type { ExtensionSettingsSnapshot } from '../../../shared/extension-settings.ts'
 import type {
   BrowserSessionInfo,
   JsonObject,
@@ -34,6 +35,7 @@ export function RightSidebar({
   analysisAvailable,
   currentQuotaProvider,
   environment,
+  extensionSettings,
   onConversationNavigate,
   browserSelection,
   browserSessionNames,
@@ -67,6 +69,7 @@ export function RightSidebar({
   analysisAvailable: boolean
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
+  extensionSettings: ExtensionSettingsSnapshot | null
   onConversationNavigate: (target: ConversationNavigationTarget) => void
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
@@ -77,7 +80,7 @@ export function RightSidebar({
   interactiveBrowserPage?: BrowserSelection
   onBrowserPageCreated: (selection: BrowserSelection) => void
   onOpenBrowser: (selection: BrowserSelection) => void
-  onOpenSettings: () => void
+  onOpenSettings: (extensionGroup?: string) => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
   sessionMessages: readonly JsonObject[]
@@ -238,6 +241,8 @@ export function RightSidebar({
               <SessionEnvironmentWidget
                 commands={sessionCommands}
                 environment={environment}
+                extensionSettings={extensionSettings}
+                onOpenSettings={onOpenSettings}
                 onRefresh={onEnvironmentRefresh}
                 shubAgentName={shubAgentName}
                 stats={sessionStats}
@@ -383,7 +388,7 @@ export function RightSidebar({
             <button
               aria-label='Open settings'
               className='rail-tab'
-              onClick={onOpenSettings}
+              onClick={() => onOpenSettings()}
               type='button'
             >
               <SettingsIcon />

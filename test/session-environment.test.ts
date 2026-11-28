@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EnvironmentCache } from '../server/features/session-environment/environment-cache.ts'
-import { buildResourceInventory } from '../src/features/session-environment/resource-inventory.ts'
+import {
+  buildResourceInventory,
+  findExtensionSettingGroup,
+} from '../src/features/session-environment/resource-inventory.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -372,6 +375,46 @@ test('merges one extension from resource, command, and tool provenance', () => {
   assert.equal(new Set(toolNames).size, toolNames.length)
   assert.equal(inventory.filter((item) => item.kind === 'skill').length, 1)
   assert.equal(inventory.some((item) => item.key.startsWith('toolset:')), false)
+})
+
+test('matches extension setting groups by source path or stable extension identity', () => {
+  const inventory = buildResourceInventory(null, [
+    {
+      name: 'livecraft-quotas',
+      source: 'extension',
+      sourceInfo: {
+        path: '/home/anders/source/agent/pi-livecraft/pi-extensions/quotas.ts',
+        source: 'cli',
+        scope: 'temporary',
+        origin: 'top-level',
+      },
+    },
+    {
+      name: 'subagent_repo_explore',
+      source: 'extension',
+      sourceInfo: {
+        path: '/home/anders/source/agent/pi-livecraft/pi-extensions/shub-agents/index.ts',
+        source: 'cli',
+        scope: 'temporary',
+        origin: 'top-level',
+      },
+    },
+  ])
+  const quotas = inventory.find((item) => item.name === 'quotas.ts')
+  const shub = inventory.find((item) => item.name === 'shub-agents/index.ts')
+  assert.ok(quotas)
+  assert.ok(shub)
+  const quotaGroup = {
+    name: 'livecraft-quotas',
+    settings: [{ id: 'enabled', label: 'Enabled', type: 'boolean' as const }],
+  }
+  const shubGroup = {
+    name: 'shub-agents',
+    sourcePath: '/home/anders/source/agent/pi-livecraft/pi-extensions/shub-agents/index.ts',
+    settings: [{ id: 'piExecutable', label: 'Pi executable', type: 'string' as const }],
+  }
+  assert.equal(findExtensionSettingGroup(quotas, [quotaGroup, shubGroup]), quotaGroup)
+  assert.equal(findExtensionSettingGroup(shub, [quotaGroup, shubGroup]), shubGroup)
 })
 
 test('snapshot reports session requirement and refresh state', () => {

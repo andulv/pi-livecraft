@@ -3,6 +3,7 @@ import { createDecipheriv, createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir, platform, userInfo } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isObject } from '../shared/is-object.ts'
 import { QUOTA_SETTINGS } from '../shared/quota-autostart.ts'
 import {
@@ -60,7 +61,10 @@ export default function registerQuotas(pi: ExtensionAPI): void {
   }
 
   pi.on('session_start', async (_event, ctx) => {
-    await publishExtensionSettings(QUOTA_SETTINGS)
+    await publishExtensionSettings({
+      ...QUOTA_SETTINGS,
+      sourcePath: fileURLToPath(import.meta.url),
+    })
     void refresh(ctx, true)
   })
   pi.registerCommand('livecraft-quotas', {

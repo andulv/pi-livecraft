@@ -20,6 +20,7 @@ const publishedDocument = {
   definitions: {
     'repo-explore-ff': {
       description: 'Bounded nested Pi run.',
+      sourcePath: '/opt/extensions/repo-explore/index.ts',
       settings: [
         { id: 'model', label: 'Exploration model', type: 'string', env: 'TEST_EXPLORE_MODEL' },
         {
@@ -81,6 +82,7 @@ test('reports published groups sorted by name with stored values', async () => {
       'repo-explore-ff',
     ])
     assert.equal(snapshot.groups[1].description, 'Bounded nested Pi run.')
+    assert.equal(snapshot.groups[1].sourcePath, '/opt/extensions/repo-explore/index.ts')
     assert.deepEqual(
       snapshot.groups[1].settings.map((setting) => setting.id),
       ['model', 'effort', 'timeoutMs'],
@@ -116,6 +118,10 @@ test('stores a coerced value and keeps unrelated settings intact', async () => {
       await readFile(join(agentDirectory, 'extension-settings.json'), 'utf8'),
     )
     assert.equal(stored.definitions['repo-explore-ff'].settings.length, 3)
+    assert.equal(
+      stored.definitions['repo-explore-ff'].sourcePath,
+      '/opt/extensions/repo-explore/index.ts',
+    )
     assert.equal(stored.values['repo-explore-ff'].timeoutMs, 90_000)
     assert.deepEqual(await readdir(agentDirectory), ['extension-settings.json'])
   })

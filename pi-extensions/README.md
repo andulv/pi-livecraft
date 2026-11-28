@@ -9,7 +9,7 @@ These extensions are loaded into every persistent Pi session started by Pi Livec
 - `browser-session.ts` refreshes the unique `PLAYWRIGHT_CLI_SESSION` default on every logical session start (including pooled-process reuse), removes stale CDP hints, defaults `PLAYWRIGHT_MCP_CONFIG` to `playwright-cli.config.json` (automation markers hidden so Google sign-in works), and ensures the workspace `.playwright` marker exists. Shub children load it too.
 - `session-environment.ts` registers the private `/livecraft-environment` command and publishes loaded tools, a runtime resource inventory with Pi/Livecraft/project/external/SDK ownership, context files, skills, and the assembled system prompt with owner-marked sections (char offsets into the text) through a versioned status payload. It uses Pi's public provenance metadata and explicit CLI extension paths; it does not scan Pi's internals.
 
-`server/pi-process.ts` owns the extension paths. These modules use Pi's public extension API and shared protocols only; they do not define Pi Livecraft HTTP routes.
+`server/pi-process.ts` owns the extension paths. These modules use Pi's public extension API and shared protocols only; they do not define Pi Livecraft HTTP routes. Extensions that publish settings should include their canonical source path with the setting group so the Session environment inventory can link the runtime row directly; name/path fallback keeps older publishers usable.
 
 For requests displayed in the browser, keep the versioned payload parser in `shared/` and the UI-specific recognition and response flow in [`src/features/dialogs/`](/src/features/dialogs/README.md).
 

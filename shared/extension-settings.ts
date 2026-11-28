@@ -33,6 +33,8 @@ export interface ExtensionSettingDefinition {
 export interface ExtensionSettingGroup {
   name: string
   description?: string
+  /** Canonical source path of the extension that owns this group, when published. */
+  sourcePath?: string
   settings: ExtensionSettingDefinition[]
 }
 

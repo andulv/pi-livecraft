@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react'
 import type {
+  ExtensionSettingGroup,
+  ExtensionSettingsSnapshot,
+} from '../../../shared/extension-settings.ts'
+import type {
   JsonObject,
   SessionEnvironmentResourceOwner,
   SessionEnvironmentSnapshot,
 } from '../../../shared/types.ts'
+import { Tooltip } from '../../components/Tooltip.tsx'
 import { formatTokens } from '../composer/composer-utils.ts'
 import {
   buildResourceInventory,
+  findExtensionSettingGroup,
   type ResourceInventoryItem,
   type ResourceInventoryKind,
 } from './resource-inventory.ts'
@@ -14,6 +20,8 @@ import {
 interface ResourceInventoryProps {
   commands: readonly JsonObject[]
   environment: SessionEnvironmentSnapshot | null
+  extensionSettings: ExtensionSettingsSnapshot | null
+  onOpenSettings: (extensionGroup: string) => void
 }
 
 const kindLabels: Record<ResourceInventoryKind, { singular: string; plural: string }> = {
@@ -38,7 +46,7 @@ const ownerLabels: Record<SessionEnvironmentResourceOwner, string> = {
  * skills, and prompts are alternate views rather than duplicates underneath it.
  */
 export function ResourceInventory(
-  { commands, environment }: ResourceInventoryProps,
+  { commands, environment, extensionSettings, onOpenSettings }: ResourceInventoryProps,
 ) {
   const [kind, setKind] = useState<ResourceInventoryKind>('extension')
   const [query, setQuery] = useState('')
@@ -135,8 +143,10 @@ export function ResourceInventory(
                 expanded={expandedResource === item.key}
                 item={item}
                 key={item.key}
+                onOpenSettings={onOpenSettings}
                 onToggle={() =>
                   setExpandedResource((current) => current === item.key ? null : item.key)}
+                settingsGroup={findExtensionSettingGroup(item, extensionSettings?.groups ?? [])}
               />
             ))}
           </div>
@@ -149,11 +159,13 @@ export function ResourceInventory(
 }
 
 function InventoryRow(
-  { activeTools, expanded, item, onToggle }: {
+  { activeTools, expanded, item, onOpenSettings, onToggle, settingsGroup }: {
     activeTools: ReadonlyMap<string, boolean>
     expanded: boolean
     item: ResourceInventoryItem
+    onOpenSettings: (extensionGroup: string) => void
     onToggle: () => void
+    settingsGroup?: ExtensionSettingGroup
   },
 ) {
   const commands = item.commands ?? []
@@ -163,25 +175,39 @@ function InventoryRow(
   const summary = resourceSummary(item)
   return (
     <div className='environment-resource-row'>
-      <button
-        aria-expanded={expanded}
-        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${displayName(item)}`}
-        className='environment-resource-row-toggle'
-        onClick={onToggle}
-        type='button'
-      >
-        <span className={`environment-resource-owner ${item.owner}`}>
-          {ownerLabels[item.owner]}
-        </span>
-        <span className='environment-resource-name' title={displayName(item)}>
-          {displayName(item)}
-        </span>
-        {summary && <span className='environment-resource-summary'>{summary}</span>}
-        <span className={status.className}>{status.label}</span>
-        <span aria-hidden='true' className='environment-resource-chevron'>
-          {expanded ? '⌄' : '›'}
-        </span>
-      </button>
+      <div className='environment-resource-row-main'>
+        <button
+          aria-expanded={expanded}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${displayName(item)}`}
+          className='environment-resource-row-toggle'
+          onClick={onToggle}
+          type='button'
+        >
+          <span className={`environment-resource-owner ${item.owner}`}>
+            {ownerLabels[item.owner]}
+          </span>
+          <span className='environment-resource-name' title={displayName(item)}>
+            {displayName(item)}
+          </span>
+          {summary && <span className='environment-resource-summary'>{summary}</span>}
+          <span className={status.className}>{status.label}</span>
+          <span aria-hidden='true' className='environment-resource-chevron'>
+            {expanded ? '⌄' : '›'}
+          </span>
+        </button>
+        {settingsGroup && (
+          <Tooltip label={`Open settings for ${settingsGroup.name}`}>
+            <button
+              aria-label={`Open settings for ${settingsGroup.name}`}
+              className='environment-resource-settings'
+              onClick={() => onOpenSettings(settingsGroup.name)}
+              type='button'
+            >
+              <SettingsIcon />
+            </button>
+          </Tooltip>
+        )}
+      </div>
       {expanded && (
         <div className='environment-resource-details'>
           {item.description && (
@@ -248,6 +274,25 @@ function InventoryRow(
         </div>
       )}
     </div>
+  )
+}
+
+function SettingsIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='14'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.6'
+      viewBox='0 0 24 24'
+      width='14'
+    >
+      <path d='M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z' />
+      <path d='m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.9 1.9 0 0 0-3.2 1.3v.2a2 2 0 1 1-4 0v-.2a1.9 1.9 0 0 0-3.2-1.3l.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.9 1.9 0 0 0 2.2 12a1.9 1.9 0 0 0 1.2-3.2l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.9 1.9 0 0 0 3.2-1.3v-.2a2 2 0 1 1 4 0v.2a1.9 1.9 0 0 0 3.2 1.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.9 1.9 0 0 0 20.8 12a1.9 1.9 0 0 0-1.4 3Z' />
+    </svg>
   )
 }
 
