@@ -1,7 +1,7 @@
 .tool-call {
   position: relative;
   max-width: 944px;
-  margin: 0 0 18px;
+  margin: 0 0 6px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
   border-radius: 9px;

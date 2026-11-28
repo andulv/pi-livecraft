@@ -164,6 +164,8 @@
   transform: translateY(-1px) rotate(-45deg);
 }
 .reasoning[open] > .reasoning-summary {
+  /* Keep the full hit target while seating its label against the expanded body. */
+  align-items: flex-end;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
@@ -190,6 +192,10 @@
 }
 .reasoning-content > :is(p, ul, ol, blockquote, pre, table) {
   margin-block: 0 7px;
+}
+/* A bold-only paragraph is Pi's common in-reasoning section heading. */
+.reasoning-content > p:has(> strong:only-child) {
+  margin-bottom: 0;
 }
 .reasoning-content > :is(h1, h2, h3, h4, h5, h6) {
   margin: 8px 0 3px;
