@@ -7,6 +7,7 @@ import {
   listWorkspaceFiles,
   readWorkspaceFile,
   readWorkspaceRawFile,
+  readWorkspaceSiteFile,
   resolveWorkspaceFilePath,
   WorkspaceFileError,
 } from '../server/workspace-file.ts'
@@ -64,6 +65,36 @@ test('refuses binary text reads and serves raw media only from the allow-list', 
     // playability, the route only fixes the MIME type.
     assert.equal((await readWorkspaceRawFile(directory, 'clip.mp3')).mimeType, 'audio/mpeg')
     assert.equal((await readWorkspaceRawFile(directory, 'demo.webm')).mimeType, 'video/webm')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+    await rm(outside, { recursive: true, force: true })
+  }
+})
+
+test('serves interactive site assets without exposing non-web workspace files', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'pi-livecraft-site-'))
+  const outside = await mkdtemp(join(tmpdir(), 'pi-livecraft-site-outside-'))
+  try {
+    await writeFile(join(directory, 'index.html'), '<script src="app.js"></script>')
+    await writeFile(join(directory, 'app.js'), 'document.body.dataset.ready = "yes"')
+    await writeFile(join(directory, 'private.env'), 'TOKEN=secret')
+    await writeFile(join(outside, 'outside.js'), 'alert(1)')
+
+    const html = await readWorkspaceSiteFile(directory, 'index.html')
+    assert.match(html.mimeType, /^text\/html/)
+    assert.match(html.bytes.toString(), /app\.js/)
+    assert.equal(
+      (await readWorkspaceSiteFile(directory, 'app.js')).mimeType,
+      'text/javascript; charset=utf-8',
+    )
+    await assert.rejects(
+      readWorkspaceSiteFile(directory, 'private.env'),
+      workspaceFileErrorWith(415),
+    )
+    await assert.rejects(
+      readWorkspaceSiteFile(directory, `../${basename(outside)}/outside.js`),
+      workspaceFileErrorWith(403),
+    )
   } finally {
     await rm(directory, { recursive: true, force: true })
     await rm(outside, { recursive: true, force: true })

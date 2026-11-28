@@ -3,9 +3,10 @@
  * tool-call cards and Markdown fences, and the backend raw-file route. The
  * backend is authoritative for what `GET /api/files/raw` serves — only the MIME
  * types below, classified from the resolved path's final extension, never from a
- * client-provided MIME type. SVG and HTML stay on the text endpoint so they are
- * never returned as a same-origin executable document; `.reladraw` files stay on
- * the text endpoint too, with their rendered SVG served as text by
+ * client-provided MIME type. SVG and HTML stay off the raw-media endpoint so
+ * they are never returned as same-origin executable documents; interactive HTML
+ * uses the separately sandboxed site-preview route. `.reladraw` files stay on the
+ * text endpoint too, with their rendered SVG served as text by
  * `/api/files/diagram`.
  */
 

@@ -9,7 +9,12 @@ import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { BrowserView } from '../browser/BrowserView.tsx'
 import { TerminalView } from '../terminal/TerminalView.tsx'
-import { getWorkspaceDiagram, getWorkspaceFile, getWorkspaceFileRaw } from '../../api.ts'
+import {
+  getWorkspaceDiagram,
+  getWorkspaceFile,
+  getWorkspaceFileRaw,
+  getWorkspaceSitePreviewToken,
+} from '../../api.ts'
 import {
   classifyWorkspaceFilePreview,
   codeLanguageFor,
@@ -21,6 +26,7 @@ import {
   CodeFilePreview,
   CsvFilePreview,
   FilePreviewError,
+  LocalSitePreview,
   MediaFilePreview,
   SandboxedMarkupPreview,
 } from './FilePreview.tsx'
@@ -33,6 +39,8 @@ interface FileState {
   content: string | null
   /** Server-rendered SVG for `.reladraw` files; null for every other kind. */
   rendered: string | null
+  /** Opaque-origin site capability for local HTML and its relative assets. */
+  siteToken: string | null
   url: string | null
   error: string | null
   loading: boolean
@@ -132,6 +140,7 @@ export function FileContentPane({
     path: null,
     content: null,
     rendered: null,
+    siteToken: null,
     url: null,
     error: null,
     loading: false,
@@ -157,6 +166,7 @@ export function FileContentPane({
       path: activePath,
       content: current.path === activePath ? current.content : null,
       rendered: current.path === activePath ? current.rendered : null,
+      siteToken: current.path === activePath ? current.siteToken : null,
       url: current.path === activePath ? current.url : null,
       error: null,
       loading: activePath !== null,
@@ -183,6 +193,7 @@ export function FileContentPane({
             path,
             content: text.status === 'fulfilled' ? text.value.content : current.content,
             rendered: diagram.status === 'fulfilled' ? diagram.value.svg : current.rendered,
+            siteToken: null,
             url: null,
             error: diagram.status === 'rejected'
               ? messageOf(diagram.reason)
@@ -195,6 +206,24 @@ export function FileContentPane({
           }))
           return
         }
+        if (previewKind === 'html') {
+          const [text, site] = await Promise.all([
+            getWorkspaceFile(workspacePath, path, controller.signal),
+            getWorkspaceSitePreviewToken(workspacePath, controller.signal),
+          ])
+          if (controller.signal.aborted) return
+          setFile({
+            path,
+            content: text.content,
+            rendered: null,
+            siteToken: site.token,
+            url: null,
+            error: null,
+            loading: false,
+            stale: false,
+          })
+          return
+        }
         const media = isRawMediaPreviewKind(previewKind)
         const result = media
           ? await getWorkspaceFileRaw(workspacePath, path, controller.signal)
@@ -204,6 +233,7 @@ export function FileContentPane({
           path,
           content: result instanceof Blob ? null : result.content,
           rendered: null,
+          siteToken: null,
           url: result instanceof Blob ? URL.createObjectURL(result) : null,
           error: null,
           loading: false,
@@ -229,10 +259,9 @@ export function FileContentPane({
 
   const activeFile = activePath && file.path === activePath ? file : undefined
   const activeGitDiff = gitDiffTabs.find((tab) => tab.id === activeGitDiffId)
-  // HTML defaults to source: rendering project HTML without its scripts and
-  // relative assets is intentionally incomplete. SVG and diagrams default to
-  // preview.
-  const viewRaw = activePath ? (rawByPath[activePath] ?? previewKind === 'html') : false
+  // Renderable formats default to Preview; local HTML assets and scripts are
+  // served separately by the opaque-origin site-preview route.
+  const viewRaw = activePath ? (rawByPath[activePath] ?? false) : false
   // Kinds with a header toggle between a rendered view and the source text,
   // and markup kinds whose rendered view the zoom controls scale.
   const togglesRenderedView = hasRenderedPreview(previewKind)
@@ -636,6 +665,15 @@ export function FileContentPane({
                       )
                     : previewKind === 'csv'
                     ? <CsvFilePreview content={activeFile.content} path={activePath} />
+                    : previewKind === 'html'
+                    ? activeFile.siteToken !== null && (
+                      <LocalSitePreview
+                        path={activePath}
+                        revision={reload}
+                        siteToken={activeFile.siteToken}
+                        zoomPercent={zoomPercent}
+                      />
+                    )
                     : (
                       <SandboxedMarkupPreview
                         content={activeFile.content}

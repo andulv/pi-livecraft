@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, type CSSProperties } from 'react'
-import { openWorkspaceFile } from '../../api.ts'
+import { getWorkspaceSitePreviewUrl, openWorkspaceFile } from '../../api.ts'
 import { CsvTable } from '../conversation/CsvTable.tsx'
 import { parseCsvPreview, type CsvPreviewLimits } from '../conversation/csv-preview.ts'
 import type { CodeLanguage, RawMediaPreviewKind } from '../../../shared/file-preview.ts'
@@ -143,6 +143,34 @@ export function SandboxedMarkupPreview({ content, path, zoomPercent }: {
       sandbox=''
       srcDoc={`<!doctype html><head>${markupPreviewPolicy}`
         + `<style>:root{zoom:${zoomPercent / 100}}</style></head>${content}`}
+      title={`${filename} preview`}
+    />
+  )
+}
+
+/**
+ * Loads a workspace HTML document and its local assets through the backend site
+ * route. The iframe deliberately has an opaque origin: scripts can make the
+ * mockup interactive, but cannot read the parent app or its local-storage data.
+ */
+export function LocalSitePreview({
+  path,
+  revision,
+  siteToken,
+  zoomPercent,
+}: {
+  path: string
+  revision: number
+  siteToken: string
+  zoomPercent: number
+}) {
+  const filename = path.split(/[\\/]/).at(-1) ?? path
+  return (
+    <iframe
+      className='file-content-iframe'
+      referrerPolicy='no-referrer'
+      sandbox='allow-scripts'
+      src={getWorkspaceSitePreviewUrl(siteToken, path, zoomPercent, revision)}
       title={`${filename} preview`}
     />
   )
