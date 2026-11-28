@@ -2,7 +2,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   padding: 8px;
   overflow: hidden;
@@ -99,13 +99,13 @@
 }
 .pinned-sessions {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 .pinned-session-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 .pinned-session-icon {
@@ -113,16 +113,13 @@
   color: var(--muted);
 }
 .sidebar-list-heading {
-  min-height: 24px;
-  padding: 3px 5px 1px;
-}
-.sidebar-list-heading > span {
-  color: var(--subtle);
+  min-height: 20px;
+  padding: 0 5px;
 }
 .workspace-view-heading {
   position: relative;
   z-index: 1;
-  min-height: 34px;
+  min-height: 32px;
   border: 0;
   container-type: inline-size;
   padding: 0;
@@ -146,7 +143,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  height: 34px;
+  height: 32px;
   overflow: hidden;
   border: 0;
   border-radius: 6px 6px 0 0;
@@ -229,9 +226,8 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: flex-end;
   gap: 4px;
-  padding: 6px 2px 5px;
+  padding: 3px 2px;
 }
 /* Neutral toolbar ghosts keep options and refresh quiet; New session is the sole
    filled action in the row. */
@@ -318,55 +314,20 @@
 .refresh-sessions:disabled {
   cursor: progress;
 }
-.sidebar-actions {
-  display: flex;
-  gap: 4px;
-  padding: 2px 0 0;
-}
-.sidebar-action {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 180ms ease, border-color 180ms ease;
-}
-.sidebar-action:hover, .sidebar-action:focus-visible {
-  border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.sidebar-action:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.sidebar-action svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
 .new-session {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 30px;
+  grid-auto-flow: column;
+  gap: 4px;
+  min-width: 30px;
   height: 30px;
   border: 1px solid transparent;
   border-radius: 7px;
-  padding: 0;
+  padding: 0 9px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 17px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   transition:
@@ -375,12 +336,21 @@
     color 180ms ease,
     transform 180ms ease;
 }
+.new-session:not(.refresh-sessions) {
+  margin-right: auto;
+}
+.new-session > span:last-child {
+  font-size: 11.5px;
+  font-weight: 650;
+}
 .new-session:hover:not(:disabled) {
   border-color: transparent;
   background: var(--accent-hover);
   color: var(--on-accent);
 }
 .refresh-sessions {
+  width: 30px;
+  padding: 0;
   background: transparent;
   color: var(--muted);
 }
@@ -417,14 +387,13 @@
 }
 .session-list-header {
   display: flex;
-  gap: 2px;
   min-width: 0;
-  padding: 0 0 2px;
+  padding: 0 0 1px;
 }
 .session-list-header-labels {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 78px 78px;
-  column-gap: 4px;
+  grid-template-columns: 14px minmax(0, 1fr) 48px;
+  column-gap: 5px;
   align-items: center;
   flex: 1;
   min-width: 0;
@@ -437,8 +406,7 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.session-header-first,
-.session-header-last {
+.session-header-updated {
   text-align: right;
 }
 .session-list-header .session-header-actions {
@@ -448,14 +416,19 @@
 .session-row {
   display: flex;
   align-items: stretch;
-  gap: 1px;
+  gap: 0;
   min-width: 0;
+  min-height: 30px;
+  border-left: 2px solid transparent;
+  border-radius: 6px;
+  transition: background 180ms ease, border-color 180ms ease;
 }
 /* Included child runs sit below their owner, with a branch connector and a
    narrower row so the relationship remains obvious in a dense list. */
 .session-row.shub-agent-session-row {
   position: relative;
   margin-left: 16px;
+  background: color-mix(in srgb, var(--secondary) 5%, transparent);
 }
 .session-row.shub-agent-session-row::before {
   position: absolute;
@@ -469,12 +442,7 @@
   content: "";
 }
 .session-row.shub-agent-session-row .session-item {
-  background: color-mix(in srgb, var(--secondary) 5%, transparent);
   color: var(--muted);
-}
-.session-row.shub-agent-session-row .session-item:hover:not(:disabled),
-.session-row.shub-agent-session-row .session-item:focus-visible {
-  background: color-mix(in srgb, var(--secondary) 11%, transparent);
 }
 .shub-agent-session-marker {
   color: var(--secondary);
@@ -509,6 +477,14 @@
 .session-row:is(:hover, :focus-within) .session-actions {
   opacity: 1;
 }
+.session-row:not(:has(.session-item.selected)):is(:hover, :focus-within) {
+  border-left-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.session-row:has(.session-item.selected) {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
 .session-actions:hover:not(:disabled) {
   border-color: transparent;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -526,12 +502,11 @@
     opacity: 1;
   }
 }
-/* Only the workspace session list gets table columns; pinned rows stay name-only.
-   Time columns hug their widest value so the freed width goes to the title. */
+/* Only the workspace session list adds compact update metadata; pins stay name-only. */
 .session-list .session-item {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 78px 78px;
-  column-gap: 4px;
+  grid-template-columns: 14px minmax(0, 1fr) 48px;
+  column-gap: 5px;
 }
 .session-item {
   display: flex;
@@ -540,21 +515,12 @@
   width: 100%;
   min-height: 30px;
   border: 0;
-  border-left: 2px solid transparent;
-  border-radius: 6px;
-  padding: 2px 6px;
+  border-radius: 0;
+  padding: 2px 4px;
   background: transparent;
   color: inherit;
   text-align: left;
-  transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
-}
-.session-item:not(.selected):hover:not(:disabled) {
-  border-left-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: transform 180ms ease;
 }
 .session-item:focus-visible {
   outline: 2px solid var(--accent);
@@ -569,11 +535,7 @@
   transform: none;
 }
 .session-item.selected {
-  border-left-color: var(--accent);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
-[data-theme="dark"] .session-item.selected {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
 }
 .session-status-slot {
   display: inline-flex;
@@ -596,7 +558,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.session-item strong, .session-item small {
+.session-item strong {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -604,18 +566,15 @@
 }
 .session-item strong {
   font-size: 12.5px;
-  font-weight: 400;
+  font-weight: 500;
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
 .session-item.selected strong {
   font-weight: 700;
 }
 .session-item.archived {
-  background: transparent;
   color: var(--muted);
-}
-.session-item.archived:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--subtle) 9%, transparent);
 }
 .session-item.archived strong,
 .session-item.archived.selected strong {
@@ -633,34 +592,17 @@
   flex: 0 0 auto;
   color: var(--subtle);
 }
-/* Narrow sidebars drop the First column before the Last one so the name keeps room. */
-@container (max-width: 359px) {
-  .session-list .session-item,
-  .session-list-header-labels {
-    grid-template-columns: 14px minmax(0, 1fr) 78px;
-  }
-  .session-header-first,
-  .session-time-first {
-    display: none;
-  }
-}
 @container (max-width: 284px) {
   .session-list .session-item,
   .session-list-header-labels {
     grid-template-columns: 14px minmax(0, 1fr);
   }
   .session-list-header,
-  .session-header-last,
-  .session-time-last {
+  .session-header-updated,
+  .session-time-updated {
     display: none;
   }
 }
-.session-item small {
-  margin-top: 2px;
-  color: var(--muted);
-  font: 10px/1.3 ui-monospace, monospace;
-}
-
 /* Activity lives in the status indicator alone; the row keeps its normal colours,
    and selection is carried by the row background and text weight. */
 

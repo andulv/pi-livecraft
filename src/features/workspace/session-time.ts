@@ -7,11 +7,11 @@ const timeFormat = new Intl.DateTimeFormat('en-US', {
   hour12: false,
 })
 
-/** Formats a session timestamp as a compact sidebar column value.
- *  Same-year values show the time; older values trade the time for the year. */
+/** Formats a session timestamp as a compact, unambiguous sidebar update value. */
 export function formatSessionTime(timestamp: number, now = Date.now()): string {
   const date = new Date(timestamp)
-  const day = dayFormat.format(date)
-  if (date.getFullYear() !== new Date(now).getFullYear()) return `${day} ${date.getFullYear()}`
-  return `${day} ${timeFormat.format(date)}`
+  const today = new Date(now)
+  if (date.getFullYear() !== today.getFullYear()) return String(date.getFullYear())
+  if (date.toDateString() === today.toDateString()) return timeFormat.format(date)
+  return dayFormat.format(date)
 }

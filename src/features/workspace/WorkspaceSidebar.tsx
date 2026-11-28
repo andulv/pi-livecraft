@@ -525,6 +525,18 @@ export function WorkspaceSidebar({
           role='tabpanel'
         >
           <div className='sessions-panel-actions'>
+            <Tooltip label='New session'>
+              <button
+                aria-label={`New session in ${selectedWorkspaceLabel}`}
+                className='new-session'
+                disabled={startingNewSession}
+                onClick={() => void startNewSession()}
+                type='button'
+              >
+                <span aria-hidden='true'>＋</span>
+                <span>New</span>
+              </button>
+            </Tooltip>
             <Tooltip label='Session list options'>
               <button
                 aria-expanded={sessionListMenuOpen}
@@ -576,17 +588,6 @@ export function WorkspaceSidebar({
                 <RefreshIcon />
               </button>
             </Tooltip>
-            <Tooltip label='New session'>
-              <button
-                aria-label={`New session in ${selectedWorkspaceLabel}`}
-                className='new-session'
-                disabled={startingNewSession}
-                onClick={() => void startNewSession()}
-                type='button'
-              >
-                ＋
-              </button>
-            </Tooltip>
           </div>
           <nav
             aria-label={showArchivedSessions ? 'Pi sessions' : 'Recent Pi sessions'}
@@ -600,8 +601,7 @@ export function WorkspaceSidebar({
                 <div className='session-list-header-labels'>
                   <span className='session-header-status' />
                   <span className='session-header-name'>Session</span>
-                  <span className='session-header-first'>First</span>
-                  <span className='session-header-last'>Last</span>
+                  <span className='session-header-updated'>Updated</span>
                 </div>
                 <span className='session-header-actions' />
               </div>
@@ -682,10 +682,7 @@ export function WorkspaceSidebar({
                       <span className='session-item-copy'>
                         <strong>{sessionLabel}</strong>
                       </span>
-                      <span className='session-time session-time-first'>
-                        {firstMessageAt === undefined ? '—' : formatSessionTime(firstMessageAt)}
-                      </span>
-                      <span className='session-time session-time-last'>
+                      <span className='session-time session-time-updated'>
                         {formatSessionTime(recentSession.updatedAt)}
                       </span>
                     </button>
