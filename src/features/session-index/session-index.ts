@@ -1,5 +1,6 @@
 import type { JsonObject } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { compactionRecord } from '../conversation/compaction.ts'
 import { messageUsage } from '../conversation/message-usage.ts'
 import { toolCallsInMessage, toolResultInMessage } from '../conversation/tool-protocol.ts'
 
@@ -23,6 +24,7 @@ export interface SessionIndexMetrics {
 }
 
 export interface SessionIndexEntry {
+  kind: 'turn'
   messageIndex: number
   number: number
   preview: string
@@ -35,22 +37,41 @@ export interface SessionIndexEntry {
   thinkingLevels?: string[]
 }
 
+export interface SessionIndexCompactionEntry {
+  kind: 'compaction'
+  messageIndex: number
+  timestamp?: number
+  tokensBefore?: number
+  readFiles: number
+  modifiedFiles: number
+  number?: never
+  preview?: never
+  assistant?: never
+  metrics?: never
+  models?: never
+  thinkingLevels?: never
+}
+
+export type SessionIndexItem = SessionIndexEntry | SessionIndexCompactionEntry
+
 interface SessionIndexTelemetry {
   requestDurations?: ReadonlyMap<number, number>
 }
 
-/** Derives chronological turn anchors from a selected session snapshot.
+/** Derives chronological turn and compaction anchors from a selected session snapshot.
  *
  * Each user message opens a turn. The entry keeps the final assistant response
  * of that turn as a muted preview and accumulates what the agent did in that
  * turn — assistant turns, tool calls and failures, billed tokens, and the
  * observed duration: the live measurement when the run was watched, otherwise
- * the span from the user message to the turn's last recorded activity. */
+ * the span from the user message to the turn's last recorded activity. Durable
+ * compaction entries remain in sequence so the outline can reveal that boundary. */
 export function sessionIndexEntries(
   messages: readonly JsonObject[],
   telemetry: SessionIndexTelemetry = {},
-): SessionIndexEntry[] {
-  const entries: SessionIndexEntry[] = []
+): SessionIndexItem[] {
+  const entries: SessionIndexItem[] = []
+  let turnCount = 0
   let current: SessionIndexEntry | undefined
   let metrics: SessionIndexMetrics | undefined
   let lastActivityAt: number | undefined
@@ -83,9 +104,11 @@ export function sessionIndexEntries(
     if (message.role === 'user') {
       closeTurn()
       const timestamp = messageTimestamp(message)
+      turnCount += 1
       current = {
+        kind: 'turn',
         messageIndex,
-        number: entries.length + 1,
+        number: turnCount,
         preview: userMessagePreview(message),
         ...(timestamp === undefined ? {} : { timestamp }),
       }
@@ -96,6 +119,8 @@ export function sessionIndexEntries(
       metrics = emptyMetrics(durationMs)
       continue
     }
+    const compaction = compactionIndexEntry(message, messageIndex)
+    if (compaction) entries.push(compaction)
     if (!current) continue
     metrics ??= emptyMetrics()
     const timestamp = messageTimestamp(message)
@@ -136,6 +161,30 @@ export function sessionIndexEntries(
   }
   closeTurn()
   return entries
+}
+
+function compactionIndexEntry(
+  message: JsonObject,
+  messageIndex: number,
+): SessionIndexCompactionEntry | undefined {
+  const record = compactionRecord(message)
+  if (!record) return undefined
+  const readFiles = stringList(record.details?.readFiles)
+  const modifiedFiles = stringList(record.details?.modifiedFiles)
+  return {
+    kind: 'compaction',
+    messageIndex,
+    ...(record.timestamp === undefined ? {} : { timestamp: record.timestamp }),
+    ...(record.tokensBefore === undefined ? {} : { tokensBefore: record.tokensBefore }),
+    readFiles: readFiles.length,
+    modifiedFiles: modifiedFiles.length,
+  }
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : []
 }
 
 function emptyMetrics(durationMs?: number): SessionIndexMetrics {

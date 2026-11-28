@@ -1,15 +1,17 @@
 import { useMemo } from 'react'
 import type { JsonObject } from '../../../shared/types.ts'
+import { CompactingIcon } from '../../components/CompactingIcon.tsx'
 import type { ConversationNavigationTarget } from '../conversation/conversation-navigation.ts'
 import { formatTokens } from '../conversation/message-usage.ts'
 import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
 import {
   sessionIndexEntries,
   type SessionIndexEntry,
+  type SessionIndexItem,
   type SessionIndexMetrics,
 } from './session-index.ts'
 
-/** Lists the current session's user messages as navigable conversation anchors. */
+/** Lists the current session's turns and checkpoints as navigable outline anchors. */
 export function SessionIndexWidget(
   {
     activeSessionId,
@@ -29,17 +31,23 @@ export function SessionIndexWidget(
     () => sessionIndexEntries(messages, { requestDurations }),
     [messages, requestDurations],
   )
+  const turns = entries.filter((entry) => entry.kind === 'turn').length
+  const compactions = entries.length - turns
   const subtitle = !activeSessionId
     ? 'No session selected'
     : !sessionMessagesAvailable
-    ? 'Loading messages…'
-    : `${entries.length} user message${entries.length === 1 ? '' : 's'}`
+    ? 'Loading conversation…'
+    : entries.length === 0
+    ? 'No conversation entries yet'
+    : `${pluralCount(turns, 'turn')}${
+      compactions > 0 ? ` · ${pluralCount(compactions, 'compaction')}` : ''
+    }`
 
   return (
     <WidgetLayout
       header={
         <div>
-          <strong>Messages</strong>
+          <strong>Outline</strong>
           <span>{subtitle}</span>
         </div>
       }
@@ -48,64 +56,119 @@ export function SessionIndexWidget(
         {!activeSessionId
           ? <p className='session-index-empty'>Choose a session to see its messages.</p>
           : !sessionMessagesAvailable
-          ? <p className='session-index-empty' role='status'>Loading session messages…</p>
+          ? <p className='session-index-empty' role='status'>Loading conversation outline…</p>
           : entries.length === 0
-          ? <p className='session-index-empty'>No user messages in this session yet.</p>
+          ? <p className='session-index-empty'>No conversation entries in this session yet.</p>
           : (
-            <ol aria-label='User messages' className='session-index-list'>
-              {entries.map((entry) => {
-                const time = timeForDisplay(entry.timestamp)
-                return (
-                  <li key={entry.messageIndex}>
-                    <button
-                      aria-label={`Go to user message ${entry.number}: ${entry.preview}${
-                        entry.assistant ? `. Response: ${entry.assistant.preview}` : ''
-                      }`}
-                      onClick={() => onNavigate({ kind: 'message', index: entry.messageIndex })}
-                      title={entry.preview}
-                      type='button'
-                    >
-                      <span aria-hidden='true' className='session-index-number'>
-                        {entry.number}
-                      </span>
-                      <span className='session-index-copy'>
-                        <strong>{entry.preview}</strong>
-                        {entry.assistant && (
-                          <span aria-hidden='true' className='session-index-response'>
-                            {entry
-                              .assistant
-                              .preview}
-                          </span>
-                        )}
-                        {(entry.metrics || entry.models) && (
-                          <span aria-hidden='true' className='session-index-meta'>
-                            {formatTurnSummary(entry)}
-                          </span>
-                        )}
-                        {(time || entry.metrics?.durationMs !== undefined) && (
-                          <span className='session-index-when'>
-                            {time && <time dateTime={time.dateTime}>{time.label}</time>}
-                            {entry.metrics?.durationMs !== undefined && (
-                              <span aria-hidden='true'>
-                                ({formatDurationLabel(
-                                  entry
-                                    .metrics
-                                    .durationMs,
-                                )})
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
+            <ol aria-label='Conversation outline' className='session-index-list'>
+              {entries.map((entry) => (
+                <SessionOutlineItem
+                  entry={entry}
+                  key={`${entry.kind}:${entry.messageIndex}`}
+                  onNavigate={onNavigate}
+                />
+              ))}
             </ol>
           )}
       </div>
     </WidgetLayout>
   )
+}
+
+function SessionOutlineItem(
+  { entry, onNavigate }: {
+    entry: SessionIndexItem
+    onNavigate: (target: ConversationNavigationTarget) => void
+  },
+) {
+  const time = timeForDisplay(entry.timestamp)
+  if (entry.kind === 'compaction') {
+    const detail = formatCompactionSummary(entry)
+    return (
+      <li className='session-index-compaction'>
+        <button
+          aria-label={`Go to context compaction${detail ? `: ${detail}` : ''}`}
+          onClick={() => onNavigate({ kind: 'message', index: entry.messageIndex })}
+          title={detail || 'Context compaction checkpoint'}
+          type='button'
+        >
+          <span aria-hidden='true' className='session-index-compaction-marker'>
+            <CompactingIcon />
+          </span>
+          <span className='session-index-copy'>
+            <strong>Context compacted</strong>
+            {detail && <span className='session-index-compaction-detail'>{detail}</span>}
+            {time && (
+              <span className='session-index-when'>
+                <time dateTime={time.dateTime}>{time.label}</time>
+              </span>
+            )}
+          </span>
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <li>
+      <button
+        aria-label={`Go to user message ${entry.number}: ${entry.preview}${
+          entry.assistant ? `. Response: ${entry.assistant.preview}` : ''
+        }`}
+        onClick={() => onNavigate({ kind: 'message', index: entry.messageIndex })}
+        title={entry.preview}
+        type='button'
+      >
+        <span aria-hidden='true' className='session-index-number'>
+          {entry.number}
+        </span>
+        <span className='session-index-copy'>
+          <strong>{entry.preview}</strong>
+          {entry.assistant && (
+            <span aria-hidden='true' className='session-index-response'>
+              {entry.assistant.preview}
+            </span>
+          )}
+          {(entry.metrics || entry.models) && (
+            <span aria-hidden='true' className='session-index-meta'>
+              {formatTurnSummary(entry)}
+            </span>
+          )}
+          {(time || entry.metrics?.durationMs !== undefined) && (
+            <span className='session-index-when'>
+              {time && <time dateTime={time.dateTime}>{time.label}</time>}
+              {entry.metrics?.durationMs !== undefined && (
+                <span aria-hidden='true'>
+                  ({formatDurationLabel(
+                    entry
+                      .metrics
+                      .durationMs,
+                  )})
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  )
+}
+
+function formatCompactionSummary(
+  entry: Extract<SessionIndexItem, { kind: 'compaction' }>,
+): string {
+  const parts: string[] = []
+  if (entry.tokensBefore !== undefined)
+    parts.push(`${formatTokens(entry.tokensBefore)} tokens before`)
+  if (entry.readFiles > 0)
+    parts.push(`${entry.readFiles} read`)
+  if (entry.modifiedFiles > 0)
+    parts.push(`${entry.modifiedFiles} modified`)
+  return parts.join(' · ')
+}
+
+function pluralCount(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
 /** Joins turn activity, model usage, and reasoning effort into one compact summary line. */

@@ -272,16 +272,18 @@ export function RightSidebar({
       )}
       <div className='right-sidebar-rail'>
         <div aria-label='Current session' className='right-sidebar-rail-group' role='group'>
-          <Tooltip label='Messages'>
+          <Tooltip label='Conversation outline'>
             <button
               aria-controls={activeWidget === 'index' ? 'index-panel' : undefined}
               aria-expanded={activeWidget === 'index'}
-              aria-label={activeWidget === 'index' ? 'Collapse messages' : 'Expand messages'}
+              aria-label={activeWidget === 'index'
+                ? 'Collapse conversation outline'
+                : 'Expand conversation outline'}
               className='rail-tab'
               onClick={() => onWidgetSelect('index')}
               type='button'
             >
-              <MessagesIcon />
+              <OutlineIcon />
             </button>
           </Tooltip>
           {analysisAvailable && (
@@ -404,8 +406,8 @@ export function RightSidebar({
   )
 }
 
-/** Stacked request lines: the session's user messages, newest navigation. */
-function MessagesIcon() {
+/** Stacked lines: the session's navigable conversation outline. */
+function OutlineIcon() {
   return (
     <svg
       aria-hidden='true'
@@ -568,7 +570,7 @@ function PiProcessesIcon() {
 
 function panelLabel(activeWidget: RightWidget | null): string {
   return activeWidget === 'index'
-    ? 'Messages'
+    ? 'Conversation outline'
     : activeWidget === 'analysis'
     ? 'Session analysis'
     : activeWidget === 'quotas'

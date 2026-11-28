@@ -1,5 +1,5 @@
 export const rightWidgetDefinitions = [
-  { id: 'index', label: 'Messages' },
+  { id: 'index', label: 'Outline' },
   { id: 'analysis', label: 'Session analysis' },
   { id: 'environment', label: 'Session environment' },
   { id: 'quotas', label: 'Quotas' },
@@ -14,7 +14,7 @@ export function isRightWidget(value: string | null): value is RightWidget {
   return rightWidgetDefinitions.some(({ id }) => id === value)
 }
 
-/** Restores the saved panel, defaulting to the always-available message list. */
+/** Restores the saved panel, defaulting to the always-available conversation outline. */
 export function readActiveRightWidget(
   value: string | null,
   legacyGitSidebarCollapsed: string | null,

@@ -17,13 +17,14 @@ test('indexes user messages chronologically with their original message position
 
   assert.deepEqual(entries, [
     {
+      kind: 'turn',
       messageIndex: 1,
       number: 1,
       preview: 'First request.',
       timestamp: 100,
       assistant: { messageIndex: 2, preview: 'First response.' },
     },
-    { messageIndex: 3, number: 2, preview: 'Second request.', timestamp: 200 },
+    { kind: 'turn', messageIndex: 3, number: 2, preview: 'Second request.', timestamp: 200 },
   ])
 })
 
@@ -35,13 +36,55 @@ test('keeps image-only, empty, and long user messages navigable', () => {
   ])
 
   assert.deepEqual(entries.slice(0, 2), [
-    { messageIndex: 0, number: 1, preview: 'Image attachment' },
-    { messageIndex: 1, number: 2, preview: 'Untitled message' },
+    { kind: 'turn', messageIndex: 0, number: 1, preview: 'Image attachment' },
+    { kind: 'turn', messageIndex: 1, number: 2, preview: 'Untitled message' },
   ])
-  assert.equal(entries[2]?.messageIndex, 2)
-  assert.equal(entries[2]?.number, 3)
-  assert.equal(entries[2]?.preview.length, 180)
-  assert.equal(entries[2]?.preview.endsWith('…'), true)
+  const longEntry = entries[2]
+  assert.equal(longEntry?.messageIndex, 2)
+  assert.equal(longEntry?.kind, 'turn')
+  if (longEntry?.kind === 'turn') {
+    assert.equal(longEntry.number, 3)
+    assert.equal(longEntry.preview.length, 180)
+    assert.equal(longEntry.preview.endsWith('…'), true)
+  }
+})
+
+test('keeps compaction checkpoints in chronological outline order', () => {
+  const entries = sessionIndexEntries([
+    { role: 'user', timestamp: 100, content: 'First request.' },
+    { role: 'assistant', timestamp: 200, content: 'First response.' },
+    {
+      role: 'custom',
+      customType: 'compaction',
+      display: true,
+      content: '## Goal\nKeep working.',
+      timestamp: 300,
+      compaction: {
+        tokensBefore: 148_900,
+        details: {
+          readFiles: ['README.md', 'src/App.tsx'],
+          modifiedFiles: ['src/App.tsx'],
+        },
+      },
+    },
+    { role: 'user', timestamp: 400, content: 'Continue.' },
+  ])
+
+  assert.deepEqual(entries.map(({ kind, messageIndex }) => ({ kind, messageIndex })), [
+    { kind: 'turn', messageIndex: 0 },
+    { kind: 'compaction', messageIndex: 2 },
+    { kind: 'turn', messageIndex: 3 },
+  ])
+  assert.deepEqual(entries[1], {
+    kind: 'compaction',
+    messageIndex: 2,
+    timestamp: 300,
+    tokensBefore: 148_900,
+    readFiles: 2,
+    modifiedFiles: 1,
+  })
+  assert.equal(entries[2]?.kind, 'turn')
+  if (entries[2]?.kind === 'turn') assert.equal(entries[2].number, 2)
 })
 
 test('keeps the final assistant response of each turn as a muted preview', () => {

@@ -411,6 +411,8 @@ export function useConversationRuntime(
           { id, name, args, status: 'running' },
         ])
       }
+      if (event.type === 'compaction_end')
+        scheduleSnapshot(sessionId, 'snapshot:compaction-end')
       if (
         event.type === 'tool_execution_end' && typeof event.toolCallId === 'string' && typeof event
             .toolName === 'string'
