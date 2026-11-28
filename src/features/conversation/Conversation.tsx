@@ -423,6 +423,21 @@ export const Conversation = memo(function Conversation(
     const conversation = conversationRef.current
     const target = conversation?.querySelector<HTMLElement>(selector)
     if (!conversation || !target) return
+    // Compaction rows sit at skipped history boundaries. Centering the target avoids a
+    // content-visibility intrinsic-height correction leaving the real card above the viewport.
+    const centeredTarget = navigationRequest.target.kind === 'tool'
+      || target.querySelector('.compaction-card') !== null
+    const historyEntry = centeredTarget
+      ? target.closest<HTMLElement>('.conversation-history-entry')
+      : null
+    const previousContentVisibility = historyEntry?.style.contentVisibility
+    if (historyEntry) historyEntry.style.contentVisibility = 'visible'
+    const restoreHistoryVisibility = () => {
+      if (!historyEntry || previousContentVisibility === undefined) return
+      if (previousContentVisibility)
+        historyEntry.style.contentVisibility = previousContentVisibility
+      else historyEntry.style.removeProperty('content-visibility')
+    }
     autoScrollRef.current = false
     navigationInProgressRef.current = true
     setShowScrollToBottom(true)
@@ -430,16 +445,33 @@ export const Conversation = memo(function Conversation(
     let finished = false
     let highlightTimeout: number | undefined
     let fallbackRaf: number | undefined
+    let correctionRaf: number | undefined
+    const revealTarget = () => {
+      setHighlightedTarget(targetKey)
+      highlightTimeout = window.setTimeout(() => {
+        if (!cancelled) setHighlightedTarget(undefined)
+      }, 1500)
+    }
     const finishNavigation = () => {
       if (cancelled || finished) return
       finished = true
       window.cancelAnimationFrame(fallbackRaf ?? 0)
       conversation.removeEventListener('scrollend', finishNavigation)
       navigationInProgressRef.current = false
-      setHighlightedTarget(targetKey)
-      highlightTimeout = window.setTimeout(() => {
-        if (!cancelled) setHighlightedTarget(undefined)
-      }, 1500)
+      if (!centeredTarget) {
+        revealTarget()
+        return
+      }
+      // Skipped entries above the target can replace their intrinsic height during the first
+      // smooth scroll. A second, paint-time correction uses the now-rendered geometry.
+      correctionRaf = requestAnimationFrame(() => {
+        if (cancelled) return
+        correctionRaf = requestAnimationFrame(() => {
+          if (cancelled) return
+          target.scrollIntoView({ behavior: 'auto', block: 'center' })
+          revealTarget()
+        })
+      })
     }
     // Wait two frames for the target to mount and its layout to settle before scrolling.
     requestAnimationFrame(() => {
@@ -451,7 +483,7 @@ export const Conversation = memo(function Conversation(
           behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
             ? 'auto'
             : 'smooth',
-          block: navigationRequest.target.kind === 'tool' ? 'center' : 'end',
+          block: centeredTarget ? 'center' : 'end',
         })
         // Fallback for browsers without scrollend: poll until position stabilizes.
         let stableFrames = 0
@@ -477,6 +509,8 @@ export const Conversation = memo(function Conversation(
       cancelled = true
       conversation.removeEventListener('scrollend', finishNavigation)
       window.cancelAnimationFrame(fallbackRaf ?? 0)
+      window.cancelAnimationFrame(correctionRaf ?? 0)
+      restoreHistoryVisibility()
       window.clearTimeout(highlightTimeout)
       navigationInProgressRef.current = false
     }

@@ -54,7 +54,7 @@ export function SessionIndexWidget(
     >
       <div className='session-index'>
         {!activeSessionId
-          ? <p className='session-index-empty'>Choose a session to see its messages.</p>
+          ? <p className='session-index-empty'>Choose a session to see its outline.</p>
           : !sessionMessagesAvailable
           ? <p className='session-index-empty' role='status'>Loading conversation outline…</p>
           : entries.length === 0
