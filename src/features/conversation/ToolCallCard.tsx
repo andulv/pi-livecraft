@@ -264,29 +264,37 @@ export const ToolCallCard = memo(function ToolCallCard({
             </span>
           )}
           <small
-            aria-label={hasResult && !contentError
-              ? resolvedSizeLabel
+            aria-label={hasResult
+              ? contentError
+                ? `Tool failed.${durationLabel ? ` Duration: ${durationLabel}.` : ''}`
+                : resolvedSizeLabel
               : partialOutput
               ? `Output: ${partialOutputLength} characters so far`
               : undefined}
           >
-            {active && presentation.pendingDetail && `${presentation.pendingDetail} · `}
-            {hasResult
-              ? contentError
-                ? 'Failed'
-                : (
-                  <span aria-hidden='true'>
-                    ↘ {inputLength} car. · ↗ {outputLength} car.
-                    {durationLabel && ` · ⏱ ${durationLabel}`}
-                  </span>
-                )
-              : interrupted
-              ? 'Generation interrupted'
-              : streaming
-              ? 'Generating…'
-              : partialOutput
-              ? <span aria-hidden='true'>↗ {partialOutputLength} car.</span>
-              : 'In progress…'}
+            <span className='tool-call-status'>
+              {active && presentation.pendingDetail && `${presentation.pendingDetail} · `}
+              {hasResult
+                ? contentError
+                  ? 'Failed'
+                  : (
+                    <span aria-hidden='true' className='tool-call-size-label'>
+                      ↘ {inputLength} car. · ↗ {outputLength} car.
+                    </span>
+                  )
+                : interrupted
+                ? 'Generation interrupted'
+                : streaming
+                ? 'Generating…'
+                : partialOutput
+                ? <span aria-hidden='true'>↗ {partialOutputLength} car.</span>
+                : 'In progress…'}
+            </span>
+            {hasResult && durationLabel && (
+              <span aria-hidden='true' className='tool-call-duration-label'>
+                Took {durationLabel}
+              </span>
+            )}
             {active && (
               <span
                 aria-label={streaming ? 'Arguments are being generated' : 'Tool in progress'}

@@ -28,6 +28,7 @@ import {
   applyToolExecutionUpdate,
   interruptToolCallGeneration,
   toolCallInUpdate,
+  toolExecutionDurationInEvent,
   toolExecutionUpdateInEvent,
   type ToolExecution,
   type ToolResult,
@@ -416,12 +417,11 @@ export function useConversationRuntime(
       ) {
         const id = event.toolCallId
         const startedAt = toolStartedAtRef.current.get(id)
-        if (startedAt !== undefined) {
-          setObservedToolDurations((current) =>
-            new Map(current).set(id, performance.now() - startedAt)
-          )
-          toolStartedAtRef.current.delete(id)
-        }
+        const durationMs = toolExecutionDurationInEvent(event)
+          ?? (startedAt === undefined ? undefined : performance.now() - startedAt)
+        if (durationMs !== undefined)
+          setObservedToolDurations((current) => new Map(current).set(id, durationMs))
+        toolStartedAtRef.current.delete(id)
         const details = isObject(event.result) ? event.result.details : undefined
         const result: ToolResult = {
           toolCallId: id,

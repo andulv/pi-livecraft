@@ -16,6 +16,7 @@ import {
   toolCallInUpdate,
   toolCallsInMessage,
   toolContentText,
+  toolExecutionDurationInEvent,
   toolExecutionUpdateInEvent,
   toolResultInMessage,
   type ToolExecution,
@@ -314,6 +315,26 @@ test('extracts validated tool_execution_update events and rejects malformed ones
       partialResult: 'not an object',
     }),
     null,
+  )
+})
+
+test('uses Pi authoritative tool execution durations and rejects invalid values', () => {
+  assert.equal(toolExecutionDurationInEvent({ type: 'tool_execution_end', durationMs: 0 }), 0)
+  assert.equal(
+    toolExecutionDurationInEvent({ type: 'tool_execution_end', durationMs: 275.5 }),
+    275.5,
+  )
+  assert.equal(
+    toolExecutionDurationInEvent({ type: 'tool_execution_end', durationMs: -1 }),
+    undefined,
+  )
+  assert.equal(
+    toolExecutionDurationInEvent({ type: 'tool_execution_end', durationMs: Number.NaN }),
+    undefined,
+  )
+  assert.equal(
+    toolExecutionDurationInEvent({ type: 'tool_execution_start', durationMs: 100 }),
+    undefined,
   )
 })
 

@@ -188,6 +188,15 @@ export function applyToolExecutionUpdate(
   })
 }
 
+/** Reads Pi's authoritative monotonic execution duration when the tool actually ran. */
+export function toolExecutionDurationInEvent(event: JsonObject): number | undefined {
+  if (event.type !== 'tool_execution_end') return undefined
+  return typeof event.durationMs === 'number' && Number.isFinite(event.durationMs)
+      && event.durationMs >= 0
+    ? event.durationMs
+    : undefined
+}
+
 /** Picks out a validated tool result from a toolResult message, or returns null. */
 export function toolResultInMessage(message: JsonObject): ToolResult | null {
   if (

@@ -116,6 +116,39 @@
   color: currentColor;
   font: 10px ui-monospace, monospace;
 }
+.tool-call-status {
+  min-width: 0;
+  white-space: nowrap;
+}
+.tool-call-duration-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 19px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 55%, var(--ink));
+  font: 650 10px/1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tool-call.error .tool-call-duration-label {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+}
+.tool-call.interrupted .tool-call-duration-label {
+  border-color: color-mix(in srgb, var(--warning) 32%, var(--line));
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+  color: var(--warning-strong);
+}
+@media (max-width: 480px) {
+  .tool-call-size-label {
+    display: none;
+  }
+}
 .tool-call-spinner {
   display: inline-block;
   width: 11px;

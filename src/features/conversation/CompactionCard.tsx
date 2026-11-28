@@ -52,7 +52,15 @@ export const CompactionCard = memo(function CompactionCard({
   const durationMs = operation?.startedAt === undefined
     ? undefined
     : (operation.endedAt ?? now) - operation.startedAt
+  const durationLabel = durationMs === undefined
+    ? undefined
+    : formatCompactionDuration(durationMs)
   const running = isCompactionActive(operation ?? null) && operation !== null
+  const headerDurationLabel = durationLabel === undefined
+    ? undefined
+    : running
+    ? `${durationLabel} elapsed`
+    : `Took ${durationLabel}`
   const status = operation?.status === 'unknown' && record ? 'succeeded' : operation?.status
     ?? 'succeeded'
   const reason = operation?.reason
@@ -89,7 +97,9 @@ export const CompactionCard = memo(function CompactionCard({
       open={expanded}
     >
       <summary
-        aria-label={`Context compaction: ${statusLabel}${reasonLabel ? `, ${reasonLabel}` : ''}`}
+        aria-label={`Context compaction: ${statusLabel}${reasonLabel ? `, ${reasonLabel}` : ''}${
+          headerDurationLabel ? `, ${headerDurationLabel}` : ''
+        }`}
         className='compaction-heading'
       >
         <span aria-hidden='true' className='compaction-icon'>
@@ -109,9 +119,11 @@ export const CompactionCard = memo(function CompactionCard({
           </span>
         )}
         <span className='compaction-header-meta' aria-hidden='true'>
-          {reasonLabel && <span>{reasonLabel}</span>}
-          {headerTokens && <span>{headerTokens}</span>}
-          {durationMs !== undefined && <span>⏱ {formatCompactionDuration(durationMs)}</span>}
+          {reasonLabel && <span className='compaction-reason-label'>{reasonLabel}</span>}
+          {headerTokens && <span className='compaction-token-label'>{headerTokens}</span>}
+          {headerDurationLabel && (
+            <span className='compaction-duration-label'>{headerDurationLabel}</span>
+          )}
         </span>
         <span aria-hidden='true' className='compaction-chevron'>⌄</span>
       </summary>
@@ -122,7 +134,7 @@ export const CompactionCard = memo(function CompactionCard({
               <h3>Operation</h3>
               {durationMs !== undefined && (
                 <span className='compaction-duration'>
-                  {formatCompactionDuration(durationMs)} elapsed
+                  {durationLabel} {running ? 'elapsed' : 'total'}
                 </span>
               )}
             </div>
