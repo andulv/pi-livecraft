@@ -6,7 +6,7 @@ export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
 
 export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
-export type TurnView = 'show' | 'hide'
+export type TurnView = 'show' | 'responses' | 'hide'
 
 /** Resolves the stored display preference while keeping malformed values harmless. */
 export function reasoningViewFromStorage(value: string | null): ReasoningView {
@@ -18,7 +18,7 @@ export function reasoningViewFromStorage(value: string | null): ReasoningView {
 
 /** Resolves the turn-footer preference independently from message content. */
 export function turnViewFromStorage(value: string | null): TurnView {
-  return value === 'hide' ? 'hide' : 'show'
+  return value === 'hide' || value === 'responses' ? value : 'show'
 }
 
 /** Keeps reasoning open while streaming in live-only mode, and always in expanded mode. */
@@ -93,6 +93,12 @@ export function supersededProviderFailures(
     previousFailure = message
   }
   return superseded
+}
+
+/** Distinguishes a user-facing assistant response from a tool/reasoning-only model call. */
+export function isAssistantResponseMessage(message: JsonObject): boolean {
+  return message.role === 'assistant'
+    && hasVisibleContent(message.content ?? message.output, false)
 }
 
 /** Reports whether selected protocol content has a visible text, thinking, or image part. */

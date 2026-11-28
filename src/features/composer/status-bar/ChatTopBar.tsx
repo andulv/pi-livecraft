@@ -6,7 +6,7 @@ import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
 
 type ConversationView = 'simple' | 'semi-detailed' | 'detailed'
 type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
-type TurnView = 'show' | 'hide'
+type TurnView = 'show' | 'responses' | 'hide'
 
 /** Compact session strip with independent chat display controls. */
 export const ChatTopBar = memo(function ChatTopBar(
@@ -91,6 +91,7 @@ export const ChatTopBar = memo(function ChatTopBar(
               value={turnView}
             >
               <option value='show'>Show</option>
+              <option value='responses'>Responses</option>
               <option value='hide'>Hide</option>
             </select>
           </label>

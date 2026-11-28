@@ -35,7 +35,7 @@ export const livecraftPreferences: LivecraftPreference[] = [
   {
     key: 'pi-livecraft.turn-view',
     label: 'Turn summary display',
-    description: 'Show or hide per-turn metadata and markers.',
+    description: 'Show all turn metadata, response-only metadata, or hide it.',
     section: 'preferences',
   },
   {

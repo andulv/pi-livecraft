@@ -25,6 +25,7 @@ import { Markdown } from './Markdown.tsx'
 import { MessageCard, TurnUsage } from './MessageCard.tsx'
 import { RetractButton } from './RetractButton.tsx'
 import {
+  isAssistantResponseMessage,
   isVisibleConversationMessage,
   providerError,
   supersededProviderFailures,
@@ -142,7 +143,13 @@ export const Conversation = memo(function Conversation(
           execution.id
         ),
       ])
-      const usagesByMessage = turnUsageByMessage(allMessages, resolvedCallIds)
+      const allUsages = turnUsageByMessage(allMessages, resolvedCallIds)
+      const usagesByMessage = turnView === 'responses'
+        ? new Map([...allUsages].filter(([index]) => {
+          const message = allMessages[index]
+          return message !== undefined && isAssistantResponseMessage(message)
+        }))
+        : allUsages
       const turnNumbers = new Map<number, number>()
       let turnNum = 0
       for (const idx of [...usagesByMessage.keys()].sort((a, b) => a - b)) {
@@ -459,7 +466,7 @@ export const Conversation = memo(function Conversation(
           if (entry.source === 'history') {
             const index = entry.historyIndex
             const calls = showToolCalls ? toolCallsInMessage(message) : []
-            const usage = turnView === 'show' ? usagesByMessage.get(index) : undefined
+            const usage = usagesByMessage.get(index)
             const requestTimestamp = usage ? userTimestampBefore(allMessages, index) : undefined
             const messageVisible = isRenderableMessage(message)
             if (!messageVisible && calls.length === 0) return null

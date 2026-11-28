@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  isAssistantResponseMessage,
   isVisibleConversationMessage,
   providerError,
   reasoningExpandedByDefault,
@@ -20,8 +21,9 @@ test('defaults reasoning display to live-only and rejects malformed stored value
   assert.equal(reasoningViewFromStorage(null), 'live')
 })
 
-test('defaults turn summary display to shown and accepts the compact hide preference', () => {
+test('defaults turn summary display to shown and reads every supported mode', () => {
   assert.equal(turnViewFromStorage('show'), 'show')
+  assert.equal(turnViewFromStorage('responses'), 'responses')
   assert.equal(turnViewFromStorage('hide'), 'hide')
   assert.equal(turnViewFromStorage('unknown'), 'show')
   assert.equal(turnViewFromStorage(null), 'show')
@@ -33,6 +35,37 @@ test('resolves reasoning expansion without affecting explicit disclosure control
   assert.equal(reasoningExpandedByDefault('live', false), false)
   assert.equal(reasoningExpandedByDefault('collapsed', true), false)
   assert.equal(reasoningExpandedByDefault('hidden', true), false)
+})
+
+test('identifies response messages without treating tool or reasoning blocks as responses', () => {
+  assert.equal(
+    isAssistantResponseMessage({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Done.' }],
+    }),
+    true,
+  )
+  assert.equal(
+    isAssistantResponseMessage({
+      role: 'assistant',
+      content: [{ type: 'image', mimeType: 'image/png', data: 'abc' }],
+    }),
+    true,
+  )
+  assert.equal(
+    isAssistantResponseMessage({
+      role: 'assistant',
+      content: [{ type: 'toolCall', id: 'call_1', name: 'read' }],
+    }),
+    false,
+  )
+  assert.equal(
+    isAssistantResponseMessage({
+      role: 'assistant',
+      content: [{ type: 'thinking', thinking: 'Working…' }],
+    }),
+    false,
+  )
 })
 
 test('suppresses reasoning-only messages when reasoning is hidden', () => {
