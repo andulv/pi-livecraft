@@ -11,6 +11,7 @@ Current documentation belongs here. Proposals, completed implementation plans, a
 - **Understand or reshape the system:** [project architecture](/docs/ARCHITECTURE.md).
 - **Fetch data, spawn a process, scan files, or add a refresh trigger:** [data flow and expensive operations](/docs/DATA-FLOW.md).
 - **Performance — what is measured, in place, open, or only suspected:** [performance](/docs/PERFORMANCE.md).
+- **Understand how Pi compacts a session, what is configurable or extensible, and what Livecraft records:** [Pi compaction](/docs/PI-COMPACTION.md).
 - **Understand displayed token cost versus subscription usage and actual spend:** [session usage and cost accounting](/docs/USAGE-ACCOUNTING.md).
 - **Change the frontend:** [frontend feature map](/src/features/README.md).
 - **Add a tooltip or shared UI element:** [shared components](/src/components/README.md).
