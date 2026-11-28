@@ -1,7 +1,7 @@
 # Conversation outline (session index)
 
 Outline (widget id `index`, directory `session-index/`) is a compact navigation list for the
-selected Pi conversation. It shows user turns and durable compaction checkpoints in chronological
+selected Pi conversation. It shows user turns and durable compaction checkpoints (not failed attempts) in chronological
 order, so request boundaries and context resets remain easy to scan without listing every tool or
 assistant response.
 

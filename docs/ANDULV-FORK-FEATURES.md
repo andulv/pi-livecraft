@@ -73,6 +73,12 @@ For context, the official project is [sebastienservouze/pi-livecraft](https://gi
 
 ![Andulv fork session index / message TOC](assets/features/index-wide.png)
 
+### Inspectable compaction
+
+- Show each Pi compaction as a card with trigger, duration, context size, summary-model tokens, cost, and the summary; failed and cancelled attempts get their own cards.
+- Explain each recorded run as a short pipeline: what was cut, what Pi's serializer dropped, first summary or update, and the result size, plus the settings used.
+- Add a hidden `livecraft.compaction-run` record per attempt (about 1 KB) through a Pi extension; full sent text is captured beside the session only when enabled.
+
 ### Session environment widget *(current fork work)*
 
 - Add a right-sidebar view of what the selected Pi session has loaded.
@@ -107,6 +113,7 @@ This document should be updated when a fork-specific feature is merged, and comp
 - [Workspace fork contract](/src/features/workspace/README.md)
 - [Quota fork contract](/src/features/quotas/README.md)
 - [Session index fork contract](/src/features/session-index/README.md)
+- [Compaction cards](/src/features/conversation/README.md) and [compaction telemetry extension](/pi-extensions/README.md)
 - [Session environment fork contract](/src/features/session-environment/README.md)
 - [Composer/model selection](/src/features/composer/README.md)
 - [Andulv fork repository](https://github.com/andulv/pi-livecraft)
