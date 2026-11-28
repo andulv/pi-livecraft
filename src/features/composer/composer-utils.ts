@@ -1,3 +1,4 @@
+import { isSessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject, SessionStats } from '../../../shared/types.ts'
 
 /** Makes technical values readable in composer labels without changing RPC values. */
@@ -10,6 +11,17 @@ export { isObject } from '../../../shared/is-object.ts'
 export function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${Math.round(value / 100_000) / 10}m`
   return value >= 1000 ? `${Math.round(value / 1000)}k` : String(value)
+}
+
+/** Counts image/media attachment parts in the retained conversation, without counting the draft. */
+export function countMediaAttachments(messages: readonly JsonObject[]): number {
+  let attachments = 0
+  for (const message of messages) {
+    const content = message.content ?? message.output
+    if (!Array.isArray(content)) continue
+    for (const part of content) if (isSessionImagePart(part)) attachments += 1
+  }
+  return attachments
 }
 
 /** Formats session cost and context-window usage for status display. */

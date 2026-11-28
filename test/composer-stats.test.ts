@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatSessionStats, formatTokens } from '../src/features/composer/composer-utils.ts'
+import {
+  countMediaAttachments,
+  formatSessionStats,
+  formatTokens,
+} from '../src/features/composer/composer-utils.ts'
 
 test('abbreviates large token totals without long thousands values', () => {
   assert.equal(formatTokens(52_828_000), '52.8m')
@@ -29,6 +33,34 @@ test('formats cumulative session token and activity metrics', () => {
     toolCalls: '22',
     userMessages: '7',
   })
+})
+
+test('counts renderable image attachments by occurrence, including references', () => {
+  assert.equal(
+    countMediaAttachments([
+      { role: 'user', content: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }] },
+      {
+        role: 'toolResult',
+        content: [
+          { type: 'text', text: 'two screenshots' },
+          { type: 'image', mimeType: 'image/png', imageRef: 'a'.repeat(64) },
+          { type: 'image', mimeType: 'image/webp', imageRef: 'b'.repeat(64) },
+        ],
+      },
+      { role: 'assistant', content: 'no media' },
+      { role: 'user', content: [{ type: 'image', mimeType: 'image/svg+xml', data: '<svg/>' }] },
+    ]),
+    3,
+  )
+})
+
+test('counts images in output when a legacy message has no content property', () => {
+  assert.equal(
+    countMediaAttachments([
+      { role: 'assistant', output: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }] },
+    ]),
+    1,
+  )
 })
 
 test('uses gradual context pressure colors at the defined thresholds', () => {

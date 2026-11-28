@@ -353,10 +353,15 @@
 }
 .chat-topbar-stats {
   min-height: 18px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 4px;
+  scrollbar-width: none;
   padding-top: 2px;
   color: var(--muted);
+}
+.chat-topbar-stats::-webkit-scrollbar {
+  display: none;
 }
 .chat-view-controls {
   display: flex;
@@ -492,6 +497,20 @@
 }
 .composer-message-counts small {
   gap: 2px !important;
+}
+.composer-stats .composer-media-label-full {
+  display: inline-flex;
+}
+.composer-stats .composer-media-label-short {
+  display: none;
+}
+@container (max-width: 420px) {
+  .composer-stats .composer-media-label-full {
+    display: none;
+  }
+  .composer-stats .composer-media-label-short {
+    display: inline-flex;
+  }
 }
 .composer-message-counts small i {
   display: inline-grid;

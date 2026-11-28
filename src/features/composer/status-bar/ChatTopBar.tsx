@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { SessionStats, SessionSummary } from '../../../../shared/types.ts'
-import { formatSessionStats } from '../composer-utils.ts'
+import { formatSessionStats, formatTokens } from '../composer-utils.ts'
 import { SessionInfo } from './SessionInfo.tsx'
 import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
 
@@ -15,6 +15,7 @@ export const ChatTopBar = memo(function ChatTopBar(
     running,
     compacting,
     stats,
+    mediaAttachments,
     conversationView,
     reasoningView,
     turnView,
@@ -26,6 +27,7 @@ export const ChatTopBar = memo(function ChatTopBar(
     running: boolean
     compacting: boolean
     stats: SessionStats | null
+    mediaAttachments: number
     conversationView: ConversationView
     reasoningView: ReasoningView
     turnView: TurnView
@@ -98,7 +100,10 @@ export const ChatTopBar = memo(function ChatTopBar(
         </div>
       </div>
       <div className='chat-topbar-stats'>
-        <SessionStatsBar {...formattedStats} />
+        <SessionStatsBar
+          {...formattedStats}
+          mediaAttachments={formatTokens(mediaAttachments)}
+        />
       </div>
     </div>
   )

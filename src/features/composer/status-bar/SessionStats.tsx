@@ -5,6 +5,7 @@ export function SessionStats(
     cachePercent,
     cost,
     inputTokens,
+    mediaAttachments,
     outputTokens,
     toolCalls,
     userMessages,
@@ -13,6 +14,7 @@ export function SessionStats(
     cachePercent: string
     cost: string
     inputTokens: string
+    mediaAttachments: string
     outputTokens: string
     toolCalls: string
     userMessages: string
@@ -20,6 +22,17 @@ export function SessionStats(
 ) {
   return (
     <div className='composer-stats'>
+      <span
+        aria-label={`Image and media attachments: ${mediaAttachments}`}
+        className='composer-media-count'
+        title='Image and media attachments'
+      >
+        <b>
+          <span className='composer-media-label-full'>Media</span>
+          <span className='composer-media-label-short'>M</span>
+        </b>
+        {mediaAttachments}
+      </span>
       <span className='composer-stat-input'>
         <b>In</b>
         {inputTokens}

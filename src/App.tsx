@@ -70,6 +70,7 @@ import type {
 import { compactionContinuesRun } from '../shared/compaction.ts'
 import { isObject } from '../shared/is-object.ts'
 import { placeholderSessionTitle } from '../shared/session-title.ts'
+import { countMediaAttachments } from './features/composer/composer-utils.ts'
 import { ChatTopBar } from './features/composer/status-bar/ChatTopBar.tsx'
 import { canAutoFocusComposer } from './features/composer/composer-focus.ts'
 import { Composer } from './features/composer/Composer.tsx'
@@ -708,6 +709,10 @@ function LivecraftProjectApp(
   // arrives. The composer and other consumers keep the live values.
   const deferredMessages = useDeferredValue(snapshot.messages)
   const deferredLiveMessages = useDeferredValue(liveMessages)
+  const mediaAttachments = useMemo(
+    () => countMediaAttachments(snapshot.messages),
+    [snapshot.messages],
+  )
   const deferredToolExecutions = useDeferredValue(toolExecutions)
   /**
    * Scale and stream state the client performance window is reported against. Mutated in
@@ -2022,6 +2027,7 @@ function LivecraftProjectApp(
                 running={selectedSession.status === 'running'}
                 session={selectedSession}
                 stats={snapshot.stats}
+                mediaAttachments={mediaAttachments}
                 compacting={displayedActivity?.kind === 'compacting'}
                 conversationView={conversationView}
                 reasoningView={reasoningView}
