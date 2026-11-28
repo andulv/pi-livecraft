@@ -15,7 +15,9 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
 console.log(
-  `Starting Livecraft (${development ? 'development' : 'production'} build) at http://127.0.0.1:${port}`,
+  `Starting Livecraft (${
+    development ? 'development' : 'production'
+  } build) at http://127.0.0.1:${port}`,
 )
 const child = spawn(npmCommand, ['run', script], {
   cwd: projectRoot,
