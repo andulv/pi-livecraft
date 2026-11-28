@@ -67,7 +67,6 @@ interface SettingsPanelProps {
   piSettings: PiSettingsSnapshot | null
   piSettingsError: string | null
   initialTab?: SettingsTabId
-  initialExtensionGroup?: string
   onChange: (id: CommandId, shortcut: string) => void
   onTerminalCommandChange: (value: string) => void
   onExtensionSettingChange: (
@@ -328,7 +327,6 @@ export function SettingsPanel({
   activeThemeId,
   extensionSettings,
   extensionSettingsError,
-  initialExtensionGroup,
   initialTab,
   piSettings,
   piSettingsError,
@@ -452,7 +450,6 @@ export function SettingsPanel({
             >
               <ExtensionSettings
                 error={extensionSettingsError}
-                focusGroup={initialExtensionGroup}
                 onChange={onExtensionSettingChange}
                 onRetry={onExtensionSettingsReload}
                 snapshot={extensionSettings}

@@ -147,7 +147,8 @@ import {
   shortcutFromEvent,
   type CommandId,
 } from './features/commands/command-registry.ts'
-import { SettingsPanel } from './features/settings/SettingsPanel.tsx'
+import { SettingsPanel, type SettingsTabId } from './features/settings/SettingsPanel.tsx'
+import { ExtensionSettingsDialog } from './features/settings/ExtensionSettingsDialog.tsx'
 import { ManagerRuntimeNotice } from './features/manager/ManagerRuntimeNotice.tsx'
 import {
   allThemes,
@@ -388,9 +389,23 @@ function LivecraftProjectApp(
   const activeTheme = useMemo(() => resolveActiveTheme(themePreferences), [themePreferences])
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsExtensionGroup, setSettingsExtensionGroup] = useState<string | null>(null)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabId>('themes')
+  const [extensionSettingsDialogGroup, setExtensionSettingsDialogGroup] = useState<string | null>(
+    null,
+  )
   const openSettings = useCallback((extensionGroup?: string) => {
-    setSettingsExtensionGroup(extensionGroup ?? null)
+    if (extensionGroup) {
+      setSettingsOpen(false)
+      setExtensionSettingsDialogGroup(extensionGroup)
+      return
+    }
+    setExtensionSettingsDialogGroup(null)
+    setSettingsInitialTab('themes')
+    setSettingsOpen(true)
+  }, [])
+  const openAllExtensionSettings = useCallback(() => {
+    setExtensionSettingsDialogGroup(null)
+    setSettingsInitialTab('extensions')
     setSettingsOpen(true)
   }, [])
 
@@ -1037,8 +1052,10 @@ function LivecraftProjectApp(
   }, [environment?.updatedAt, loadExtensionSettings])
 
   useEffect(() => {
-    if (settingsOpen) loadExtensionSettings('extension-settings:modal')
-  }, [settingsOpen, loadExtensionSettings])
+    if (extensionSettingsDialogGroup)
+      loadExtensionSettings('extension-settings:dialog')
+    else if (settingsOpen) loadExtensionSettings('extension-settings:modal')
+  }, [extensionSettingsDialogGroup, settingsOpen, loadExtensionSettings])
 
   const changeExtensionSetting = useCallback(
     (extension: string, id: string, value: ExtensionSettingValue | null) => {
@@ -1735,7 +1752,8 @@ function LivecraftProjectApp(
         ?.[0]
       if (!command) return
       if (
-        event.key === 'Escape' && (commandPaletteOpen || settingsOpen || visibleDialog || document
+        event.key === 'Escape' && (commandPaletteOpen || settingsOpen
+          || extensionSettingsDialogGroup !== null || visibleDialog || document
           .querySelector(
             '[aria-modal="true"],.composer-select-content,[data-radix-select-content],.slash-commands',
           ))
@@ -1745,7 +1763,14 @@ function LivecraftProjectApp(
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [commandPaletteOpen, executeCommand, settingsOpen, shortcuts, visibleDialog])
+  }, [
+    commandPaletteOpen,
+    executeCommand,
+    extensionSettingsDialogGroup,
+    settingsOpen,
+    shortcuts,
+    visibleDialog,
+  ])
 
   /** Positions the conversation on an element chosen from a session navigation widget. */
   const navigateToConversationTarget = useCallback((target: ConversationNavigationTarget): void => {
@@ -2209,6 +2234,17 @@ function LivecraftProjectApp(
           onClose={() => setCommandPaletteOpen(false)}
         />
       )}
+      {extensionSettingsDialogGroup && (
+        <ExtensionSettingsDialog
+          extensionGroup={extensionSettingsDialogGroup}
+          snapshot={extensionSettings}
+          error={extensionSettingsError}
+          onChange={changeExtensionSetting}
+          onRetry={() => loadExtensionSettings('extension-settings:dialog-manual')}
+          onOpenAll={openAllExtensionSettings}
+          onClose={() => setExtensionSettingsDialogGroup(null)}
+        />
+      )}
       {settingsOpen && (
         <SettingsPanel
           definitions={commandDefinitions}
@@ -2218,8 +2254,7 @@ function LivecraftProjectApp(
           activeThemeId={activeTheme.id}
           extensionSettings={extensionSettings}
           extensionSettingsError={extensionSettingsError}
-          initialExtensionGroup={settingsExtensionGroup ?? undefined}
-          initialTab={settingsExtensionGroup ? 'extensions' : 'themes'}
+          initialTab={settingsInitialTab}
           piSettings={piSettings}
           piSettingsError={piSettingsError}
           onExtensionSettingChange={changeExtensionSetting}
@@ -2246,10 +2281,7 @@ function LivecraftProjectApp(
             setShortcuts(defaultShortcuts)
             window.localStorage.setItem('pi-livecraft.shortcuts', JSON.stringify(defaultShortcuts))
           }}
-          onClose={() => {
-            setSettingsOpen(false)
-            setSettingsExtensionGroup(null)
-          }}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </div>

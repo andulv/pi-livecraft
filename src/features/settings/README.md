@@ -14,7 +14,7 @@
 
 Local values stay in browser `localStorage`; never store secrets there. Readers must tolerate missing, malformed, and documented legacy values so a preference cannot prevent startup. The palette and Settings shortcuts remain fixed to keep both surfaces recoverable.
 
-Extension settings are the exception: they live in Pi's agent directory so the same value applies to the `pi` command line, and an extension publishes its own definitions — adding a setting never requires a change here. Runtime extension rows in the Session environment panel show a settings action only when one published group can be matched to that extension; the action opens the Pi extensions tab and focuses that group. Publishers can provide `sourcePath` for exact matching; stable extension/group-name matching keeps older definitions compatible.
+Extension settings are the exception: they live in Pi's agent directory so the same value applies to the `pi` command line, and an extension publishes its own definitions — adding a setting never requires a change here. Runtime extension rows in the Session environment panel show a settings action only when one published group can be matched to that extension. The action opens a focused dialog containing only that extension's controls; **All extension settings** switches to the full Settings → Pi extensions tab. Publishers can provide `sourcePath` for exact matching; stable extension/group-name matching keeps older definitions compatible.
 
 ## Add a preference
 

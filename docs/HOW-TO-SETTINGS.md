@@ -34,7 +34,9 @@ SettingsPanel (modal container, tab state)
 
 Two tabs are not local preferences. `ExtensionSettings`
 (`src/features/settings/ExtensionSettings.tsx`) renders settings that installed Pi
-extensions published themselves. `PiSettings` (`src/features/settings/PiSettings.tsx`)
+extensions published themselves. It accepts an optional group name so the same
+editor can render every group in the Pi extensions tab or one group in the focused
+`ExtensionSettingsDialog` opened from the session-environment inventory. `PiSettings` (`src/features/settings/PiSettings.tsx`)
 views and edits Pi's own `settings.json` files through the [Pi settings
 capability](/server/features/pi-settings/README.md); both surfaces write values that
 also apply to the `pi` command line. The `livecraft` tab owns the terminal command

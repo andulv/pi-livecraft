@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   ExtensionSettingDefinition,
   ExtensionSettingsSnapshot,
@@ -8,34 +8,20 @@ import type {
 interface ExtensionSettingsProps {
   snapshot: ExtensionSettingsSnapshot | null
   error: string | null
-  focusGroup?: string
+  /** When set, renders only this published extension group. */
+  groupName?: string
   onChange: (extension: string, id: string, value: ExtensionSettingValue | null) => void
   onRetry: () => void
 }
 
 /**
- * Renders settings that installed Pi extensions published themselves, so a new
- * extension appears here without any change to this component. Values are stored
- * in Pi's own configuration and are shared with the `pi` command line.
+ * Renders all settings an extension published, or one selected group for a focused
+ * dialog. The controls remain shared between both surfaces, and values stay in Pi's
+ * own configuration so they also apply to the `pi` command line.
  */
 export function ExtensionSettings(
-  { snapshot, error, focusGroup, onChange, onRetry }: ExtensionSettingsProps,
+  { snapshot, error, groupName, onChange, onRetry }: ExtensionSettingsProps,
 ) {
-  const focusedGroup = useRef<string | null>(null)
-  useEffect(() => {
-    if (!snapshot || !focusGroup || focusedGroup.current === focusGroup) return
-    const group = snapshot.groups.find((candidate) => candidate.name === focusGroup)
-    if (!group) return
-    const frame = window.requestAnimationFrame(() => {
-      const element = document.getElementById(extensionSettingsGroupId(group.name))
-      if (!element) return
-      element.scrollIntoView({ block: 'center' })
-      element.focus({ preventScroll: true })
-      focusedGroup.current = focusGroup
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [focusGroup, snapshot])
-
   if (error) {
     return (
       <section className='extension-settings'>
@@ -51,37 +37,41 @@ export function ExtensionSettings(
       </section>
     )
   }
-  if (snapshot.groups.length === 0) {
+  const groups = groupName
+    ? snapshot.groups.filter((group) => group.name === groupName)
+    : snapshot.groups
+  if (groups.length === 0) {
     return (
       <section className='extension-settings'>
         <p>
-          No Pi extension has published settings yet. Open a Pi session so its extensions can
-          publish them, then read the settings again.
+          {groupName
+            ? `“${groupName}” has not published settings in the current Pi session.`
+            : 'No Pi extension has published settings yet. Open a Pi session so its extensions can publish them, then read the settings again.'}
         </p>
         <button onClick={onRetry} type='button'>Read again</button>
         <small className='extension-settings-path'>{snapshot.path}</small>
       </section>
     )
   }
+  const single = groupName !== undefined
 
   return (
-    <section className='extension-settings'>
-      <p>
-        These values are stored in Pi's own configuration, so they also apply to the <code>pi</code>
-        {' '}
-        command line and to sessions started elsewhere.
-      </p>
-      {snapshot.groups.map((group) => {
+    <section className={single ? 'extension-settings single' : 'extension-settings'}>
+      {!single && (
+        <p>
+          These values are stored in Pi's own configuration, so they also apply to the{' '}
+          <code>pi</code> command line and to sessions started elsewhere.
+        </p>
+      )}
+      {groups.map((group) => {
         const primary = group.settings.filter((definition) => !definition.advanced)
         const advanced = group.settings.filter((definition) => definition.advanced)
         return (
           <div
-            className={`extension-settings-group${group.name === focusGroup ? ' focused' : ''}`}
-            id={extensionSettingsGroupId(group.name)}
+            className={single ? 'extension-settings-group single' : 'extension-settings-group'}
             key={group.name}
-            tabIndex={-1}
           >
-            <h3>{group.name}</h3>
+            {!single && <h3>{group.name}</h3>}
             {group.description && <p>{group.description}</p>}
             {primary.map((definition) => (
               <SettingRow
@@ -112,10 +102,6 @@ export function ExtensionSettings(
       <small className='extension-settings-path'>{snapshot.path}</small>
     </section>
   )
-}
-
-function extensionSettingsGroupId(name: string): string {
-  return `extension-settings-group-${encodeURIComponent(name)}`
 }
 
 /** Formats a default for the label column, matching how the control words booleans. */

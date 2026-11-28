@@ -88,6 +88,30 @@
   margin: 0 0 10px;
   font-size: 13px;
 }
+.extension-settings-dialog-backdrop {
+  z-index: 30;
+}
+.extension-settings-dialog {
+  width: min(540px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(620px, calc(100dvh - 32px));
+}
+.extension-settings-dialog header > div,
+.extension-settings-dialog header h2 {
+  min-width: 0;
+}
+.extension-settings-dialog header h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.extension-settings-dialog-content {
+  padding: 14px 12px 12px;
+  overflow-y: auto;
+}
+.extension-settings-dialog footer {
+  justify-content: space-between;
+}
 
 /* Tab bar */
 .settings-tab-bar {
@@ -478,13 +502,14 @@
   outline: 0;
   scroll-margin: 16px;
 }
-.extension-settings-group.focused {
-  margin-right: -10px;
-  margin-left: -10px;
-  border-radius: 9px;
-  padding: 10px;
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 var(--accent);
+.extension-settings.single > .extension-settings-path {
+  display: block;
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.extension-settings-group.single {
+  margin-bottom: 0;
 }
 .extension-settings-group > p {
   margin: 0 0 4px;
@@ -876,6 +901,10 @@
 @media (max-width: 520px) {
   .settings-panel {
     height: calc(100dvh - 32px);
+  }
+  .extension-settings-dialog {
+    height: auto;
+    max-height: calc(100dvh - 32px);
   }
   .theme-toolbar {
     flex-wrap: wrap;
