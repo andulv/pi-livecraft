@@ -48,6 +48,11 @@ belongs in the browser until a measurement says otherwise.
 - **A production daily driver and a separate development instance** are scripted: `npm start`
   builds once and serves the app without the Vite dev server, and `npm run dev:second` runs an
   independent instance on other ports with its own app log.
+- **Session images are content-addressed references.** Pi supplies a base64 image once; the
+  backend stores and deduplicates its decoded bytes, pins images still referenced by a retained
+  history, and sends only a hash in snapshots and events. The browser lazy-loads an image only when
+  it enters the viewport. A 28.3 MB catherder-dev session with 91 screenshots carries 21 MB of image
+  data outside every full snapshot; the tab and Pi session no longer download/parse it repeatedly.
 - **Every expensive server operation is measured** at its chokepoint and attributed to the trigger
   that caused it ([diagnostics](/server/features/diagnostics/README.md)).
 - **Each tab reports** its event volume, mounted size, hidden time, and worst input-to-paint delay
@@ -64,7 +69,7 @@ Ranked by expected effect. None has an owner or a date.
    is called in `src/App.tsx`, so every commit re-renders `App`; the workspace sidebar is not
    memoized; and each completed tool call creates new `observedToolDurations` and
    `observedRequestDurations` maps, which re-render the conversation, the session analysis, and the
-      session index. Commits are now capped at ten per second, which bounds the damage; the cost of
+   session index. Commits are now capped at ten per second, which bounds the damage; the cost of
    each is still proportional to the whole application. Next: narrow the blast radius. An earlier
    plan declined that refactor because layout dominated; that reason is gone.
 2. **Large sessions.** A cold open or reconnect fetches a full snapshot, up to 11.8 MB
@@ -82,9 +87,8 @@ Ranked by expected effect. None has an owner or a date.
    files. The metadata cache makes an unchanged rescan cheap; whatever grew since the last scan is
    still read in full.
 5. **Tool output is one element per syntax token.** A 541-message session was 48,109 elements. One
-   message holding hundreds of tool calls mounts as a single unit, and tool-result images are full
-   base64 data URLs: 2,214 screenshots, 365 MB as 1,957 distinct images, across stored sessions;
-   585 of them in catherder-dev.
+   message holding hundreds of tool calls mounts as a single unit. The images themselves no longer
+   repeat in snapshots, but code highlighting still creates thousands of syntax-token spans.
 6. **One backend event loop** serves the HTTP API, the event streams, the screencast relay (one base64 decode per
    frame, capped near 12 fps), terminal I/O, and session scans. Windows with a worst delay of
    1.5–2.9 s were recorded on 2026-11-27.

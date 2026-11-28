@@ -648,6 +648,11 @@ export async function moveSession(
 
 export type SessionSnapshotResponse = SessionSnapshot | SessionSnapshotDelta
 
+/** URL of one content-addressed image externalized from a Pi session snapshot. */
+export function sessionImageUrl(imageRef: string): string {
+  return `/api/images/${imageRef}`
+}
+
 export async function getSnapshot(
   sessionId: string,
   cause: RequestCause,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  hasVisibleContent,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
   mergeConsecutiveReasoningContent,
@@ -238,4 +239,19 @@ test('extracts user text for retrying a failed turn', () => {
     'First line\nSecond line',
   )
   assert.equal(userPromptText({ role: 'assistant', content: 'No retry prompt' }), undefined)
+})
+
+test('treats a referenced session image as visible without requiring its inline data', () => {
+  assert.equal(
+    hasVisibleContent([{
+      type: 'image',
+      mimeType: 'image/png',
+      imageRef: 'a'.repeat(64),
+    }]),
+    true,
+  )
+  assert.equal(
+    hasVisibleContent([{ type: 'image', mimeType: 'image/png', imageRef: '../not-a-hash' }]),
+    false,
+  )
 })

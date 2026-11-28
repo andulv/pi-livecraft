@@ -1,6 +1,8 @@
 import { memo, useState, type ReactNode } from 'react'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
+import { isSessionImagePart, type SessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject } from '../../../shared/types.ts'
+import { sessionImageUrl } from '../../api.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import { CompactionCard } from './CompactionCard.tsx'
 import type { CompactionOperation } from './compaction.ts'
@@ -289,6 +291,13 @@ function visibleText(content: unknown): string {
     .join('')
 }
 
+/** Uses one decode path for inline composer attachments and externalized session images. */
+function sessionImageSource(part: SessionImagePart): string {
+  return part.imageRef
+    ? sessionImageUrl(part.imageRef)
+    : `data:${part.mimeType};base64,${part.data}`
+}
+
 /** Renders message content in protocol order, including visible thinking. */
 function renderContent(
   content: unknown,
@@ -313,13 +322,15 @@ function renderContent(
   return (
     <>
       {displayContent.map((part, contentIndex) => {
-        if (isImageContent(part))
+        if (isSessionImagePart(part))
           return (
             <img
               alt={`Attached image ${contentIndex + 1}`}
               className='message-image'
               key={`image-${contentIndex}`}
-              src={`data:${part.mimeType};base64,${part.data}`}
+              decoding='async'
+              loading='lazy'
+              src={sessionImageSource(part)}
             />
           )
         if (!isObject(part)) return null
@@ -394,10 +405,4 @@ function ReasoningBlock(
       )}
     </details>
   )
-}
-
-function isImageContent(value: unknown): value is JsonObject & { data: string; mimeType: string } {
-  return isObject(value) && value.type === 'image' && typeof value.data === 'string' && typeof value
-        .mimeType === 'string'
-    && /^image\/(?:gif|jpeg|png|webp)$/.test(value.mimeType)
 }

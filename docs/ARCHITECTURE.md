@@ -45,6 +45,8 @@ Use the [`src/features/` map](/src/features/README.md) to locate frontend owners
 
 ## Shared contracts
 
+`shared/session-image.ts` defines how Pi image parts are carried as a `data` attachment or a content-addressed `imageRef`; the latter is an HTTP contract between the snapshot/event reader and the image route.
+
 `shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly.
 
 ## Main flows

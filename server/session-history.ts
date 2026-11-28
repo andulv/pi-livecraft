@@ -1,6 +1,7 @@
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { performanceRecorder } from './features/diagnostics/performance.ts'
+import { externalizeImages, type SessionImageStore } from './session-images.ts'
 import {
   extendSessionHistory,
   sessionHistoryFromEntries,
@@ -12,16 +13,26 @@ import {
  * Pi's entry ids are durable for the life of a session file, so a history survives Pi restarts;
  * it is dropped with the metadata cache on session exit, reassignment, and manager reconnect.
  * A rebuilt conversation is the largest object the backend holds, so retention is bounded both by
- * session count and by the approximate conversation size it carries.
+ * session count and by the approximate conversation size it carries. With an image store, every
+ * entry read from Pi has its inline images moved there first, so the retained conversation and
+ * every snapshot built from it carry image references instead of base64.
  */
 export class SessionHistoryCache {
   readonly #maxSessions: number
   readonly #maxBytes: number
+  readonly #images: SessionImageStore | undefined
   readonly #histories = new Map<string, SessionHistory>()
 
-  constructor(options: { maxSessions?: number; maxBytes?: number } = {}) {
+  constructor(
+    options: { maxSessions?: number; maxBytes?: number; images?: SessionImageStore } = {},
+  ) {
     this.#maxSessions = options.maxSessions ?? 8
     this.#maxBytes = options.maxBytes ?? 96 * 1024 * 1024
+    this.#images = options.images
+  }
+
+  get images(): SessionImageStore | undefined {
+    return this.#images
   }
 
   /** Returns the history for a session and marks it most recently used. */
@@ -35,16 +46,19 @@ export class SessionHistoryCache {
 
   set(sessionId: string, history: SessionHistory): void {
     this.#histories.delete(sessionId)
+    this.#images?.replacePins(sessionId, history.messages)
     this.#histories.set(sessionId, history)
     this.#evict()
   }
 
   dropSession(sessionId: string): void {
     this.#histories.delete(sessionId)
+    this.#images?.releasePins(sessionId)
   }
 
   clear(): void {
     this.#histories.clear()
+    this.#images?.clearPins()
   }
 
   /** Drops the least recently read sessions until both bounds hold again. */
@@ -53,6 +67,7 @@ export class SessionHistoryCache {
       const oldest = this.#histories.keys().next()
       if (oldest.done !== false) return false
       this.#histories.delete(oldest.value)
+      this.#images?.releasePins(oldest.value)
       return true
     }
     while (this.#histories.size > this.#maxSessions && evictOne()) continue
@@ -63,6 +78,7 @@ export class SessionHistoryCache {
       if (oldest.done !== false) break
       const history = this.#histories.get(oldest.value)!
       this.#histories.delete(oldest.value)
+      this.#images?.releasePins(oldest.value)
       retained -= history.bytes
     }
   }
@@ -82,7 +98,7 @@ export async function loadSessionHistory(
 ): Promise<SessionHistory> {
   const cached = cache.get(sessionId)
   if (cached?.cursor) {
-    const tail = await readTail(command, sessionId, cached.cursor)
+    const tail = await readTail(command, sessionId, cached.cursor, cache.images)
     if (tail) performanceRecorder.count('history-tail-entries', tail.entries.length)
     const extended = tail
       ? extendSessionHistory(cached, tail.entries, tail.leafId, forkEntryIds)
@@ -97,7 +113,7 @@ export async function loadSessionHistory(
     performanceRecorder.count('history-cold')
   }
   const full = await command(sessionId, { type: 'get_entries' })
-  const entries = entriesOf(full)
+  const entries = entriesOf(full, cache.images)
   performanceRecorder.count('history-full-entries', entries.length)
   const history = sessionHistoryFromEntries(entries, leafIdOf(full), forkEntryIds)
   if (history.cursor) cache.set(sessionId, history)
@@ -109,18 +125,20 @@ async function readTail(
   command: (sessionId: string, request: JsonObject) => Promise<JsonObject>,
   sessionId: string,
   cursor: string,
+  images: SessionImageStore | undefined,
 ): Promise<{ entries: JsonObject[]; leafId: unknown } | undefined> {
   try {
     const response = await command(sessionId, { type: 'get_entries', since: cursor })
-    return { entries: entriesOf(response), leafId: leafIdOf(response) }
+    return { entries: entriesOf(response, images), leafId: leafIdOf(response) }
   } catch {
     return undefined
   }
 }
 
-function entriesOf(response: JsonObject): JsonObject[] {
+function entriesOf(response: JsonObject, images: SessionImageStore | undefined): JsonObject[] {
   if (!isObject(response.data) || !Array.isArray(response.data.entries)) return []
-  return response.data.entries.filter(isObject)
+  const entries = response.data.entries.filter(isObject)
+  return images ? entries.map((entry) => externalizeImages(entry, images)) : entries
 }
 
 function leafIdOf(response: JsonObject): unknown {

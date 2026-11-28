@@ -10,6 +10,7 @@ import {
   subscribeTerminalOutput,
   sendTerminalInput,
   setManagerEventFocus,
+  sessionImageUrl,
 } from '../src/api.ts'
 
 test('parses a valid manager event', () => {
@@ -422,4 +423,8 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
     ;(globalThis as { location?: unknown }).location = originalLocation
     globalThis.fetch = originalFetch
   }
+})
+
+test('builds an image URL without a request or a session identifier', () => {
+  assert.equal(sessionImageUrl('a'.repeat(64)), `/api/images/${'a'.repeat(64)}`)
 })

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSessionHistory, SessionHistoryCache } from '../server/session-history.ts'
+import { SessionImageStore } from '../server/session-images.ts'
 import type { JsonObject } from '../shared/types.ts'
 import type { SessionHistory } from '../server/session-snapshot.ts'
 
@@ -217,4 +218,40 @@ test('drops the least recent histories once the retained conversation budget is 
   assert.equal(cache.get('a'), undefined)
   assert.equal(cache.get('b'), undefined)
   assert.equal(cache.get('c')?.bytes, 80)
+})
+
+test('externalizes inline images once while extending a retained session history', async () => {
+  const images = new SessionImageStore()
+  const cache = new SessionHistoryCache({ images })
+  const data = Buffer.alloc(900, 7).toString('base64')
+  const calls: { since?: unknown }[] = []
+  const command = commandStub({
+    full: {
+      entries: [{
+        type: 'message',
+        id: 'm1',
+        parentId: null,
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'image', mimeType: 'image/png', data },
+          ],
+        },
+      }],
+      leafId: 'm1',
+    },
+    tail: { entries: [], leafId: 'm1' },
+  }, calls)
+
+  const history = await loadSessionHistory('with-images', command, cache)
+  const part = (history.messages[0].content as JsonObject[])[0]
+  assert.equal(part.data, undefined)
+  assert.match(String(part.imageRef), /^[0-9a-f]{64}$/)
+  assert.equal(images.bytes, 900)
+  assert.ok(images.get(String(part.imageRef)))
+  assert.ok(history.bytes < 500, 'the retained history bound excludes image bytes')
+
+  await loadSessionHistory('with-images', command, cache)
+  assert.equal(calls[1].since, history.cursor, 'the warm read uses the cursor, not a full reload')
+  assert.equal(images.bytes, 900, 'an unchanged image is not stored twice')
 })

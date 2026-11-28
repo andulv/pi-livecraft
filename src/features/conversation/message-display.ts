@@ -1,5 +1,6 @@
 import { isObject } from '../../../shared/is-object.ts'
 import { providerFailure, type ProviderFailure } from '../../../shared/provider-failure.ts'
+import { isSessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 
 export { providerFailure as providerError }
@@ -177,13 +178,7 @@ export function hasVisibleContent(content: unknown, includeReasoning = true): bo
       (part.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0)
       || (includeReasoning && part.type === 'thinking' && typeof part.thinking === 'string'
         && part.thinking.trim().length > 0)
-      || isImageContent(part)
+      || isSessionImagePart(part)
     )
   )
-}
-
-function isImageContent(value: unknown): boolean {
-  return isObject(value) && value.type === 'image' && typeof value.data === 'string'
-    && typeof value.mimeType === 'string'
-    && /^image\/(?:gif|jpeg|png|webp)$/.test(value.mimeType)
 }

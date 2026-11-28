@@ -87,6 +87,7 @@ import { DiagramRenderError, renderWorkspaceDiagram } from './features/diagram/r
 import { getPlan } from './features/plans/plans.ts'
 import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session-snapshot.ts'
 import { SessionHistoryCache } from './session-history.ts'
+import { externalizeImages, SessionImageStore } from './session-images.ts'
 import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-requests.ts'
 import { AppLog, slowSnapshotThresholdMs } from './features/app-log/app-log.ts'
 import { loadPromptTemplates, savePromptTemplate } from './prompt-templates.ts'
@@ -195,7 +196,8 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
   if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
 }
 const metadata = new MetadataCache()
-const histories = new SessionHistoryCache()
+const sessionImages = new SessionImageStore()
+const histories = new SessionHistoryCache({ images: sessionImages })
 /** Upper bound on workspaces one activity request scans; a repository never has more in practice. */
 const MAX_ACTIVITY_WORKSPACES = 64
 // Browser processes belong to Playwright CLI and survive observer/backend exit.
@@ -236,10 +238,12 @@ manager.on('event', (event: ManagerEvent) => {
     performanceRecorder.count('sse-pi-events')
     logProviderFailure(event.sessionId, event.data)
     const sequence = ++piEventSequence
+    // Images travel as references: a tab downloads one only when it shows it.
+    const data = externalizeImages(event.data, sessionImages)
     const live = liveSessionEvents.get(event.sessionId) ?? new LiveSessionEvents()
     liveSessionEvents.set(event.sessionId, live)
-    live.receive(event.data, sequence)
-    broadcast({ ...event, sequence }, (client) => eventScope.delivers(client, event))
+    live.receive(data, sequence)
+    broadcast({ ...event, data, sequence }, (client) => eventScope.delivers(client, event))
     return
   }
   broadcast(event)
@@ -290,7 +294,8 @@ const server = createServer((request, response) => {
   const pathname = new URL(request.url ?? '/', `http://${host}`).pathname
   let ok = true
   const operations = operationLedger.openRequest(
-    operationRouteTemplate(pathname),
+    // Every image has a path of its own; one template keeps the route counters bounded.
+    operationRouteTemplate(pathname.startsWith('/api/images/') ? '/api/images/:hash' : pathname),
     request.headers[requestCauseHeader],
   )
   void operationLedger
@@ -463,6 +468,22 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       throw new HttpError(manager.connected ? 409 : 503, errorMessage(error))
     }
     sendJson(response, 202, { accepted: true })
+    return
+  }
+
+  const imageMatch = method === 'GET' ? url.pathname.match(/^\/api\/images\/([0-9a-f]{64})$/) : null
+  if (imageMatch) {
+    diagnostics.request('images')
+    const image = sessionImages.get(imageMatch[1]!)
+    if (!image) throw new HttpError(404, 'Image not available until its conversation is read again')
+    response.writeHead(200, {
+      'Content-Type': image.mimeType,
+      'Content-Length': image.bytes.length,
+      // A reference names its content, so a browser may keep the response for good.
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    response.end(image.bytes)
     return
   }
 
