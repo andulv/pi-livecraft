@@ -320,6 +320,39 @@
 .compaction-section-heading .compaction-duration + .compaction-output-actions {
   margin-left: 0;
 }
+.compaction-flow {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compaction-flow > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.compaction-flow strong {
+  color: var(--subtle);
+  font: 10px/1.35 ui-sans-serif, system-ui, sans-serif;
+}
+.compaction-flow span {
+  min-width: 0;
+  color: var(--ink);
+  font: 11px/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.compaction-explainer ol {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font: 11px/1.45 ui-sans-serif, system-ui, sans-serif;
+}
 .compaction-capture-load {
   display: flex;
   flex-wrap: wrap;

@@ -41,25 +41,9 @@ export function CompactionRunConfiguration(
   return (
     <section className='compaction-section' aria-label='Run configuration'>
       <div className='compaction-section-heading'>
-        <h3>Run configuration</h3>
-        <span className='compaction-duration'>recorded for this run</span>
+        <h3>Settings used</h3>
       </div>
       <dl className='compaction-facts'>
-        {run.model && (
-          <CompactionFact
-            label='Summary model'
-            value={`${run.model.provider}/${run.model.id}`}
-            wrap
-          />
-        )}
-        {run.thinkingLevel && (
-          <CompactionFact
-            label='Reasoning'
-            value={run.model?.reasoning === false
-              ? `${run.thinkingLevel} (model has no reasoning)`
-              : run.thinkingLevel}
-          />
-        )}
         {contextWindow !== undefined && (
           <CompactionFact label='Context window' value={tokens(contextWindow)} />
         )}
@@ -96,123 +80,144 @@ export function CompactionRunConfiguration(
             wrap
           />
         )}
-        {run.fromExtension && (
-          <CompactionFact label='Summarizer' value='An extension supplied the summary' wrap />
-        )}
       </dl>
     </section>
   )
 }
 
-/** What Pi handed its summarizer, and what its serializer dropped before sending. */
-export function CompactionInputSection({
+/** This run's path through Pi's compaction pipeline, one line per stage. */
+export function CompactionFlow({
+  modifiedFiles,
   onError,
   onLoadCompactionInput,
+  readFiles,
   run,
+  summary,
 }: {
+  modifiedFiles: number
   onError: (cause: unknown) => void
   onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
+  readFiles: number
   run: CompactionRun
+  summary?: string
 }) {
   const input = run.input
   if (!input) return null
-  const roles = Object
-    .entries(input.summarizedByRole)
-    .sort(([, left], [, right]) => right - left)
-    .map(([role, count]) => `${role} ${count}`)
-    .join(' · ')
-  const sent = (input.serializedChars ?? 0) + (input.turnPrefixSerializedChars ?? 0)
+  const sent = input.serializedChars === undefined
+    ? undefined
+    : input.serializedChars + (input.turnPrefixSerializedChars ?? 0)
+  const dropped = [
+    input.toolResultsTruncated
+      ? `${input.toolResultsTruncated} tool results cut to 2,000 chars (−${
+        chars(input.toolResultCharsTruncated ?? 0)
+      })`
+      : '',
+    input.thinkingCharsOmitted ? `thinking −${chars(input.thinkingCharsOmitted)}` : '',
+    input.imagesOmitted ? `${input.imagesOmitted} images` : '',
+  ]
+    .filter(Boolean)
+  const range = input.summarizedEntryIds
   return (
-    <section className='compaction-section' aria-label='Summarization input'>
+    <section className='compaction-section' aria-label='What this compaction did'>
       <div className='compaction-section-heading'>
-        <h3>Summarization input</h3>
-        {input.serializedChars !== undefined && (
-          <span className='compaction-duration'>{chars(sent)} sent</span>
-        )}
+        <h3>What happened</h3>
       </div>
-      <dl className='compaction-facts'>
-        <CompactionFact
-          label='Summarized'
-          value={`${input.summarizedMessages.toLocaleString()} messages${
-            roles ? ` (${roles})` : ''
-          }`}
-          wrap
-        />
-        <CompactionFact
-          label='Split turn'
-          value={input.isSplitTurn
-            ? `Yes: ${input.turnPrefixMessages} prefix messages summarized in a second request`
-            : 'No'}
-          wrap
-        />
-        {input.summarizedEntryIds && (
-          <CompactionFact
-            code
-            label='Entry range'
-            title={`${input.summarizedEntryIds.count} message entries from ${input.summarizedEntryIds.first} to ${input.summarizedEntryIds.last}`}
-            value={`${input.summarizedEntryIds.first} → ${input.summarizedEntryIds.last} (${input.summarizedEntryIds.count})`}
-          />
+      <ol className='compaction-flow'>
+        <li
+          title={range
+            ? `Entries ${range.first} → ${range.last} (${range.count})`
+            : undefined}
+        >
+          <strong>Cut</strong>
+          <span>
+            Summarized {input.summarizedMessages.toLocaleString()} messages
+            {roleBreakdown(input.summarizedByRole)}; kept everything from{' '}
+            <code>{input.firstKeptEntryId}</code> verbatim
+            {input.isSplitTurn
+              && `; turn split, ${input.turnPrefixMessages} prefix messages summarized separately`}
+          </span>
+        </li>
+        <li>
+          <strong>Text</strong>
+          <span>
+            {input.sourceChars !== undefined && sent !== undefined
+              ? `${chars(input.sourceChars)} → ${chars(sent)} sent`
+              : sent !== undefined
+              ? `${chars(sent)} sent`
+              : 'Size not recorded'}
+            {dropped.length ? `; dropped ${dropped.join(', ')}` : '; nothing dropped'}
+          </span>
+        </li>
+        <li>
+          <strong>Model</strong>
+          <span>
+            {input.previousSummaryChars === undefined
+              ? 'First summary'
+              : `Updated previous summary (${chars(input.previousSummaryChars)})`}
+            {run.model && ` with ${run.model.id}`}
+            {run.thinkingLevel && run.model?.reasoning !== false && `, ${run.thinkingLevel}`}
+            {run.fromExtension && ' (written by an extension)'}
+          </span>
+        </li>
+        {summary !== undefined && (
+          <li>
+            <strong>Result</strong>
+            <span>
+              {chars(summary.length)} summary
+              {sent ? ` (${share(summary.length, sent)} of sent text)` : ''}
+              {readFiles + modifiedFiles > 0
+                && ` + file lists (${readFiles} read, ${modifiedFiles} modified)`}
+            </span>
+          </li>
         )}
-        <CompactionFact
-          label='Previous summary'
-          value={input.previousSummaryChars === undefined
-            ? 'None: first summary of this branch'
-            : `${chars(input.previousSummaryChars)} merged (update prompt)`}
-          wrap
-        />
-        {input.sourceChars !== undefined && (
-          <CompactionFact
-            label='Source content'
-            value={chars(input.sourceChars)}
-          />
-        )}
-        {input.serializedChars !== undefined && (
-          <CompactionFact
-            label='Sent text'
-            value={input.turnPrefixSerializedChars === undefined
-              ? chars(input.serializedChars)
-              : `${chars(input.serializedChars)} + ${
-                chars(input.turnPrefixSerializedChars)
-              } prefix`}
-            wrap
-          />
-        )}
-        {input.toolResultsTruncated !== undefined && (
-          <CompactionFact
-            label='Tool results cut'
-            title='Pi keeps only the beginning of each long tool result when summarizing.'
-            value={input.toolResultsTruncated === 0
-              ? 'None'
-              : `${input.toolResultsTruncated} shortened, ${
-                chars(input.toolResultCharsTruncated ?? 0)
-              } dropped`}
-            wrap
-          />
-        )}
-        {input.thinkingCharsOmitted !== undefined && (
-          <CompactionFact
-            label='Thinking dropped'
-            value={input.thinkingCharsOmitted === 0 ? 'None' : chars(input.thinkingCharsOmitted)}
-          />
-        )}
-        {input.imagesOmitted !== undefined && input.imagesOmitted > 0 && (
-          <CompactionFact
-            label='Images dropped'
-            value={String(input.imagesOmitted)}
-          />
-        )}
-        {input.serializedSha256 && (
-          <CompactionFact
-            code
-            label='Fingerprint'
-            title={`SHA-256 of the sent conversation text: ${input.serializedSha256}`}
-            value={input.serializedSha256.slice(0, 16)}
-          />
-        )}
-      </dl>
+      </ol>
       <CapturedInput onError={onError} onLoad={onLoadCompactionInput} run={run} />
     </section>
   )
+}
+
+/** Pi's fixed procedure, for readers who need the context behind the numbers. */
+export function CompactionExplainer() {
+  return (
+    <details className='compaction-raw-disclosure compaction-explainer'>
+      <summary>How compaction works</summary>
+      <ol>
+        <li>
+          Newest messages up to “keep recent” stay verbatim; the cut never splits a tool call.
+        </li>
+        <li>
+          Older messages since the last kept point become plain text: tool results cut to 2,000
+          chars, thinking and images dropped.
+        </li>
+        <li>
+          One model call writes a structured summary; later compactions update the previous summary
+          instead of starting over.
+        </li>
+        <li>
+          Pi appends read/modified file lists. The model then sees system prompt, summary, and kept
+          messages; older messages stay only in the session file.
+        </li>
+      </ol>
+    </details>
+  )
+}
+
+function roleBreakdown(byRole: Record<string, number>): string {
+  const names: Record<string, string> = {
+    assistant: 'assistant',
+    toolResult: 'tool results',
+    user: 'user',
+  }
+  const parts = Object
+    .entries(byRole)
+    .sort(([, left], [, right]) => right - left)
+    .map(([role, count]) => `${count} ${names[role] ?? role}`)
+  return parts.length ? ` (${parts.join(', ')})` : ''
+}
+
+function share(part: number, whole: number): string {
+  const percent = part / whole * 100
+  return `${percent < 1 ? percent.toFixed(1) : Math.round(percent)}%`
 }
 
 type CaptureState =
@@ -234,8 +239,7 @@ function CapturedInput({
   if (!run.inputFile || !onLoad) {
     return (
       <p className='compaction-settings-note'>
-        The exact text was not captured for this run. Turn on “Capture summarization input” under
-        Settings → Pi extensions → compaction-telemetry to keep it for later compactions.
+        Sent text not captured. Enable “Capture summarization input” in Pi extension settings.
       </p>
     )
   }
@@ -270,12 +274,10 @@ function CapturedInput({
   const { capture, matches } = state
   return (
     <div className='compaction-capture'>
-      <p className='compaction-settings-note'>
-        Pi sends this text inside <code>&lt;conversation&gt;</code>, adds{' '}
-        <code>&lt;previous-summary&gt;</code>{' '}
-        when present, and appends its built-in summarization instructions (not exposed by Pi).
-        {matches === true && ' The text matches the fingerprint recorded at compaction time.'}
-        {matches === false && ' Warning: the text does not match the recorded fingerprint.'}
+      <p className={matches === false ? 'compaction-settings-error' : 'compaction-settings-note'}>
+        {matches === false
+          ? 'This text does not match the fingerprint recorded at compaction time.'
+          : 'Sent with Pi’s fixed summarization instructions (not exposed by Pi).'}
       </p>
       <CapturedText label='Conversation' onError={onError} text={capture.conversation} />
       {capture.turnPrefix !== undefined && (

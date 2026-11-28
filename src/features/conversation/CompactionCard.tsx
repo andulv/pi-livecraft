@@ -7,8 +7,9 @@ import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { Markdown } from './Markdown.tsx'
 import {
+  CompactionExplainer,
   CompactionFact,
-  CompactionInputSection,
+  CompactionFlow,
   CompactionRunConfiguration,
   CompactionSystemMessage,
 } from './CompactionDetails.tsx'
@@ -96,9 +97,6 @@ export const CompactionCard = memo(function CompactionCard({
     : undefined
   const usage = result?.usage ?? record?.usage
   const headerUsage = usage ? compactionUsageLabel(usage) : undefined
-  const sentChars = run?.input?.serializedChars === undefined
-    ? undefined
-    : run.input.serializedChars + (run.input.turnPrefixSerializedChars ?? 0)
   const statusLabel = compactionStatusLabel(operation, now, Boolean(record))
   const reasonLabel = compactionReasonLabel(reason, record?.fromHook === true)
   const headerTokens = tokensBefore === undefined
@@ -211,17 +209,21 @@ export const CompactionCard = memo(function CompactionCard({
                 />
               )}
             </dl>
+            <CompactionExplainer />
           </section>
 
-          {run && <CompactionRunConfiguration run={run} tokensBefore={tokensBefore} />}
-
           {run && (
-            <CompactionInputSection
+            <CompactionFlow
+              modifiedFiles={modifiedFiles.length}
               onError={onError}
               onLoadCompactionInput={onLoadCompactionInput}
+              readFiles={readFiles.length}
               run={run}
+              summary={summary || undefined}
             />
           )}
+
+          {run && <CompactionRunConfiguration run={run} tokensBefore={tokensBefore} />}
 
           {(tokensBefore !== undefined || estimatedTokensAfter !== undefined
             || result?.firstKeptEntryId || record?.firstKeptEntryId || usage) && (
@@ -247,33 +249,21 @@ export const CompactionCard = memo(function CompactionCard({
                     />
                   )
                   : record && <CompactionFact label='After' value='Not persisted by Pi' />}
-                {(result
-                  ?.firstKeptEntryId || record
-                  ?.firstKeptEntryId) && (
-                  <>
+                {!run
+                  ?.input
+                  && (result
+                    ?.firstKeptEntryId || record
+                    ?.firstKeptEntryId)
+                  && (
                     <CompactionFact
-                      label='Scope'
-                      value='Earlier active history is summarized; the boundary and newer entries are kept.'
-                      wrap
-                    />
-                    <CompactionFact
-                      label='Retained from'
+                      label='Kept from'
                       value={result?.firstKeptEntryId ?? record
                         ?.firstKeptEntryId
                         ?? ''}
                       code
-                      wrap
                     />
-                  </>
-                )}
+                  )}
                 {usage && <CompactionUsage usage={usage} />}
-                {summary && (
-                  <CompactionFact
-                    label='Summary size'
-                    value={summarySizeLabel(summary.length, sentChars)}
-                    wrap
-                  />
-                )}
                 {record
                   ?.entryId && (
                   <CompactionFact
@@ -340,7 +330,7 @@ export const CompactionCard = memo(function CompactionCard({
               )}
             <p className='compaction-settings-note'>
               {run?.settings
-                ? 'Current configuration, for comparison with the run configuration recorded above.'
+                ? 'Current configuration, for comparison with the settings used above.'
                 : 'These values are current configuration; no settings were recorded with this compaction.'}
             </p>
           </section>
@@ -398,14 +388,6 @@ export const CompactionCard = memo(function CompactionCard({
     </details>
   )
 })
-
-/** Summary length, and its share of the text the summarizer received when recorded. */
-function summarySizeLabel(summaryChars: number, sentChars: number | undefined): string {
-  if (!sentChars) return chars(summaryChars)
-  const percent = summaryChars / sentChars * 100
-  const share = percent < 1 ? percent.toFixed(1) : String(Math.round(percent))
-  return `${chars(summaryChars)} from ${chars(sentChars)} sent (${share}% of input)`
-}
 
 function CompactionUsage({ usage }: { usage: JsonObject }) {
   const input = finiteNumber(usage.input)
