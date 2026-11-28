@@ -2,16 +2,12 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   padding: 8px;
   overflow: hidden;
   border-right: 1px solid var(--panel-line);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 15%, var(--sidebar)) 0%,
-    var(--sidebar) 100%
-  );
+  background: var(--sidebar);
 }
 .sidebar.collapsed {
   width: 0;
@@ -51,7 +47,7 @@
 
 .project-list {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
   max-height: 38%;
   overflow-y: auto;
@@ -114,54 +110,75 @@
 }
 .pinned-session-icon {
   flex: 0 0 auto;
-  color: var(--secondary);
+  color: var(--muted);
 }
 .sidebar-list-heading {
   min-height: 24px;
-  padding-top: 4px;
-  border-top: 1px solid var(--line);
+  padding: 3px 5px 1px;
 }
 .sidebar-list-heading > span {
-  color: color-mix(in srgb, var(--secondary) 72%, var(--muted));
+  color: var(--subtle);
 }
-/* No border under the tab band: the selected tab stays open toward its panel.
-   The band also drops the section-heading hairline: the app top bar's own
-   bottom divider already closes the space above the sidebar. */
 .workspace-view-heading {
   position: relative;
   z-index: 1;
-  align-items: flex-end;
-  border-top: 0;
+  min-height: 34px;
+  border: 0;
   container-type: inline-size;
-  padding-top: 0;
+  padding: 0;
 }
-/* Folder-style tabs: bordered, top-rounded, and open toward the panel they select. */
 .workspace-view-tabs {
   display: flex;
-  gap: 3px;
+  width: 100%;
   min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+.workspace-view-tabs::-webkit-scrollbar {
+  display: none;
 }
 .workspace-view-tabs button {
+  position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 5px;
   min-width: 0;
-  height: 26px;
+  height: 34px;
   overflow: hidden;
-  border-color: var(--line-strong);
-  border-bottom: 0;
-  border-radius: 7px 7px 0 0;
-  padding: 0 8px;
-  background: var(--surface);
-  letter-spacing: 0.04em;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  padding: 0 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
   text-overflow: ellipsis;
-  text-transform: uppercase;
+  text-transform: none;
   white-space: nowrap;
 }
+.workspace-view-tabs button:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
 .workspace-view-tabs button[aria-selected="true"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+}
+.workspace-view-tabs button[aria-selected="true"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  content: "";
 }
 .workspace-view-tabs button small {
   display: inline-grid;
@@ -171,47 +188,39 @@
   height: 15px;
   border-radius: 8px;
   padding: 0 4px;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--muted);
   font: 650 10px/1 ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0;
 }
 .workspace-view-tabs button[aria-selected="true"] small {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent-hover);
-}
-.workspace-view-tabs button .session-status-indicator {
-  flex: 0 0 auto;
 }
 @container (max-width: 259px) {
   .workspace-view-tabs button {
-    padding: 0 5px;
-    letter-spacing: 0;
+    padding: 0 7px;
   }
   .workspace-view-tabs button small {
     display: none;
   }
 }
-/* The panel continues the selected tab's surface: identical background, open top
-   edge under the active tab, and a left/right/bottom border closing the folder. */
 .workspace-view-panel {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  margin-top: -8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  border-top: 0;
-  border-radius: 0 0 10px 10px;
-  background: var(--accent-soft);
+  border: 0;
+  margin-top: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .workspace-view-panel[hidden] {
   display: none;
 }
-/* Widgets hosted in the sidebar start close to the tab band; the right panel keeps
-   its own calibration. */
 .sidebar .widget-header {
-  padding-top: 2px;
+  border-bottom: 0;
+  padding: 4px 3px 8px;
 }
 /* The Sessions tab keeps its toolbar inside the panel like Files and Git: fixed
    above the scrolling list, with the options menu anchored to this row. */
@@ -221,19 +230,18 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
-  border-bottom: 1px solid var(--line);
-  padding: 3px 4px;
+  gap: 4px;
+  padding: 6px 2px 5px;
 }
-/* Sidebar toolbar controls are self-contained compact ghosts — they left the
-   section-heading button base and match the Files toolbar and .icon-button. */
+/* Neutral toolbar ghosts keep options and refresh quiet; New session is the sole
+   filled action in the row. */
 .session-list-options {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 7px;
   padding: 0;
   background: transparent;
@@ -248,9 +256,9 @@
     transform 180ms ease;
 }
 .session-list-options:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 .session-list-options:focus-visible {
   outline: 2px solid var(--accent);
@@ -260,9 +268,9 @@
   transform: scale(0.97);
 }
 .session-list-options[aria-expanded="true"] {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 .session-list-options-menu {
   position: absolute;
@@ -353,11 +361,11 @@
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 7px;
   padding: 0;
-  background: transparent;
-  color: var(--muted);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 17px;
   line-height: 1;
   cursor: pointer;
@@ -368,9 +376,21 @@
     transform 180ms ease;
 }
 .new-session:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+.refresh-sessions {
+  background: transparent;
+  color: var(--muted);
+}
+.refresh-sessions:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.new-session:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .new-session:active:not(:disabled) {
   transform: scale(0.97);
@@ -378,6 +398,7 @@
 .new-session:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+  box-shadow: none;
   transform: none;
 }
 
@@ -422,12 +443,12 @@
 }
 .session-list-header .session-header-actions {
   flex: 0 0 auto;
-  width: 24px;
+  width: 30px;
 }
 .session-row {
   display: flex;
   align-items: stretch;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 /* Included child runs sit below their owner, with a branch connector and a
@@ -468,25 +489,30 @@
 }
 .session-actions {
   flex: 0 0 auto;
-  width: 24px;
-  min-height: 26px;
+  width: 30px;
+  min-height: 30px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 6px;
   padding: 0;
   background: transparent;
   color: var(--muted);
   font-size: 18px;
   line-height: 1;
+  opacity: 0.45;
   transition:
     background 180ms ease,
     border-color 180ms ease,
     color 180ms ease,
+    opacity 180ms ease,
     transform 180ms ease;
 }
+.session-row:is(:hover, :focus-within) .session-actions {
+  opacity: 1;
+}
 .session-actions:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--secondary) 32%, var(--line-strong));
-  background: var(--secondary-soft);
-  color: var(--secondary);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 .session-actions:focus-visible {
   outline: 2px solid var(--accent);
@@ -495,6 +521,11 @@
 .session-actions:active:not(:disabled) {
   transform: scale(0.97);
 }
+@media (hover: none) {
+  .session-actions {
+    opacity: 1;
+  }
+}
 /* Only the workspace session list gets table columns; pinned rows stay name-only.
    Time columns hug their widest value so the freed width goes to the title. */
 .session-list .session-item {
@@ -502,17 +533,16 @@
   grid-template-columns: 14px minmax(0, 1fr) 78px 78px;
   column-gap: 4px;
 }
-/* Rows rest flat and quiet: no fill, no rounding, no left accent until hover or
-   selection distinguishes them. */
 .session-item {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 26px;
+  min-height: 30px;
   border: 0;
   border-left: 2px solid transparent;
-  padding: 1px 4px;
+  border-radius: 6px;
+  padding: 2px 6px;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -523,8 +553,8 @@
     transform 180ms ease;
 }
 .session-item:not(.selected):hover:not(:disabled) {
-  border-left-color: color-mix(in srgb, var(--secondary) 44%, transparent);
-  background: color-mix(in srgb, var(--secondary) 9%, transparent);
+  border-left-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .session-item:focus-visible {
   outline: 2px solid var(--accent);
@@ -538,15 +568,12 @@
   cursor: not-allowed;
   transform: none;
 }
-/* Selection is a stronger shade of the same hover treatment so the chosen row
-   stays unmistakable, including while hovered. */
 .session-item.selected {
-  border-left-color: color-mix(in srgb, var(--secondary) 62%, transparent);
-  background: color-mix(in srgb, var(--secondary) 16%, transparent);
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
-/* The dark palette needs a slightly stronger tint for the same clarity. */
 [data-theme="dark"] .session-item.selected {
-  background: color-mix(in srgb, var(--secondary) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .session-status-slot {
   display: inline-flex;
@@ -622,6 +649,7 @@
   .session-list-header-labels {
     grid-template-columns: 14px minmax(0, 1fr);
   }
+  .session-list-header,
   .session-header-last,
   .session-time-last {
     display: none;
@@ -939,6 +967,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .session-actions,
   .session-context-menu button,
   .session-list-options-menu label,
   .session-rename-input {

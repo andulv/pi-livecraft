@@ -23,7 +23,7 @@
 }
 .git-options summary:hover,
 .git-options[open] summary {
-  background: color-mix(in srgb, var(--surface) 70%, var(--canvas));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 .git-options summary:focus-visible {
@@ -74,7 +74,7 @@
   font-size: 18px;
 }
 .git-refresh:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface) 70%, var(--canvas));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 .git-refresh:focus-visible {
@@ -96,10 +96,10 @@
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: 3px;
   margin: 0;
   border-bottom: 1px solid var(--line);
-  padding: 8px 8px 7px;
+  padding: 5px 2px 7px;
 }
 .git-tabs button {
   display: inline-flex;
@@ -122,13 +122,13 @@
     transform 180ms ease;
 }
 .git-tabs button:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 .git-tabs button.active {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line-strong));
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 .git-tabs button:focus-visible {
   outline: 2px solid var(--accent);
@@ -156,13 +156,13 @@
   font: 700 9px ui-monospace, monospace;
 }
 .git-tabs button.active small {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  background: color-mix(in srgb, var(--ink) 11%, var(--surface));
 }
 .git-virtual-files {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  padding: 0 8px 12px;
+  padding: 0 2px 8px;
 }
 .git-virtual-files.git-commit-files {
   padding: 0;

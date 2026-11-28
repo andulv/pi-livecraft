@@ -215,17 +215,6 @@ button:disabled, select:disabled {
   .sidebar-action:focus-visible {
     background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
-  .new-session:not(:disabled) {
-    box-shadow:
-      0 2px 0 color-mix(in srgb, var(--accent-hover) 35%, black),
-      0 5px 10px rgb(0 0 0 / 18%);
-  }
-  .new-session:hover:not(:disabled) {
-    box-shadow:
-      0 1px 0 color-mix(in srgb, var(--accent-hover) 25%, black),
-      0 4px 8px rgb(0 0 0 / 20%);
-  }
-
   /* ── composer ── */
   .composer:focus-within {
     border-color: transparent;

@@ -10,6 +10,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  padding: 6px 2px 1px;
 }
 .file-explorer-toolbar input {
   flex: 1;
@@ -21,7 +22,7 @@
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 7px;
   padding: 0;
   background: transparent;
@@ -35,9 +36,9 @@
     transform 180ms ease;
 }
 .file-refresh:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 .file-refresh:focus-visible {
   outline: 2px solid var(--accent);
@@ -60,11 +61,11 @@
 .file-explorer input {
   width: 100%;
   height: 30px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 7px;
   padding: 0 9px;
   outline: 0;
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
   font-size: 12px;
   transition: border-color 180ms ease, box-shadow 180ms ease;
@@ -84,7 +85,7 @@
   grid-template-columns: 14px 17px minmax(0, 1fr) auto;
   align-items: center;
   width: 100%;
-  min-height: 27px;
+  min-height: 28px;
   border: 1px solid transparent;
   border-radius: 6px;
   padding: 0 5px;
@@ -126,16 +127,16 @@
   outline-offset: 1px;
 }
 .file-tree-row:hover:not(.loading) {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 .file-tree [role="treeitem"]:focus-visible .file-tree-row {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .file-tree [role="treeitem"][aria-selected="true"] .file-tree-row {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .file-tree-row:active:not(.loading) {
   transform: scale(0.97);
