@@ -73,15 +73,16 @@ export const CompactionCard = memo(function CompactionCard({
     ? Math.max(0, Math.round((tokensBefore - estimatedTokensAfter) / tokensBefore * 100))
     : undefined
   const usage = result?.usage ?? record?.usage
+  const headerUsage = usage ? compactionUsageLabel(usage) : undefined
   const statusLabel = compactionStatusLabel(operation, now, Boolean(record))
   const reasonLabel = compactionReasonLabel(reason, record?.fromHook === true)
   const headerTokens = tokensBefore === undefined
     ? undefined
     : estimatedTokensAfter === undefined
-    ? `${formatCompactionTokens(tokensBefore)} tok`
-    : `${formatCompactionTokens(tokensBefore)} → ~${
+    ? `context ${formatCompactionTokens(tokensBefore)}`
+    : `context ${formatCompactionTokens(tokensBefore)} → ~${
       formatCompactionTokens(estimatedTokensAfter)
-    } tok`
+    }`
 
   function toggle(event: SyntheticEvent<HTMLDetailsElement>): void {
     const next = event.currentTarget.open
@@ -98,8 +99,8 @@ export const CompactionCard = memo(function CompactionCard({
     >
       <summary
         aria-label={`Context compaction: ${statusLabel}${reasonLabel ? `, ${reasonLabel}` : ''}${
-          headerDurationLabel ? `, ${headerDurationLabel}` : ''
-        }`}
+          headerUsage ? `, summary model ${headerUsage.description}` : ''
+        }${headerDurationLabel ? `, ${headerDurationLabel}` : ''}`}
         className='compaction-heading'
       >
         <span aria-hidden='true' className='compaction-icon'>
@@ -121,6 +122,11 @@ export const CompactionCard = memo(function CompactionCard({
         <span className='compaction-header-meta' aria-hidden='true'>
           {reasonLabel && <span className='compaction-reason-label'>{reasonLabel}</span>}
           {headerTokens && <span className='compaction-token-label'>{headerTokens}</span>}
+          {headerUsage && (
+            <span className='compaction-usage-label' title={headerUsage.description}>
+              {headerUsage.label}
+            </span>
+          )}
           {headerDurationLabel && (
             <span className='compaction-duration-label'>{headerDurationLabel}</span>
           )}
@@ -140,6 +146,12 @@ export const CompactionCard = memo(function CompactionCard({
             </div>
             <dl className='compaction-facts'>
               <CompactionFact label='Status' value={statusLabel} />
+              {record?.timestamp !== undefined && (
+                <CompactionFact
+                  label='Completed'
+                  value={new Date(record.timestamp).toLocaleString()}
+                />
+              )}
               {durationMs === undefined && (record || operation) && (
                 <CompactionFact
                   label='Elapsed'
@@ -342,8 +354,19 @@ function CompactionUsage({ usage }: { usage: JsonObject }) {
   const input = finiteNumber(usage.input)
   const output = finiteNumber(usage.output)
   const cacheRead = finiteNumber(usage.cacheRead)
+  const cacheWrite = finiteNumber(usage.cacheWrite)
+  const reasoning = finiteNumber(usage.reasoning)
   const totalTokens = finiteNumber(usage.totalTokens)
   const cost = isObject(usage.cost) ? finiteNumber(usage.cost.total) : undefined
+  const costParts = isObject(usage.cost)
+    ? [
+      costPart('in', usage.cost.input),
+      costPart('cache read', usage.cost.cacheRead),
+      costPart('cache write', usage.cost.cacheWrite),
+      costPart('out', usage.cost.output),
+    ]
+      .filter(Boolean)
+    : []
   return (
     <>
       {(totalTokens !== undefined || input !== undefined || output !== undefined) && (
@@ -351,8 +374,10 @@ function CompactionUsage({ usage }: { usage: JsonObject }) {
           label='Summary model'
           value={[
             input !== undefined ? `in ${formatCompactionTokens(input)}` : '',
-            cacheRead !== undefined ? `cache ${formatCompactionTokens(cacheRead)}` : '',
+            cacheRead ? `cache read ${formatCompactionTokens(cacheRead)}` : '',
+            cacheWrite ? `cache write ${formatCompactionTokens(cacheWrite)}` : '',
             output !== undefined ? `out ${formatCompactionTokens(output)}` : '',
+            reasoning ? `reasoning ${formatCompactionTokens(reasoning)}` : '',
             totalTokens !== undefined ? `${formatCompactionTokens(totalTokens)} total` : '',
           ]
             .filter(Boolean)
@@ -363,11 +388,42 @@ function CompactionUsage({ usage }: { usage: JsonObject }) {
       {cost !== undefined && (
         <CompactionFact
           label='Summary cost'
-          value={`$${cost.toFixed(cost < 0.01 ? 4 : 2)}`}
+          value={`${formatCost(cost)}${costParts.length > 1 ? ` (${costParts.join(' · ')})` : ''}`}
+          wrap
         />
       )}
     </>
   )
+}
+
+/** Summarizes the summary model's own request size; context size before/after is separate. */
+function compactionUsageLabel(
+  usage: JsonObject,
+): { description: string; label: string } | undefined {
+  const input = finiteNumber(usage.input)
+  const output = finiteNumber(usage.output)
+  if (input === undefined && output === undefined) return undefined
+  // Cached input is still input sent to the model; Pi reports it separately from `input`.
+  const sent = (input ?? 0) + (finiteNumber(usage.cacheRead) ?? 0)
+    + (finiteNumber(usage.cacheWrite) ?? 0)
+  const parts = [
+    input === undefined ? '' : `in ${formatCompactionTokens(sent)}`,
+    output === undefined ? '' : `out ${formatCompactionTokens(output)}`,
+  ]
+    .filter(Boolean)
+  return {
+    description: `${parts.join(', ')} tokens`,
+    label: parts.join(' · '),
+  }
+}
+
+function costPart(label: string, value: unknown): string {
+  const amount = finiteNumber(value)
+  return amount ? `${label} ${formatCost(amount)}` : ''
+}
+
+function formatCost(cost: number): string {
+  return `$${cost.toFixed(cost < 0.01 ? 4 : 2)}`
 }
 
 function CompactedFiles({ modified, read }: { modified: string[]; read: string[] }) {
