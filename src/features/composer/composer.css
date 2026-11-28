@@ -20,7 +20,7 @@
   align-items: center;
   gap: 10px;
   min-height: 76px;
-  padding: 16px 14px;
+  padding: 16px 8px;
   color: var(--muted);
 }
 .composer-read-only-icon {
@@ -58,7 +58,7 @@
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 12px 12px 0;
+  padding: 12px 8px 0;
 }
 .composer-image {
   position: relative;
@@ -110,7 +110,7 @@
   overflow-y: auto;
   border: 0;
   outline: 0;
-  padding: 18px 14px 16px;
+  padding: 18px 8px 16px;
   background: transparent;
   color: var(--ink);
   line-height: 1.55;
@@ -341,7 +341,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 2px 12px;
+  padding: 2px 8px;
 }
 .chat-topbar-name {
   min-height: 20px;
@@ -1396,10 +1396,13 @@
 @media (max-width: 700px) {
   .chat-topbar-name, .chat-topbar-stats {
     gap: 8px;
-    padding-inline: 12px;
+    padding-inline: 8px;
   }
 }
 @media (max-width: 480px) {
+  .chat-topbar-name, .chat-topbar-stats {
+    padding-inline: 6px;
+  }
   .composer-cache-label,
   .composer-context-tokens,
   .composer-stats progress {

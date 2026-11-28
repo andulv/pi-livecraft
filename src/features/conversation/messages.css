@@ -41,14 +41,14 @@
 }
 .message.assistant {
   position: relative;
-  max-width: 880px;
-  padding: 0 2px;
+  max-width: 944px;
+  padding: 0;
 }
 .message.assistant > .content {
   padding-right: 34px;
 }
 .custom-message {
-  max-width: 880px;
+  max-width: 944px;
   padding: 10px 11px;
   border: 1px solid var(--line);
   border-radius: 9px;

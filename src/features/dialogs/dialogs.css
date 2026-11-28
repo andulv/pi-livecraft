@@ -1,8 +1,13 @@
 .ask-user-question, .composer {
-  width: min(920px, calc(100% - 40px));
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+.ask-user-question {
+  width: min(920px, calc(100% - 40px));
+}
+.composer {
+  width: min(944px, calc(100% - 16px));
 }
 
 /* Overlay backdrop */

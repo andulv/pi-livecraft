@@ -147,10 +147,9 @@ button:disabled, select:disabled {
 .workspace {
   position: relative;
   display: grid;
-  /* The conversation column stops at its content width (920px reading measure +
-     20px minimum side padding + scrollbar gutter); the file pane absorbs the
-     remaining space, so dragging the separator past that point grows the pane
-     instead of manufacturing gutter. */
+  /* The conversation column stops at its 960px reading box; dense horizontal
+     gutters center a roughly 944px measure. The file pane absorbs the remaining
+     space, so dragging past that point grows it instead of manufacturing gutter. */
   grid-template-columns:
     minmax(
       0,

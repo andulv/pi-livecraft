@@ -77,9 +77,12 @@
     display: none;
   }
   .conversation {
-    padding: 28px 16px;
+    padding: 28px 8px;
   }
-  .composer, .ask-user-question {
+  .composer {
+    width: calc(100% - 16px);
+  }
+  .ask-user-question {
     width: calc(100% - 32px);
   }
 }
@@ -151,18 +154,14 @@
     font-size: 22px;
   }
   .conversation {
-    padding: 20px 10px;
-  }
-  .message.assistant {
-    padding-inline: 2px;
-  }
-  .composer, .ask-user-question {
-    width: calc(100% - 20px);
+    padding: 20px 6px;
   }
   .composer {
+    width: calc(100% - 12px);
     margin-bottom: 10px;
   }
   .ask-user-question {
+    width: calc(100% - 20px);
     max-height: 52vh;
     margin-bottom: 8px;
   }
