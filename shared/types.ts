@@ -811,13 +811,25 @@ export interface SessionEnvironmentToolParam {
   description?: string
 }
 
+export type SessionEnvironmentResourceOwner =
+  | 'pi'
+  | 'livecraft'
+  | 'project'
+  | 'external'
+  | 'sdk'
+
 export interface SessionEnvironmentSkill {
   /** Pi slash-command name, used when the RPC command listing omits its path. */
   name: string
   /** Absolute SKILL.md path; skill contents never leave Pi. */
   path: string
+  description?: string
   /** Whether Pi currently includes skills in the system prompt. */
   active?: boolean
+  /** Runtime ownership, derived from Pi's canonical source metadata. */
+  owner?: SessionEnvironmentResourceOwner
+  /** How Pi discovered the resource. */
+  source?: string
   /** Pi's canonical resource scope. */
   scope?: string
   /** Whether Pi loaded the skill directly or from a package. */
@@ -832,13 +844,35 @@ export interface SessionEnvironmentTool {
   active: boolean
   /** 'builtin', 'sdk', or 'extension' for dynamically registered tools. */
   source: string
+  /** Runtime ownership, derived from Pi's canonical source metadata. */
+  owner?: SessionEnvironmentResourceOwner
   /** Extension file name for extension-registered tools. */
   sourceName?: string
   /** Extension source path; used to distinguish unrelated `index.ts` entry points. */
   sourcePath?: string
+  sourceScope?: string
+  sourceOrigin?: string
+  sourceBaseDir?: string
   /** Estimated characters in this tool's name, description, and JSON parameter schema. */
   estimatedContextChars?: number
   params?: SessionEnvironmentToolParam[]
+}
+
+/** One resource Pi exposed to the selected session, with trustworthy runtime provenance. */
+export interface SessionEnvironmentResource {
+  kind: 'extension' | 'skill' | 'prompt'
+  name: string
+  path: string
+  owner: SessionEnvironmentResourceOwner
+  description?: string
+  /** How Pi discovered the resource, such as `local`, `auto`, `cli`, or `package`. */
+  source?: string
+  scope?: string
+  origin?: string
+  baseDir?: string
+  /** Extension commands and tools, aggregated under their owning file. */
+  commands?: string[]
+  tools?: string[]
 }
 
 /** A context file Pi loaded into the system prompt. Only path and size cross the boundary. */
@@ -858,6 +892,8 @@ export type SessionEnvironmentPromptSource = 'pi' | 'sdk' | 'extension' | 'proje
 export interface SessionEnvironmentPromptPart {
   kind: 'base' | 'guidelines' | 'snippets' | 'context' | 'custom' | 'append'
   source: SessionEnvironmentPromptSource
+  /** Runtime owner when the contribution comes from a registered tool. */
+  owner?: SessionEnvironmentResourceOwner
   /** Extension file, package directory, or context-file path when the owner has one. */
   ownerPath?: string
   /** File name of the owning extension or context file. */
@@ -901,6 +937,7 @@ export interface SessionEnvironmentReport {
   refreshedAt: number
   tools?: SessionEnvironmentTool[]
   skills?: SessionEnvironmentSkill[]
+  resources?: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
   contextFiles?: SessionEnvironmentContextFile[]
 }
@@ -908,6 +945,7 @@ export interface SessionEnvironmentReport {
 export interface SessionEnvironmentSnapshot {
   tools: SessionEnvironmentTool[]
   skills: SessionEnvironmentSkill[]
+  resources: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
   contextFiles: SessionEnvironmentContextFile[]
   updatedAt?: number

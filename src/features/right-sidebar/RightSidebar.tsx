@@ -102,11 +102,11 @@ export function RightSidebar({
   const contextStats = formatSessionStats(sessionStats)
   const contextHasUsage = contextStats.contextPercentValue !== null
     && contextStats.contextTokens !== 'Unavailable'
-  const contextTooltip = contextHasUsage
-    ? `Context ${contextStats.contextTokens} (${contextStats.contextPercent})${
+  const environmentTooltip = contextHasUsage
+    ? `Session environment · Context ${contextStats.contextTokens} (${contextStats.contextPercent})${
       environment && environment.tools.length > 0 ? ` · ${environment.tools.length} tools` : ''
     }`
-    : 'Session context'
+    : 'Session environment'
   // Every rail tab states the same way: the panel it opens, then one data sentence when it has one.
   const analysisTooltip = sessionToolFailures > 0
     ? `Session analysis · ${sessionToolFailures} failed tool call${
@@ -294,13 +294,13 @@ export function RightSidebar({
               </button>
             </Tooltip>
           )}
-          <Tooltip label={contextTooltip}>
+          <Tooltip label={environmentTooltip}>
             <button
               aria-controls={activeWidget === 'environment' ? 'environment-panel' : undefined}
               aria-expanded={activeWidget === 'environment'}
               aria-label={`${
                 activeWidget === 'environment' ? 'Collapse' : 'Expand'
-              } context panel. ${contextTooltip}`}
+              } session environment. ${environmentTooltip}`}
               className='rail-tab'
               onClick={() => onWidgetSelect('environment')}
               type='button'

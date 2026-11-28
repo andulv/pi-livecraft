@@ -5,6 +5,8 @@ import type {
   SessionEnvironmentPromptPart,
   SessionEnvironmentPromptSource,
   SessionEnvironmentReport,
+  SessionEnvironmentResource,
+  SessionEnvironmentResourceOwner,
   SessionEnvironmentSnapshot,
   SessionEnvironmentSkill,
   SessionEnvironmentSystemPrompt,
@@ -15,12 +17,18 @@ import type {
 interface EnvironmentEntry {
   tools: SessionEnvironmentTool[]
   skills: SessionEnvironmentSkill[]
+  resources: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
   contextFiles: SessionEnvironmentContextFile[]
   updatedAt?: number
 }
 
-const emptyEntry = (): EnvironmentEntry => ({ tools: [], skills: [], contextFiles: [] })
+const emptyEntry = (): EnvironmentEntry => ({
+  tools: [],
+  skills: [],
+  resources: [],
+  contextFiles: [],
+})
 
 /**
  * Caches one environment report per Pi session. Reports from different sessions or
@@ -36,6 +44,7 @@ export class EnvironmentCache {
     return {
       tools: entry.tools,
       skills: entry.skills,
+      resources: entry.resources,
       ...(entry.systemPrompt ? { systemPrompt: entry.systemPrompt } : {}),
       contextFiles: entry.contextFiles,
       ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
@@ -73,6 +82,7 @@ export class EnvironmentCache {
     const entry = this.#entries.get(sessionId) ?? emptyEntry()
     if (report.tools) entry.tools = report.tools
     if (report.skills) entry.skills = report.skills
+    if (report.resources) entry.resources = report.resources
     if (report.systemPrompt) entry.systemPrompt = report.systemPrompt
     if (report.contextFiles) entry.contextFiles = report.contextFiles
     entry.updatedAt = report.refreshedAt
@@ -90,19 +100,23 @@ function parseEnvironmentReport(value: unknown): SessionEnvironmentReport | unde
   ) return undefined
   const tools = report.tools === undefined ? undefined : parseArray(report.tools, parseTool)
   const skills = report.skills === undefined ? undefined : parseArray(report.skills, parseSkill)
+  const resources = report.resources === undefined
+    ? undefined
+    : parseArray(report.resources, parseResource)
   const contextFiles = report.contextFiles === undefined
     ? undefined
     : parseArray(report.contextFiles, parseContextFile)
   const systemPrompt = report.systemPrompt === undefined
     ? undefined
     : parseSystemPrompt(report.systemPrompt)
-  if (!tools && !skills && !contextFiles && !systemPrompt) return undefined
+  if (!tools && !skills && !resources && !contextFiles && !systemPrompt) return undefined
   return {
     protocol: 'pi-livecraft.environment',
     version: 1,
     refreshedAt: report.refreshedAt,
     ...(tools ? { tools } : {}),
     ...(skills ? { skills } : {}),
+    ...(resources ? { resources } : {}),
     ...(systemPrompt ? { systemPrompt } : {}),
     ...(contextFiles ? { contextFiles } : {}),
   }
@@ -130,10 +144,18 @@ function parseTool(value: unknown): SessionEnvironmentTool | undefined {
   }
   if (typeof tool.description === 'string' && tool.description)
     entry.description = tool.description.slice(0, 300)
+  const owner = parseResourceOwner(tool.owner)
+  if (owner) entry.owner = owner
   if (typeof tool.sourceName === 'string' && tool.sourceName)
     entry.sourceName = tool.sourceName.slice(0, 200)
   if (typeof tool.sourcePath === 'string' && tool.sourcePath)
     entry.sourcePath = tool.sourcePath.slice(0, 1000)
+  if (typeof tool.sourceScope === 'string' && tool.sourceScope)
+    entry.sourceScope = tool.sourceScope.slice(0, 40)
+  if (typeof tool.sourceOrigin === 'string' && tool.sourceOrigin)
+    entry.sourceOrigin = tool.sourceOrigin.slice(0, 40)
+  if (typeof tool.sourceBaseDir === 'string' && tool.sourceBaseDir)
+    entry.sourceBaseDir = tool.sourceBaseDir.slice(0, 1000)
   if (finiteNumber(tool.estimatedContextChars) && tool.estimatedContextChars >= 0)
     entry.estimatedContextChars = Math.min(Math.floor(tool.estimatedContextChars), 10_000_000)
   if (tool.params !== undefined) {
@@ -151,11 +173,62 @@ function parseSkill(value: unknown): SessionEnvironmentSkill | undefined {
     name: skill.name.slice(0, 120),
     path: skill.path.slice(0, 1000),
   }
+  if (typeof skill.description === 'string' && skill.description)
+    entry.description = skill.description.slice(0, 300)
   if (typeof skill.active === 'boolean') entry.active = skill.active
+  const owner = parseResourceOwner(skill.owner)
+  if (owner) entry.owner = owner
+  if (nonEmptyString(skill.source)) entry.source = skill.source.slice(0, 60)
   if (nonEmptyString(skill.scope)) entry.scope = skill.scope.slice(0, 40)
   if (nonEmptyString(skill.origin)) entry.origin = skill.origin.slice(0, 40)
   if (nonEmptyString(skill.baseDir)) entry.baseDir = skill.baseDir.slice(0, 1000)
   return entry
+}
+
+const resourceKinds = new Set(['extension', 'skill', 'prompt'])
+const resourceOwners = new Set<SessionEnvironmentResourceOwner>([
+  'pi',
+  'livecraft',
+  'project',
+  'external',
+  'sdk',
+])
+
+function parseResource(value: unknown): SessionEnvironmentResource | undefined {
+  const resource = object(value)
+  const owner = parseResourceOwner(resource?.owner)
+  if (
+    !nonEmptyString(resource?.kind) || !resourceKinds.has(resource.kind)
+    || !nonEmptyString(resource?.name) || !nonEmptyString(resource?.path) || !owner
+  ) return undefined
+  const entry: SessionEnvironmentResource = {
+    kind: resource.kind as SessionEnvironmentResource['kind'],
+    name: resource.name.slice(0, 200),
+    path: resource.path.slice(0, 1000),
+    owner,
+  }
+  if (typeof resource.description === 'string' && resource.description)
+    entry.description = resource.description.slice(0, 300)
+  if (nonEmptyString(resource.source)) entry.source = resource.source.slice(0, 60)
+  if (nonEmptyString(resource.scope)) entry.scope = resource.scope.slice(0, 40)
+  if (nonEmptyString(resource.origin)) entry.origin = resource.origin.slice(0, 40)
+  if (nonEmptyString(resource.baseDir)) entry.baseDir = resource.baseDir.slice(0, 1000)
+  for (const [field, limit] of [['commands', 200], ['tools', 400]] as const) {
+    if (resource[field] === undefined) continue
+    const names = parseArray(
+      resource[field],
+      (name) => nonEmptyString(name) ? name.slice(0, 120) : undefined,
+    )
+    if (!names) return undefined
+    entry[field] = [...new Set(names)].slice(0, limit)
+  }
+  return entry
+}
+
+function parseResourceOwner(value: unknown): SessionEnvironmentResourceOwner | undefined {
+  return typeof value === 'string' && resourceOwners.has(value as SessionEnvironmentResourceOwner)
+    ? value as SessionEnvironmentResourceOwner
+    : undefined
 }
 
 function parseToolParam(value: unknown): SessionEnvironmentToolParam | undefined {
@@ -219,6 +292,8 @@ function parsePromptPart(value: unknown): SessionEnvironmentPromptPart | undefin
     source: part.source as SessionEnvironmentPromptSource,
     chars: Math.min(Math.floor(part.chars), 100_000_000),
   }
+  const owner = parseResourceOwner(part.owner)
+  if (owner) entry.owner = owner
   if (nonEmptyString(part.ownerPath)) entry.ownerPath = part.ownerPath.slice(0, 1000)
   if (nonEmptyString(part.ownerName)) entry.ownerName = part.ownerName.slice(0, 200)
   if (part.tools !== undefined) {

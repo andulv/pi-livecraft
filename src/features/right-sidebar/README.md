@@ -1,6 +1,6 @@
 # Right sidebar
 
-The right sidebar keeps session and system tools close without mixing their behavior. Its rail separates current-session widgets (Messages, Session analysis, Context) from system widgets (Quotas, Pi processes, Browser sessions, Diagnostics) with accessible groups and compact dividers. The Settings action sits below the system-widget icons and opens the existing settings panel; it is not a widget. `RightSidebar.tsx` composes the rail, active panel, and accessible resizing; `App.tsx` owns the active widget and width because they affect the whole layout. Git status lives in the workspace sidebar's Git tab instead (see [workspace and sessions](/src/features/workspace/README.md) and [Git widget](/src/features/git/README.md)).
+The right sidebar keeps session and system tools close without mixing their behavior. Its rail separates current-session widgets (Messages, Session analysis, Session environment) from system widgets (Quotas, Pi processes, Browser sessions, Diagnostics) with accessible groups and compact dividers. The Settings action sits below the system-widget icons and opens the existing settings panel; it is not a widget. `RightSidebar.tsx` composes the rail, active panel, and accessible resizing; `App.tsx` owns the active widget and width because they affect the whole layout. Git status lives in the workspace sidebar's Git tab instead (see [workspace and sessions](/src/features/workspace/README.md) and [Git widget](/src/features/git/README.md)).
 
 ## Rail tabs
 
@@ -11,7 +11,7 @@ used. A tab may add exactly one status line under the icon — `.rail-tab-value`
 opening the panel for. Numbers that belong elsewhere on screen (context tokens and percent in the
 composer, quota detail in its panel) are not repeated on the tab; the tooltip and accessible name
 carry one data sentence each: `Context 93k/262k (35%)`, `Quotas · OpenAI Codex quota: 42% used`.
-`aria-expanded` marks the open panel, and the badge for session analysis comes from
+The Session environment rail tooltip names that surface before adding context usage and the active-tool count. `aria-expanded` marks the open panel, and the badge for session analysis comes from
 `countFailedToolCalls` in App so it shows whether or not that panel is open.
 
 ## Adding a widget

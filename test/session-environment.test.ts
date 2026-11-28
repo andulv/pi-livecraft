@@ -26,24 +26,53 @@ const fullReport = JSON.stringify({
       description: 'Read file contents',
       active: true,
       source: 'builtin',
+      owner: 'pi',
+      sourceScope: 'temporary',
       params: [{ name: 'path', type: 'string', required: true }],
     },
     {
       name: 'ketch_search',
       active: false,
       source: 'extension',
+      owner: 'external',
       sourceName: 'index.ts',
       sourcePath: '/home/user/.pi/agent/extensions/pi-ketch/index.ts',
+      sourceScope: 'user',
+      sourceOrigin: 'package',
       estimatedContextChars: 1_290,
     },
   ],
   skills: [{
     name: 'skill:ketch',
     path: '/home/user/.pi/agent/skills/ketch/SKILL.md',
+    description: 'Search Ketch',
     active: true,
+    owner: 'external',
+    source: 'auto',
     scope: 'user',
     origin: 'top-level',
   }],
+  resources: [
+    {
+      kind: 'extension',
+      name: 'pi-ketch/index.ts',
+      path: '/home/user/.pi/agent/extensions/pi-ketch/index.ts',
+      owner: 'external',
+      source: 'auto',
+      scope: 'user',
+      origin: 'package',
+      commands: ['/ketch'],
+      tools: ['ketch_search'],
+    },
+    {
+      kind: 'extension',
+      name: 'browser-session.ts',
+      path: '/opt/pi-livecraft/pi-extensions/browser-session.ts',
+      owner: 'livecraft',
+      source: 'cli',
+      scope: 'temporary',
+    },
+  ],
   systemPrompt: {
     totalChars: 18_400,
     guidelinesCount: 2,
@@ -57,6 +86,7 @@ const fullReport = JSON.stringify({
       {
         kind: 'guidelines',
         source: 'extension',
+        owner: 'external',
         ownerPath: '/home/user/.pi/agent/extensions/pi-ketch/index.ts',
         ownerName: 'index.ts',
         tools: ['ketch_search'],
@@ -86,15 +116,25 @@ test('accepts the versioned environment payload', () => {
   assert.equal(snapshot.tools[0].name, 'read')
   assert.deepEqual(snapshot.tools[0].params?.[0], { name: 'path', type: 'string', required: true })
   assert.equal(snapshot.tools[1].active, false)
+  assert.equal(snapshot.tools[1].owner, 'external')
   assert.equal(snapshot.tools[1].sourcePath, '/home/user/.pi/agent/extensions/pi-ketch/index.ts')
+  assert.equal(snapshot.tools[1].sourceScope, 'user')
   assert.equal(snapshot.tools[1].estimatedContextChars, 1_290)
   assert.deepEqual(snapshot.skills, [{
     name: 'skill:ketch',
     path: '/home/user/.pi/agent/skills/ketch/SKILL.md',
+    description: 'Search Ketch',
     active: true,
+    owner: 'external',
+    source: 'auto',
     scope: 'user',
     origin: 'top-level',
   }])
+  assert.deepEqual(snapshot.resources.map((resource) => [resource.owner, resource.name]), [
+    ['external', 'pi-ketch/index.ts'],
+    ['livecraft', 'browser-session.ts'],
+  ])
+  assert.deepEqual(snapshot.resources[0].tools, ['ketch_search'])
   assert.deepEqual(snapshot.systemPrompt, {
     totalChars: 18_400,
     guidelinesCount: 2,
@@ -108,6 +148,7 @@ test('accepts the versioned environment payload', () => {
       {
         kind: 'guidelines',
         source: 'extension',
+        owner: 'external',
         ownerPath: '/home/user/.pi/agent/extensions/pi-ketch/index.ts',
         ownerName: 'index.ts',
         tools: ['ketch_search'],
@@ -142,7 +183,13 @@ test('ignores payloads with the wrong protocol, version, or shape', () => {
     refreshedAt: 1_000,
     tools: [{ name: 'read' }],
   })
-  for (const payload of [wrongProtocol, wrongVersion, invalidTool, '{not json']) {
+  const invalidResource = JSON.stringify({
+    protocol: 'pi-livecraft.environment',
+    version: 1,
+    refreshedAt: 1_000,
+    resources: [{ kind: 'extension', name: 'bad', path: '/bad', owner: 'unknown' }],
+  })
+  for (const payload of [wrongProtocol, wrongVersion, invalidTool, invalidResource, '{not json']) {
     assert.equal(cache.receiveManagerEvent(setStatusEvent(payload)), false)
   }
   assert.equal(cache.snapshot('session-1', true).updatedAt, undefined)
@@ -218,6 +265,10 @@ test('keeps the previous section when a newer report omits it', () => {
   assert.deepEqual(snapshot.skills.map((skill) => skill.path), [
     '/home/user/.pi/agent/skills/ketch/SKILL.md',
   ])
+  assert.deepEqual(snapshot.resources.map((resource) => resource.owner), [
+    'external',
+    'livecraft',
+  ])
   assert.deepEqual(snapshot.contextFiles, [{ path: '/repo/AGENTS.md', bytes: 8_400 }])
   assert.equal(snapshot.updatedAt, 2_000)
 })
@@ -252,6 +303,7 @@ test('keeps sessions isolated from each other', () => {
   const second = cache.snapshot('session-2', false)
   assert.deepEqual(first.contextFiles, [{ path: '/repo/AGENTS.md', bytes: 8_400 }])
   assert.deepEqual(second.contextFiles, [])
+  assert.deepEqual(second.resources, [])
   assert.equal(second.updatedAt, 4_000)
   // A session with no report yet reads empty, not another session's data.
   assert.deepEqual(cache.snapshot('session-3', false).tools, [])

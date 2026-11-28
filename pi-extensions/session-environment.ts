@@ -1,3 +1,5 @@
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type {
   BuildSystemPromptOptions,
   ExtensionAPI,
@@ -10,6 +12,8 @@ import type {
   SessionEnvironmentPromptPart,
   SessionEnvironmentPromptSource,
   SessionEnvironmentReport,
+  SessionEnvironmentResource,
+  SessionEnvironmentResourceOwner,
   SessionEnvironmentSkill,
   SessionEnvironmentSystemPrompt,
   SessionEnvironmentTool,
@@ -18,12 +22,13 @@ import type {
 
 const statusKey = 'pi-livecraft.environment'
 const maxParams = 40
+const livecraftExtensionRoot = fileURLToPath(new URL('./', import.meta.url))
+const livecraftSkillRoot = fileURLToPath(new URL('../pi-skills/', import.meta.url))
 
 /**
- * Publishes what the session has loaded — tools, context files, and the assembled
- * system prompt with its inspectable components — to Pi Livecraft. Skills, prompt
- * templates, and extension commands already reach the browser through the RPC
- * `get_commands` snapshot, so only the data without an RPC equivalent is published.
+ * Publishes the selected session's runtime inventory and assembled system prompt.
+ * Pi Livecraft can show canonical source metadata here without scanning Pi's internals
+ * or guessing which hook-only extension paths were loaded from the command line.
  */
 export default function registerSessionEnvironment(pi: ExtensionAPI): void {
   pi.on('session_start', (_event, ctx) => {
@@ -41,13 +46,16 @@ function publish(
   ctx: ExtensionContext | ExtensionCommandContext,
   options: BuildSystemPromptOptions | undefined,
 ): void {
+  const activeTools = new Set(pi.getActiveTools())
+  const toolDefinitions = pi.getAllTools()
   const report: SessionEnvironmentReport = {
     protocol: 'pi-livecraft.environment',
     version: 1,
     refreshedAt: Date.now(),
-    tools: buildTools(pi),
+    tools: buildTools(toolDefinitions, activeTools, ctx.cwd),
+    resources: buildResources(pi, toolDefinitions, ctx.cwd, options),
   }
-  const skills = buildSkills(pi, options)
+  const skills = buildSkills(pi, ctx.cwd, options)
   if (skills) report.skills = skills
   report.systemPrompt = buildSystemPrompt(pi, ctx, options)
   const contextFiles = buildContextFiles(options)
@@ -55,21 +63,30 @@ function publish(
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
 }
 
-function buildTools(pi: ExtensionAPI): SessionEnvironmentTool[] {
-  const active = new Set(pi.getActiveTools())
-  return pi.getAllTools().map((tool) => {
+function buildTools(
+  definitions: ReturnType<ExtensionAPI['getAllTools']>,
+  active: ReadonlySet<string>,
+  cwd: string,
+): SessionEnvironmentTool[] {
+  return definitions.map((tool) => {
     const source = tool.sourceInfo?.source
+    const sourcePath = tool.sourceInfo?.path
     const entry: SessionEnvironmentTool = {
       name: tool.name,
       active: active.has(tool.name),
       source: source === 'builtin' || source === 'sdk' ? source : 'extension',
+      owner: resourceOwner(sourcePath, source, tool.sourceInfo?.scope, cwd),
     }
     if (typeof tool.description === 'string' && tool.description)
       entry.description = clip(tool.description, 200)
-    if (entry.source === 'extension' && typeof tool.sourceInfo?.path === 'string') {
-      entry.sourceName = fileNameOf(tool.sourceInfo.path)
-      entry.sourcePath = tool.sourceInfo.path
+    if (entry.source === 'extension' && typeof sourcePath === 'string') {
+      entry.sourceName = fileNameOf(sourcePath)
+      entry.sourcePath = sourcePath
     }
+    if (typeof tool.sourceInfo?.scope === 'string') entry.sourceScope = tool.sourceInfo.scope
+    if (typeof tool.sourceInfo?.origin === 'string') entry.sourceOrigin = tool.sourceInfo.origin
+    if (typeof tool.sourceInfo?.baseDir === 'string' && tool.sourceInfo.baseDir)
+      entry.sourceBaseDir = tool.sourceInfo.baseDir
     entry.estimatedContextChars = estimateToolContextChars(tool)
     const params = summarizeParams(tool.parameters)
     if (params.length > 0) entry.params = params
@@ -116,25 +133,237 @@ function summarizeParams(schema: unknown): SessionEnvironmentToolParam[] {
 }
 
 /**
+ * Publishes one row for every resource Pi's public extension API can identify. Explicit
+ * `--extension` paths additionally cover loaded hook-only extensions such as Livecraft's
+ * browser session extension. Auto-discovered hook-only modules remain unknowable because
+ * Pi does not expose a loaded-extension registry through the public extension API.
+ */
+function buildResources(
+  pi: ExtensionAPI,
+  definitions: ReturnType<ExtensionAPI['getAllTools']>,
+  cwd: string,
+  options: BuildSystemPromptOptions | undefined,
+): SessionEnvironmentResource[] {
+  const resources = new Map<string, SessionEnvironmentResource>()
+  const merge = (resource: SessionEnvironmentResource): void => {
+    const key = `${resource.kind}:${resource.path}`
+    const existing = resources.get(key)
+    if (!existing) {
+      resources.set(key, resource)
+      return
+    }
+    existing.description ??= resource.description
+    existing.source ??= resource.source
+    existing.scope ??= resource.scope
+    existing.origin ??= resource.origin
+    existing.baseDir ??= resource.baseDir
+    existing.commands = mergeStrings(existing.commands, resource.commands)
+    existing.tools = mergeStrings(existing.tools, resource.tools)
+  }
+
+  for (const command of pi.getCommands()) {
+    const source = command.sourceInfo
+    if (command.source === 'extension') {
+      merge({
+        kind: 'extension',
+        name: resourceNameOf(source.path),
+        path: source.path,
+        owner: resourceOwner(source.path, source.source, source.scope, cwd),
+        source: source.source,
+        scope: source.scope,
+        origin: source.origin,
+        ...(source.baseDir ? { baseDir: source.baseDir } : {}),
+        commands: [command.name],
+      })
+      continue
+    }
+    if (command.source !== 'skill' && command.source !== 'prompt') continue
+    merge({
+      kind: command.source,
+      name: command.name,
+      path: source.path,
+      owner: resourceOwner(source.path, source.source, source.scope, cwd),
+      ...(typeof command.description === 'string' && command.description
+        ? { description: clip(command.description, 200) }
+        : {}),
+      source: source.source,
+      scope: source.scope,
+      origin: source.origin,
+      ...(source.baseDir ? { baseDir: source.baseDir } : {}),
+    })
+  }
+
+  for (const tool of definitions) {
+    const source = tool.sourceInfo
+    if (
+      !source?.path || source.source === 'builtin' || source.source === 'sdk'
+    ) continue
+    merge({
+      kind: 'extension',
+      name: resourceNameOf(source.path),
+      path: source.path,
+      owner: resourceOwner(source.path, source.source, source.scope, cwd),
+      source: source.source,
+      scope: source.scope,
+      origin: source.origin,
+      ...(source.baseDir ? { baseDir: source.baseDir } : {}),
+      tools: [tool.name],
+    })
+  }
+
+  for (const path of explicitExtensionPaths(cwd)) {
+    merge({
+      kind: 'extension',
+      name: resourceNameOf(path),
+      path,
+      owner: resourceOwner(path, 'cli', 'temporary', cwd),
+      source: 'cli',
+      scope: 'temporary',
+      origin: 'top-level',
+    })
+  }
+
+  for (const skill of options?.skills ?? []) {
+    const source = skill.sourceInfo
+    merge({
+      kind: 'skill',
+      name: skill.name.startsWith('skill:') ? skill.name : `skill:${skill.name}`,
+      path: source.path,
+      owner: resourceOwner(source.path, source.source, source.scope, cwd),
+      description: clip(skill.description, 200),
+      source: source.source,
+      scope: source.scope,
+      origin: source.origin,
+      ...(source.baseDir ? { baseDir: source.baseDir } : {}),
+    })
+  }
+
+  const ownerRank: Record<SessionEnvironmentResourceOwner, number> = {
+    livecraft: 0,
+    pi: 1,
+    project: 2,
+    external: 3,
+    sdk: 4,
+  }
+  return [...resources.values()].sort((left, right) =>
+    ownerRank[left.owner] - ownerRank[right.owner]
+    || left.kind.localeCompare(right.kind)
+    || left.name.localeCompare(right.name)
+    || left.path.localeCompare(right.path)
+  )
+}
+
+function mergeStrings(
+  existing: readonly string[] | undefined,
+  additions: readonly string[] | undefined,
+): string[] | undefined {
+  if (!existing?.length && !additions?.length) return undefined
+  return [...new Set([...(existing ?? []), ...(additions ?? [])])].sort()
+}
+
+/** Reads explicit CLI extension paths to include modules that register no tools or commands. */
+function explicitExtensionPaths(cwd: string): string[] {
+  const paths: string[] = []
+  const args = process.argv.slice(1)
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]
+    let path: string | undefined
+    if (argument === '--extension' || argument === '-e') path = args[index + 1]
+    else if (argument?.startsWith('--extension=')) path = argument.slice('--extension='.length)
+    else if (argument?.startsWith('-e=')) path = argument.slice(3)
+    if (!path || path === '--no-extensions') continue
+    if (argument === '--extension' || argument === '-e') index += 1
+    paths.push(
+      path.startsWith('builtin:') || path.startsWith('<') || isAbsolute(path)
+        ? path
+        : resolve(cwd, path),
+    )
+  }
+  return [...new Set(paths)]
+}
+
+/**
  * Publishes skill provenance — Pi's canonical sourceInfo — without exposing skill contents.
- * The prompt entry Pi places for an available skill (name plus description) is measured
- * client-side from the RPC command data, so no content crosses this boundary.
+ * A manual environment refresh also carries loaded skill objects, so skills whose slash commands
+ * are disabled still appear in the inventory.
  */
 function buildSkills(
   pi: ExtensionAPI,
+  cwd: string,
   options: BuildSystemPromptOptions | undefined,
 ): SessionEnvironmentSkill[] | undefined {
   const active = options?.selectedTools?.includes('read')
-  return pi.getCommands().flatMap((command) => {
-    if (command.source !== 'skill' || !command.sourceInfo?.path) return []
+  const skills = new Map<string, SessionEnvironmentSkill>()
+  for (const skill of options?.skills ?? []) {
+    const source = skill.sourceInfo
+    const entry: SessionEnvironmentSkill = {
+      name: skill.name.startsWith('skill:') ? skill.name : `skill:${skill.name}`,
+      path: source.path,
+      description: clip(skill.description, 200),
+      owner: resourceOwner(source.path, source.source, source.scope, cwd),
+      source: source.source,
+      scope: source.scope,
+      origin: source.origin,
+    }
+    if (active !== undefined) entry.active = active && !skill.disableModelInvocation
+    if (source.baseDir) entry.baseDir = source.baseDir
+    skills.set(source.path, entry)
+  }
+  for (const command of pi.getCommands()) {
+    if (command.source !== 'skill' || !command.sourceInfo?.path) continue
     const source = command.sourceInfo
-    const entry: SessionEnvironmentSkill = { name: command.name, path: source.path }
-    if (active !== undefined) entry.active = active
-    if (typeof source.scope === 'string') entry.scope = source.scope
-    if (typeof source.origin === 'string') entry.origin = source.origin
-    if (typeof source.baseDir === 'string' && source.baseDir) entry.baseDir = source.baseDir
-    return [entry]
-  })
+    const entry = skills.get(source.path) ?? {
+      name: command.name,
+      path: source.path,
+      owner: resourceOwner(source.path, source.source, source.scope, cwd),
+      source: source.source,
+      scope: source.scope,
+      origin: source.origin,
+    }
+    if (typeof command.description === 'string' && command.description && !entry.description)
+      entry.description = clip(command.description, 200)
+    if (active !== undefined) entry.active ??= active
+    if (source.baseDir && !entry.baseDir) entry.baseDir = source.baseDir
+    skills.set(source.path, entry)
+  }
+  return [...skills.values()]
+}
+
+/** Classifies one resource from Pi's provenance plus the two known host boundaries. */
+function resourceOwner(
+  path: string | undefined,
+  source: string | undefined,
+  scope: string | undefined,
+  cwd: string,
+): SessionEnvironmentResourceOwner {
+  if (path?.startsWith('builtin:') || source === 'builtin') return 'pi'
+  if (source === 'sdk') return 'sdk'
+  if (
+    path && (
+      pathWithin(livecraftExtensionRoot, path)
+      || pathWithin(livecraftSkillRoot, path)
+    )
+  ) return 'livecraft'
+  if (scope === 'project' || (path && pathWithin(cwd, path))) return 'project'
+  return 'external'
+}
+
+function pathWithin(root: string, candidate: string): boolean {
+  if (!isAbsolute(candidate)) return false
+  const fromRoot = relative(root, candidate)
+  return fromRoot === ''
+    || (fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot))
+}
+
+function resourceNameOf(path: string): string {
+  if (path.startsWith('builtin:')) return path.slice('builtin:'.length)
+  const parts = path.replace(/\\/g, '/').split('/').filter(Boolean)
+  const file = parts.at(-1) ?? path
+  const immediateParent = parts.at(-2)
+  const parent = immediateParent && ['build', 'dist', 'lib', 'src'].includes(immediateParent)
+    ? parts.at(-3)
+    : immediateParent
+  return /^index\.(?:ts|js)$/i.test(file) && parent ? `${parent}/${file}` : file
 }
 
 /**
@@ -162,7 +391,7 @@ function buildSystemPrompt(
     entry.toolSnippetCount = snippets.length
     entry.toolSnippetChars = snippets.reduce((total, snippet) => total + snippet.length, 0)
   }
-  const parts = buildPromptParts(pi, prompt, options)
+  const parts = buildPromptParts(pi, prompt, options, ctx.cwd)
   if (parts) entry.parts = parts
   return entry
 }
@@ -171,6 +400,7 @@ function buildSystemPrompt(
 interface PromptOwner {
   key: string
   source: SessionEnvironmentPromptSource
+  owner?: SessionEnvironmentResourceOwner
   path?: string
   name?: string
 }
@@ -184,19 +414,24 @@ interface PromptSpan {
   tools?: string[]
 }
 
-function ownerOfTool(tool: {
-  sourceInfo?: { source?: unknown; path?: unknown }
-}): PromptOwner {
+function ownerOfTool(
+  tool: {
+    sourceInfo?: { source?: unknown; path?: unknown; scope?: unknown }
+  },
+  cwd: string,
+): PromptOwner {
   const source = tool.sourceInfo?.source
-  if (source === 'sdk') return { key: 'sdk', source: 'sdk' }
-  if (source === 'builtin') return { key: 'pi', source: 'pi' }
+  if (source === 'sdk') return { key: 'sdk', source: 'sdk', owner: 'sdk' }
+  if (source === 'builtin') return { key: 'pi', source: 'pi', owner: 'pi' }
   // Pi reports locally loaded extensions as 'local'; anything that is not builtin/sdk
   // is an extension owner, keyed by its file path.
   if (typeof tool.sourceInfo?.path !== 'string' || !tool.sourceInfo.path) {
-    return { key: 'extension:unknown', source: 'extension' }
+    return { key: 'extension:unknown', source: 'extension', owner: 'external' }
   }
   const path = tool.sourceInfo.path
-  return { key: `extension:${path}`, source: 'extension', path, name: fileNameOf(path) }
+  const scope = typeof tool.sourceInfo.scope === 'string' ? tool.sourceInfo.scope : undefined
+  const owner = resourceOwner(path, typeof source === 'string' ? source : undefined, scope, cwd)
+  return { key: `extension:${path}`, source: 'extension', owner, path, name: fileNameOf(path) }
 }
 
 /** Records the first non-overlapping occurrence of `text` in the assembled prompt. */
@@ -232,6 +467,7 @@ function buildPromptParts(
   pi: ExtensionAPI,
   prompt: string,
   options: BuildSystemPromptOptions | undefined,
+  cwd: string,
 ): SessionEnvironmentPromptPart[] | undefined {
   if (!options) return undefined
   // A custom prompt replaces everything Pi would otherwise assemble.
@@ -249,7 +485,7 @@ function buildPromptParts(
   const ownerBuckets = new Map<string, { owner: PromptOwner; tools: string[]; bullets: string[] }>()
   const toolOwners = new Map<string, PromptOwner>()
   for (const tool of pi.getAllTools()) {
-    const owner = ownerOfTool(tool)
+    const owner = ownerOfTool(tool, cwd)
     toolOwners.set(tool.name, owner)
     if (!active.has(tool.name) || !Array.isArray(tool.promptGuidelines)) continue
     const bullets = tool.promptGuidelines.filter((bullet): bullet is string =>
@@ -349,6 +585,7 @@ function buildPromptParts(
     emit({
       kind: span.kind,
       source: span.owner.source,
+      ...(span.owner.owner ? { owner: span.owner.owner } : {}),
       ...(span.owner.path ? { ownerPath: span.owner.path } : {}),
       ...(span.owner.name ? { ownerName: span.owner.name } : {}),
       ...(span.tools ? { tools: span.tools } : {}),
