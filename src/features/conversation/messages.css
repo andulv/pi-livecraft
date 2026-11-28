@@ -65,7 +65,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 3px 8px;
-  margin: 4px 0 8px;
+  margin: 2px 0 8px;
   padding-bottom: 10px;
   /* Turn separator: a step darker than the muted stats above it so the
      boundary between turns reads clearly. */
@@ -79,10 +79,13 @@
    the collapse). */
 .message:has(+ .turn-usage),
 .tool-call:has(+ .turn-usage) {
-  margin-bottom: 10px;
+  margin-bottom: 4px;
 }
 .message.reasoning-only {
   margin-bottom: 8px;
+}
+.message.reasoning-only:has(+ .turn-usage) {
+  margin-bottom: 4px;
 }
 .turn-usage > span,
 .turn-usage > time {
@@ -138,14 +141,15 @@
   gap: 6px;
   width: fit-content;
   max-width: 100%;
-  min-height: 22px;
-  border-radius: 4px;
-  padding: 0 3px 0 1px;
-  color: var(--subtle);
-  font: 600 10px/1.4 ui-sans-serif, system-ui, sans-serif;
+  min-height: 24px;
+  border-radius: 5px;
+  padding: 0 6px 0 3px;
+  color: color-mix(in srgb, var(--ink) 72%, var(--muted));
+  font: 650 11px/1.4 ui-sans-serif, system-ui, sans-serif;
   list-style: none;
   cursor: pointer;
   user-select: none;
+  transition: background 180ms ease, color 180ms ease;
 }
 .reasoning-summary::-webkit-details-marker {
   display: none;
@@ -159,11 +163,16 @@
   flex: 0 0 5px;
   transform: translateY(-1px) rotate(-45deg);
 }
+.reasoning[open] > .reasoning-summary {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
 .reasoning[open] > .reasoning-summary::before {
+  color: var(--accent);
   transform: translate(-1px, -2px) rotate(45deg);
 }
 .reasoning-summary:hover {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
 }
 .reasoning-summary:focus-visible {
@@ -175,9 +184,9 @@
 }
 .reasoning-content {
   min-width: 0;
-  margin-top: 2px;
-  border-left: 1px solid var(--line);
-  padding-left: 8px;
+  margin-top: 1px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  padding: 3px 0 2px 9px;
 }
 .reasoning pre {
   overflow-x: auto;
