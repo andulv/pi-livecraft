@@ -302,13 +302,20 @@ export function compactionMessageMatchesOperation(
   if (!operation) return false
   const record = compactionRecord(message)
   if (!record) return false
+  const latestAllowed = (operation.endedAt ?? Date.now()) + 10_000
+  if (record.run && record.run.outcome !== 'succeeded') {
+    // A failed or cancelled attempt has ended, so it is never the operation still running; a
+    // manual compaction that aborts an automatic one must not adopt the aborted attempt's card.
+    if (isCompactionActive(operation) || operation.startedAt === undefined) return false
+    return record.run.startedAt >= operation.startedAt - 1_000
+      && record.run.startedAt <= latestAllowed
+  }
   if (operation.result?.summary && operation.result.summary === record.summary) return true
   if (
     operation.result?.firstKeptEntryId
     && operation.result.firstKeptEntryId === record.firstKeptEntryId
   ) return true
   if (record.timestamp === undefined || operation.startedAt === undefined) return false
-  const latestAllowed = (operation.endedAt ?? Date.now()) + 10_000
   return record.timestamp >= operation.startedAt - 1_000 && record.timestamp <= latestAllowed
 }
 

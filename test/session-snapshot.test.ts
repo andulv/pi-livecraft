@@ -67,6 +67,21 @@ test('retains the latest steering queue for snapshot replay', () => {
   assert.deepEqual(live.snapshot(), [])
 })
 
+test('keeps a running manual compaction when the aborted turn settles after it starts', () => {
+  const live = new LiveSessionEvents()
+  live.receive({ type: 'agent_start' }, 1)
+  live.receive({ type: 'compaction_start', reason: 'manual' }, 2)
+  live.receive({ type: 'agent_settled', aborted: true }, 3)
+
+  assert.deepEqual(live.snapshot().map(({ data }) => data.type), ['compaction_start'])
+  live.receive({ type: 'compaction_end', reason: 'manual', aborted: false }, 4)
+  live.receive({ type: 'agent_settled' }, 5)
+  assert.deepEqual(live.snapshot().map(({ data }) => data.type), [
+    'compaction_start',
+    'compaction_end',
+  ])
+})
+
 test('retains compaction lifecycle events for selected-session snapshot replay', () => {
   const live = new LiveSessionEvents()
   live.receive({ type: 'compaction_start', reason: 'threshold' }, 1)

@@ -334,3 +334,39 @@ test('rebuilds historical lifecycle and failed attempts from compaction telemetr
     status: 'failed',
   })
 })
+
+test('never gives a running manual compaction the card of an attempt it aborted', () => {
+  const aborted = {
+    entryId: 'run-entry',
+    role: 'custom',
+    customType: 'compaction-failed',
+    content: '',
+    display: true,
+    timestamp: 20_500,
+    compaction: {
+      run: {
+        v: 1,
+        runId: '11111111-1111-4111-8111-111111111111',
+        outcome: 'aborted',
+        reason: 'threshold',
+        willRetry: false,
+        fromExtension: false,
+        startedAt: 10_000,
+        endedAt: 20_500,
+        durationMs: 10_500,
+      },
+    },
+  }
+  const manual = { ...manualCompactionOperation(undefined, 20_000), status: 'compacting' as const }
+  assert.equal(compactionMessageMatchesOperation(aborted, manual), false)
+  // The same record still matches the finished operation it belongs to.
+  assert.equal(
+    compactionMessageMatchesOperation(aborted, {
+      reason: 'threshold',
+      startedAt: 10_000,
+      endedAt: 20_500,
+      status: 'aborted',
+    }),
+    true,
+  )
+})

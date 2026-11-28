@@ -169,6 +169,12 @@ export const CompactionCard = memo(function CompactionCard({
             </div>
             <dl className='compaction-facts'>
               <CompactionFact label='Status' value={statusLabel} />
+              {operation?.startedAt !== undefined && (
+                <CompactionFact
+                  label='Started'
+                  value={new Date(operation.startedAt).toLocaleString()}
+                />
+              )}
               {record?.timestamp !== undefined && (
                 <CompactionFact
                   label={status === 'succeeded' ? 'Completed' : 'Ended'}

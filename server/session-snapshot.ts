@@ -31,13 +31,14 @@ export class LiveSessionEvents {
     const type = data.type
     const observedAt = Date.now()
     if (type === 'agent_settled') {
-      const completedCompaction = this.#events.has('compaction:end')
+      // A manual compaction aborts the running turn first, and that turn's `agent_settled` can
+      // arrive after `compaction_start`; keep an in-progress compaction so replay keeps its start.
+      const compaction = this.#compactionActive || this.#events.has('compaction:end')
         ? [...this.#events].filter(([key]) => key.startsWith('compaction:'))
         : []
       this.#events.clear()
-      for (const [key, value] of completedCompaction) this.#events.set(key, value)
+      for (const [key, value] of compaction) this.#events.set(key, value)
       this.#assistantMessage = null
-      this.#compactionActive = false
       return
     }
     if (type === 'compaction_start') {
