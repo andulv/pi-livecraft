@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import type { GitProject } from '../../../shared/types.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import type { Project } from './projects.ts'
@@ -28,6 +28,10 @@ export function ProjectHome({
 }: ProjectHomeProps) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [error, setError] = useState('')
+  const orderedProjects = useMemo(
+    () => [...projects].sort((left, right) => (activity[right.id] ?? 0) - (activity[left.id] ?? 0)),
+    [activity, projects],
+  )
 
   return (
     <main className='project-home'>
@@ -56,43 +60,41 @@ export function ProjectHome({
       {projects.length > 0
         ? (
           <section aria-label='Registered projects' className='project-card-grid'>
-            {[...projects]
-              .sort((left, right) => (activity[right.id] ?? 0) - (activity[left.id] ?? 0))
-              .map((project) => {
-                const unavailable = unavailableProjectIds.has(project.id)
-                const checking = isDiscovering && !details[project.id]
-                const workspaceCount = details[project.id]?.workspaces.length
-                return (
-                  <article
-                    className={`project-card${unavailable ? ' unavailable' : ''}`}
-                    key={project.id}
-                    style={{ '--project-color': project.color } as CSSProperties}
+            {orderedProjects.map((project) => {
+              const unavailable = unavailableProjectIds.has(project.id)
+              const checking = isDiscovering && !details[project.id]
+              const workspaceCount = details[project.id]?.workspaces.length
+              return (
+                <article
+                  className={`project-card${unavailable ? ' unavailable' : ''}`}
+                  key={project.id}
+                  style={{ '--project-color': project.color } as CSSProperties}
+                >
+                  <a
+                    className='project-card-open'
+                    href={projectPageUrl(project.id, project.name)}
                   >
-                    <a
-                      className='project-card-open'
-                      href={projectPageUrl(project.id, project.name)}
-                    >
-                      <span className='project-card-name'>{project.name}</span>
-                      <span className='project-card-path'>{project.root}</span>
-                      <span className='project-card-meta'>
-                        {checking
-                          ? 'Checking repository…'
-                          : unavailable
-                          ? 'Repository unavailable'
-                          : `${workspaceCount ?? 1} workspace${workspaceCount === 1 ? '' : 's'}`}
-                      </span>
-                    </a>
-                    <button
-                      aria-label={`Remove ${project.name}`}
-                      className='project-card-remove'
-                      onClick={() => onRemove(project.id)}
-                      type='button'
-                    >
-                      Remove
-                    </button>
-                  </article>
-                )
-              })}
+                    <span className='project-card-name'>{project.name}</span>
+                    <span className='project-card-path'>{project.root}</span>
+                    <span className='project-card-meta'>
+                      {checking
+                        ? 'Checking repository…'
+                        : unavailable
+                        ? 'Repository unavailable'
+                        : `${workspaceCount ?? 1} workspace${workspaceCount === 1 ? '' : 's'}`}
+                    </span>
+                  </a>
+                  <button
+                    aria-label={`Remove ${project.name}`}
+                    className='project-card-remove'
+                    onClick={() => onRemove(project.id)}
+                    type='button'
+                  >
+                    Remove
+                  </button>
+                </article>
+              )
+            })}
           </section>
         )
         : (

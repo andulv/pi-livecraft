@@ -14,10 +14,10 @@ export function CommandPalette(
   { commands, onClose }: { commands: PaletteCommand[]; onClose: () => void },
 ) {
   const [query, setQuery] = useState('')
-  const filtered = useMemo(
-    () => commands.filter((command) => command.label.toLowerCase().includes(query.toLowerCase())),
-    [commands, query],
-  )
+  const filtered = useMemo(() => {
+    const normalizedQuery = query.toLowerCase()
+    return commands.filter((command) => command.label.toLowerCase().includes(normalizedQuery))
+  }, [commands, query])
 
   return (
     <div

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import * as Select from '@radix-ui/react-select'
 import type { CommandDefinition, CommandId } from '../commands/command-registry.ts'
 import { ExtensionSettings } from './ExtensionSettings.tsx'
@@ -351,7 +351,7 @@ export function SettingsPanel({
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? 'themes')
   const [capturing, setCapturing] = useState<CommandId | null>(null)
   const [themeName, setThemeName] = useState('')
-  const conflicts = shortcutConflicts(shortcuts)
+  const conflicts = useMemo(() => shortcutConflicts(shortcuts), [shortcuts])
   const activeTheme = themes.find((theme) => theme.id === activeThemeId) ?? themes[0]
   const editableTheme = Boolean(activeTheme)
 

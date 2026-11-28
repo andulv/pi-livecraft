@@ -44,6 +44,10 @@ export function GitFileList({ files, treeView, onSelect, onDiscard, discardDisab
   const listLabel = onDiscard ? 'Git changes' : 'Outgoing Git files'
   const viewLabel = treeView ? 'tree' : 'flat'
   const label = `${listLabel} in ${viewLabel} view`
+  const fileActions = useMemo(
+    () => ({ onSelect, onDiscard, discardDisabled, treeView }),
+    [discardDisabled, onDiscard, onSelect, treeView],
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -76,9 +80,7 @@ export function GitFileList({ files, treeView, onSelect, onDiscard, discardDisab
       ref={containerRef}
     >
       {height > 0 && (
-        <GitFileActionsContext.Provider
-          value={{ onSelect, onDiscard, discardDisabled, treeView }}
-        >
+        <GitFileActionsContext.Provider value={fileActions}>
           <Tree<GitFileNode>
             aria-label={label}
             data={nodes}
@@ -93,7 +95,7 @@ export function GitFileList({ files, treeView, onSelect, onDiscard, discardDisab
             openByDefault={false}
             ref={treeRef}
             renderRow={GitFileRowContainer}
-            rowHeight={31}
+            rowHeight={30}
             width='100%'
           >
             {GitFileNodeRow}

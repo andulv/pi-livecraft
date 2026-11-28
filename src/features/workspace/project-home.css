@@ -19,7 +19,7 @@
   justify-content: space-between;
   gap: 18px;
   width: min(1120px, 100%);
-  margin: 0 auto 22px;
+  margin: 0 auto 18px;
 }
 .project-home-brand {
   display: flex;
@@ -71,7 +71,7 @@
 .project-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 12px;
+  gap: 10px;
   width: min(1120px, 100%);
   margin: 0 auto;
 }
@@ -87,11 +87,11 @@
 }
 .project-card-open {
   display: grid;
-  gap: 7px;
+  gap: 5px;
   width: 100%;
   min-width: 0;
   border: 0;
-  padding: 14px 14px 42px;
+  padding: 12px 12px 38px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -161,10 +161,10 @@
 }
 .project-home-empty {
   width: min(520px, 100%);
-  margin: clamp(40px, 16vh, 120px) auto 0;
+  margin: clamp(32px, 10vh, 80px) auto 0;
   border: 1px solid var(--line-strong);
   border-radius: 13px;
-  padding: 20px;
+  padding: 18px;
   background: var(--surface);
   box-shadow: var(--shadow-soft);
   text-align: center;
@@ -215,6 +215,6 @@
     padding-inline: 10px;
   }
   .project-home-empty {
-    margin-top: 64px;
+    margin-top: 28px;
   }
 }

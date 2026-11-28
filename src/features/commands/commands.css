@@ -45,16 +45,20 @@
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 14px 12px;
+  padding: 11px 12px;
   background: transparent;
   color: var(--ink);
   outline: 0;
   font-size: 16px;
 }
+.command-palette input:focus-visible {
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px var(--accent);
+}
 .command-palette-list {
   max-height: 360px;
   overflow: auto;
-  padding: 6px;
+  padding: 5px;
 }
 .command-palette-list button {
   display: flex;
@@ -64,14 +68,22 @@
   width: 100%;
   border: 0;
   border-radius: 7px;
-  padding: 10px;
+  padding: 7px 9px;
   background: transparent;
   color: var(--ink);
   text-align: left;
+  transition: background 180ms ease, transform 180ms ease;
 }
-.command-palette-list button:hover, .command-palette-list button:focus-visible {
+.command-palette-list button:hover:not(:disabled) {
   background: var(--accent-soft);
-  outline: 0;
+}
+.command-palette-list button:focus-visible {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.command-palette-list button:active:not(:disabled) {
+  transform: scale(0.99);
 }
 .command-palette-list button:disabled {
   opacity: 0.45;
@@ -94,7 +106,13 @@
   white-space: nowrap;
 }
 .command-palette-list p {
-  padding: 10px;
+  padding: 8px 9px;
   color: var(--muted);
   font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-list button {
+    transition: none;
+    transform: none;
+  }
 }

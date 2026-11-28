@@ -115,6 +115,41 @@ button:disabled, select:disabled {
   cursor: not-allowed;
 }
 
+/* Split-pane handles share one hit target and focus treatment. */
+:is(.sidebar-resize-handle, .file-pane-resize-handle, .right-sidebar-resize-handle) {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  outline: 0;
+  touch-action: none;
+}
+:is(.sidebar-resize-handle, .file-pane-resize-handle, .right-sidebar-resize-handle)::after {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 2px;
+  height: 40px;
+  border-radius: 2px;
+  background: transparent;
+  content: "";
+  transform: translateY(-50%);
+  transition: background 180ms ease;
+}
+:is(.sidebar-resize-handle, .file-pane-resize-handle, .right-sidebar-resize-handle):is(:hover, :focus-visible)::after {
+  background: var(--accent);
+}
+:is(.sidebar-resize-handle, .file-pane-resize-handle, .right-sidebar-resize-handle):focus-visible::after {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sidebar-resize-handle, .file-pane-resize-handle, .right-sidebar-resize-handle)::after {
+    transition: none;
+  }
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-width, 272px) minmax(0, 1fr);
