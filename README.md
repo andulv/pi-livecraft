@@ -99,9 +99,9 @@ npm link
 pi-livecraft
 ```
 
-WSL/Linux and native Windows have separate global npm paths: run `npm link` from a checkout visible to each environment. The command always runs this repository's `npm run dev`.
+WSL/Linux and native Windows have separate global npm paths: run `npm link` from a checkout visible to each environment. The command runs this repository's production build (`npm start`) and prints its address; `pi-livecraft --dev` runs `npm run dev` instead.
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and you should see Livecraft.
+Open [http://127.0.0.1:43121](http://127.0.0.1:43121) for the production build, or [http://127.0.0.1:5173](http://127.0.0.1:5173) for `npm run dev`, and you should see Livecraft.
 
 To run a different Pi build instead of the npm-installed `pi`, start Livecraft with `PI_LIVECRAFT_PI_COMMAND` set to its executable, for example `PI_LIVECRAFT_PI_COMMAND=pi-bolt npm run dev`. See [manager lifecycle](/docs/MANAGER-LIFECYCLE.md#which-pi-executable) for what that build must provide.
 
