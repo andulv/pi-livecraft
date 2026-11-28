@@ -846,9 +846,9 @@ export interface SessionEnvironmentTool {
   source: string
   /** Runtime ownership, derived from Pi's canonical source metadata. */
   owner?: SessionEnvironmentResourceOwner
-  /** Extension file name for extension-registered tools. */
+  /** Source file or synthetic name for a registered tool. */
   sourceName?: string
-  /** Extension source path; used to distinguish unrelated `index.ts` entry points. */
+  /** Canonical Pi source path, including `builtin:` extension paths. */
   sourcePath?: string
   sourceScope?: string
   sourceOrigin?: string

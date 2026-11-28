@@ -1,0 +1,279 @@
+import { isObject } from '../../../shared/is-object.ts'
+import type {
+  JsonObject,
+  SessionEnvironmentResource,
+  SessionEnvironmentResourceOwner,
+  SessionEnvironmentSnapshot,
+  SessionEnvironmentTool,
+  SessionEnvironmentToolParam,
+} from '../../../shared/types.ts'
+
+export type ResourceInventoryKind = 'extension' | 'tool' | 'skill' | 'prompt'
+
+export interface ResourceInventoryItem {
+  key: string
+  kind: ResourceInventoryKind
+  name: string
+  path?: string
+  owner: SessionEnvironmentResourceOwner
+  description?: string
+  source?: string
+  scope?: string
+  origin?: string
+  baseDir?: string
+  commands?: string[]
+  tools?: string[]
+  active?: boolean
+  estimatedContextChars?: number
+  params?: SessionEnvironmentToolParam[]
+}
+
+const ownerRank: readonly SessionEnvironmentResourceOwner[] = [
+  'livecraft',
+  'pi',
+  'project',
+  'external',
+  'sdk',
+]
+
+const coreToolNames = new Set([
+  'read',
+  'bash',
+  'powershell',
+  'edit',
+  'write',
+  'grep',
+  'find',
+  'ls',
+])
+
+/**
+ * Builds one row per runtime resource while preserving the relationship between an
+ * extension, its commands, and its tools. The same extension can arrive from command,
+ * tool, and explicit CLI metadata; all three sources merge under its canonical path.
+ */
+export function buildResourceInventory(
+  environment: SessionEnvironmentSnapshot | null,
+  commands: readonly JsonObject[],
+): ResourceInventoryItem[] {
+  const items = new Map<string, ResourceInventoryItem>()
+  const merge = (item: ResourceInventoryItem): void => {
+    const existing = items.get(item.key)
+    if (!existing) {
+      items.set(item.key, item)
+      return
+    }
+    existing.path ??= item.path
+    existing.description ??= item.description
+    existing.source ??= item.source
+    existing.scope ??= item.scope
+    existing.origin ??= item.origin
+    existing.baseDir ??= item.baseDir
+    existing.active ??= item.active
+    existing.estimatedContextChars ??= item.estimatedContextChars
+    existing.params ??= item.params
+    existing.commands = mergeNames(existing.commands, item.commands)
+    existing.tools = mergeNames(existing.tools, item.tools)
+  }
+
+  for (const resource of environment?.resources ?? []) merge(fromResource(resource))
+
+  for (const skill of environment?.skills ?? []) {
+    merge({
+      key: `skill:${skill.path}`,
+      kind: 'skill',
+      name: skill.name,
+      path: skill.path,
+      owner: skill.owner ?? inferOwner(skill.path, skill.scope),
+      description: skill.description,
+      source: skill.source,
+      scope: skill.scope,
+      origin: skill.origin,
+      baseDir: skill.baseDir,
+      active: skill.active,
+    })
+  }
+
+  for (const raw of commands) {
+    const command = readCommand(raw)
+    if (!command?.path) continue
+    const owner = inferOwner(command.path, command.scope)
+    if (command.source === 'extension') {
+      merge({
+        key: `extension:${command.path}`,
+        kind: 'extension',
+        name: resourceNameOf(command.path),
+        path: command.path,
+        owner,
+        source: command.resourceSource,
+        scope: command.scope,
+        origin: command.origin,
+        baseDir: command.baseDir,
+        commands: [command.name],
+      })
+    } else if (command.source === 'skill' || command.source === 'prompt') {
+      merge({
+        key: `${command.source}:${command.path}`,
+        kind: command.source,
+        name: command.name,
+        path: command.path,
+        owner,
+        description: command.description,
+        source: command.resourceSource,
+        scope: command.scope,
+        origin: command.origin,
+        baseDir: command.baseDir,
+      })
+    }
+  }
+
+  for (const tool of environment?.tools ?? []) {
+    merge(toolItem(tool))
+    const extension = extensionForTool(tool)
+    if (extension) merge(extension)
+  }
+
+  return [...items.values()].sort(compareInventoryItems)
+}
+
+export function inferResourceOwner(
+  path: string | undefined,
+  scope: string | undefined,
+  source?: string,
+): SessionEnvironmentResourceOwner {
+  if (source === 'sdk') return 'sdk'
+  if (source === 'builtin' || path?.startsWith('builtin:')) return 'pi'
+  const normalized = path?.replace(/\\/g, '/').toLowerCase()
+  if (
+    normalized?.includes('/pi-livecraft/pi-extensions/')
+    || normalized?.includes('/pi-livecraft/pi-skills/')
+  ) return 'livecraft'
+  if (scope === 'project') return 'project'
+  return 'external'
+}
+
+function fromResource(resource: SessionEnvironmentResource): ResourceInventoryItem {
+  return {
+    key: `${resource.kind}:${resource.path}`,
+    kind: resource.kind,
+    name: resource.name,
+    path: resource.path,
+    owner: resource.owner,
+    description: resource.description,
+    source: resource.source,
+    scope: resource.scope,
+    origin: resource.origin,
+    baseDir: resource.baseDir,
+    commands: resource.commands,
+    tools: resource.tools,
+  }
+}
+
+function toolItem(tool: SessionEnvironmentTool): ResourceInventoryItem {
+  return {
+    key: `tool:${tool.name}`,
+    kind: 'tool',
+    name: tool.name,
+    path: tool.sourcePath,
+    owner: tool.owner ?? inferOwner(tool.sourcePath, tool.sourceScope, tool.source),
+    description: tool.description,
+    source: tool.source,
+    scope: tool.sourceScope,
+    origin: tool.sourceOrigin,
+    baseDir: tool.sourceBaseDir,
+    active: tool.active,
+    estimatedContextChars: tool.estimatedContextChars,
+    params: tool.params,
+  }
+}
+
+/** Maps a registered tool back to its owning extension when it has a canonical path. */
+function extensionForTool(tool: SessionEnvironmentTool): ResourceInventoryItem | undefined {
+  const path = tool.sourcePath ?? inferredExtensionPath(tool)
+  if (!path || tool.source === 'sdk') return undefined
+  if (tool.source === 'builtin' && coreToolNames.has(tool.name)) return undefined
+  return {
+    key: `extension:${path}`,
+    kind: 'extension',
+    name: resourceNameOf(path),
+    path,
+    owner: tool.owner ?? inferOwner(path, tool.sourceScope, tool.source),
+    source: tool.source,
+    scope: tool.sourceScope,
+    origin: tool.sourceOrigin,
+    baseDir: tool.sourceBaseDir,
+    tools: [tool.name],
+  }
+}
+
+/** Fallback for reports produced before tool provenance paths were published. */
+function inferredExtensionPath(tool: SessionEnvironmentTool): string | undefined {
+  if (tool.source === 'extension') return undefined
+  if (tool.name.startsWith('mcp__')) return 'builtin:mcp'
+  if (tool.name === 'codemode') return 'builtin:codemode'
+  if (tool.name === 'tool_search') return 'builtin:tool-search'
+  return undefined
+}
+
+function inferOwner(
+  path: string | undefined,
+  scope: string | undefined,
+  source?: string,
+): SessionEnvironmentResourceOwner {
+  return inferResourceOwner(path, scope, source)
+}
+
+interface CommandResource {
+  name: string
+  description?: string
+  source?: string
+  path?: string
+  resourceSource?: string
+  scope?: string
+  origin?: string
+  baseDir?: string
+}
+
+function readCommand(value: JsonObject): CommandResource | undefined {
+  if (typeof value.name !== 'string' || !value.name) return undefined
+  const sourceInfo = isObject(value.sourceInfo) ? value.sourceInfo : undefined
+  const command: CommandResource = { name: value.name }
+  if (typeof value.description === 'string' && value.description)
+    command.description = value.description
+  if (typeof value.source === 'string') command.source = value.source
+  if (typeof sourceInfo?.path === 'string') command.path = sourceInfo.path
+  else if (typeof value.path === 'string') command.path = value.path
+  if (typeof sourceInfo?.source === 'string') command.resourceSource = sourceInfo.source
+  if (typeof sourceInfo?.scope === 'string') command.scope = sourceInfo.scope
+  if (typeof sourceInfo?.origin === 'string') command.origin = sourceInfo.origin
+  if (typeof sourceInfo?.baseDir === 'string') command.baseDir = sourceInfo.baseDir
+  return command
+}
+
+function compareInventoryItems(left: ResourceInventoryItem, right: ResourceInventoryItem): number {
+  const kindRank = (kind: ResourceInventoryKind): number =>
+    kind === 'extension' ? 0 : kind === 'tool' ? 1 : kind === 'skill' ? 2 : 3
+  return kindRank(left.kind) - kindRank(right.kind)
+    || ownerRank.indexOf(left.owner) - ownerRank.indexOf(right.owner)
+    || left.name.localeCompare(right.name)
+    || (left.path ?? '').localeCompare(right.path ?? '')
+}
+
+function resourceNameOf(path: string): string {
+  if (path.startsWith('builtin:')) return path.slice('builtin:'.length)
+  const parts = path.replace(/\\/g, '/').split('/').filter(Boolean)
+  const file = parts.at(-1) ?? path
+  const immediateParent = parts.at(-2)
+  const parent = immediateParent && ['build', 'dist', 'lib', 'src'].includes(immediateParent)
+    ? parts.at(-3)
+    : immediateParent
+  return /^index\.(?:ts|js)$/i.test(file) && parent ? `${parent}/${file}` : file
+}
+
+function mergeNames(
+  current: readonly string[] | undefined,
+  additions: readonly string[] | undefined,
+): string[] | undefined {
+  if (!current?.length && !additions?.length) return undefined
+  return [...new Set([...(current ?? []), ...(additions ?? [])])].sort()
+}

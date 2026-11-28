@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EnvironmentCache } from '../server/features/session-environment/environment-cache.ts'
+import { buildResourceInventory } from '../src/features/session-environment/resource-inventory.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -307,6 +308,70 @@ test('keeps sessions isolated from each other', () => {
   assert.equal(second.updatedAt, 4_000)
   // A session with no report yet reads empty, not another session's data.
   assert.deepEqual(cache.snapshot('session-3', false).tools, [])
+})
+
+test('merges one extension from resource, command, and tool provenance', () => {
+  const cache = new EnvironmentCache()
+  cache.receiveManagerEvent(setStatusEvent(fullReport))
+  const snapshot = cache.snapshot('session-1', false)
+  snapshot.tools.push({
+    name: 'mcp__example__lookup',
+    active: false,
+    source: 'builtin',
+  })
+  const inventory = buildResourceInventory(snapshot, [
+    {
+      name: 'ketch-info',
+      source: 'extension',
+      sourceInfo: {
+        path: '/home/user/.pi/agent/extensions/pi-ketch/index.ts',
+        source: 'auto',
+        scope: 'user',
+        origin: 'package',
+      },
+    },
+    {
+      name: 'mcp',
+      source: 'extension',
+      sourceInfo: {
+        path: 'builtin:mcp',
+        source: 'builtin',
+        scope: 'temporary',
+        origin: 'top-level',
+      },
+    },
+    {
+      name: 'skill:ketch',
+      source: 'skill',
+      description: 'Search Ketch',
+      sourceInfo: {
+        path: '/home/user/.pi/agent/skills/ketch/SKILL.md',
+        source: 'auto',
+        scope: 'user',
+        origin: 'top-level',
+      },
+    },
+  ])
+  const extensions = inventory.filter((item) => item.kind === 'extension')
+  assert.equal(
+    extensions
+      .filter((item) => item.path === '/home/user/.pi/agent/extensions/pi-ketch/index.ts')
+      .length,
+    1,
+  )
+  const ketch = extensions.find((item) =>
+    item.path === '/home/user/.pi/agent/extensions/pi-ketch/index.ts'
+  )
+  assert.deepEqual(ketch?.commands, ['/ketch', 'ketch-info'])
+  assert.deepEqual(ketch?.tools, ['ketch_search'])
+  const mcp = extensions.find((item) => item.path === 'builtin:mcp')
+  assert.deepEqual(mcp?.commands, ['mcp'])
+  assert.deepEqual(mcp?.tools, ['mcp__example__lookup'])
+  assert.equal(inventory.find((item) => item.name === 'mcp__example__lookup')?.owner, 'pi')
+  const toolNames = inventory.filter((item) => item.kind === 'tool').map((item) => item.name)
+  assert.equal(new Set(toolNames).size, toolNames.length)
+  assert.equal(inventory.filter((item) => item.kind === 'skill').length, 1)
+  assert.equal(inventory.some((item) => item.key.startsWith('toolset:')), false)
 })
 
 test('snapshot reports session requirement and refresh state', () => {

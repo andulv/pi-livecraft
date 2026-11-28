@@ -22,6 +22,16 @@ import type {
 
 const statusKey = 'pi-livecraft.environment'
 const maxParams = 40
+const coreToolNames = new Set([
+  'read',
+  'bash',
+  'powershell',
+  'edit',
+  'write',
+  'grep',
+  'find',
+  'ls',
+])
 const livecraftExtensionRoot = fileURLToPath(new URL('./', import.meta.url))
 const livecraftSkillRoot = fileURLToPath(new URL('../pi-skills/', import.meta.url))
 
@@ -79,7 +89,7 @@ function buildTools(
     }
     if (typeof tool.description === 'string' && tool.description)
       entry.description = clip(tool.description, 200)
-    if (entry.source === 'extension' && typeof sourcePath === 'string') {
+    if (typeof sourcePath === 'string' && sourcePath) {
       entry.sourceName = fileNameOf(sourcePath)
       entry.sourcePath = sourcePath
     }
@@ -195,9 +205,10 @@ function buildResources(
 
   for (const tool of definitions) {
     const source = tool.sourceInfo
-    if (
-      !source?.path || source.source === 'builtin' || source.source === 'sdk'
-    ) continue
+    if (!source?.path || source.source === 'sdk') continue
+    // Core built-ins are tools, not extensions. Other `builtin:` paths are Pi's
+    // own extensions (codemode, tool-search, MCP, and future built-in modules).
+    if (source.source === 'builtin' && coreToolNames.has(tool.name)) continue
     merge({
       kind: 'extension',
       name: resourceNameOf(source.path),

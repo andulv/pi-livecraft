@@ -1,22 +1,20 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { isObject } from '../../../shared/is-object.ts'
 import type {
   JsonObject,
   SessionEnvironmentPromptPart,
-  SessionEnvironmentSkill,
   SessionEnvironmentSnapshot,
   SessionEnvironmentSystemPrompt,
-  SessionEnvironmentTool,
   SessionStats,
 } from '../../../shared/types.ts'
 import { formatTokens } from '../composer/composer-utils.ts'
+import { inferResourceOwner } from './resource-inventory.ts'
 import { ResourceInventory } from './ResourceInventory.tsx'
 
 /**
- * Shows what the selected session has loaded: context usage, runtime resource ownership,
- * tools, skills, prompts, and an inspectable system prompt. Versioned extension data is
- * authoritative; snapshot commands provide fallback and enrichment during startup.
+ * Shows the selected session's context and a flat, non-repeating runtime inventory.
+ * Extension, tool, skill, and prompt detail are alternate views of the same source data.
  */
 export function SessionEnvironmentWidget(
   {
@@ -36,17 +34,13 @@ export function SessionEnvironmentWidget(
   },
 ) {
   const [refreshing, setRefreshing] = useState(false)
-  const [toolFilter, setToolFilter] = useState('')
-  const [toolsSectionExpanded, setToolsSectionExpanded] = useState(true)
-  const [skillsSectionExpanded, setSkillsSectionExpanded] = useState(true)
   const [promptSectionExpanded, setPromptSectionExpanded] = useState(false)
-  const [expandedTool, setExpandedTool] = useState<string | null>(null)
-
-  const [collapsedToolGroups, setCollapsedToolGroups] = useState<ReadonlySet<string>>(() =>
-    new Set()
-  )
-  const [collapsedSkillGroups, setCollapsedSkillGroups] = useState<ReadonlySet<string>>(() =>
-    new Set()
+  const model = readModel(state)
+  const context = readContextUsage(stats)
+  const systemPrompt = environment?.systemPrompt
+  const promptSections = useMemo(
+    () => (systemPrompt ? buildPromptSections(systemPrompt) : null),
+    [systemPrompt],
   )
 
   /** Keeps the button disabled until the manual refresh completes, whether success or error. */
@@ -59,40 +53,6 @@ export function SessionEnvironmentWidget(
     }
   }
 
-  const model = readModel(state)
-  const context = readContextUsage(stats)
-  const tools = useMemo(() => environment?.tools ?? [], [environment])
-  const filteredTools = useMemo(() => {
-    const filter = toolFilter.trim().toLowerCase()
-    if (!filter) return tools
-    return tools.filter((tool) =>
-      tool.name.toLowerCase().includes(filter)
-      || tool.description?.toLowerCase().includes(filter)
-    )
-  }, [tools, toolFilter])
-  const activeCount = tools.filter((tool) => tool.active).length
-  const activeToolContextChars = useMemo(() => contextCharsForTools(tools), [tools])
-  const toolGroups = useMemo(() => groupTools(filteredTools), [filteredTools])
-  const commandList = useMemo(() => readCommands(commands), [commands])
-  const skillDefinitions = environment?.skills
-  const skills = useMemo(
-    () =>
-      mergeSkills(
-        commandList.filter((command) => command.source === 'skill'),
-        skillDefinitions ?? [],
-      ),
-    [commandList, skillDefinitions],
-  )
-  const skillGroups = useMemo(() => groupSkills(skills), [skills])
-  const systemPrompt = environment?.systemPrompt
-  const promptSections = useMemo(
-    () => (systemPrompt ? buildPromptSections(systemPrompt) : null),
-    [systemPrompt],
-  )
-
-  // A shub-agent child session is displayed through an ordinary viewer process
-  // whose environment would misdescribe the isolated one-shot run, so only a
-  // notice is shown and no reading is offered.
   if (shubAgentName) {
     return (
       <>
@@ -124,7 +84,7 @@ export function SessionEnvironmentWidget(
               : 'No reading'}
           </span>
         </div>
-        <Tooltip label='Refresh'>
+        <Tooltip label='Refresh runtime inventory'>
           <button
             aria-label='Refresh session environment'
             className='git-refresh'
@@ -140,7 +100,7 @@ export function SessionEnvironmentWidget(
         aria-busy={refreshing || environment?.refreshing || false}
         className='widget-content environment-content'
       >
-        <section className='environment-section'>
+        <section className='environment-section compact'>
           <div className='environment-heading'>
             <h2>Context</h2>
             {context && <span className='environment-chip'>{context.label}</span>}
@@ -176,7 +136,7 @@ export function SessionEnvironmentWidget(
           )}
         </section>
 
-        <ResourceInventory commands={commands} environment={environment} tools={tools} />
+        <ResourceInventory commands={commands} environment={environment} />
 
         {systemPrompt && (
           <section className='environment-section'>
@@ -211,10 +171,7 @@ export function SessionEnvironmentWidget(
                 <div className='environment-prompt-full' id='environment-prompt'>
                   {(promptSections
                     ?? [{ label: '', text: systemPrompt.text, chars: systemPrompt.totalChars }])
-                    .map((
-                      section,
-                      index,
-                    ) => (
+                    .map((section, index) => (
                       <div key={index}>
                         {section.label && (
                           <div className='environment-prompt-marker'>
@@ -248,480 +205,9 @@ export function SessionEnvironmentWidget(
               ))}
           </section>
         )}
-
-        <section className='environment-section'>
-          <div className='environment-heading'>
-            <h2>
-              <button
-                aria-controls='environment-tools'
-                aria-expanded={toolsSectionExpanded}
-                className='environment-section-toggle'
-                onClick={() => setToolsSectionExpanded((expanded) => !expanded)}
-                type='button'
-              >
-                <span aria-hidden='true' className='environment-section-chevron'>
-                  {toolsSectionExpanded ? '⌄' : '›'}
-                </span>
-                Tools
-              </button>
-            </h2>
-            {tools.length > 0 && (
-              <div className='environment-heading-meta'>
-                <span className='environment-chip'>
-                  {activeCount} active · {tools.length} available
-                </span>
-                <Tooltip label='Estimated from active tool names, descriptions, and parameter schemas. Token count uses a four-characters-per-token heuristic.'>
-                  <span className='environment-chip muted'>
-                    {formatPromptFootprint(activeToolContextChars)} estimated
-                  </span>
-                </Tooltip>
-              </div>
-            )}
-          </div>
-          {toolsSectionExpanded && (tools.length === 0
-            ? <p className='environment-empty'>{emptyToolsText(environment)}</p>
-            : (
-              <div id='environment-tools'>
-                <input
-                  aria-label='Filter tools'
-                  className='environment-filter'
-                  onChange={(event) => setToolFilter(event.target.value)}
-                  placeholder='Filter tools'
-                  type='search'
-                  value={toolFilter}
-                />
-                {filteredTools.length === 0 && (
-                  <p className='environment-empty'>No tools match “{toolFilter.trim()}”.</p>
-                )}
-                <div className='environment-tool-groups'>
-                  {toolGroups.map((group) => {
-                    const expanded = toolFilter.trim().length > 0
-                      || !collapsedToolGroups.has(group.key)
-                    return (
-                      <ToolGroup
-                        expanded={expanded}
-                        group={group}
-                        key={group.key}
-                        onToggle={() =>
-                          setCollapsedToolGroups((current) => {
-                            const next = new Set(current)
-                            if (next.has(group.key)) next.delete(group.key)
-                            else next.add(group.key)
-                            return next
-                          })}
-                      >
-                        {group.tools.map((tool) => (
-                          <ToolRow
-                            expanded={expandedTool === tool.name}
-                            key={tool.name}
-                            onToggle={() =>
-                              setExpandedTool((current) =>
-                                current === tool.name ? null : tool.name
-                              )}
-                            tool={tool}
-                          />
-                        ))}
-                      </ToolGroup>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-        </section>
-
-        <section className='environment-section'>
-          <div className='environment-heading'>
-            <h2>
-              <button
-                aria-controls='environment-skills'
-                aria-expanded={skillsSectionExpanded}
-                className='environment-section-toggle'
-                onClick={() => setSkillsSectionExpanded((expanded) => !expanded)}
-                type='button'
-              >
-                <span aria-hidden='true' className='environment-section-chevron'>
-                  {skillsSectionExpanded ? '⌄' : '›'}
-                </span>
-                Skills
-              </button>
-            </h2>
-            {skills.length > 0 && (
-              <div className='environment-heading-meta'>
-                <span className='environment-chip'>
-                  {skills.filter((skill) => skill.active).length}/{skills.length} in prompt
-                </span>
-                <Tooltip label='Entry footprint: the skill name and description Pi places in the system prompt for each available skill. Skill file contents load only on invocation. Token count uses a four-characters-per-token heuristic.'>
-                  <span className='environment-chip muted'>
-                    {formatSkillFootprint(skills)}
-                  </span>
-                </Tooltip>
-              </div>
-            )}
-          </div>
-          {skillsSectionExpanded && (skills.length === 0
-            ? <p className='environment-empty'>No skills available in the selected session.</p>
-            : (
-              <div className='environment-skill-groups' id='environment-skills'>
-                {skillGroups.map((group) => {
-                  const expanded = !collapsedSkillGroups.has(group.key)
-                  return (
-                    <SkillGroup
-                      expanded={expanded}
-                      group={group}
-                      key={group.key}
-                      onToggle={() =>
-                        setCollapsedSkillGroups((current) => {
-                          const next = new Set(current)
-                          if (next.has(group.key)) next.delete(group.key)
-                          else next.add(group.key)
-                          return next
-                        })}
-                    />
-                  )
-                })}
-              </div>
-            ))}
-        </section>
       </div>
     </>
   )
-}
-
-/** One collapsible source group; filtering opens matching groups without changing saved disclosure. */
-function ToolGroup(
-  { children, expanded, group, onToggle }: {
-    children: ReactNode
-    expanded: boolean
-    group: ToolGroupInfo
-    onToggle: () => void
-  },
-) {
-  const activeCount = group.tools.filter((tool) => tool.active).length
-  const contextChars = contextCharsForTools(group.tools)
-  return (
-    <div className='environment-tool-group'>
-      <button
-        aria-expanded={expanded}
-        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.label} tools`}
-        className='environment-tool-group-toggle'
-        onClick={onToggle}
-        type='button'
-      >
-        <span className='environment-tool-group-title'>
-          <span aria-hidden='true' className='environment-tool-group-chevron'>
-            {expanded ? '⌄' : '›'}
-          </span>
-          {group.label}
-        </span>
-        <span className='environment-tool-group-count'>
-          <span>{activeCount} active · {group.tools.length}</span>
-          <span>{formatPromptFootprint(contextChars)}</span>
-        </span>
-      </button>
-      {expanded && (
-        <div className='environment-tool-group-tools'>
-          {group.sourcePath && (
-            <p className='environment-tool-group-path' title={group.sourcePath}>
-              {group.sourcePath}
-            </p>
-          )}
-          {children}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** One collapsible skill provenance group. */
-function SkillGroup(
-  { expanded, group, onToggle }: {
-    expanded: boolean
-    group: SkillGroupInfo
-    onToggle: () => void
-  },
-) {
-  const footprint = formatSkillFootprint(group.skills)
-  return (
-    <div className='environment-skill-group'>
-      <button
-        aria-expanded={expanded}
-        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.label}`}
-        className='environment-skill-group-toggle'
-        onClick={onToggle}
-        type='button'
-      >
-        <span className='environment-skill-group-title'>
-          <span aria-hidden='true' className='environment-tool-group-chevron'>
-            {expanded ? '⌄' : '›'}
-          </span>
-          {group.label}
-        </span>
-        <span className='environment-skill-group-count'>
-          <span>{group.skills.length} available</span>
-          <span>{footprint}</span>
-        </span>
-      </button>
-      {expanded && (
-        <div className='environment-skill-group-skills'>
-          {group.sourcePath && (
-            <p className='environment-skill-group-path' title={group.sourcePath}>
-              {group.sourcePath}
-            </p>
-          )}
-          {group.skills.map((skill) => (
-            <div
-              className='environment-skill-row'
-              key={skill.path ?? skill.name}
-            >
-              <div className='environment-item-top'>
-                <span className='environment-item-name'>{skill.name.replace(/^skill:/, '')}</span>
-                <span
-                  className={skill.active ? 'environment-chip accent' : 'environment-chip muted'}
-                >
-                  {skill.active ? 'in prompt' : 'available'}
-                </span>
-                <span className='environment-skill-footprint'>
-                  {formatSkillFootprint([skill])}
-                </span>
-              </div>
-              {skill.description && <p className='environment-item-desc'>{skill.description}</p>}
-              {skill.path && (
-                <p className='environment-item-path' title={skill.path}>{skill.path}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** One tool row; rows with parameters expand into a schema summary on click. */
-function ToolRow(
-  { expanded, onToggle, tool }: {
-    expanded: boolean
-    onToggle: () => void
-    tool: SessionEnvironmentTool
-  },
-) {
-  const expandable = (tool.params?.length ?? 0) > 0
-  const footprint = formatPromptFootprint(tool.active ? tool.estimatedContextChars ?? 0 : 0)
-  const statusLabel = tool.active ? 'active' : 'off'
-  const status = (
-    <span className={tool.active ? 'environment-chip accent' : 'environment-chip warn'}>
-      {statusLabel}
-    </span>
-  )
-  return (
-    <div className={tool.active ? 'environment-tool-row' : 'environment-tool-row off'}>
-      {expandable
-        ? (
-          <button
-            aria-expanded={expanded}
-            className='environment-tool-toggle'
-            onClick={onToggle}
-            type='button'
-          >
-            <span className='environment-tool-name'>{tool.name}</span>
-            <span className='environment-tool-desc'>{tool.description ?? ''}</span>
-            <span className='environment-tool-footprint'>{footprint}</span>
-            {status}
-          </button>
-        )
-        : (
-          <div className='environment-tool-line'>
-            <span className='environment-tool-name'>{tool.name}</span>
-            <span className='environment-tool-desc'>{tool.description ?? ''}</span>
-            <span className='environment-tool-footprint'>{footprint}</span>
-            {status}
-          </div>
-        )}
-      {expanded && tool.params && (
-        <div className='environment-tool-params'>
-          {tool.params.map((param) => (
-            <div key={param.name}>
-              <b>{param.name}</b>
-              {param.type && <span className='environment-param-type'>: {param.type}</span>}
-              {!param.required && <span className='environment-param-optional'>(optional)</span>}
-              {param.description && <span>— {param.description}</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Sums only active tools because inactive tools are not sent in the current prompt. */
-function contextCharsForTools(tools: readonly SessionEnvironmentTool[]): number {
-  return tools.reduce(
-    (total, tool) => total + (tool.active ? tool.estimatedContextChars ?? 0 : 0),
-    0,
-  )
-}
-
-/** Entry footprint: Pi places each active skill's name and description in the prompt. */
-function contextCharsForSkills(skills: readonly SkillInfo[]): number {
-  return skills.reduce(
-    (total, skill) =>
-      total + (skill.active
-        ? [...skill.name + (skill.description ?? '')].length
-        : 0),
-    0,
-  )
-}
-
-/** Shows the measured entry footprint; skill file contents are not part of it. */
-function formatSkillFootprint(skills: readonly SkillInfo[]): string {
-  const activeSkills = skills.filter((skill) => skill.active)
-  if (activeSkills.length === 0) return 'Not in context'
-  return `${formatPromptFootprint(contextCharsForSkills(activeSkills))} estimated`
-}
-
-/** Uses a transparent, model-agnostic character-to-token heuristic. */
-function formatPromptFootprint(chars: number): string {
-  return `~${formatTokens(Math.ceil(chars / 4))} tok · ${formatTokens(chars)} ch`
-}
-
-interface ToolGroupInfo {
-  key: string
-  label: string
-  sourcePath?: string
-  tools: SessionEnvironmentTool[]
-}
-
-/** Groups tools by Pi's source metadata while preserving a stable source order. */
-function groupTools(tools: readonly SessionEnvironmentTool[]): ToolGroupInfo[] {
-  const groups = new Map<string, ToolGroupInfo>()
-  for (const tool of tools) {
-    const source = tool.sourcePath ?? tool.sourceName
-    const key = tool.source === 'extension' ? `extension:${source ?? 'unknown'}` : tool.source
-    const owner = tool.owner ?? inferResourceOwner(tool.sourcePath, tool.sourceScope)
-    const ownerLabel = owner === 'livecraft'
-      ? 'Livecraft'
-      : owner === 'project'
-      ? 'Project'
-      : owner === 'pi'
-      ? 'Pi'
-      : owner === 'sdk'
-      ? 'SDK'
-      : 'External'
-    const label = tool.source === 'builtin'
-      ? 'Pi · Built-in tools'
-      : tool.source === 'sdk'
-      ? 'SDK tools'
-      : `${ownerLabel} · ${extensionSourceLabel(tool.sourcePath, tool.sourceName)}`
-    const group = groups.get(key) ?? {
-      key,
-      label,
-      ...(tool.source === 'extension' && tool.sourcePath ? { sourcePath: tool.sourcePath } : {}),
-      tools: [],
-    }
-    group.tools.push(tool)
-    groups.set(key, group)
-  }
-  return [...groups.values()].sort((left, right) => {
-    const rank = (group: ToolGroupInfo): number => {
-      const tool = group.tools[0]
-      const owner = tool?.source === 'builtin'
-        ? 'pi'
-        : tool?.source === 'sdk'
-        ? 'sdk'
-        : tool?.owner ?? inferResourceOwner(tool?.sourcePath, tool?.sourceScope)
-      return owner === 'livecraft'
-        ? 0
-        : owner === 'pi'
-        ? 1
-        : owner === 'project'
-        ? 2
-        : owner === 'external'
-        ? 3
-        : 4
-    }
-    return rank(left) - rank(right) || left.label.localeCompare(right.label)
-  })
-}
-
-interface CommandInfo {
-  name: string
-  description?: string
-  source?: string
-  location?: string
-  path?: string
-  resourceSource?: string
-  scope?: string
-  origin?: string
-  baseDir?: string
-}
-
-type SkillInfo = CommandInfo & {
-  path?: string
-  active: boolean
-  owner?: SessionEnvironmentSkill['owner']
-}
-
-interface SkillGroupInfo {
-  key: string
-  label: string
-  sourcePath?: string
-  skills: SkillInfo[]
-}
-
-/** Combines all loaded skills, including sessions where skill slash commands are disabled. */
-function mergeSkills(
-  commands: readonly CommandInfo[],
-  definitions: readonly SessionEnvironmentSkill[],
-): SkillInfo[] {
-  const skills = new Map<string, SkillInfo>()
-  for (const definition of definitions) {
-    skills.set(definition.name, {
-      ...definition,
-      active: definition.active ?? true,
-    })
-  }
-  for (const command of commands) {
-    const existing = skills.get(command.name)
-    skills.set(command.name, {
-      ...command,
-      ...existing,
-      path: existing?.path ?? command.path,
-      description: existing?.description ?? command.description,
-      active: existing?.active ?? true,
-    })
-  }
-  return [...skills.values()]
-}
-
-/** Groups skills by runtime owner, then Pi's canonical scope and package provenance. */
-function groupSkills(skills: readonly SkillInfo[]): SkillGroupInfo[] {
-  const groups = new Map<string, SkillGroupInfo>()
-  for (const skill of skills) {
-    const scope = skill.scope ?? skill.location
-    const origin = skill.origin ?? 'top-level'
-    const owner = skill.owner ?? inferResourceOwner(skill.path, scope)
-    const key = `${owner}:${origin}:${scope ?? ''}:${skill.baseDir ?? ''}`
-    const ownerLabel = owner === 'livecraft'
-      ? 'Livecraft'
-      : owner === 'pi'
-      ? 'Pi'
-      : owner === 'project'
-      ? 'Project'
-      : owner === 'sdk'
-      ? 'SDK'
-      : 'External'
-    const label = origin === 'package'
-      ? `${ownerLabel} package · ${fileNameOf(skill.baseDir)}`
-      : `${ownerLabel} skills`
-    const group = groups.get(key) ?? {
-      key,
-      label,
-      ...(skill.baseDir ? { sourcePath: skill.baseDir } : {}),
-      skills: [],
-    }
-    group.skills.push(skill)
-    groups.set(key, group)
-  }
-  return [...groups.values()].sort((left, right) => left.label.localeCompare(right.label))
 }
 
 const promptKindLabels: Record<SessionEnvironmentPromptPart['kind'], string> = {
@@ -761,24 +247,18 @@ function promptMarkerLabel(part: SessionEnvironmentPromptPart): string {
 
 interface PromptSection {
   label: string
-  /** Owning file path; absent for Pi's own sections and unattributed contributions. */
   ownerPath?: string
   text: string
   chars: number
 }
 
-/** Share of a section within the assembled prompt, as a whole percent. */
 function formatShare(chars: number, total: number): string {
   if (total <= 0) return '0%'
   const percent = Math.round((chars / total) * 100)
   return percent < 1 ? '<1%' : `${percent}%`
 }
 
-/**
- * Splits the assembled prompt into sections at the parts' offsets. Whitespace between
- * sections attaches to the preceding slice and labelled regions merge with their
- * predecessor of the same owner, so the slices concatenate back to the exact text.
- */
+/** Splits the prompt at owned spans while keeping slices equal to the exact prompt. */
 function buildPromptSections(prompt: SessionEnvironmentSystemPrompt): PromptSection[] | null {
   if (typeof prompt.text !== 'string') return null
   const ranged = (prompt.parts ?? [])
@@ -814,27 +294,10 @@ function buildPromptSections(prompt: SessionEnvironmentSystemPrompt): PromptSect
   return sections.map((section) => ({ ...section, chars: section.text.length }))
 }
 
-function readCommands(commands: readonly JsonObject[]): CommandInfo[] {
-  return commands.flatMap((command) => {
-    const name = typeof command.name === 'string' ? command.name : ''
-    if (!name) return []
-    const sourceInfo = isObject(command.sourceInfo) ? command.sourceInfo : undefined
-    const entry: CommandInfo = { name }
-    if (typeof command.description === 'string' && command.description)
-      entry.description = command.description
-    if (typeof command.source === 'string') entry.source = command.source
-    if (typeof command.location === 'string') entry.location = command.location
-    if (typeof sourceInfo?.path === 'string') entry.path = sourceInfo.path
-    else if (typeof command.path === 'string') entry.path = command.path
-    if (typeof sourceInfo?.source === 'string') entry.resourceSource = sourceInfo.source
-    if (typeof sourceInfo?.scope === 'string') entry.scope = sourceInfo.scope
-    if (typeof sourceInfo?.origin === 'string') entry.origin = sourceInfo.origin
-    if (typeof sourceInfo?.baseDir === 'string') entry.baseDir = sourceInfo.baseDir
-    return [entry]
-  })
+function formatPromptFootprint(chars: number): string {
+  return `~${formatTokens(Math.ceil(chars / 4))} tok · ${formatTokens(chars)} ch`
 }
 
-/** Produces a compact source label without exposing the extension's absolute path. */
 function extensionSourceLabel(
   sourcePath: string | undefined,
   sourceName: string | undefined,
@@ -879,7 +342,6 @@ function readContextUsage(
     ? usage.tokens / usage.contextWindow * 100
     : 0
   const clamped = Math.max(0, Math.min(100, percent))
-  // Thresholds match the composer's context-pressure colouring.
   const tone = clamped >= 40 ? 'danger' : clamped >= 30 ? 'warning' : ''
   return {
     label: `${formatTokens(usage.tokens)} / ${formatTokens(usage.contextWindow)}`,
@@ -888,31 +350,12 @@ function readContextUsage(
   }
 }
 
-function emptyToolsText(environment: SessionEnvironmentSnapshot | null): string {
-  if (environment?.sessionRequired) return 'Open a Pi session to read the environment.'
-  if (!environment?.updatedAt) return 'No reading yet. Refresh once a session is open.'
-  return 'No tools reported.'
-}
-
 function formatRelativeDate(timestamp: number): string {
   const elapsedMinutes = Math.max(0, Math.round((Date.now() - timestamp) / 60_000))
   if (elapsedMinutes < 1) return 'just now'
   if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`
   return new Intl.DateTimeFormat(navigator.language, { dateStyle: 'short', timeStyle: 'short' })
     .format(timestamp)
-}
-
-function inferResourceOwner(
-  path: string | undefined,
-  scope: string | undefined,
-): SessionEnvironmentSkill['owner'] {
-  const normalized = path?.replace(/\\/g, '/').toLowerCase()
-  if (
-    normalized?.includes('/pi-livecraft/pi-extensions/')
-    || normalized?.includes('/pi-livecraft/pi-skills/')
-  ) return 'livecraft'
-  if (scope === 'project') return 'project'
-  return 'external'
 }
 
 function fileNameOf(path: string | undefined): string {
