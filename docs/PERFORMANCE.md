@@ -36,9 +36,16 @@ belongs in the browser until a measurement says otherwise.
   layout, and paint ([conversation](/src/features/conversation/README.md)). Measured 2026-11-27 in
   Firefox 156 on the production build, 11.4 MB session: 541 → 37 mounted messages,
   48,109 → 3,129 elements, about 230 MB per tab.
-- **Streamed commits are batched** to one render per animation frame, snapshots are deferred while
-  the tab is hidden, and a warm snapshot is a delta behind an entry cursor
-  ([conversation](/src/features/conversation/README.md), [data flow](/docs/DATA-FLOW.md)).
+- **Streamed commits are batched** to one commit per animation frame at most and never more than
+  one per 100 ms, snapshots are deferred while the tab is hidden, and a warm snapshot is a delta
+  behind an entry cursor ([conversation](/src/features/conversation/README.md),
+  [data flow](/docs/DATA-FLOW.md)).
+- **Stream deltas are scoped.** A tab receives the stream of the session it shows and lifecycle
+  events for all sessions (`server/event-scope.ts`); with several sessions working, that is most
+  of what Pi emits.
+- **A production daily driver and a separate development instance** are scripted: `npm start`
+  builds once and serves the app without the Vite dev server, and `npm run dev:second` runs an
+  independent instance on other ports with its own app log.
 - **Every expensive server operation is measured** at its chokepoint and attributed to the trigger
   that caused it ([diagnostics](/server/features/diagnostics/README.md)).
 - **Each tab reports** its event volume, mounted size, hidden time, and worst input-to-paint delay
@@ -55,19 +62,19 @@ Ranked by expected effect. None has an owner or a date.
    is called in `src/App.tsx`, so every commit re-renders `App`; the workspace sidebar is not
    memoized; and each completed tool call creates new `observedToolDurations` and
    `observedRequestDurations` maps, which re-render the conversation, the session analysis, and the
-   session index. Next: measure one commit on the production build using the `dom` and `events`
-   fields, then narrow the blast radius. An earlier plan declined that refactor because layout
-   dominated; the reason is gone and the conclusion has not been re-tested.
+      session index. Commits are now capped at ten per second, which bounds the damage; the cost of
+   each is still proportional to the whole application. Next: narrow the blast radius. An earlier
+   plan declined that refactor because layout dominated; that reason is gone.
 2. **Large sessions.** A cold open or reconnect fetches a full snapshot, up to 11.8 MB
    (2026-11-27). The backend serializes it synchronously on its main loop (`sendJson` in
    `server/backend.ts`); every tab then parses it. Gzip, serialization off the event loop, and a
    server-side cap are all unimplemented. Deltas add 0.5–0.9 MB per refresh.
-3. **Every tab receives every session's events.** `broadcast` in `server/backend.ts` filters
-   nothing and `/api/events` takes no subscription. 8,000–10,000 events a minute were observed
-   across one day's sessions, parsed by every open tab. Each tab also holds one HTTP/1.1 connection
-   for that stream, so the seventh tab on an origin never finishes loading (verified in Firefox 156;
-   the limit of six is the same in Chrome). Fix shape: scope events per tab and carry them on one
-   connection per origin. It crosses the frontend, HTTP API, and manager boundaries, so it needs an
+3. **One event connection per tab.** Stream deltas now reach only the tabs showing that session,
+   but every tab still holds one HTTP/1.1 connection for its event stream, so the seventh tab on
+   an origin never finishes loading (verified in Firefox 156; the limit of six is the same in
+   Chrome). Lifecycle events still reach every tab; 8,000–10,000 events a minute were observed
+   across one day's sessions before scoping. Fix shape: carry manager events on one connection per
+   origin. It crosses the frontend and HTTP API boundaries, so it needs an
    [architecture](/docs/ARCHITECTURE.md) review first.
 4. **SSE streams drop for an unknown reason** (2026-10-01 analysis). Of 817 drops, 815 were not
    backend restarts; 256 ended the stream in more than one tab at once; recovery took a median of
@@ -89,8 +96,10 @@ Ranked by expected effect. None has an owner or a date.
    `blockedMs`, and `streamingBlockedMs` are always 0 there. Only interactions of 200 ms or more
    are counted, without their queue, processing, and presentation parts, and the log never records
    which session a tab was showing.
-9. **Daily use runs the development build** (Vite dev server with `StrictMode`): 3.7 times the
-   main-thread cost of the production build under the same stream (2026-11-27, Firefox).
+9. **The default entry points still serve the development build.** `pi-livecraft` and `npm run dev`
+   are what a new developer runs, and that build (Vite dev server with `StrictMode`) costs 3.7
+   times the production one under the same stream (2026-11-27, Firefox). `npm start` and
+   `npm run dev:second` exist; nothing yet steers a heavy user to them beyond the README.
 
 ## Suspected, not proven
 

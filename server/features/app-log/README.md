@@ -1,7 +1,9 @@
 # App log
 
 Append-only JSONL log at the repository root (`pi-livecraft-app.log`, gitignored via
-`*.log`). It is the persistent companion to the in-memory
+`*.log`). The file has a single writer, so the instance started by `npm run dev:second` writes
+`pi-livecraft-second-app.log`, and `PI_LIVECRAFT_APP_LOG` names any other path. It is the
+persistent companion to the in-memory
 [diagnostics](/server/features/diagnostics/README.md): its purpose is post-hoc stability
 analysis — use Livecraft normally, and when errors or instability appear, read the log
 and work from that evidence instead of simulating heavy usage.

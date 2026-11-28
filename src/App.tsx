@@ -42,6 +42,7 @@ import {
   revertGitCommit,
   savePrompt,
   sendPiCommand,
+  setManagerEventFocus,
   subscribeManagerEvents,
   updateExtensionSetting,
   updatePiSetting,
@@ -570,6 +571,12 @@ function LivecraftProjectApp(
     onSessionsRefreshed: handleSessionsRefreshed,
   })
   selectedIdRef.current = selectedId
+  // Stream deltas of other sessions are of no use to this tab. Declared before the runtime's own
+  // selection effects so the backend learns the new focus first.
+  useEffect(() => {
+    setManagerEventFocus(selectedId ? [selectedId] : [])
+  }, [selectedId])
+
   for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
 
   const viewerState = useWorkspaceViewerState(workspacePath, browserId, terminalId)

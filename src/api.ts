@@ -10,6 +10,7 @@ import type {
   BrowserPageUi,
   ClientLogRequestBody,
   ClientLogSource,
+  ManagerEventFocusBody,
   BrowserSessionStatus,
   BrowserSessionInfo,
   BrowserTabInfo,
@@ -152,6 +153,41 @@ export function parseManagerEvent(data: string): ManagerEvent | null {
   }
 }
 
+let focusedSessionIds: readonly string[] | undefined
+
+/**
+ * Names the sessions whose streamed output this tab renders. The backend then withholds other
+ * sessions' stream deltas from this tab's event stream; a tab showing an idle session would
+ * otherwise spend its main thread parsing the work of every other session. Sent again whenever
+ * the stream opens, because a restarted backend starts without it. Never queued or retried: an
+ * unreachable backend simply keeps delivering everything until the next open.
+ */
+export function setManagerEventFocus(sessionIds: readonly string[]): void {
+  if (
+    focusedSessionIds !== undefined && focusedSessionIds.length === sessionIds.length
+    && focusedSessionIds.every((id, index) => id === sessionIds[index])
+  ) return
+  focusedSessionIds = sessionIds
+  postManagerEventFocus()
+}
+
+function postManagerEventFocus(): void {
+  if (focusedSessionIds === undefined) return
+  // Raw fetch, not request(): focus must not recurse through failure reporting.
+  void fetch('/api/events/focus', {
+    method: 'POST',
+    signal: AbortSignal.timeout(5_000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(
+      {
+        view: viewId,
+        sessionIds: [...focusedSessionIds],
+      } satisfies ManagerEventFocusBody,
+    ),
+  })
+    .catch(() => undefined)
+}
+
 /**
  * Subscribes to validated manager events, using native retries for CONNECTING and a
  * bounded explicit reopen for CLOSED streams that cannot recover on their own.
@@ -173,7 +209,7 @@ export function subscribeManagerEvents(
 
   const open = (): void => {
     if (disposed) return
-    const stream = trackStream('events', new EventSource('/api/events'))
+    const stream = trackStream('events', new EventSource(`/api/events?view=${viewId}`))
     source = stream
     managerStream = stream
     stream.onmessage = ({ data }) => {
@@ -185,6 +221,7 @@ export function subscribeManagerEvents(
     }
     stream.onopen = () => {
       retryDelayMs = 500
+      postManagerEventFocus()
       onOpen?.()
       if (droppedAt === undefined) return
       const durationMs = Math.max(0, Date.now() - droppedAt)

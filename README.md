@@ -76,6 +76,22 @@ npm install
 npm run dev # this allows hot reloading
 ```
 
+For daily use, run the production build instead. It is built once and served by the backend,
+without the Vite dev server, and it does about a quarter of the main-thread work of the
+development build while an agent streams — the difference between usable and frozen after a few
+hours with several sessions (see [performance](/docs/PERFORMANCE.md)):
+
+```bash
+npm start # builds, then serves http://127.0.0.1:43121
+```
+
+To keep developing Livecraft while that runs, start a second, independent instance with its own
+ports, Pi process pool, and app log; its settings are in `second-instance.env`:
+
+```bash
+npm run dev:second # http://127.0.0.1:5273
+```
+
 To launch Livecraft from any directory, link this checkout once in each shell environment you use:
 
 ```bash

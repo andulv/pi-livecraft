@@ -9,6 +9,7 @@ import {
   subscribeManagerEvents,
   subscribeTerminalOutput,
   sendTerminalInput,
+  setManagerEventFocus,
 } from '../src/api.ts'
 
 test('parses a valid manager event', () => {
@@ -132,7 +133,7 @@ test('reports one manager stream drop and its recovery per outage', async () => 
     unsubscribe()
     assert.equal(managerEventStreamState(), 'none')
     assert.equal(source.closed, true)
-    assert.equal(source.url, '/api/events')
+    assert.match(source.url, /^\/api\/events\?view=[0-9a-f]{8}$/)
   } finally {
     globalThis.EventSource = originalEventSource
     globalThis.fetch = originalFetch
@@ -190,7 +191,7 @@ test('reopens a closed manager stream and cancels a pending reopen on unsubscrib
     await new Promise((resolve) => setTimeout(resolve, 550))
     const second = FakeEventSource.instances[1]!
     assert.equal(first.closed, true)
-    assert.equal(second.url, '/api/events')
+    assert.match(second.url, /^\/api\/events\?view=[0-9a-f]{8}$/)
     assert.equal(managerEventStreamState(), 'connecting')
     second.readyState = 1
     second.onopen?.(new Event('open'))
@@ -425,6 +426,67 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
   } finally {
     ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket
     ;(globalThis as { location?: unknown }).location = originalLocation
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('names the sessions the tab shows, on change and whenever its stream opens', async () => {
+  class FakeEventSource {
+    static latest: FakeEventSource | undefined
+    onmessage: ((event: MessageEvent) => void) | null = null
+    onopen: ((event: Event) => void) | null = null
+    onerror: ((event: Event) => void) | null = null
+    closed = false
+    readyState = 0
+    readonly url: string
+
+    constructor(url: string) {
+      this.url = url
+      FakeEventSource.latest = this
+    }
+
+    close(): void {
+      this.closed = true
+    }
+  }
+
+  const originalEventSource = globalThis.EventSource
+  const originalFetch = globalThis.fetch
+  const posts: Array<{ url: string; body: { view: string; sessionIds: string[] } }> = []
+  globalThis.EventSource = FakeEventSource as unknown as typeof EventSource
+  globalThis.fetch = (async (input, init) => {
+    posts.push({ url: String(input), body: JSON.parse(String(init?.body)) })
+    return new Response(null, { status: 202 })
+  }) as typeof fetch
+
+  try {
+    setManagerEventFocus(['session-1'])
+    setManagerEventFocus(['session-1']) // unchanged: not sent again
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0].url, '/api/events/focus')
+    assert.match(posts[0].body.view, /^[0-9a-f]{8}$/)
+    assert.deepEqual(posts[0].body.sessionIds, ['session-1'])
+
+    const events: string[] = []
+    const unsubscribe = subscribeManagerEvents(
+      (event) => events.push(event.event),
+      () => undefined,
+    )
+    const source = FakeEventSource.latest!
+    assert.equal(source.url, `/api/events?view=${posts[0].body.view}`)
+
+    // A reopened stream, for example after a backend restart, names its sessions again.
+    source.readyState = 1
+    source.onopen?.(new Event('open'))
+    assert.equal(posts.length, 2)
+    assert.deepEqual(posts[1].body, posts[0].body)
+
+    setManagerEventFocus([])
+    assert.equal(posts.length, 3)
+    assert.deepEqual(posts[2].body.sessionIds, [])
+    unsubscribe()
+  } finally {
+    globalThis.EventSource = originalEventSource
     globalThis.fetch = originalFetch
   }
 })

@@ -12,6 +12,7 @@ import { advanceEventSequence } from './event-sequence.ts'
 import { addMessageUsage, messageUsage } from './message-usage.ts'
 import { mergeSnapshotResponse } from './snapshot-merge.ts'
 import { reconciliationLogMessage } from './reconciliation-log.ts'
+import { LiveUpdateScheduler } from './live-update-scheduler.ts'
 import { SnapshotGate } from './snapshot-gate.ts'
 import type { LiveMessage } from './message-reconciliation.ts'
 import {
@@ -23,6 +24,13 @@ import {
   type ToolExecution,
   type ToolResult,
 } from './tool-protocol.ts'
+
+/**
+ * Minimum spacing between commits of streamed updates. Committing on every animation frame lets a
+ * burst re-render the whole application dozens of times a second; a tenth of a second still reads
+ * as live.
+ */
+const liveUpdateIntervalMs = 100
 
 const emptySnapshot: SessionSnapshot = {
   state: null,
@@ -87,18 +95,14 @@ export function useConversationRuntime(
   const pendingLiveMessagesRef = useRef<LiveMessage[] | undefined>(undefined)
   const toolExecutionsRef = useRef<ToolExecution[]>([])
   const pendingToolExecutionsRef = useRef<ToolExecution[] | undefined>(undefined)
-  const liveUpdateFrameRef = useRef<number | undefined>(undefined)
+  const schedulerRef = useRef<LiveUpdateScheduler | undefined>(undefined)
   const snapshotGateRef = useRef<SnapshotGate | undefined>(undefined)
   snapshotGateRef.current ??= new SnapshotGate(document.hidden)
   const snapshotCursorRef = useRef('')
   selectedIdRef.current = selectedId
 
-  /** Applies the latest streamed messages and tools in one render at most once per frame. */
+  /** Applies the latest streamed messages and tools in one commit. */
   const flushLiveUpdates = useCallback(() => {
-    if (liveUpdateFrameRef.current !== undefined)
-      window.cancelAnimationFrame(liveUpdateFrameRef.current)
-    liveUpdateFrameRef.current = undefined
-
     const pendingMessages = pendingLiveMessagesRef.current
     pendingLiveMessagesRef.current = undefined
     if (pendingMessages) {
@@ -115,8 +119,12 @@ export function useConversationRuntime(
   }, [])
 
   const scheduleLiveUpdate = useCallback(() => {
-    if (liveUpdateFrameRef.current !== undefined) return
-    liveUpdateFrameRef.current = window.requestAnimationFrame(flushLiveUpdates)
+    const scheduler = (schedulerRef.current ??= new LiveUpdateScheduler(flushLiveUpdates, {
+      intervalMs: liveUpdateIntervalMs,
+      setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
+      clearTimer: (timer) => window.clearTimeout(timer),
+    }))
+    scheduler.schedule()
   }, [flushLiveUpdates])
 
   /** Queues a complete public-RPC assistant message without rendering every SSE delta. */
@@ -142,9 +150,7 @@ export function useConversationRuntime(
 
   /** Clears every pending live update when the displayed session changes. */
   const clearLiveUpdates = useCallback(() => {
-    if (liveUpdateFrameRef.current !== undefined)
-      window.cancelAnimationFrame(liveUpdateFrameRef.current)
-    liveUpdateFrameRef.current = undefined
+    schedulerRef.current?.cancel()
     pendingLiveMessagesRef.current = undefined
     pendingToolExecutionsRef.current = undefined
     liveMessagesRef.current = []

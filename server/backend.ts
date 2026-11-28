@@ -3,6 +3,7 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { EventScope } from './event-scope.ts'
 import { ManagerClient } from './manager-client.ts'
 import { ManagerRuntimeMonitor } from './manager-runtime-monitor.ts'
 import {
@@ -94,6 +95,7 @@ import { expandHomePath } from './home-path.ts'
 import {
   requestCauseHeader,
   type ClientLogRequestBody,
+  type ManagerEventFocusBody,
   type DirectoryListing,
   type JsonObject,
   type ManagerEvent,
@@ -112,6 +114,7 @@ const frontendPort = readPort('PI_LIVECRAFT_FRONTEND_PORT', 5173)
 const requestGuard = createRequestGuard({ backendPort: port, frontendPort })
 const manager = new ManagerClient(host, managerPort)
 const eventClients = new Set<ServerResponse>()
+const eventScope = new EventScope()
 const activeSnapshotLoads = new Map<string, number>()
 let totalSnapshotLoads = 0
 const liveSessionEvents = new Map<string, LiveSessionEvents>()
@@ -121,7 +124,11 @@ const quotas = new QuotaService(manager)
 const qwenLogin = new QwenLoginService()
 const environment = new EnvironmentService(manager)
 const diagnostics = new DiagnosticsRecorder()
-const appLog = new AppLog(fileURLToPath(new URL('../pi-livecraft-app.log', import.meta.url)))
+// The file has a single writer, so an instance on other ports names its own.
+const appLog = new AppLog(
+  process.env.PI_LIVECRAFT_APP_LOG
+    ?? fileURLToPath(new URL('../pi-livecraft-app.log', import.meta.url)),
+)
 appLog.boot(process.pid)
 operationLedger.setSink((anomaly) => appLog.operationAnomaly(anomaly))
 operationLedger.setMeasurementSink((entry) => performanceRecorder.operation(entry))
@@ -178,7 +185,7 @@ manager.on('event', (event: ManagerEvent) => {
     const live = liveSessionEvents.get(event.sessionId) ?? new LiveSessionEvents()
     liveSessionEvents.set(event.sessionId, live)
     live.receive(event.data, sequence)
-    broadcast({ ...event, sequence })
+    broadcast({ ...event, sequence }, (client) => eventScope.delivers(client, event))
     return
   }
   broadcast(event)
@@ -376,6 +383,15 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
+  if (method === 'POST' && url.pathname === '/api/events/focus') {
+    const body = await readJsonBody(request)
+    if (!isEventFocusBody(body))
+      throw new HttpError(400, 'Event focus needs a view and a list of session ids')
+    eventScope.focus(body.view, body.sessionIds)
+    sendJson(response, 202, { focused: body.sessionIds.length })
+    return
+  }
+
   if (method === 'GET' && url.pathname === '/api/events') {
     diagnostics.sseOpen()
     appLog.sseOpen()
@@ -406,8 +422,12 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       }\n\n`,
     )
     eventClients.add(response)
+    eventScope.attach(response, url.searchParams.get('view') ?? undefined)
     stability.trackStream('events', response)
-    request.on('close', () => eventClients.delete(response))
+    request.on('close', () => {
+      eventClients.delete(response)
+      eventScope.detach(response)
+    })
     return
   }
 
@@ -1423,16 +1443,22 @@ async function serveStatic(
 }
 
 /**
- * Pushes one event to every SSE client. Serialization happens once per event, but the write
- * is per client, so the counters separate the volume Pi drives at us (`sse-events`,
+ * Pushes one event to the SSE clients that `receives` accepts (every client when omitted).
+ * Serialization happens once per event, but the write is per client, so the counters separate the volume Pi drives at us (`sse-events`,
  * `sse-pi-events`) from the fan-out cost of serving N open tabs (`sse-client-writes`).
  */
-function broadcast(event: unknown): void {
+function broadcast(
+  event: unknown,
+  receives?: (client: ServerResponse) => boolean,
+): void {
   const frame = `data: ${JSON.stringify(event)}\n\n`
   performanceRecorder.count('sse-events')
   performanceRecorder.count('sse-broadcast-chars', frame.length)
-  performanceRecorder.count('sse-client-writes', eventClients.size)
-  for (const client of eventClients) client.write(frame)
+  for (const client of eventClients) {
+    if (receives && !receives(client)) continue
+    performanceRecorder.count('sse-client-writes')
+    client.write(frame)
+  }
 }
 
 function sendJson(response: ServerResponse, status: number, value: unknown): number {
@@ -1461,6 +1487,13 @@ function isModelBody(value: unknown): { provider: string; modelId: string } | un
 
 /** Logs only the safe summary Pi stores for an unsuccessful provider response. */
 /** Validates the client-log body without trusting client input. */
+/** The view token is the page-lifetime id `src/api.ts` generates; focus is tiny and bounded. */
+function isEventFocusBody(body: unknown): body is ManagerEventFocusBody {
+  return isObject(body) && typeof body.view === 'string' && /^[0-9a-f]{8}$/.test(body.view)
+    && Array.isArray(body.sessionIds) && body.sessionIds.length <= 64
+    && body.sessionIds.every((id) => typeof id === 'string')
+}
+
 function isClientLogBody(body: unknown): body is ClientLogRequestBody {
   if (!isObject(body)) return false
   const knownSources = [

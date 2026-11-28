@@ -423,6 +423,17 @@ export interface ClientLogRequestBody {
   suppressed?: number
 }
 
+/**
+ * Names the sessions whose streamed output one tab renders. A tab sends it when the session it
+ * shows changes and whenever its manager event stream opens; see `POST /api/events/focus`.
+ */
+export interface ManagerEventFocusBody {
+  /** The page-lifetime token the tab opened `/api/events` with. */
+  view: string
+  /** Session ids; empty while the tab shows no session. */
+  sessionIds: string[]
+}
+
 export interface DiagnosticsSnapshot {
   uptimeMs: number
   requests: Record<string, number>

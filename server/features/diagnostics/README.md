@@ -53,14 +53,13 @@ counters, worst event-loop delay, resident and heap bytes, the cost of logging i
 suppressed client reports. Unlike the anomaly signals it is a baseline — the denominator for
 the slow outliers — rather than a threshold crossing.
 
-The work counters include the SSE push path, which the operation ledger does not cover
-because a streamed event is pushed rather than requested: `sse-pi-events` (Pi events received
-from the manager), `sse-events` (all events broadcast, including this backend's own),
-`sse-broadcast-chars` (serialized frame size, one serialization per event) and
-`sse-client-writes` (frame size times connected clients, so N open tabs are visible as N
-writes). They are the server-side counterpart of `client-performance.events`: together they
-show how much of a streaming turn's cost is Pi's output volume, how much is this backend's
-fan-out, and how much is the browser's rendering.
+The work counters include the SSE push path, which the operation ledger does not cover because a
+streamed event is pushed rather than requested: `sse-pi-events` (Pi events received from the manager), `sse-events`
+(all events broadcast, including this backend's own), `sse-broadcast-chars` (serialized frame size, one
+serialization per event) and `sse-client-writes` (one per stream that received the event: every tab for lifecycle
+events, only the tabs showing that session for its stream deltas). They are the server-side
+counterpart of `client-performance.events`: together they show how much of a streaming turn's cost is Pi's output volume,
+how much is this backend's fan-out, and how much is the browser's rendering.
 
 ## Operation ledger
 
