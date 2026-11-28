@@ -33,7 +33,7 @@ and rejects programmatic submission.
 | `selects/BehaviorSelect.tsx` | Steer/Queue send-mode menu, beside the send control while Pi is running (Queue is disabled) |
 | `status-bar/ChatTopBar.tsx` | Two-line session strip pinned to the top of the chat window: session identity plus compact tool/reasoning/turn display selectors (including response-only turn metadata) first, then usage stats. Workspace context lives in the project top bar; context usage in `ContextUsage` |
 | `status-bar/SessionInfo.tsx` | Session name and active status dot |
-| `status-bar/SessionStats.tsx` | `SessionStats` renders input/cache/output tokens, message counts, a media-attachment count (`M` at narrow widths), tool counts, and cost; `ContextUsage` renders context-window pressure as a compact two-line block in the composer's action row |
+| `status-bar/SessionStats.tsx` | `SessionStats` groups input/cache/output tokens and directed message counts, nests media attachments inside messages, then summarizes tools, turns, durable compactions, and cost; `ContextUsage` renders context-window pressure as a compact two-line block in the composer's action row |
 
 ## Internal state
 

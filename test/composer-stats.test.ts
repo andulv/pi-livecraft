@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  countCompactions,
   countMediaAttachments,
   formatSessionStats,
   formatTokens,
@@ -58,6 +59,18 @@ test('counts images in output when a legacy message has no content property', ()
   assert.equal(
     countMediaAttachments([
       { role: 'assistant', output: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }] },
+    ]),
+    1,
+  )
+})
+
+test('counts durable compactions while excluding transient or malformed entries', () => {
+  assert.equal(
+    countCompactions([
+      { role: 'custom', customType: 'compaction', content: 'Summary' },
+      { role: 'custom', customType: 'compaction', content: 42 },
+      { role: 'custom', customType: 'notice', content: 'Compaction started' },
+      { role: 'user', content: 'Continue' },
     ]),
     1,
   )

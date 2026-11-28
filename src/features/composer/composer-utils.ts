@@ -24,6 +24,18 @@ export function countMediaAttachments(messages: readonly JsonObject[]): number {
   return attachments
 }
 
+/** Counts durable compaction entries, excluding any transient in-progress operation. */
+export function countCompactions(messages: readonly JsonObject[]): number {
+  let compactions = 0
+  for (const message of messages) {
+    if (
+      message.role === 'custom' && message.customType === 'compaction'
+      && typeof message.content === 'string'
+    ) compactions += 1
+  }
+  return compactions
+}
+
 /** Formats session cost and context-window usage for status display. */
 export function formatSessionStats(stats: SessionStats | null): {
   assistantMessages: string

@@ -70,7 +70,7 @@ import type {
 import { compactionContinuesRun } from '../shared/compaction.ts'
 import { isObject } from '../shared/is-object.ts'
 import { placeholderSessionTitle } from '../shared/session-title.ts'
-import { countMediaAttachments } from './features/composer/composer-utils.ts'
+import { countCompactions, countMediaAttachments } from './features/composer/composer-utils.ts'
 import { ChatTopBar } from './features/composer/status-bar/ChatTopBar.tsx'
 import { canAutoFocusComposer } from './features/composer/composer-focus.ts'
 import { Composer } from './features/composer/Composer.tsx'
@@ -711,6 +711,10 @@ function LivecraftProjectApp(
   const deferredLiveMessages = useDeferredValue(liveMessages)
   const mediaAttachments = useMemo(
     () => countMediaAttachments(snapshot.messages),
+    [snapshot.messages],
+  )
+  const compactions = useMemo(
+    () => countCompactions(snapshot.messages),
     [snapshot.messages],
   )
   const deferredToolExecutions = useDeferredValue(toolExecutions)
@@ -2028,6 +2032,7 @@ function LivecraftProjectApp(
                 session={selectedSession}
                 stats={snapshot.stats}
                 mediaAttachments={mediaAttachments}
+                compactions={compactions}
                 compacting={displayedActivity?.kind === 'compacting'}
                 conversationView={conversationView}
                 reasoningView={reasoningView}

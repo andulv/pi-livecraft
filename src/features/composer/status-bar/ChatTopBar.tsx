@@ -16,6 +16,7 @@ export const ChatTopBar = memo(function ChatTopBar(
     compacting,
     stats,
     mediaAttachments,
+    compactions,
     conversationView,
     reasoningView,
     turnView,
@@ -28,6 +29,7 @@ export const ChatTopBar = memo(function ChatTopBar(
     compacting: boolean
     stats: SessionStats | null
     mediaAttachments: number
+    compactions: number
     conversationView: ConversationView
     reasoningView: ReasoningView
     turnView: TurnView
@@ -102,7 +104,9 @@ export const ChatTopBar = memo(function ChatTopBar(
       <div className='chat-topbar-stats'>
         <SessionStatsBar
           {...formattedStats}
+          compactions={formatTokens(compactions)}
           mediaAttachments={formatTokens(mediaAttachments)}
+          turns={formattedStats.userMessages}
         />
       </div>
     </div>
