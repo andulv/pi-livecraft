@@ -164,8 +164,6 @@
   transform: translateY(-1px) rotate(-45deg);
 }
 .reasoning[open] > .reasoning-summary {
-  /* Keep the full hit target while seating its label against the expanded body. */
-  align-items: flex-end;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
@@ -186,9 +184,8 @@
 }
 .reasoning-content {
   min-width: 0;
-  margin-top: 0;
   border-left: 2px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-  padding: 0 0 1px 9px;
+  padding: 4px 0 1px 9px;
 }
 .reasoning-content > :is(p, ul, ol, blockquote, pre, table) {
   margin-block: 0 7px;
@@ -199,9 +196,6 @@
 }
 .reasoning-content > :is(h1, h2, h3, h4, h5, h6) {
   margin: 8px 0 3px;
-}
-.reasoning-content > :is(h1, h2, h3, h4, h5, h6):first-child {
-  margin-top: 0;
 }
 .reasoning pre {
   overflow-x: auto;
