@@ -1,6 +1,6 @@
 # Copilot 429s and retry handling
 
-Investigation: 2026-11-28. Follow-up deferred. This is a record of observations and options, not a decision to change retry behavior or modify Pi itself.
+Investigation: 2026-11-28. This is the Copilot-specific evidence behind the separate [provider retry policy proposal](../proposals/provider-retry-policy.md). No retry behavior changed during this investigation.
 
 ## What GitHub actually returned
 
@@ -38,12 +38,4 @@ Offline tests with the installed Pi and synthetic Copilot-compatible responses f
 
 Relevant changes already committed: `fcfc02b` (monthly quota parsing), `271109e` (error hints), and `25f5a2c` (one-shot header capture). For future captures, the extension must be loaded in a fresh Pi process; a browser refresh is not sufficient.
 
-## Options for later
-
-- **Leave behavior unchanged for now.** Keep diagnostics and the visible deadline. Use the saved request IDs if GitHub Support needs to identify the throttle. Measure another case before assuming the one-second value applies to every 429.
-- **Disable Pi's standard retries.** In project `.pi/settings.json`, `retry.enabled: false` and `retry.provider.maxRetries: 0` disable the two layers for that project, including useful retries for transient 5xx responses. There is no public Pi setting or extension hook to veto a retry by status code. Do not use a run abort or relabel billing errors as a substitute for a retry policy.
-- **Extension-owned HTTP retry.** With both built-in layers disabled, a provider extension can wrap the adapter's injectable `fetch`. An offline probe resent the same HTTP payload once on 503 and passed 429 and 402 through without a retry. A production policy could allow one short cancellable retry for selected transient HTTP failures before streaming, without replaying a prompt or completed tools. Adapter compatibility, cancellation, and retry visibility need testing. Unwrapped adapters would have no automatic retries under those settings.
-- **Avoid a generic pre-request cooldown.** An offline test proved that `after_provider_response` can record a deadline and `before_provider_request` can wait for the remainder, with cancellation, without changing Pi's retry count. The hook cannot distinguish a retry from a new prompt and would also delay matching user-initiated requests without a visible explanation. It is not implemented.
-- **Optional manual scheduling.** A user-triggered **Retry when ready** action could show a deadline and cancel control without silently holding future requests. In Livecraft that would still send a new follow-up, not resume the failed assistant turn.
-
-If retry work resumes, start with offline fixtures for a transient 503, a 429 with and without a server wait, a hard billing/quota error, and cancellation. Verify the number of HTTP attempts, whether the exact payload is retried, and what Livecraft shows. Do not provoke a real rate limit to validate behavior.
+Use the saved request IDs if GitHub Support needs to identify the throttle. Measure another case before assuming the one-second value applies to every 429.
