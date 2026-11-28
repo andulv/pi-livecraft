@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GitProject } from '../../../shared/types.ts'
-import { getGitProject, listRecentSessions } from '../../api.ts'
+import { getGitProject, listWorkspaceActivity } from '../../api.ts'
 import { projectFromGit, readProjects, writeProjects, type Project } from './projects.ts'
 
 /** Owns the browser's project registry independently from any open Livecraft project view. */
@@ -17,15 +17,17 @@ export function useProjects() {
     const results = await Promise.all(projects.map(async (project) => {
       try {
         const details = await getGitProject(project.root, 'projects:discovery')
-        const recent = await Promise.all(
-          details.workspaces.map(({ path }) =>
-            listRecentSessions(path, 'projects:activity').catch(() => [])
-          ),
+        // Ordering projects needs only each worktree's newest session file, which the activity
+        // endpoint answers from modification times in one batch. Listing recent sessions instead
+        // read and parsed session content in every worktree on every page load and hot update.
+        const activity = await listWorkspaceActivity(
+          details.workspaces.map(({ path }) => path),
+          'projects:activity',
         )
-        const activity = recent.flat().reduce(
-          (latest, session) => Math.max(latest, session.updatedAt),
-          0,
-        )
+          .then(
+            (rows) => rows.reduce((latest, row) => Math.max(latest, row.lastActivityAt), 0),
+            () => 0,
+          )
         return { project, details, activity }
       } catch {
         return { project, details: null, activity: 0 }
