@@ -117,23 +117,26 @@
   margin: 0 0 13px;
 }
 .reasoning {
-  margin: 0 0 13px;
+  margin: 0 0 5px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.reasoning + * {
+  margin-top: 0;
+}
 .reasoning-summary {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   width: fit-content;
   max-width: 100%;
-  min-height: 18px;
-  border-radius: 5px;
-  padding: 1px 4px 1px 0;
+  min-height: 16px;
+  border-radius: 4px;
+  padding: 0 3px 0 1px;
   color: var(--subtle);
-  font: 650 10px/1.4 ui-sans-serif, system-ui, sans-serif;
+  font: 600 10px/1.4 ui-sans-serif, system-ui, sans-serif;
   list-style: none;
   cursor: pointer;
   user-select: none;
@@ -142,15 +145,16 @@
   display: none;
 }
 .reasoning-summary::before {
-  content: "›";
-  flex: 0 0 10px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1;
-  text-align: center;
+  width: 5px;
+  height: 5px;
+  border-right: 1.25px solid currentColor;
+  border-bottom: 1.25px solid currentColor;
+  content: "";
+  flex: 0 0 5px;
+  transform: translateY(-1px) rotate(-45deg);
 }
 .reasoning[open] > .reasoning-summary::before {
-  transform: rotate(90deg);
+  transform: translate(-1px, -2px) rotate(45deg);
 }
 .reasoning-summary:hover {
   background: var(--accent-soft);
@@ -165,7 +169,9 @@
 }
 .reasoning-content {
   min-width: 0;
-  margin-top: 3px;
+  margin-top: 2px;
+  border-left: 1px solid var(--line);
+  padding-left: 8px;
 }
 .reasoning pre {
   overflow-x: auto;

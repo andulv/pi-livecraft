@@ -359,42 +359,70 @@
 }
 .chat-view-controls {
   display: flex;
-  flex: 0 1 310px;
-  gap: 5px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   margin-left: auto;
 }
-.chat-view-select {
-  flex: 1 1 0;
-  width: 0;
+.chat-view-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
-  height: 20px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 1px 7px;
-  background: var(--surface-raised);
+  height: 18px;
+  cursor: pointer;
+}
+.chat-view-control::after {
+  position: absolute;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  color: var(--subtle);
+  content: "";
+  pointer-events: none;
+  transform: translateY(-1px) rotate(45deg);
+}
+.chat-view-label {
+  flex: 0 0 auto;
+  color: var(--subtle);
+  font: 600 9px/1 ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+}
+.chat-view-select {
+  appearance: none;
+  min-width: 0;
+  max-width: 90px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 11px 0 2px;
+  background: transparent;
   color: var(--muted);
-  font: 10px ui-sans-serif, system-ui, sans-serif;
+  font: 650 10px/1 ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition:
-    border-color 180ms ease-out,
-    background 180ms ease-out,
-    color 180ms ease-out;
+  transition: background 180ms ease-out, color 180ms ease-out;
 }
-.chat-view-select:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--line-strong));
-  background: var(--surface);
+.chat-view-control:hover .chat-view-select:not(:disabled) {
+  background: var(--accent-soft);
   color: var(--ink);
 }
+.chat-view-control:has(.chat-view-select:disabled) {
+  cursor: not-allowed;
+}
 .chat-view-select:focus-visible {
-  outline: 0;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 .chat-view-select:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 .chat-view-select:disabled {
   cursor: not-allowed;

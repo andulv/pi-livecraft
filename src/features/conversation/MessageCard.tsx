@@ -316,7 +316,12 @@ function ReasoningBlock(
       }}
       open={open}
     >
-      <summary className='reasoning-summary'>Reasoning</summary>
+      <summary
+        aria-label={open ? 'Collapse reasoning' : 'Expand reasoning'}
+        className='reasoning-summary'
+      >
+        Reasoning
+      </summary>
       {open && (
         <div className='reasoning-content'>
           <Markdown copyablePre={copyablePre} onError={onError}>
