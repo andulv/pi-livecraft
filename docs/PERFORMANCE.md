@@ -52,7 +52,10 @@ belongs in the browser until a measurement says otherwise.
   backend stores and deduplicates its decoded bytes, pins images still referenced by a retained
   history, and sends only a hash in snapshots and events. The browser lazy-loads an image only when
   it enters the viewport. A 28.3 MB catherder-dev session with 91 screenshots carries 21 MB of image
-  data outside every full snapshot; the tab and Pi session no longer download/parse it repeatedly.
+  data outside every full snapshot; the tab and Pi session no longer download/parse it repeatedly.- **Full and delta snapshots use gzip when accepted.** Small deltas stay on the plain JSON path;
+  64 KiB and above compress asynchronously off the event loop. The externalized 7.56 MiB
+  catherder snapshot compressed to 3.0 MiB (60.3%) in 131 ms; the browser decompresses it.
+
 - **Every expensive server operation is measured** at its chokepoint and attributed to the trigger
   that caused it ([diagnostics](/server/features/diagnostics/README.md)).
 - **Each tab reports** its event volume, mounted size, hidden time, and worst input-to-paint delay
@@ -74,8 +77,9 @@ Ranked by expected effect. None has an owner or a date.
    plan declined that refactor because layout dominated; that reason is gone.
 2. **Large sessions.** A cold open or reconnect fetches a full snapshot, up to 11.8 MB
    (2026-11-27). The backend serializes it synchronously on its main loop (`sendJson` in
-   `server/backend.ts`); every tab then parses it. Gzip, serialization off the event loop, and a
-   server-side cap are all unimplemented. Deltas add 0.5–0.9 MB per refresh.
+   `server/backend.ts`); every tab then parses the 7.1 MiB image-free JSON (about 3 MiB on the
+   wire with gzip). Serialization off the event loop and a server-side cap are still unimplemented.
+   Deltas add 0.3 MB per refresh when warm.
 3. **Event streams dropped for an unknown reason** while they were SSE (2026-10-01 analysis). Of 817 drops, 815 were not
    backend restarts; 256 ended the stream in more than one tab at once; recovery took a median of
    1.0 s and a p99 of 11 s. Each drop costs every tab a reconciliation snapshot. The shared-browser

@@ -89,6 +89,7 @@ import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session
 import { SessionHistoryCache } from './session-history.ts'
 import { externalizeImages, SessionImageStore } from './session-images.ts'
 import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-requests.ts'
+import { acceptsGzip, encodeSnapshotJson } from './snapshot-encoding.ts'
 import { AppLog, slowSnapshotThresholdMs } from './features/app-log/app-log.ts'
 import { loadPromptTemplates, savePromptTemplate } from './prompt-templates.ts'
 import { responseControlsReport } from '../shared/response-controls.ts'
@@ -1137,7 +1138,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const cursor = snapshotCursor(messages)
     const delta = since === '' ? undefined : sliceSnapshotDelta(messages, since)
     if (delta?.mode === 'delta') {
-      const bytes = sendJson(response, 200, {
+      const bytes = await sendSnapshotJson(request, response, {
         state: stateData,
         models,
         thinkingLevels,
@@ -1184,7 +1185,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       liveEvents: liveSessionEvents.get(sessionId)?.snapshot() ?? [],
       cursor,
     }
-    const bytes = sendJson(response, 200, snapshot)
+    const bytes = await sendSnapshotJson(request, response, snapshot)
     const fullTotalMs = Math.round((performance.now() - snapshotStartedAt) * 100) / 100
     recordSnapshot({
       rpcMs,
@@ -1603,6 +1604,27 @@ function closeSocketsCleanly(boundMs: number): Promise<void> {
     // A signal during startup can arrive before the servers exist; nothing is open yet.
     return Promise.resolve()
   }
+}
+
+/** Sends a snapshot in gzip when the caller accepts it; the byte count is the wire payload. */
+async function sendSnapshotJson(
+  request: IncomingMessage,
+  response: ServerResponse,
+  value: unknown,
+): Promise<number> {
+  const encoded = await encodeSnapshotJson(value, acceptsGzip(request.headers['accept-encoding']))
+  if (encoded.compressed) {
+    response.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Encoding': 'gzip',
+      'Content-Length': encoded.byteLength,
+      Vary: 'Accept-Encoding',
+    })
+  } else {
+    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+  }
+  response.end(encoded.body)
+  return encoded.byteLength
 }
 
 function sendJson(response: ServerResponse, status: number, value: unknown): number {
