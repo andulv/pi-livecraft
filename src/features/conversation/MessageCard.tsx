@@ -7,8 +7,10 @@ import { ForkButton } from './ForkButton.tsx'
 import { Markdown } from './Markdown.tsx'
 import {
   hasVisibleContent,
+  mergeConsecutiveReasoningContent,
   providerError,
   reasoningExpandedByDefault,
+  reasoningOnlyMessageText,
   reasoningTextForDisplay,
   type ProviderError,
   type ReasoningView,
@@ -25,13 +27,23 @@ import {
 /** Renders a visible protocol message with the default or custom presentation. */
 export const MessageCard = memo(
   function MessageCard(
-    { message, onError, onFork, onDelete, onRetry, live = false, reasoningView = 'live' }: {
+    {
+      message,
+      onError,
+      onFork,
+      onDelete,
+      onRetry,
+      live = false,
+      mergeReasoning = false,
+      reasoningView = 'live',
+    }: {
       message: JsonObject
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
       live?: boolean
+      mergeReasoning?: boolean
       reasoningView?: ReasoningView
     },
   ) {
@@ -39,6 +51,7 @@ export const MessageCard = memo(
       return (
         <DefaultCustomMessage
           live={live}
+          mergeReasoning={mergeReasoning}
           message={message}
           reasoningView={reasoningView}
         />
@@ -46,6 +59,7 @@ export const MessageCard = memo(
     return (
       <DefaultMessageCard
         live={live}
+        mergeReasoning={mergeReasoning}
         message={message}
         onError={onError}
         onFork={onFork}
@@ -59,13 +73,14 @@ export const MessageCard = memo(
 
 const DefaultMessageCard = memo(
   function DefaultMessageCard(
-    { message, onError, onFork, onDelete, onRetry, live, reasoningView }: {
+    { message, onError, onFork, onDelete, onRetry, live, mergeReasoning, reasoningView }: {
       message: JsonObject
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
       onDelete: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
       live: boolean
+      mergeReasoning: boolean
       reasoningView: ReasoningView
     },
   ) {
@@ -77,8 +92,13 @@ const DefaultMessageCard = memo(
       ? message.forkEntryId
       : undefined
     const failure = providerError(message)
+    const reasoningOnly = reasoningOnlyMessageText(message) !== undefined
     return (
-      <article className={`message ${role}${failure ? ' provider-failure' : ''}`}>
+      <article
+        className={`message ${role}${reasoningOnly ? ' reasoning-only' : ''}${
+          failure ? ' provider-failure' : ''
+        }`}
+      >
         {(text || forkEntryId) && (
           <div className='conversation-actions message-actions'>
             {forkEntryId && <ForkButton entryId={forkEntryId} onError={onError} onFork={onFork} />}
@@ -91,6 +111,7 @@ const DefaultMessageCard = memo(
         <div className='content'>
           {renderContent(message.content ?? message.output, message.role, {
             live,
+            mergeReasoning,
             onError,
             reasoningView,
           })}
@@ -162,14 +183,15 @@ function ProviderErrorCard(
 
 /** Renders an unknown custom message without interpreting extension-specific details. */
 function DefaultCustomMessage(
-  { message, live, reasoningView }: {
+  { message, live, mergeReasoning, reasoningView }: {
     message: JsonObject & { customType?: unknown }
     live: boolean
+    mergeReasoning: boolean
     reasoningView: ReasoningView
   },
 ) {
   const content = hasVisibleContent(message.content)
-    ? renderContent(message.content, message.role, { live, reasoningView })
+    ? renderContent(message.content, message.role, { live, mergeReasoning, reasoningView })
     : <p>Message has no displayable content.</p>
   return (
     <article className='message custom-message'>
@@ -238,10 +260,12 @@ function renderContent(
   role: unknown,
   {
     live = false,
+    mergeReasoning = false,
     onError,
     reasoningView = 'live',
   }: {
     live?: boolean
+    mergeReasoning?: boolean
     onError?: (cause: unknown) => void
     reasoningView?: ReasoningView
   } = {},
@@ -249,9 +273,11 @@ function renderContent(
   if (typeof content === 'string')
     return <Markdown copyablePre={role === 'assistant'} onError={onError}>{content}</Markdown>
   if (!Array.isArray(content)) return null
+  const displayContent = mergeReasoning ? mergeConsecutiveReasoningContent(content) : content
+  if (!Array.isArray(displayContent)) return null
   return (
     <>
-      {content.map((part, contentIndex) => {
+      {displayContent.map((part, contentIndex) => {
         if (isImageContent(part))
           return (
             <img

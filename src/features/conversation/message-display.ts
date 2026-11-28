@@ -26,6 +26,74 @@ export function reasoningExpandedByDefault(view: ReasoningView, live: boolean): 
   return view === 'expanded' || (view === 'live' && live)
 }
 
+/** Coalesces adjacent displayed reasoning parts into a single disclosure without crossing output. */
+export function mergeConsecutiveReasoningContent(content: unknown): unknown {
+  if (!Array.isArray(content)) return content
+  const merged: unknown[] = []
+  let changed = false
+  for (const part of content) {
+    if (!isObject(part)) {
+      merged.push(part)
+      continue
+    }
+    if (part.type === 'text' && typeof part.text === 'string' && !part.text.trim()) {
+      changed = true
+      continue
+    }
+    if (part.type !== 'thinking') {
+      merged.push(part)
+      continue
+    }
+    if (typeof part.thinking !== 'string' || !part.thinking.trim()) {
+      changed = true
+      continue
+    }
+    const previous = merged[merged.length - 1]
+    if (
+      isObject(previous) && previous.type === 'thinking'
+      && typeof previous.thinking === 'string' && previous.thinking.trim()
+    ) {
+      merged[merged.length - 1] = {
+        ...previous,
+        thinking: `${previous.thinking.trimEnd()}\n\n${part.thinking.trimStart()}`,
+      }
+      changed = true
+    } else {
+      merged.push(part)
+    }
+  }
+  return changed ? merged : content
+}
+
+/** Extracts all reasoning from an assistant message that has no user-facing text or image. */
+export function reasoningOnlyMessageText(message: JsonObject): string | undefined {
+  if (message.role !== 'assistant' || providerFailure(message) !== undefined) return undefined
+  const content = message.content ?? message.output
+  if (hasVisibleContent(content, false) || !Array.isArray(content)) return undefined
+  const reasoning = content.flatMap((part) =>
+    isObject(part) && part.type === 'thinking' && typeof part.thinking === 'string'
+      && part.thinking.trim()
+      ? [part.thinking]
+      : []
+  )
+  return reasoning.length > 0 ? reasoning.join('\n\n') : undefined
+}
+
+/** Creates one display message for a run of consecutive reasoning-only assistant calls. */
+export function mergeReasoningMessages(messages: readonly JsonObject[]): JsonObject | undefined {
+  if (messages.length === 0) return undefined
+  const reasoning: string[] = []
+  for (const message of messages) {
+    const text = reasoningOnlyMessageText(message)
+    if (text === undefined) return undefined
+    reasoning.push(text)
+  }
+  return {
+    ...messages[0],
+    content: [{ type: 'thinking', thinking: reasoning.join('\n\n') }],
+  }
+}
+
 const ESC = String.fromCodePoint(0x1B)
 const C1_CSI = String.fromCodePoint(0x9B)
 const SGR_SEQUENCE = new RegExp(`(?:${ESC}\\[|${C1_CSI})[0-?]*[ -/]*m`, 'g')

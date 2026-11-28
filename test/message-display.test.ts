@@ -3,7 +3,10 @@ import test from 'node:test'
 import {
   isAssistantResponseMessage,
   isVisibleConversationMessage,
+  mergeConsecutiveReasoningContent,
+  mergeReasoningMessages,
   providerError,
+  reasoningOnlyMessageText,
   reasoningExpandedByDefault,
   reasoningTextForDisplay,
   reasoningViewFromStorage,
@@ -68,6 +71,60 @@ test('identifies response messages without treating tool or reasoning blocks as 
   )
 })
 
+test('merges adjacent reasoning content without crossing visible output', () => {
+  assert.deepEqual(
+    mergeConsecutiveReasoningContent([
+      { type: 'thinking', thinking: 'Inspect the files.' },
+      { type: 'thinking', thinking: 'Then tighten the layout.' },
+      { type: 'text', text: 'Visible response.' },
+      { type: 'thinking', thinking: 'Check the result.' },
+    ]),
+    [
+      { type: 'thinking', thinking: 'Inspect the files.\n\nThen tighten the layout.' },
+      { type: 'text', text: 'Visible response.' },
+      { type: 'thinking', thinking: 'Check the result.' },
+    ],
+  )
+})
+
+test('merges consecutive reasoning-only assistant messages into one disclosure', () => {
+  const first = {
+    role: 'assistant',
+    model: 'fixture-model',
+    content: [
+      { type: 'thinking', thinking: 'Read the implementation.' },
+      { type: 'toolCall', id: 'call_1', name: 'read' },
+    ],
+  }
+  const second = {
+    role: 'assistant',
+    content: [
+      { type: 'thinking', thinking: 'Plan the smallest change.' },
+      { type: 'thinking', thinking: 'Keep the existing interaction model.' },
+    ],
+  }
+
+  assert.equal(
+    reasoningOnlyMessageText(first),
+    'Read the implementation.',
+  )
+  assert.deepEqual(mergeReasoningMessages([first, second]), {
+    ...first,
+    content: [{
+      type: 'thinking',
+      thinking:
+        'Read the implementation.\n\nPlan the smallest change.\n\nKeep the existing interaction model.',
+    }],
+  })
+  assert.equal(
+    mergeReasoningMessages([
+      first,
+      { role: 'assistant', content: [{ type: 'text', text: 'Visible response.' }] },
+    ]),
+    undefined,
+  )
+})
+
 test('suppresses reasoning-only messages when reasoning is hidden', () => {
   const reasoningOnly = {
     role: 'assistant',
@@ -122,6 +179,15 @@ test('keeps failed provider responses visible with their safe error details', ()
   }
 
   assert.equal(isVisibleConversationMessage(message), true)
+  assert.equal(
+    reasoningOnlyMessageText({
+      role: 'assistant',
+      content: [{ type: 'thinking', thinking: 'Partial reasoning' }],
+      stopReason: 'error',
+      errorMessage: 'Rate limit exceeded',
+    }),
+    undefined,
+  )
   assert.deepEqual(providerError(message), {
     errorMessage: 'Rate limit exceeded',
     model: 'gpt-5',

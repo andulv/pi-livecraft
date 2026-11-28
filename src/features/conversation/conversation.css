@@ -29,6 +29,22 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 600px;
 }
+.conversation-reasoning-entry {
+  position: relative;
+}
+.conversation-message-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.conversation-content
+  > :is(.conversation-history-entry, .conversation-entry):has(+ .conversation-reasoning-entry)
+  > :last-child {
+  margin-bottom: 8px;
+}
 
 @media print {
   .conversation-history-entry {

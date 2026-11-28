@@ -16,6 +16,7 @@ import { turnUsageByMessage, type MessageUsage } from './message-usage.ts'
 import {
   assistantTurnParts,
   conversationMessageEntries,
+  type ConversationMessageEntry,
   type LiveMessage,
 } from './message-reconciliation.ts'
 import { toolCallsInMessage, toolResultInMessage, type ToolExecution } from './tool-protocol.ts'
@@ -27,7 +28,9 @@ import { RetractButton } from './RetractButton.tsx'
 import {
   isAssistantResponseMessage,
   isVisibleConversationMessage,
+  mergeReasoningMessages,
   providerError,
+  reasoningOnlyMessageText,
   supersededProviderFailures,
   userPromptText,
   type ReasoningView,
@@ -41,6 +44,23 @@ import {
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from './conversation-scroll.ts'
+
+type ConversationRenderItem =
+  | { kind: 'entry'; entry: ConversationMessageEntry }
+  | {
+    kind: 'reasoning'
+    entries: ConversationMessageEntry[]
+    live: boolean
+    message: JsonObject
+  }
+
+type PendingConversationRenderItem =
+  | { kind: 'entry'; entry: ConversationMessageEntry }
+  | {
+    kind: 'reasoning'
+    entries: ConversationMessageEntry[]
+    live: boolean
+  }
 
 /** Assembles history, the live stream, and tool executions for the selected display policies. */
 export const Conversation = memo(function Conversation(
@@ -199,6 +219,42 @@ export const Conversation = memo(function Conversation(
       ),
     [messageEntries, renderedHistoryStart],
   )
+  const renderedItems = useMemo<ConversationRenderItem[]>(() => {
+    if (turnView === 'show')
+      return renderedMessageEntries.map((entry) => ({ kind: 'entry', entry }))
+
+    const pending: PendingConversationRenderItem[] = []
+    for (const entry of renderedMessageEntries) {
+      const visibleCalls = showToolCalls ? toolCallsInMessage(entry.message) : []
+      const messageVisible = isRenderableMessage(entry.message)
+      if (!messageVisible && visibleCalls.length === 0) continue
+      const reasoningText = reasoningOnlyMessageText(entry.message)
+      const live = entry.source === 'live'
+      if (reasoningText === undefined || visibleCalls.length > 0) {
+        pending.push({ kind: 'entry', entry })
+        continue
+      }
+      const previous = pending[pending.length - 1]
+      if (previous?.kind === 'reasoning' && previous.live === live) {
+        previous.entries.push(entry)
+      } else {
+        pending.push({ kind: 'reasoning', entries: [entry], live })
+      }
+    }
+    return pending.flatMap((item): ConversationRenderItem[] => {
+      if (item.kind === 'entry') return [item]
+      const firstEntry = item.entries[0]
+      if (!firstEntry) return []
+      if (item.entries.length === 1) return [{ kind: 'entry', entry: firstEntry }]
+      const message = mergeReasoningMessages(item.entries.map(({ message }) => message))
+      return message === undefined ? [] : [{ ...item, message }]
+    })
+  }, [
+    isRenderableMessage,
+    renderedMessageEntries,
+    showToolCalls,
+    turnView,
+  ])
   const visibleLiveMessages = messageEntries.filter(
     (entry) => entry.source === 'live' && isRenderableMessage(entry.message),
   )
@@ -461,7 +517,49 @@ export const Conversation = memo(function Conversation(
       tabIndex={0}
     >
       <div className='conversation-content' ref={conversationContentRef}>
-        {renderedMessageEntries.map((entry) => {
+        {renderedItems.map((renderItem) => {
+          if (renderItem.kind === 'reasoning') {
+            const { entries, live, message } = renderItem
+            const firstEntry = entries[0]
+            if (!firstEntry) return null
+            const historyIndices = entries.flatMap((entry) =>
+              entry.source === 'history' ? [entry.historyIndex] : []
+            )
+            const targeted = historyIndices.some((index) =>
+              highlightedTarget === `message:${index}`
+            )
+            return (
+              <div
+                className={`${live ? 'conversation-entry' : 'conversation-history-entry'} ${
+                  targeted
+                    ? 'conversation-reasoning-entry conversation-target'
+                    : 'conversation-reasoning-entry'
+                }`}
+                data-message-index={historyIndices[0]}
+                key={firstEntry.key}
+              >
+                {historyIndices.slice(1).map((index) => (
+                  <span
+                    aria-hidden='true'
+                    className='conversation-message-anchor'
+                    data-message-index={index}
+                    key={index}
+                  />
+                ))}
+                <MessageCard
+                  message={message}
+                  onError={onError}
+                  onFork={onFork}
+                  onDelete={onDelete}
+                  live={live}
+                  mergeReasoning
+                  reasoningView={reasoningView}
+                />
+              </div>
+            )
+          }
+
+          const { entry } = renderItem
           const { message } = entry
           if (entry.source === 'history') {
             const index = entry.historyIndex
@@ -470,11 +568,15 @@ export const Conversation = memo(function Conversation(
             const requestTimestamp = usage ? userTimestampBefore(allMessages, index) : undefined
             const messageVisible = isRenderableMessage(message)
             if (!messageVisible && calls.length === 0) return null
+            const reasoningEntry = messageVisible && calls.length === 0
+              && reasoningOnlyMessageText(message) !== undefined
             return (
               <div
-                className={highlightedTarget === `message:${index}`
-                  ? 'conversation-history-entry conversation-target'
-                  : 'conversation-history-entry'}
+                className={`${
+                  highlightedTarget === `message:${index}`
+                    ? 'conversation-history-entry conversation-target'
+                    : 'conversation-history-entry'
+                }${reasoningEntry ? ' conversation-reasoning-entry' : ''}`}
                 data-message-index={index}
                 key={entry.key}
               >
@@ -485,6 +587,7 @@ export const Conversation = memo(function Conversation(
                     onFork={onFork}
                     onDelete={onDelete}
                     onRetry={retryByMessage.get(message)}
+                    mergeReasoning={turnView !== 'show'}
                     reasoningView={reasoningView}
                   />
                 )}
@@ -542,8 +645,15 @@ export const Conversation = memo(function Conversation(
             : []
           const messageVisible = isRenderableMessage(message)
           if (!messageVisible && calls.length === 0) return null
+          const reasoningEntry = messageVisible && calls.length === 0
+            && reasoningOnlyMessageText(message) !== undefined
           return (
-            <div className='conversation-entry' key={entry.key}>
+            <div
+              className={`conversation-entry${
+                reasoningEntry ? ' conversation-reasoning-entry' : ''
+              }`}
+              key={entry.key}
+            >
               {parts.map((part) => {
                 if (part.kind === 'message')
                   return messageVisible
@@ -556,6 +666,7 @@ export const Conversation = memo(function Conversation(
                         onDelete={onDelete}
                         onRetry={retryByMessage.get(part.message)}
                         live
+                        mergeReasoning={turnView !== 'show'}
                         reasoningView={reasoningView}
                       />
                     )

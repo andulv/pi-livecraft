@@ -81,6 +81,9 @@
 .tool-call:has(+ .turn-usage) {
   margin-bottom: 10px;
 }
+.message.reasoning-only {
+  margin-bottom: 8px;
+}
 .turn-usage > span,
 .turn-usage > time {
   min-width: 0;
@@ -126,13 +129,16 @@
 .reasoning + * {
   margin-top: 0;
 }
+.message.reasoning-only .reasoning {
+  margin-bottom: 0;
+}
 .reasoning-summary {
   display: flex;
   align-items: center;
   gap: 6px;
   width: fit-content;
   max-width: 100%;
-  min-height: 16px;
+  min-height: 22px;
   border-radius: 4px;
   padding: 0 3px 0 1px;
   color: var(--subtle);
