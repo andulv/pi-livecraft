@@ -376,9 +376,23 @@ export const Conversation = memo(function Conversation(
   useEffect(() => {
     const content = conversationContentRef.current
     if (!content) return
-    const observer = new ResizeObserver(scrollToLiveBottom)
+    // Scrolling inside the callback brings entries that content-visibility skipped into view;
+    // they render at their real height, which resizes the content again within the same
+    // delivery, and the browser reports a ResizeObserver loop. Pinning one frame later keeps
+    // every delivery free of layout changes.
+    let frame: number | undefined
+    const observer = new ResizeObserver(() => {
+      if (frame !== undefined) return
+      frame = window.requestAnimationFrame(() => {
+        frame = undefined
+        scrollToLiveBottom()
+      })
+    })
     observer.observe(content)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (frame !== undefined) window.cancelAnimationFrame(frame)
+    }
   }, [scrollToLiveBottom])
 
   useLayoutEffect(scrollToLiveBottom, [
