@@ -21,7 +21,7 @@ History is mounted as a window, not in full. `Conversation.tsx` first renders th
 Presentation follows the same ownership boundaries:
 
 - `Conversation.tsx` assembles the thread and owns scrolling and navigation;
-- `MessageCard.tsx` renders protocol messages, collapsible reasoning, and turn usage (including the model and reasoning effort behind each response);
+- `MessageCard.tsx` renders protocol messages, optional reasoning, and turn usage (including the model and reasoning effort behind each response);
 - `ActivityIndicator.tsx` renders the current Pi activity;
 - `Markdown.tsx` owns Markdown and front matter rendering;
 - `ToolCallCard.tsx` owns tool state, actions, and expansion;
@@ -30,7 +30,7 @@ Presentation follows the same ownership boundaries:
 
 Styles are split by the same surfaces: `conversation.css` for the viewport and empty/loading states, `messages.css`, `tool-call.css`, `conversation-actions.css`, `activity.css`, and `conversation-motion.css`. Composer slash-command styles remain in `composer.css`.
 
-Tool call display is simplified (messages only), semi-detailed (tool headers only; expanded calls show their full output with the existing scroll limits), or detailed (calls with their previews). Reasoning display is independent: expanded, live-only, or collapsed. Live-only is the default and expands only the current streamed response; completed reasoning stays behind a native disclosure. Manual expansion wins within the selected policy, and collapsed Markdown is not mounted until requested, keeping history rendering cheap.
+Tool call display is simplified (messages only), semi-detailed (tool headers only; expanded calls show their full output with the existing scroll limits), or detailed (calls with their previews). Reasoning display is independent: expanded, live-only, collapsed, or hidden. Hidden reasoning does not render even its disclosure and suppresses reasoning-only message shells. Live-only is the default and expands only the current streamed response; completed reasoning stays behind a native disclosure. Manual expansion wins within the selected policy, and closed Markdown is not mounted until requested, keeping history rendering cheap. Turn metadata is independently shown or hidden; hidden mode skips turn-usage calculation as well as rendering the footer and separator.
 
 ## Tool call presentations
 

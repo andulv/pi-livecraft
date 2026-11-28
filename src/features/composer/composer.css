@@ -322,6 +322,7 @@
   background: var(--surface-raised);
 }
 .chat-topbar {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -392,6 +393,9 @@
   font: 600 9px/1 ui-sans-serif, system-ui, sans-serif;
   white-space: nowrap;
 }
+.chat-view-label-short {
+  display: none;
+}
 .chat-view-select {
   appearance: none;
   min-width: 0;
@@ -428,6 +432,14 @@
   cursor: not-allowed;
   opacity: 0.5;
   transform: none;
+}
+@container (max-width: 420px) {
+  .chat-view-label-full {
+    display: none;
+  }
+  .chat-view-label-short {
+    display: inline;
+  }
 }
 .composer-session, .composer-stats {
   display: flex;

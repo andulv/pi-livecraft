@@ -12,7 +12,7 @@ import {
 } from 'react'
 import type { JsonObject } from '../../../shared/types.ts'
 import type { Activity } from './activity.ts'
-import { turnUsageByMessage } from './message-usage.ts'
+import { turnUsageByMessage, type MessageUsage } from './message-usage.ts'
 import {
   assistantTurnParts,
   conversationMessageEntries,
@@ -30,6 +30,7 @@ import {
   supersededProviderFailures,
   userPromptText,
   type ReasoningView,
+  type TurnView,
 } from './message-display.ts'
 import { ToolCallCard } from './ToolCallCard.tsx'
 import {
@@ -49,6 +50,7 @@ export const Conversation = memo(function Conversation(
     liveMessages,
     conversationView,
     reasoningView,
+    turnView,
     navigationRequest,
     pendingSteering,
     repositoryRoot,
@@ -70,6 +72,7 @@ export const Conversation = memo(function Conversation(
     liveMessages: LiveMessage[]
     conversationView: 'simple' | 'semi-detailed' | 'detailed'
     reasoningView: ReasoningView
+    turnView: TurnView
     navigationRequest?: { id: number; target: ConversationNavigationTarget }
     pendingSteering: string[]
     repositoryRoot?: string | null
@@ -100,8 +103,9 @@ export const Conversation = memo(function Conversation(
   )
   const isRenderableMessage = useCallback(
     (message: JsonObject): boolean =>
-      isVisibleConversationMessage(message) && !supersededFailures.has(message),
-    [supersededFailures],
+      isVisibleConversationMessage(message, reasoningView !== 'hidden')
+      && !supersededFailures.has(message),
+    [reasoningView, supersededFailures],
   )
   const { visibleMessages, toolCallIds, resultsByCallId } = useMemo(
     () => {
@@ -123,19 +127,21 @@ export const Conversation = memo(function Conversation(
     () => new Map(toolExecutions.map((execution) => [execution.id, execution])),
     [toolExecutions],
   )
-  /** Call IDs whose result has arrived, either from history or a live tool_execution_end. */
-  const resolvedCallIds = useMemo(
-    () =>
-      new Set([
+  const { usagesByMessage, turnNumbers } = useMemo(
+    () => {
+      if (turnView === 'hide') {
+        return {
+          usagesByMessage: new Map<number, MessageUsage>(),
+          turnNumbers: new Map<number, number>(),
+        }
+      }
+      /** Call IDs whose result has arrived, either from history or a live tool_execution_end. */
+      const resolvedCallIds = new Set([
         ...resultsByCallId.keys(),
         ...toolExecutions.filter((execution) => execution.result !== undefined).map((execution) =>
           execution.id
         ),
-      ]),
-    [resultsByCallId, toolExecutions],
-  )
-  const { usagesByMessage, turnNumbers } = useMemo(
-    () => {
+      ])
       const usagesByMessage = turnUsageByMessage(allMessages, resolvedCallIds)
       const turnNumbers = new Map<number, number>()
       let turnNum = 0
@@ -144,7 +150,7 @@ export const Conversation = memo(function Conversation(
       }
       return { usagesByMessage, turnNumbers }
     },
-    [allMessages, resolvedCallIds],
+    [allMessages, resultsByCallId, toolExecutions, turnView],
   )
   const liveToolCallIds = useMemo(
     () =>
@@ -453,8 +459,8 @@ export const Conversation = memo(function Conversation(
           if (entry.source === 'history') {
             const index = entry.historyIndex
             const calls = showToolCalls ? toolCallsInMessage(message) : []
-            const usage = usagesByMessage.get(index)
-            const requestTimestamp = userTimestampBefore(allMessages, index)
+            const usage = turnView === 'show' ? usagesByMessage.get(index) : undefined
+            const requestTimestamp = usage ? userTimestampBefore(allMessages, index) : undefined
             const messageVisible = isRenderableMessage(message)
             if (!messageVisible && calls.length === 0) return null
             return (

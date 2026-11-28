@@ -29,7 +29,13 @@ export const livecraftPreferences: LivecraftPreference[] = [
   {
     key: 'pi-livecraft.reasoning-view',
     label: 'Reasoning display',
-    description: 'Expanded, live-only, or collapsed reasoning blocks.',
+    description: 'Expanded, live-only, collapsed, or hidden reasoning.',
+    section: 'preferences',
+  },
+  {
+    key: 'pi-livecraft.turn-view',
+    label: 'Turn summary display',
+    description: 'Show or hide per-turn metadata and markers.',
     section: 'preferences',
   },
   {

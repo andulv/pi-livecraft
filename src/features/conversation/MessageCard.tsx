@@ -262,7 +262,8 @@ function renderContent(
             />
           )
         if (!isObject(part)) return null
-        if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking.trim())
+        if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking.trim()) {
+          if (reasoningView === 'hidden') return null
           return (
             <ReasoningBlock
               copyablePre={role === 'assistant'}
@@ -277,6 +278,7 @@ function renderContent(
               {part.thinking}
             </ReasoningBlock>
           )
+        }
         if (part.type === 'text' && typeof part.text === 'string')
           return (
             <Markdown

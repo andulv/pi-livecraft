@@ -5,9 +5,10 @@ import { SessionInfo } from './SessionInfo.tsx'
 import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
 
 type ConversationView = 'simple' | 'semi-detailed' | 'detailed'
-type ReasoningView = 'expanded' | 'live' | 'collapsed'
+type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
+type TurnView = 'show' | 'hide'
 
-/** Compact session strip with independent tool and reasoning display controls. */
+/** Compact session strip with independent chat display controls. */
 export const ChatTopBar = memo(function ChatTopBar(
   {
     session,
@@ -16,8 +17,10 @@ export const ChatTopBar = memo(function ChatTopBar(
     stats,
     conversationView,
     reasoningView,
+    turnView,
     onConversationViewChange,
     onReasoningViewChange,
+    onTurnViewChange,
   }: {
     session: SessionSummary
     running: boolean
@@ -25,8 +28,10 @@ export const ChatTopBar = memo(function ChatTopBar(
     stats: SessionStats | null
     conversationView: ConversationView
     reasoningView: ReasoningView
+    turnView: TurnView
     onConversationViewChange: (view: ConversationView) => void
     onReasoningViewChange: (view: ReasoningView) => void
+    onTurnViewChange: (view: TurnView) => void
   },
 ) {
   const formattedStats = formatSessionStats(stats)
@@ -42,7 +47,10 @@ export const ChatTopBar = memo(function ChatTopBar(
           : <SessionInfo name={session.name} active={running} />}
         <div className='chat-view-controls'>
           <label className='chat-view-control'>
-            <span className='chat-view-label'>Tool view</span>
+            <span aria-hidden='true' className='chat-view-label'>
+              <span className='chat-view-label-full'>Tool view</span>
+              <span className='chat-view-label-short'>T</span>
+            </span>
             <select
               aria-label='Tool call display'
               className='chat-view-select'
@@ -55,7 +63,10 @@ export const ChatTopBar = memo(function ChatTopBar(
             </select>
           </label>
           <label className='chat-view-control'>
-            <span className='chat-view-label'>Reasoning</span>
+            <span aria-hidden='true' className='chat-view-label'>
+              <span className='chat-view-label-full'>Reasoning</span>
+              <span className='chat-view-label-short'>R</span>
+            </span>
             <select
               aria-label='Reasoning display'
               className='chat-view-select'
@@ -65,6 +76,22 @@ export const ChatTopBar = memo(function ChatTopBar(
               <option value='expanded'>Expanded</option>
               <option value='live'>Live only</option>
               <option value='collapsed'>Collapsed</option>
+              <option value='hidden'>Hidden</option>
+            </select>
+          </label>
+          <label className='chat-view-control'>
+            <span aria-hidden='true' className='chat-view-label'>
+              <span className='chat-view-label-full'>Turn</span>
+              <span className='chat-view-label-short'>#</span>
+            </span>
+            <select
+              aria-label='Turn summary display'
+              className='chat-view-select'
+              onChange={(event) => onTurnViewChange(event.target.value as TurnView)}
+              value={turnView}
+            >
+              <option value='show'>Show</option>
+              <option value='hide'>Hide</option>
             </select>
           </label>
         </div>

@@ -5,11 +5,20 @@ import type { JsonObject } from '../../../shared/types.ts'
 export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
 
-export type ReasoningView = 'expanded' | 'live' | 'collapsed'
+export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
+export type TurnView = 'show' | 'hide'
 
 /** Resolves the stored display preference while keeping malformed values harmless. */
 export function reasoningViewFromStorage(value: string | null): ReasoningView {
-  return value === 'expanded' || value === 'collapsed' || value === 'live' ? value : 'live'
+  return value === 'expanded' || value === 'collapsed' || value === 'hidden'
+      || value === 'live'
+    ? value
+    : 'live'
+}
+
+/** Resolves the turn-footer preference independently from message content. */
+export function turnViewFromStorage(value: string | null): TurnView {
+  return value === 'hide' ? 'hide' : 'show'
 }
 
 /** Keeps reasoning open while streaming in live-only mode, and always in expanded mode. */
@@ -26,14 +35,24 @@ export function reasoningTextForDisplay(role: unknown, text: string): string {
   return role === 'assistant' ? text.replace(SGR_SEQUENCE, '') : text
 }
 
-/** Accepts only protocol messages whose role and content have a visible thread representation. */
-export function isVisibleConversationMessage(message: JsonObject): boolean {
+/** Accepts only protocol messages whose selected content has a visible thread representation. */
+export function isVisibleConversationMessage(
+  message: JsonObject,
+  includeReasoning = true,
+): boolean {
   const role = message.role
-  if (role === 'custom') return message.display === true && typeof message.customType === 'string'
+  const content = message.content ?? message.output
+  if (role === 'custom') {
+    if (message.display !== true || typeof message.customType !== 'string') return false
+    // Keep custom messages' existing fallback for unsupported content, but suppress a hidden
+    // thinking-only extension message instead of leaving an empty custom shell behind.
+    return includeReasoning || !hasVisibleContent(content)
+      || hasVisibleContent(content, false)
+  }
   if (role !== 'user' && role !== 'assistant' && role !== 'system') return false
   // A failed provider response carries no content but must stay visible as an error.
   if (role === 'assistant' && providerFailure(message) !== undefined) return true
-  return hasVisibleContent(message.content ?? message.output)
+  return hasVisibleContent(content, includeReasoning)
 }
 
 /** Concatenates the text parts of a user message, for retrying its prompt. */
@@ -76,13 +95,13 @@ export function supersededProviderFailures(
   return superseded
 }
 
-/** Reports whether protocol content contains text, thinking, or a supported inline image. */
-export function hasVisibleContent(content: unknown): boolean {
+/** Reports whether selected protocol content has a visible text, thinking, or image part. */
+export function hasVisibleContent(content: unknown, includeReasoning = true): boolean {
   if (typeof content === 'string') return content.trim().length > 0
   return Array.isArray(content) && content.some((part) =>
     isObject(part) && (
       (part.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0)
-      || (part.type === 'thinking' && typeof part.thinking === 'string'
+      || (includeReasoning && part.type === 'thinking' && typeof part.thinking === 'string'
         && part.thinking.trim().length > 0)
       || isImageContent(part)
     )

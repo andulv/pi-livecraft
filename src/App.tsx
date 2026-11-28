@@ -81,7 +81,9 @@ import {
 import { Conversation } from './features/conversation/Conversation.tsx'
 import {
   reasoningViewFromStorage,
+  turnViewFromStorage,
   type ReasoningView,
+  type TurnView,
 } from './features/conversation/message-display.ts'
 import { useConversationRuntime } from './features/conversation/useConversationRuntime.ts'
 import { useClientErrorLog } from './features/diagnostics/useClientErrorLog.ts'
@@ -319,6 +321,13 @@ function LivecraftProjectApp(
   const changeReasoningView = useCallback((next: ReasoningView) => {
     setReasoningView(next)
     window.localStorage.setItem('pi-livecraft.reasoning-view', next)
+  }, [])
+  const [turnView, setTurnView] = useState<TurnView>(() =>
+    turnViewFromStorage(window.localStorage.getItem('pi-livecraft.turn-view'))
+  )
+  const changeTurnView = useCallback((next: TurnView) => {
+    setTurnView(next)
+    window.localStorage.setItem('pi-livecraft.turn-view', next)
   }, [])
 
   // Dialogs and notifications
@@ -1906,8 +1915,10 @@ function LivecraftProjectApp(
                 compacting={displayedActivity?.kind === 'compacting'}
                 conversationView={conversationView}
                 reasoningView={reasoningView}
+                turnView={turnView}
                 onConversationViewChange={changeConversationView}
                 onReasoningViewChange={changeReasoningView}
+                onTurnViewChange={changeTurnView}
               />
               {((snapshotSessionId === selectedSession.id && conversationPainted)
                 || loadingPhase === 'exiting') && (
@@ -1918,6 +1929,7 @@ function LivecraftProjectApp(
                       agentName={selectedSession.activeAgent}
                       conversationView={conversationView}
                       reasoningView={reasoningView}
+                      turnView={turnView}
                       key={selectedSession.id}
                       liveMessages={deferredLiveMessages}
                       messages={deferredMessages}

@@ -6,7 +6,7 @@
 
 - `commands/` defines commands, default shortcuts, normalization, and conflict detection.
 - `settings/` captures shortcut changes and resets them.
-- `App.tsx` persists shortcuts, theme, tool call and reasoning display, workspace restoration, left and right sidebar state.
+- `App.tsx` persists shortcuts, theme, tool, reasoning, and turn display, workspace restoration, left and right sidebar state.
 - `composer/` persists drafts per session.
 - `settings/ExtensionSettings.tsx` renders settings that installed Pi extensions published themselves; the values belong to Pi, not to the browser, and are read and written through the [extension settings capability](/server/features/extension-settings/README.md).
 - `settings/PiSettings.tsx` views and edits Pi's own global and project `settings.json` through the [Pi settings capability](/server/features/pi-settings/README.md); the values belong to Pi and apply to the `pi` command line too.

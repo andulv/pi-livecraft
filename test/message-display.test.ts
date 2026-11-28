@@ -7,6 +7,7 @@ import {
   reasoningTextForDisplay,
   reasoningViewFromStorage,
   supersededProviderFailures,
+  turnViewFromStorage,
   userPromptText,
 } from '../src/features/conversation/message-display.ts'
 
@@ -14,8 +15,16 @@ test('defaults reasoning display to live-only and rejects malformed stored value
   assert.equal(reasoningViewFromStorage('expanded'), 'expanded')
   assert.equal(reasoningViewFromStorage('live'), 'live')
   assert.equal(reasoningViewFromStorage('collapsed'), 'collapsed')
+  assert.equal(reasoningViewFromStorage('hidden'), 'hidden')
   assert.equal(reasoningViewFromStorage('unknown'), 'live')
   assert.equal(reasoningViewFromStorage(null), 'live')
+})
+
+test('defaults turn summary display to shown and accepts the compact hide preference', () => {
+  assert.equal(turnViewFromStorage('show'), 'show')
+  assert.equal(turnViewFromStorage('hide'), 'hide')
+  assert.equal(turnViewFromStorage('unknown'), 'show')
+  assert.equal(turnViewFromStorage(null), 'show')
 })
 
 test('resolves reasoning expansion without affecting explicit disclosure controls', () => {
@@ -23,6 +32,25 @@ test('resolves reasoning expansion without affecting explicit disclosure control
   assert.equal(reasoningExpandedByDefault('live', true), true)
   assert.equal(reasoningExpandedByDefault('live', false), false)
   assert.equal(reasoningExpandedByDefault('collapsed', true), false)
+  assert.equal(reasoningExpandedByDefault('hidden', true), false)
+})
+
+test('suppresses reasoning-only messages when reasoning is hidden', () => {
+  const reasoningOnly = {
+    role: 'assistant',
+    content: [{ type: 'thinking', thinking: 'Internal draft' }],
+  }
+  const mixed = {
+    role: 'assistant',
+    content: [
+      { type: 'thinking', thinking: 'Internal draft' },
+      { type: 'text', text: 'Visible answer' },
+    ],
+  }
+
+  assert.equal(isVisibleConversationMessage(reasoningOnly), true)
+  assert.equal(isVisibleConversationMessage(reasoningOnly, false), false)
+  assert.equal(isVisibleConversationMessage(mixed, false), true)
 })
 
 test('removes standard CSI SGR truecolor styling and resets', () => {
