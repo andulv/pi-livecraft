@@ -26,6 +26,20 @@ import {
 
 const POPOVER_HEIGHT = 360
 
+function InfoIcon() {
+  return (
+    <svg aria-hidden='true' viewBox='0 0 16 16'>
+      <circle cx='8' cy='8' r='5.5' fill='none' stroke='currentColor' strokeWidth='1.4' />
+      <path
+        d='M8 7.2v3.3M8 5.2h.01'
+        stroke='currentColor'
+        strokeLinecap='round'
+        strokeWidth='1.5'
+      />
+    </svg>
+  )
+}
+
 /** Selects the active LLM model from Pi's available models, issuing a set_model command on change. */
 export const ModelSelect = memo(function ModelSelect(
   { models, currentModel, onCommand, onError, open, onOpenChange, triggerRef }: {
@@ -41,6 +55,7 @@ export const ModelSelect = memo(function ModelSelect(
   const [pinned, togglePin] = usePinnedModels()
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [infoOption, setInfoOption] = useState<ModelOption | null>(null)
   // Collapsed groups stay collapsed for the app session; favorites start expanded.
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() =>
     new Set([FAVORITES_GROUP_KEY])
@@ -59,13 +74,14 @@ export const ModelSelect = memo(function ModelSelect(
   const filtering = query.trim().length > 0
   const visibleGroups = filtering ? filterModelGroups(groups, query) : groups
   // Only rows the user can see (expanded groups, filter matches) take part in selection.
-  const flat: ModelOption[] = []
+  const flat: { model: ModelOption; rowKey: string }[] = []
   const flatIndex = new Map<string, number>()
   for (const group of visibleGroups) {
     if (!filtering && !expandedGroups.has(group.key)) continue
     for (const model of group.models) {
-      flatIndex.set(model.key, flat.length)
-      flat.push(model)
+      const rowKey = `${group.key}/${model.key}`
+      flatIndex.set(rowKey, flat.length)
+      flat.push({ model, rowKey })
     }
   }
   const highlightIndex = highlightKey === null ? -1 : flatIndex.get(highlightKey) ?? -1
@@ -77,7 +93,7 @@ export const ModelSelect = memo(function ModelSelect(
   useEffect(() => {
     if (open) {
       setHighlightKey(
-        flat.some((model) => model.key === currentModel) ? currentModel : flat[0]?.key ?? null,
+        flat.find(({ model }) => model.key === currentModel)?.rowKey ?? flat[0]?.rowKey ?? null,
       )
     } else {
       setQuery('')
@@ -88,7 +104,7 @@ export const ModelSelect = memo(function ModelSelect(
   useEffect(() => {
     if (!open) return
     if (highlightKey !== null && !flatIndex.has(highlightKey)) {
-      setHighlightKey(flat[0]?.key ?? null)
+      setHighlightKey(flat[0]?.rowKey ?? null)
     }
   }, [query, pinned])
 
@@ -102,7 +118,7 @@ export const ModelSelect = memo(function ModelSelect(
     if (!trigger) return
     const place = () => {
       const rect = trigger.getBoundingClientRect()
-      const width = Math.min(Math.max(rect.width, 300), window.innerWidth - 24)
+      const width = Math.min(Math.max(rect.width, 640), window.innerWidth - 24)
       const below = rect.bottom + 7
       const openBelow = below + POPOVER_HEIGHT <= window.innerHeight || rect.top < POPOVER_HEIGHT
       setPosition({
@@ -169,14 +185,14 @@ export const ModelSelect = memo(function ModelSelect(
       if (!open || flat.length === 0) return
       if (event.key === 'ArrowDown') {
         event.preventDefault()
-        setHighlightKey(flat[(highlightIndex + 1) % flat.length].key)
+        setHighlightKey(flat[(highlightIndex + 1) % flat.length].rowKey)
       } else if (event.key === 'ArrowUp') {
         event.preventDefault()
-        setHighlightKey(flat[(highlightIndex - 1 + flat.length) % flat.length].key)
+        setHighlightKey(flat[(highlightIndex - 1 + flat.length) % flat.length].rowKey)
       } else if (event.key === 'Enter') {
         event.preventDefault()
         const target = flat[highlightIndex]
-        if (target) selectModel(target)
+        if (target) selectModel(target.model)
       } else if (event.key === 'Escape') {
         event.preventDefault()
         onOpenChange(false)
@@ -276,6 +292,13 @@ export const ModelSelect = memo(function ModelSelect(
               )}
             </label>
           </div>
+          <div className='model-menu-columns' aria-hidden='true'>
+            <span>Model</span>
+            <span>Input</span>
+            <span>Output</span>
+            <span>Context</span>
+            <span />
+          </div>
           <div className='model-menu-list'>
             {options.length === 0
               ? <p className='model-menu-empty'>No models available.</p>
@@ -323,8 +346,9 @@ export const ModelSelect = memo(function ModelSelect(
                         </button>
                       )}
                     {isOpen && group.models.map((option) => {
-                      const index = flatIndex.get(option.key) ?? 0
-                      const isHighlighted = option.key === highlightKey
+                      const rowKey = `${group.key}/${option.key}`
+                      const index = flatIndex.get(rowKey) ?? 0
+                      const isHighlighted = rowKey === highlightKey
                       const isPinned = pinned.has(option.key)
                       return (
                         <div
@@ -339,28 +363,42 @@ export const ModelSelect = memo(function ModelSelect(
                         >
                           <span className='model-menu-item-copy'>
                             <span className='model-menu-name'>{option.name}</span>
-                            <ModelMeta listPrices={listPrices} option={option} />
+                            <span className='model-menu-id'>{option.id}</span>
                           </span>
-                          <button
-                            aria-label={isPinned ? `Unpin ${option.name}` : `Pin ${option.name}`}
-                            aria-pressed={isPinned}
-                            className={`model-menu-star${isPinned ? ' pinned' : ''}`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              // Pinning moves the row to another group; expand the
-                              // destination so the starred model stays in view.
-                              setExpandedGroups((prev) => {
-                                const next = new Set(prev)
-                                next.add(isPinned ? option.provider : FAVORITES_GROUP_KEY)
-                                return next
-                              })
-                              togglePin(option.key)
-                              searchRef.current?.focus()
-                            }}
-                            type='button'
-                          >
-                            ★
-                          </button>
+                          <ModelPricing listPrices={listPrices} option={option} />
+                          <span className='model-menu-item-actions'>
+                            <button
+                              aria-label={`Show information for ${option.name}`}
+                              className='model-menu-info'
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setInfoOption(option)
+                              }}
+                              type='button'
+                            >
+                              <InfoIcon />
+                            </button>
+                            <button
+                              aria-label={isPinned ? `Unpin ${option.name}` : `Pin ${option.name}`}
+                              aria-pressed={isPinned}
+                              className={`model-menu-star${isPinned ? ' pinned' : ''}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                // Pinning adds a Favorites shortcut; keep the provider
+                                // and destination group in view.
+                                setExpandedGroups((prev) => {
+                                  const next = new Set(prev)
+                                  next.add(isPinned ? option.provider : FAVORITES_GROUP_KEY)
+                                  return next
+                                })
+                                togglePin(option.key)
+                                searchRef.current?.focus()
+                              }}
+                              type='button'
+                            >
+                              ★
+                            </button>
+                          </span>
                         </div>
                       )
                     })}
@@ -371,44 +409,63 @@ export const ModelSelect = memo(function ModelSelect(
         </div>,
         document.body,
       )}
+      {infoOption && createPortal(
+        <ModelInfoDialog
+          onClose={() => setInfoOption(null)}
+          option={infoOption}
+          raw={models.find((model) =>
+            model.provider === infoOption.provider && model.id === infoOption.id
+          ) ?? {}}
+        />,
+        document.body,
+      )}
     </>
   )
 })
 
-function ModelMeta({ listPrices, option }: { listPrices: ListPriceIndex; option: ModelOption }) {
+function ModelPricing({ listPrices, option }: { listPrices: ListPriceIndex; option: ModelOption }) {
   const label = modelCostLabel(option, listPrices)
-  const contextWindow = option.contextWindow
-  const hasContextWindow = contextWindow !== null
-  if (label === null && !hasContextWindow) return null
+  const parts = label?.kind === 'subscription'
+    ? ['Plan', 'Plan']
+    : label?.text.replaceAll('$', '').split(' in · ')
+  const input = parts?.[0]?.replace(' out', '') ?? '—'
+  const output = parts?.[1]?.replace(' out', '') ?? '—'
+  const covered = label?.kind === 'covered'
+  const price = (value: string) => value === '—' || value === 'Plan' ? value : `$${value}`
   return (
-    <span className='model-menu-meta'>
-      {label !== null && <ModelCostLabel label={label} />}
-      {label !== null && contextWindow !== null && (
-        <span aria-hidden='true' className='model-menu-meta-separator'>·</span>
-      )}
-      {contextWindow !== null && (
-        <small
-          className='model-menu-context'
-          title={`Context window: ${contextWindow.toLocaleString('en-US')} tokens`}
-        >
-          {formatContextWindow(contextWindow)} ctx
-        </small>
-      )}
-    </span>
+    <>
+      <span className={`model-menu-price${covered ? ' covered' : ''}`}>{price(input)}</span>
+      <span className={`model-menu-price${covered ? ' covered' : ''}`}>{price(output)}</span>
+      <span className='model-menu-context'>
+        {option.contextWindow === null ? '—' : formatContextWindow(option.contextWindow)}
+      </span>
+    </>
   )
 }
 
-function ModelCostLabel({ label }: { label: NonNullable<ReturnType<typeof modelCostLabel>> }) {
-  if (label.kind === 'subscription') {
-    return <span className='model-menu-sub'>Subscription</span>
-  }
-  if (label.kind === 'covered') {
-    return (
-      <span className='model-menu-covered'>
-        <small aria-hidden='true' className='model-menu-cost'>{label.text}</small>
-        <span className='model-menu-sub'>Plan</span>
-      </span>
-    )
-  }
-  return <small className='model-menu-cost'>{label.text}</small>
+function ModelInfoDialog(
+  { option, raw, onClose }: { option: ModelOption; raw: JsonObject; onClose: () => void },
+) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => ref.current?.showModal(), [])
+  return (
+    <dialog className='model-info-dialog' onClose={onClose} ref={ref}>
+      <div className='model-info-heading'>
+        <div>
+          <span>{providerDisplayName(option.provider)}</span>
+          <h2>{option.name}</h2>
+          <code>{option.provider} / {option.id}</code>
+        </div>
+        <button
+          aria-label='Close model information'
+          autoFocus
+          onClick={() => ref.current?.close()}
+          type='button'
+        >
+          ×
+        </button>
+      </div>
+      <pre>{JSON.stringify(raw, null, 2)}</pre>
+    </dialog>
+  )
 }

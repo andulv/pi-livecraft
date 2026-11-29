@@ -134,7 +134,7 @@ test('subscription models reuse a priced sibling provider as their struck-throug
   assert.deepEqual(modelCostLabel(glm('glm-5.3'), index), { kind: 'subscription' })
 })
 
-test('groupModelOptions puts pinned favorites first and drops them from provider groups', () => {
+test('groupModelOptions puts pinned favorites first and keeps them in provider groups', () => {
   const models = [
     toModelOption({
       id: 'claude',
@@ -165,6 +165,7 @@ test('groupModelOptions puts pinned favorites first and drops them from provider
     [
       { label: 'Favorites', models: ['zai/glm-5.2'] },
       { label: 'Anthropic', models: ['anthropic/claude', 'anthropic/sonnet'] },
+      { label: 'Z.AI', models: ['zai/glm-5.2'] },
     ],
   )
 })
@@ -178,8 +179,7 @@ test('favorites keep pin order and ignore keys for unavailable models', () => {
   const [favorites, ...rest] = groupModelOptions(models, pinned)
   assert.equal(favorites.label, 'Favorites')
   assert.deepEqual(favorites.models.map((model) => model.key), ['openai/b', 'anthropic/a'])
-  // The stale pin left no empty provider group behind.
-  assert.equal(rest.length, 0)
+  assert.deepEqual(rest.map((group) => group.label), ['Anthropic', 'OpenAI'])
 })
 
 test('filterModelGroups matches name, id, and provider tokens and drops empty groups', () => {

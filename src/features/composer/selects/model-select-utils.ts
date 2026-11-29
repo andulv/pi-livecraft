@@ -95,7 +95,7 @@ export function toModelOption(model: JsonObject): ModelOption | undefined {
   }
 }
 
-/** Pinned models first (in pin order), then the remaining models grouped by provider. */
+/** Pinned models first (in pin order), then every model grouped by provider. */
 export function groupModelOptions(
   models: ModelOption[],
   pinned: ReadonlySet<string>,
@@ -111,7 +111,6 @@ export function groupModelOptions(
     groups.push({ key: FAVORITES_GROUP_KEY, label: 'Favorites', models: favorites })
 
   for (const model of models) {
-    if (pinned.has(model.key)) continue
     let group = byProvider.get(model.provider)
     if (!group) {
       group = { key: model.provider, label: providerDisplayName(model.provider), models: [] }

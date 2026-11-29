@@ -60,9 +60,11 @@ current draft through `onSavePrompt()`.
 
 `ModelSelect` owns a custom portal popover for its large list: a filter input narrows every
 group (matched groups render expanded), provider group headers expand and collapse with only
-Favorites (pinned models) expanded by default, and the filter resets when the menu closes.
+Favorites (pinned models) expanded by default. Pinned models also remain in their provider groups
+with a favorite indicator, and the filter resets when the menu closes.
 Keyboard navigation moves through visible rows only; the highlight follows model keys so it
-survives re-filtering and pin-driven regrouping.
+survives re-filtering and pin-driven regrouping. Each row has an information action that opens a dialog
+with the complete model entry reported by Pi.
 
 The compact more-actions menu combines draft improvement with prompt-template preview,
 insertion, and saving.
