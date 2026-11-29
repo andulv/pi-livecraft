@@ -4,6 +4,8 @@
 
 Pi persists failed provider responses as assistant messages with `stopReason: "error"`, often with no content. The thread keeps those messages visible, presents Pi's safe error message, and retries the preceding user prompt when one is available. In the selected conversation a failure therefore shows an inline "Provider error" card with a Retry button, and an in-flight auto-retry shows as the "reconnecting to the provider" activity. For failures in a non-selected session, the backend also broadcasts a `provider_failure` event (session plus safe model and message) that marks that session in the session list; see the [workspace session indicator](/src/features/workspace/README.md).
 
+The thread also keeps truncated and interrupted responses visible, even with no text or with reasoning hidden. An unrecognized `stopReason` gets a generic notice with the code if it is a short protocol identifier; raw diagnostic text is not shown by this fallback. A settled user turn whose final assistant message stopped normally without text, an image, or a tool call says that the model finished without an answer. These notices do not change automatic recovery or offer a Retry action.
+
 `App.tsx` keeps only cross-feature Pi effects such as session status, dialogs, Git refreshes, quotas, and notifications. Live and replayed events pass through that orchestration before reaching the runtime so their ordering and sequence deduplication remain consistent. The tab names the session it shows through `setManagerEventFocus`, so the backend withholds other sessions' stream deltas from its event stream; `tool_execution_end` still arrives for every session because it drives Git refreshes.
 
 Pure protocol, reconciliation, and display rules stay separate:

@@ -18,6 +18,7 @@ import {
   reasoningExpandedByDefault,
   reasoningOnlyMessageText,
   reasoningTextForDisplay,
+  type AssistantResponseNotice,
   type ProviderError,
   type ReasoningView,
 } from './message-display.ts'
@@ -42,6 +43,7 @@ export const MessageCard = memo(
       live = false,
       mergeReasoning = false,
       reasoningView = 'live',
+      responseNotice,
       compactionOperation,
       compactionModel,
       autoCompactionEnabled,
@@ -69,6 +71,7 @@ export const MessageCard = memo(
       live?: boolean
       mergeReasoning?: boolean
       reasoningView?: ReasoningView
+      responseNotice?: AssistantResponseNotice
     },
   ) {
     if (
@@ -110,6 +113,7 @@ export const MessageCard = memo(
         onDelete={onDelete}
         onRetry={onRetry}
         reasoningView={reasoningView}
+        responseNotice={responseNotice}
       />
     )
   },
@@ -117,7 +121,17 @@ export const MessageCard = memo(
 
 const DefaultMessageCard = memo(
   function DefaultMessageCard(
-    { message, onError, onFork, onDelete, onRetry, live, mergeReasoning, reasoningView }: {
+    {
+      message,
+      onError,
+      onFork,
+      onDelete,
+      onRetry,
+      live,
+      mergeReasoning,
+      reasoningView,
+      responseNotice,
+    }: {
       message: JsonObject
       onError: (cause: unknown) => void
       onFork: (entryId: string) => Promise<boolean>
@@ -126,6 +140,7 @@ const DefaultMessageCard = memo(
       live: boolean
       mergeReasoning: boolean
       reasoningView: ReasoningView
+      responseNotice?: AssistantResponseNotice
     },
   ) {
     const role = String(message.role)
@@ -136,7 +151,7 @@ const DefaultMessageCard = memo(
       ? message.forkEntryId
       : undefined
     const failure = providerError(message)
-    const reasoningOnly = reasoningOnlyMessageText(message) !== undefined
+    const reasoningOnly = !responseNotice && reasoningOnlyMessageText(message) !== undefined
     return (
       <article
         className={`message ${role}${reasoningOnly ? ' reasoning-only' : ''}${
@@ -161,6 +176,14 @@ const DefaultMessageCard = memo(
           })}
         </div>
         {failure && <ProviderErrorCard failure={failure} onError={onError} onRetry={onRetry} />}
+        {responseNotice && (
+          <div className='message-notice' role='status'>
+            <div className='message-notice-copy'>
+              <strong>{responseNotice.title}</strong>
+              <span>{responseNotice.detail}</span>
+            </div>
+          </div>
+        )}
         {role === 'user' && time && (
           <time
             className='message-time'
@@ -205,8 +228,8 @@ function ProviderErrorCard(
   }
 
   return (
-    <div className='provider-error' role='alert'>
-      <div className='provider-error-copy'>
+    <div className='message-notice provider-error' role='alert'>
+      <div className='message-notice-copy'>
         <strong>Provider error</strong>
         <span>{failure.errorMessage}</span>
         {failure.model && <small>{failure.model}</small>}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  assistantResponseNotices,
   hasVisibleContent,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
@@ -193,6 +194,50 @@ test('keeps failed provider responses visible with their safe error details', ()
     errorMessage: 'Rate limit exceeded',
     model: 'gpt-5',
   })
+})
+
+test('reports truncation, interruptions, and future stop codes without needing visible content', () => {
+  const length = { role: 'assistant', stopReason: 'length', content: [] }
+  const aborted = { role: 'assistant', stopReason: 'aborted', content: [] }
+  const unknown = { role: 'assistant', stopReason: 'future_reason', content: [] }
+  const malformed = { role: 'assistant', stopReason: 'raw provider diagnostic\nsecret=value' }
+  const notices = assistantResponseNotices([length, aborted, unknown, malformed], true)
+
+  assert.equal(notices.get(length)?.title, 'Response truncated')
+  assert.equal(notices.get(aborted)?.title, 'Response interrupted')
+  assert.deepEqual(notices.get(unknown), {
+    title: 'Unexpected stop reason',
+    detail: 'Pi reported an unrecognized stop reason: future_reason.',
+  })
+  assert.equal(notices.get(malformed)?.detail, 'Pi reported an unrecognized stop reason.')
+})
+
+test('only reports a missing answer for the final normal stop of a settled turn', () => {
+  const user = { role: 'user' }
+  const reasoning = {
+    role: 'assistant',
+    stopReason: 'stop',
+    content: [{ type: 'thinking', thinking: 'Internal draft' }],
+  }
+  const empty = { role: 'assistant', stopReason: 'stop', content: [] }
+  const answer = { role: 'assistant', stopReason: 'stop', content: 'Done.' }
+  const call = {
+    role: 'assistant',
+    stopReason: 'stop',
+    content: [{ type: 'toolCall', id: 'call_1', name: 'read' }],
+  }
+  const answeredTurn = [user, reasoning, answer, user, call, { role: 'toolResult' }]
+  assert.equal(assistantResponseNotices(answeredTurn, false).size, 0)
+
+  const messages = [...answeredTurn, user, reasoning, user, empty]
+  const settled = assistantResponseNotices(messages, false)
+  assert.deepEqual([...settled.keys()], [reasoning, empty])
+  assert.equal(settled.get(reasoning)?.title, 'Model finished without an answer')
+  assert.deepEqual([...assistantResponseNotices(messages, true).keys()], [reasoning])
+
+  for (const stopReason of ['error', 'pending', 'toolUse', undefined]) {
+    assert.equal(assistantResponseNotices([user, { ...empty, stopReason }], false).size, 0)
+  }
 })
 
 test('uses a diagnostic message without exposing its stack when direct error text is absent', () => {

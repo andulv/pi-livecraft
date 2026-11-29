@@ -2,6 +2,7 @@ import { isObject } from '../../../shared/is-object.ts'
 import { providerFailure, type ProviderFailure } from '../../../shared/provider-failure.ts'
 import { isSessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject } from '../../../shared/types.ts'
+import { toolCallsInMessage } from './tool-protocol.ts'
 
 export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
@@ -162,6 +163,74 @@ export function supersededProviderFailures(
     previousFailure = message
   }
   return superseded
+}
+
+export interface AssistantResponseNotice {
+  title: string
+  detail: string
+}
+
+const truncatedResponse: AssistantResponseNotice = {
+  title: 'Response truncated',
+  detail: 'The provider reached a token limit before completing this response.',
+}
+const interruptedResponse: AssistantResponseNotice = {
+  title: 'Response interrupted',
+  detail: 'Pi stopped this response before it completed.',
+}
+const noAnswer: AssistantResponseNotice = {
+  title: 'Model finished without an answer',
+  detail: 'The final response contained no visible answer or tool call.',
+}
+
+/** Keeps unexpected completions visible, even when their content is hidden or empty. */
+export function assistantResponseNotices(
+  messages: Iterable<JsonObject>,
+  active: boolean,
+): ReadonlyMap<JsonObject, AssistantResponseNotice> {
+  const notices = new Map<JsonObject, AssistantResponseNotice>()
+  let unanswered: JsonObject | undefined
+  for (const message of messages) {
+    if (message.role === 'user') {
+      if (unanswered) notices.set(unanswered, noAnswer)
+      unanswered = undefined
+    } else if (message.role === 'toolResult') {
+      unanswered = undefined
+    } else if (message.role === 'assistant') {
+      unanswered = undefined
+      switch (message.stopReason) {
+        case 'stop':
+          if (!isAssistantResponseMessage(message) && toolCallsInMessage(message).length === 0)
+            unanswered = message
+          break
+        case 'length':
+          notices.set(message, truncatedResponse)
+          break
+        case 'aborted':
+          notices.set(message, interruptedResponse)
+          break
+        case 'error': // Rendered by the retryable provider-error card.
+        case 'toolUse':
+        case 'pending':
+        case null:
+        case undefined:
+          break
+        default: {
+          // Show short protocol codes, not arbitrary provider diagnostics or response content.
+          const code = message.stopReason
+          notices.set(message, {
+            title: 'Unexpected stop reason',
+            detail: typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(code)
+              ? `Pi reported an unrecognized stop reason: ${code}.`
+              : 'Pi reported an unrecognized stop reason.',
+          })
+        }
+      }
+    }
+  }
+  // An in-flight response can still be followed by tools, recovery, or another model call.
+  if (unanswered && !active) notices.set(unanswered, noAnswer)
+  return notices
 }
 
 /** Distinguishes a user-facing assistant response from a tool/reasoning-only model call. */

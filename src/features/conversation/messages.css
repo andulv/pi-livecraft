@@ -311,33 +311,45 @@
   line-height: 1.5;
   text-align: center;
 }
-/* Failed provider response: replaces the silent empty assistant bubble. */
-.provider-error {
+.message-notice {
+  --message-notice-tone: var(--warning);
+  --message-notice-background: color-mix(
+    in srgb,
+    var(--warning) 10%,
+    var(--surface)
+  );
+  --message-notice-heading: var(--ink);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-top: 6px;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  border: 1px solid
+    color-mix(in srgb, var(--message-notice-tone) 35%, var(--line));
   border-radius: 8px;
   padding: 8px 10px;
-  background: var(--danger-soft);
+  background: var(--message-notice-background);
 }
-.provider-error-copy {
+.message-notice.provider-error {
+  --message-notice-tone: var(--danger);
+  --message-notice-background: var(--danger-soft);
+  --message-notice-heading: var(--danger);
+}
+.message-notice-copy {
   display: grid;
   min-width: 0;
   gap: 2px;
 }
-.provider-error-copy strong {
-  color: var(--danger);
+.message-notice-copy strong {
+  color: var(--message-notice-heading);
   font-size: 11px;
 }
-.provider-error-copy span {
+.message-notice-copy span {
   overflow-wrap: anywhere;
   color: var(--ink);
   font-size: 12px;
 }
-.provider-error-copy small {
+.message-notice-copy small {
   color: var(--muted);
   font-size: 10px;
 }

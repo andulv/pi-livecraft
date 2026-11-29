@@ -34,6 +34,7 @@ import { Markdown } from './Markdown.tsx'
 import { MessageCard, TurnUsage } from './MessageCard.tsx'
 import { RetractButton } from './RetractButton.tsx'
 import {
+  assistantResponseNotices,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
   mergeReasoningMessages,
@@ -163,11 +164,22 @@ export const Conversation = memo(function Conversation(
     () => supersededProviderFailures(messageEntries.map(({ message }) => message)),
     [messageEntries],
   )
+  const active = activity !== null
+  const responseNotices = useMemo(
+    () => assistantResponseNotices(messageEntries.map(({ message }) => message), active),
+    [messageEntries, active],
+  )
   const isRenderableMessage = useCallback(
     (message: JsonObject): boolean =>
-      isVisibleConversationMessage(message, reasoningView !== 'hidden')
+      (responseNotices.has(message)
+        || isVisibleConversationMessage(message, reasoningView !== 'hidden'))
       && !supersededFailures.has(message),
-    [reasoningView, supersededFailures],
+    [reasoningView, responseNotices, supersededFailures],
+  )
+  const isReasoningOnlyMessage = useCallback(
+    (message: JsonObject): boolean =>
+      !responseNotices.has(message) && reasoningOnlyMessageText(message) !== undefined,
+    [responseNotices],
   )
   const { visibleMessages, toolCallIds, resultsByCallId } = useMemo(
     () => {
@@ -269,9 +281,8 @@ export const Conversation = memo(function Conversation(
       const visibleCalls = showToolCalls ? toolCallsInMessage(entry.message) : []
       const messageVisible = isRenderableMessage(entry.message)
       if (!messageVisible && visibleCalls.length === 0) continue
-      const reasoningText = reasoningOnlyMessageText(entry.message)
       const live = entry.source === 'live'
-      if (reasoningText === undefined || visibleCalls.length > 0) {
+      if (!isReasoningOnlyMessage(entry.message) || visibleCalls.length > 0) {
         pending.push({ kind: 'entry', entry })
         continue
       }
@@ -291,6 +302,7 @@ export const Conversation = memo(function Conversation(
       return message === undefined ? [] : [{ ...item, message }]
     })
   }, [
+    isReasoningOnlyMessage,
     isRenderableMessage,
     renderedMessageEntries,
     showToolCalls,
@@ -667,7 +679,7 @@ export const Conversation = memo(function Conversation(
             const messageVisible = isRenderableMessage(message)
             if (!messageVisible && calls.length === 0) return null
             const reasoningEntry = messageVisible && calls.length === 0
-              && reasoningOnlyMessageText(message) !== undefined
+              && isReasoningOnlyMessage(message)
             return (
               <div
                 className={`${
@@ -696,6 +708,7 @@ export const Conversation = memo(function Conversation(
                     piSettingsLoading={piSettingsLoading}
                     mergeReasoning={turnView !== 'show'}
                     reasoningView={reasoningView}
+                    responseNotice={responseNotices.get(message)}
                   />
                 )}
                 {calls.map((call) => {
@@ -753,7 +766,7 @@ export const Conversation = memo(function Conversation(
           const messageVisible = isRenderableMessage(message)
           if (!messageVisible && calls.length === 0) return null
           const reasoningEntry = messageVisible && calls.length === 0
-            && reasoningOnlyMessageText(message) !== undefined
+            && isReasoningOnlyMessage(message)
           return (
             <div
               className={`conversation-entry${
@@ -784,6 +797,7 @@ export const Conversation = memo(function Conversation(
                         live
                         mergeReasoning={turnView !== 'show'}
                         reasoningView={reasoningView}
+                        responseNotice={responseNotices.get(part.message)}
                       />
                     )
                     : null
