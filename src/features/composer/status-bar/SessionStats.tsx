@@ -151,22 +151,22 @@ function StatIcon({ name }: { name: StatIconName }) {
 }
 
 /** Displays current context-window pressure as a compact two-line block in the
-    composer's action row: label + tokens, meter + percent beneath. */
+    composer's action row: label + tokens, meter + percent beneath. With `onOpen` the
+    block is a button that opens manual compaction. */
 export function ContextUsage(
-  { contextClass, contextTokens, contextPercent, contextPercentValue }: {
+  { contextClass, contextTokens, contextPercent, contextPercentValue, onOpen }: {
     contextClass: string
     contextTokens: string
     contextPercent: string
     contextPercentValue: number | null
+    onOpen?: () => void
   },
 ) {
-  return (
-    <span
-      className={`composer-context composer-stats ${contextClass}`}
-      title={contextPercentValue !== null
-        ? `Context usage: ${contextTokens} (${contextPercent})`
-        : undefined}
-    >
+  const usage = contextPercentValue !== null
+    ? `Context usage: ${contextTokens} (${contextPercent})`
+    : undefined
+  const content = (
+    <>
       <span className='composer-context-label'>
         <b>Context</b>
         <small className='composer-context-tokens'>{contextTokens}</small>
@@ -181,6 +181,20 @@ export function ContextUsage(
           {contextPercent}
         </span>
       )}
-    </span>
+    </>
   )
+  const className = `composer-context composer-stats ${contextClass}`
+  return onOpen
+    ? (
+      <button
+        aria-label={`${usage ?? 'Context usage'}. Compact context…`}
+        className={`${className} composer-context-button`}
+        onClick={onOpen}
+        title={`${usage ? `${usage}. ` : ''}Compact context…`}
+        type='button'
+      >
+        {content}
+      </button>
+    )
+    : <span className={className} title={usage}>{content}</span>
 }

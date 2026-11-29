@@ -81,6 +81,8 @@ Not reachable: `before_provider_request` does not fire for summary requests, so 
 
 The compaction card shows the header (trigger, context size, summary tokens in/out, duration), a four-line "What happened" pipeline, the settings used, context change and cost, the carried-forward system prompt, the summary, and a collapsed "How compaction works" note. Compactions from before the extension, or from sessions it did not observe, show only what Pi persisted.
 
+The composer's context meter opens a manual compaction dialog with the facts that shape the next run and Pi's per-run levers: focus text, a reasoning level applied around the request (`set_thinking_level`, restored afterwards; adds two `thinking_level_change` entries), and the session's automatic-compaction switch (`set_auto_compaction`). Reserve and keep-recent stay Pi settings, read when a session starts.
+
 ### Diagnosing a compaction
 
 - **Card first**: outcome, error, split turn, previous-summary size, and output tokens explain most failures.

@@ -66,6 +66,7 @@ export const Composer = memo(function Composer({
   onImprovePrompt,
   onSavePrompt,
   onError,
+  onOpenCompaction,
   requestedSelect,
   onSelectOpened,
   submitRequest = 0,
@@ -97,6 +98,8 @@ export const Composer = memo(function Composer({
     isCommand: boolean,
   ) => Promise<void>
   onAbort: () => Promise<JsonObject>
+  /** Opens the manual compaction dialog from the context meter. */
+  onOpenCompaction?: () => void
   onImprovePrompt: (
     prompt: string,
     direction?: string,
@@ -715,6 +718,7 @@ export const Composer = memo(function Composer({
               contextPercent={contextPercent}
               contextPercentValue={contextPercentValue}
               contextTokens={contextTokens}
+              onOpen={readOnly ? undefined : onOpenCompaction}
             />
             <span className='composer-stop-slot'>
               {running && (

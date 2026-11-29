@@ -67,6 +67,7 @@ import type {
   ManagerRuntimeStatus,
   QuotaSnapshot,
   SessionEnvironmentSnapshot,
+  SessionSnapshot,
   SessionSummary,
 } from '../shared/types.ts'
 import { compactionContinuesRun } from '../shared/compaction.ts'
@@ -84,6 +85,11 @@ import {
   type PiConnection,
 } from './features/conversation/activity.ts'
 import { Conversation } from './features/conversation/Conversation.tsx'
+import {
+  CompactionDialog,
+  type ManualCompactionOptions,
+} from './features/conversation/CompactionDialog.tsx'
+import { isCompactionActive } from './features/conversation/compaction.ts'
 import {
   reasoningViewFromStorage,
   turnViewFromStorage,
@@ -1541,6 +1547,53 @@ function LivecraftProjectApp(
     selectedId,
     showToast,
   ])
+  const [compactionDialogOpen, setCompactionDialogOpen] = useState(false)
+  const openCompactionDialog = useCallback(() => setCompactionDialogOpen(true), [])
+  const closeCompactionDialog = useCallback(() => setCompactionDialogOpen(false), [])
+  /**
+   * Runs a manual compaction from the dialog. Pi has no per-compaction reasoning setting, so a
+   * different level is set on the session for the summary request and restored afterwards.
+   */
+  const compactFromDialog = useCallback((options: ManualCompactionOptions) => {
+    setCompactionDialogOpen(false)
+    const sessionId = selectedId
+    const previousLevel = typeof snapshot.state?.thinkingLevel === 'string'
+      ? snapshot.state.thinkingLevel
+      : undefined
+    const changeLevel = options.thinkingLevel !== undefined && previousLevel !== undefined
+      && options.thinkingLevel !== previousLevel
+    const setLevel = async (level: string): Promise<void> => {
+      const result = await sendPiCommand(sessionId, { type: 'set_thinking_level', level })
+      if (result.success === false)
+        throw new Error(typeof result.error === 'string' ? result.error : 'Pi rejected the level')
+    }
+    void (async () => {
+      if (changeLevel) await setLevel(options.thinkingLevel!)
+      try {
+        await handleComposerCommand({
+          type: 'compact',
+          ...(options.customInstructions
+            ? { customInstructions: options.customInstructions }
+            : {}),
+        })
+      } finally {
+        if (changeLevel) await setLevel(previousLevel!)
+      }
+    })()
+      .catch(handleConversationError)
+  }, [handleComposerCommand, handleConversationError, selectedId, snapshot.state])
+  const setAutoCompaction = useCallback((enabled: boolean) => {
+    const sessionId = selectedId
+    void sendPiCommand(sessionId, { type: 'set_auto_compaction', enabled })
+      .then((result) => {
+        if (result.success === false)
+          throw new Error(
+            typeof result.error === 'string' ? result.error : 'Pi rejected the change',
+          )
+        return refreshSnapshot(sessionId, 'snapshot:composer-command')
+      })
+      .catch(handleConversationError)
+  }, [handleConversationError, refreshSnapshot, selectedId])
   /** Sends the current draft with the behavior supported by the active session. */
   const handleComposerSend = useCallback(
     async (
@@ -2173,12 +2226,44 @@ function LivecraftProjectApp(
                       onImprovePrompt={handlePromptImprovement}
                       onSavePrompt={handleSavePrompt}
                       onError={handleConversationError}
+                      onOpenCompaction={openCompactionDialog}
                       readOnly={selectedSessionIsShubAgent}
                       shubContextTokens={selectedRecentSession?.shubContextTokens}
                       requestedSelect={requestedSelect}
                       onSelectOpened={handleComposerSelectOpened}
                       submitRequest={submitRequest}
                     />
+                    {compactionDialogOpen && (
+                      <CompactionDialog
+                        autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
+                            === 'boolean'
+                          ? snapshot.state.autoCompactionEnabled
+                          : undefined}
+                        compacting={isCompactionActive(compaction)
+                          || snapshot.state?.isCompacting === true}
+                        contextUsage={isObject(snapshot.stats?.contextUsage)
+                          ? snapshot.stats.contextUsage
+                          : undefined}
+                        messages={snapshot.messages}
+                        model={isObject(snapshot.state?.model) ? snapshot.state.model : undefined}
+                        modelInfo={currentModelInfo(snapshot)}
+                        onClose={closeCompactionDialog}
+                        onCompact={compactFromDialog}
+                        onOpenPiSettings={() => {
+                          setCompactionDialogOpen(false)
+                          openPiSettings()
+                        }}
+                        onRequestPiSettings={requestCompactionPiSettings}
+                        onSetAutoCompaction={setAutoCompaction}
+                        piSettings={piSettings}
+                        piSettingsError={piSettingsError}
+                        running={selectedSession.status === 'running'}
+                        thinkingLevel={typeof snapshot.state?.thinkingLevel === 'string'
+                          ? snapshot.state.thinkingLevel
+                          : 'off'}
+                        thinkingLevels={snapshot.thinkingLevels}
+                      />
+                    )}
                   </div>
                 </>
               )}
@@ -2477,3 +2562,10 @@ function messageOf(cause: unknown): string {
 }
 
 export default App
+
+/** The catalog entry of the session's model, which carries its context window and output limit. */
+function currentModelInfo(snapshot: SessionSnapshot): JsonObject | undefined {
+  const model = snapshot.state?.model
+  if (!isObject(model)) return undefined
+  return snapshot.models.find((entry) => entry.provider === model.provider && entry.id === model.id)
+}
