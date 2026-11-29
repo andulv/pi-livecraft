@@ -79,6 +79,7 @@ interface WorkspaceSidebarProps {
   onRefreshSessions: () => void
   onOpenSession: (session: RecentSession) => Promise<void>
   onSelectSession: (sessionId: string) => void
+  onCloseSession: (sessionId: string) => Promise<void>
   onRenameSession: (target: SessionActionTarget, name: string) => Promise<void>
   onMoveSession: (target: SessionActionTarget, targetCwd: string) => Promise<void>
   onResize: (width: number) => void
@@ -133,6 +134,7 @@ export function WorkspaceSidebar({
   onRefreshSessions,
   onOpenSession,
   onSelectSession,
+  onCloseSession,
   onRenameSession,
   onMoveSession,
   onResize,
@@ -255,6 +257,11 @@ export function WorkspaceSidebar({
   const gitUnpushedCount = selectedGit?.ahead ?? 0
   const gitChangeCount = gitDirtyCount + gitUnpushedCount
   const contextSessionPath = contextMenu?.target.sessionPath
+  const contextSessionId = contextMenu?.target.sessionId
+  const contextLiveSession = sessions.find((session) =>
+    session.id === contextSessionId && session.sessionPath === contextSessionPath
+    && session.status !== 'exited'
+  )
   const contextSessionPinned = Boolean(
     contextSessionPath && pinnedSessionPaths.has(contextSessionPath),
   )
@@ -365,6 +372,17 @@ export function WorkspaceSidebar({
     const { target } = contextMenu
     dismissContextMenu()
     onToggleSessionArchive(target)
+  }
+
+  function killContextProcess(): void {
+    if (!contextLiveSession) return
+    dismissContextMenu()
+    if (
+      !window.confirm(
+        `Kill the Pi process for “${contextLiveSession.name}”? Any work in progress will stop. Saved session history will be kept.`,
+      )
+    ) return
+    void onCloseSession(contextLiveSession.id).catch(onError)
   }
 
   function moveToWorktree(targetCwd: string): void {
@@ -822,6 +840,16 @@ export function WorkspaceSidebar({
                 <button onClick={toggleContextArchive} role='menuitem' type='button'>
                   {contextSessionArchived ? 'Restore from archive' : 'Archive session'}
                 </button>
+                {contextLiveSession && (
+                  <button
+                    className='danger'
+                    onClick={killContextProcess}
+                    role='menuitem'
+                    type='button'
+                  >
+                    Kill process
+                  </button>
+                )}
               </>
             )}
         </div>

@@ -564,6 +564,7 @@ function LivecraftProjectApp(
   const {
     addPendingRequest,
     archivedSessionPaths,
+    closeManagedSession,
     completedSessionIds,
     failedSessionIds,
     creatingSession,
@@ -2052,6 +2053,7 @@ function LivecraftProjectApp(
           )
           if (pin) viewerState.handlePinTab(`git:${commitHash ?? 'working-tree'}:${path}`)
         }}
+        onCloseSession={closeManagedSession}
         onRenameSession={renameManagedSession}
         onMoveSession={moveManagedSession}
         onResize={updateWorkspaceSidebarWidth}

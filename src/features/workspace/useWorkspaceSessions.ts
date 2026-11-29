@@ -730,6 +730,7 @@ export function useWorkspaceSessions(
     await requestCloseSession(sessionId)
     transientNewSessionIdsRef.current.delete(sessionId)
     draftMessagesRef.current.delete(sessionId)
+    setSentSessions((current) => current.filter((session) => session.id !== sessionId))
     if (selectedIdRef.current === sessionId) {
       if (nextId) rememberSessionId(workspacePath, nextId)
       else forgetSessionSelection(workspacePath)
