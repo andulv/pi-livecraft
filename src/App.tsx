@@ -2242,6 +2242,7 @@ function LivecraftProjectApp(
                           : undefined}
                         compacting={isCompactionActive(compaction)
                           || snapshot.state?.isCompacting === true}
+                        environment={environment}
                         contextUsage={isObject(snapshot.stats?.contextUsage)
                           ? snapshot.stats.contextUsage
                           : undefined}

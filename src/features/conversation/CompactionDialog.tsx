@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PiCompactionPromptsReport } from '../../../shared/pi-compaction-prompts.ts'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
-import type { JsonObject } from '../../../shared/types.ts'
+import type { JsonObject, SessionEnvironmentSnapshot } from '../../../shared/types.ts'
 import { CapturedText, CompactionFact } from './CompactionDetails.tsx'
+import { type ContextComposition, contextComposition } from './context-composition.ts'
 import {
   compactionRecord,
   compactionSettings,
@@ -20,6 +21,8 @@ interface CompactionDialogProps {
   autoCompactionEnabled?: boolean
   compacting: boolean
   contextUsage?: JsonObject
+  /** Session environment report; supplies the system prompt and tool-definition sizes. */
+  environment?: SessionEnvironmentSnapshot | null
   messages: JsonObject[]
   /** The session's model (`state.model`) and its catalog entry, which carries the limits. */
   model?: JsonObject
@@ -46,6 +49,7 @@ export function CompactionDialog({
   autoCompactionEnabled,
   compacting,
   contextUsage,
+  environment,
   messages,
   model,
   modelInfo,
@@ -64,7 +68,7 @@ export function CompactionDialog({
 }: CompactionDialogProps) {
   const [focus, setFocus] = useState('')
   const [reasoning, setReasoning] = useState(thinkingLevel)
-  const [tab, setTab] = useState<'compact' | 'instructions'>('compact')
+  const [tab, setTab] = useState<'overview' | 'instructions'>('overview')
 
   useEffect(() => {
     onRequestPiSettings()
@@ -95,6 +99,11 @@ export function CompactionDialog({
     ? `${model.provider}/${model.id}`
     : undefined
   const levels = thinkingLevels.length ? thinkingLevels : [thinkingLevel]
+  const composition = useMemo(
+    () => contextComposition(messages, environment),
+    [environment, messages],
+  )
+  const historyTokens = Math.round(composition.historyChars / 4)
 
   function submit(): void {
     const customInstructions = focus.trim()
@@ -126,12 +135,12 @@ export function CompactionDialog({
         </header>
         <div className='settings-tab-bar' role='tablist'>
           <button
-            aria-selected={tab === 'compact'}
-            onClick={() => setTab('compact')}
+            aria-selected={tab === 'overview'}
+            onClick={() => setTab('overview')}
             role='tab'
             type='button'
           >
-            Compact
+            Context & compaction
           </button>
           <button
             aria-selected={tab === 'instructions'}
@@ -147,59 +156,55 @@ export function CompactionDialog({
             <PiInstructions onError={onError} onLoad={onLoadPrompts} />
           </div>
         )}
-        <div className='compaction-dialog-content' hidden={tab !== 'compact'} role='tabpanel'>
-          <section className='compaction-section' aria-label='Current state'>
+        <div className='compaction-dialog-content' hidden={tab !== 'overview'} role='tabpanel'>
+          <ContextOverview
+            autoEnabled={settings?.autoEnabled}
+            composition={composition}
+            contextWindow={contextWindow}
+            environmentLoaded={Boolean(environment)}
+            threshold={threshold}
+            tokens={tokens}
+          />
+
+          <section className='compaction-section' aria-label='If you compact now'>
             <div className='compaction-section-heading'>
-              <h3>Now</h3>
+              <h3>If you compact now</h3>
             </div>
-            <dl className='compaction-facts compaction-dialog-facts'>
+            <dl className='compaction-facts'>
               <CompactionFact
-                label='Context'
-                value={tokens !== undefined && contextWindow !== undefined
-                  ? `${tokens.toLocaleString()} / ${contextWindow.toLocaleString()} (${
-                    Math.round(tokens / contextWindow * 100)
-                  }%)`
-                  : contextWindow !== undefined
-                  ? `Unknown / ${contextWindow.toLocaleString()} tokens`
-                  : 'Unknown'}
+                label='Kept verbatim'
+                value={settings
+                  ? `Newest ~${formatCompactionTokens(settings.keepRecentTokens)} tokens`
+                  : '…'}
               />
               <CompactionFact
-                label='Automatic at'
-                value={settings && !settings.autoEnabled
-                  ? 'Off for this session'
-                  : threshold === undefined
-                  ? 'Unknown'
-                  : `${threshold.toLocaleString()} tokens${
-                    tokens === undefined
-                      ? ''
-                      : tokens >= threshold
-                      ? ' (already over)'
-                      : ` (${formatCompactionTokens(threshold - tokens)} to go)`
-                  }`}
+                label='Summarized'
+                value={settings
+                  ? `~${
+                    formatCompactionTokens(
+                      Math.max(0, historyTokens - settings.keepRecentTokens),
+                    )
+                  } tokens of older messages`
+                  : '…'}
               />
+              <CompactionFact
+                label='Previous summary'
+                value={previous
+                  ? `${formatCompactionChars(previous.summaryChars)} (~${
+                    formatCompactionTokens(previousSummaryTokens ?? 0)
+                  } tokens), updated`
+                  : 'None'}
+                wrap
+              />
+              <CompactionFact label='Compactions so far' value={String(previous?.count ?? 0)} />
               {modelLabel && <CompactionFact label='Summary model' value={modelLabel} wrap />}
               <CompactionFact
                 label='Output limit'
                 value={maxTokens === undefined
                   ? 'Unknown'
-                  : `${maxTokens.toLocaleString()} tokens, shared with reasoning`}
+                  : `${maxTokens.toLocaleString()} tokens, incl. reasoning`}
                 wrap
               />
-              <CompactionFact
-                label='Previous'
-                value={previous
-                  ? `${previous.count} so far; last summary ${
-                    formatCompactionChars(previous.summaryChars)
-                  } (~${formatCompactionTokens(previousSummaryTokens ?? 0)} tokens)`
-                  : 'None: Pi writes a first summary'}
-                wrap
-              />
-              {settings && (
-                <CompactionFact
-                  label='Kept verbatim'
-                  value={`Newest ~${formatCompactionTokens(settings.keepRecentTokens)} tokens`}
-                />
-              )}
             </dl>
             {summaryAtRisk && (
               <p className='compaction-dialog-warning'>
@@ -208,12 +213,6 @@ export function CompactionDialog({
               </p>
             )}
             {piSettingsError && <p className='compaction-settings-error'>{piSettingsError}</p>}
-          </section>
-
-          <section className='compaction-section' aria-label='This compaction'>
-            <div className='compaction-section-heading'>
-              <h3>This compaction</h3>
-            </div>
             <label className='compaction-dialog-focus'>
               <span>Focus</span>
               <textarea
@@ -314,6 +313,125 @@ export function CompactionDialog({
       </section>
     </div>
   )
+}
+
+/** What the model currently sees: usage against the window and an estimated breakdown. */
+function ContextOverview({
+  autoEnabled,
+  composition,
+  contextWindow,
+  environmentLoaded,
+  threshold,
+  tokens,
+}: {
+  autoEnabled?: boolean
+  composition: ContextComposition
+  contextWindow?: number
+  environmentLoaded: boolean
+  threshold?: number
+  tokens?: number
+}) {
+  const percent = tokens !== undefined && contextWindow ? tokens / contextWindow * 100 : undefined
+  const thresholdPercent = threshold !== undefined && contextWindow && autoEnabled !== false
+    ? threshold / contextWindow * 100
+    : undefined
+  const total = composition.totalChars
+  return (
+    <section className='compaction-section' aria-label='Current context'>
+      <div className='compaction-section-heading'>
+        <h3>Current context</h3>
+        <span className='compaction-duration'>
+          {composition.since === 'compaction' ? 'since the last compaction' : 'whole session'}
+        </span>
+      </div>
+      <div className='context-usage-summary'>
+        <div className='context-usage-figures'>
+          <strong>{tokens === undefined ? 'Unknown' : tokens.toLocaleString()}</strong>
+          <span>
+            {contextWindow === undefined ? '' : ` of ${contextWindow.toLocaleString()} tokens`}
+            {percent === undefined ? '' : ` · ${Math.round(percent)}%`}
+          </span>
+          <small>
+            {autoEnabled === false
+              ? 'Automatic compaction is off'
+              : threshold === undefined
+              ? ''
+              : `Automatic compaction at ${threshold.toLocaleString()}${
+                tokens === undefined
+                  ? ''
+                  : tokens >= threshold
+                  ? ' (already over)'
+                  : ` (${formatCompactionTokens(threshold - tokens)} to go)`
+              }`}
+          </small>
+        </div>
+        <div className='context-usage-bar' aria-hidden='true'>
+          <span style={{ width: `${Math.min(100, percent ?? 0)}%` }} />
+          {thresholdPercent !== undefined && <i style={{ left: `${thresholdPercent}%` }} />}
+        </div>
+      </div>
+      {total > 0 && (
+        <>
+          <p className='context-composition-caption'>What the model sees, by source</p>
+          <div className='context-composition-bar' aria-hidden='true'>
+            {composition.parts.map((part) => (
+              <span
+                className={`context-part-${part.id}`}
+                key={part.id}
+                style={{ flexGrow: part.chars }}
+              />
+            ))}
+          </div>
+          <table className='context-composition'>
+            <thead>
+              <tr>
+                <th scope='col'>Part</th>
+                <th scope='col'>Items</th>
+                <th scope='col'>≈ Tokens</th>
+                <th scope='col'>Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {composition.parts.map((part) => (
+                <tr key={part.id}>
+                  <th scope='row'>
+                    <i aria-hidden='true' className={`context-part-${part.id}`} />
+                    {part.label}
+                  </th>
+                  <td>{part.count?.toLocaleString() ?? ''}</td>
+                  <td>{formatCompactionTokens(Math.round(part.chars / 4))}</td>
+                  <td>{share(part.chars, total)}</td>
+                </tr>
+              ))}
+              {composition.images > 0 && (
+                <tr>
+                  <th scope='row'>
+                    <i aria-hidden='true' className='context-part-images' />
+                    Images
+                  </th>
+                  <td>{composition.images.toLocaleString()}</td>
+                  <td>n/a</td>
+                  <td />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </>
+      )}
+      <p className='compaction-settings-note'>
+        Estimated at 4 characters per token; provider formatting and images are not counted.
+        {composition.approximate ? ' A few kept messages may be missing.' : ''}
+        {environmentLoaded
+          ? ''
+          : ' System prompt and tools appear once the session environment loads.'}
+      </p>
+    </section>
+  )
+}
+
+function share(part: number, total: number): string {
+  const percent = part / total * 100
+  return percent < 1 ? '<1%' : `${Math.round(percent)}%`
 }
 
 type PromptsState =
