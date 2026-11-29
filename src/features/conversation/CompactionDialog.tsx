@@ -410,7 +410,14 @@ function ContextOverview({
                     <i aria-hidden='true' className={`context-part-${part.id}`} />
                     {part.label}
                   </th>
-                  <td>{part.count?.toLocaleString() ?? ''}</td>
+                  <td>
+                    {part.count?.toLocaleString() ?? ''}
+                    {part.images
+                      ? `${part.count ? ' · ' : ''}${part.images} image${
+                        part.images === 1 ? '' : 's'
+                      }`
+                      : ''}
+                  </td>
                   <td>{formatCompactionTokens(Math.round(part.chars / 4))}</td>
                   <td className='context-composition-bar-cell'>
                     <span aria-hidden='true' className='context-composition-track'>
@@ -423,24 +430,13 @@ function ContextOverview({
                   <td>{share(part.chars, total)}</td>
                 </tr>
               ))}
-              {composition.images > 0 && (
-                <tr>
-                  <th scope='row'>
-                    <i aria-hidden='true' className='context-part-images' />
-                    Images
-                  </th>
-                  <td>{composition.images.toLocaleString()}</td>
-                  <td>n/a</td>
-                  <td />
-                  <td />
-                </tr>
-              )}
             </tbody>
           </table>
         </>
       )}
       <p className='compaction-settings-note'>
-        Estimated at 4 characters per token; provider formatting and images are not counted.
+        Estimated at 4 characters per token. Images belong to their messages; their tokens and
+        provider formatting are not counted.
         {composition.approximate ? ' A few kept messages may be missing.' : ''}
         {environmentLoaded
           ? ''

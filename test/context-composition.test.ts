@@ -37,16 +37,16 @@ test('counts only what the model sees after the latest compaction, by source', (
   assert.equal(composition.since, 'compaction')
   assert.equal(composition.approximate, false)
   assert.deepEqual(
-    composition.parts.map((part) => [part.id, part.chars, part.count]),
+    composition.parts.map((part) => [part.id, part.chars, part.count, part.images]),
     [
-      ['system', 40, undefined],
-      ['tools', 12, undefined],
-      ['summary', 7, undefined],
-      ['user', 4, 1],
-      ['responses', 5, 1],
-      ['reasoning', 8, undefined],
-      ['toolCalls', 'read'.length + JSON.stringify({ path: 'a' }).length, 1],
-      ['toolResults', 8, 1],
+      ['system', 40, undefined, undefined],
+      ['tools', 12, undefined, undefined],
+      ['summary', 7, undefined, undefined],
+      ['user', 4, 1, 1],
+      ['responses', 5, 1, undefined],
+      ['reasoning', 8, undefined, undefined],
+      ['toolCalls', 'read'.length + JSON.stringify({ path: 'a' }).length, 1, undefined],
+      ['toolResults', 8, 1, undefined],
     ],
   )
   assert.equal(composition.images, 1)

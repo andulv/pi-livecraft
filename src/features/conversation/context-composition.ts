@@ -20,6 +20,8 @@ export interface ContextPart {
   chars: number
   /** Items behind this part, when countable. */
   count?: number
+  /** Image parts inside these messages; their tokens are provider-specific and not estimated. */
+  images?: number
 }
 
 export interface ContextComposition {
@@ -77,6 +79,8 @@ export function contextComposition(
     extension: 0,
   }
   const counts = { user: 0, assistant: 0, toolCalls: 0, toolResults: 0, extension: 0, images: 0 }
+  // Pi allows images only in user messages, tool results, and extension messages.
+  const images: Partial<Record<ContextPartId, number>> = {}
   for (const message of scope.messages) {
     const target: ContextPartId | undefined = message.role === 'user'
       ? 'user'
@@ -98,6 +102,7 @@ export function contextComposition(
     for (const part of content) {
       if (isSessionImagePart(part) || (isObject(part) && part.type === 'image')) {
         counts.images += 1
+        if (target) images[target] = (images[target] ?? 0) + 1
         continue
       }
       if (!isObject(part)) continue
@@ -120,12 +125,13 @@ export function contextComposition(
     extension: counts.extension,
   }
   const parts = (Object.keys(labels) as ContextPartId[])
-    .filter((id) => chars[id] > 0)
+    .filter((id) => chars[id] > 0 || images[id])
     .map((id) => ({
       id,
       label: labels[id],
       chars: chars[id],
       ...(countOf[id] ? { count: countOf[id] } : {}),
+      ...(images[id] ? { images: images[id] } : {}),
     }))
   return {
     parts,

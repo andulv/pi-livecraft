@@ -701,10 +701,6 @@
 .context-part-extension {
   background: var(--file-icon-purple);
 }
-.context-part-images {
-  border: 1px dashed var(--muted);
-  background: transparent;
-}
 
 /* "How it works": Pi's procedure as numbered steps with short bullets. */
 .compaction-guide > p {
