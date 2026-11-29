@@ -697,3 +697,52 @@
   border: 1px dashed var(--muted);
   background: transparent;
 }
+
+/* "How it works": Pi's procedure as numbered steps with short bullets. */
+.compaction-guide > p {
+  margin: 0 0 10px;
+}
+.compaction-guide > ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: compaction-step;
+}
+.compaction-guide > ol > li {
+  counter-increment: compaction-step;
+}
+.compaction-guide h4 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font: 650 13px/1.3 ui-sans-serif, system-ui, sans-serif;
+}
+.compaction-guide h4::before {
+  margin-right: 6px;
+  color: var(--subtle);
+  font-family: ui-monospace, monospace;
+  content: counter(compaction-step) ".";
+}
+.compaction-guide ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.compaction-guide code {
+  font: 11px ui-monospace, monospace;
+}
+.compaction-guide-now {
+  display: inline-block;
+  margin-left: 6px;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font: 650 10px/1.6 ui-sans-serif, system-ui, sans-serif;
+  vertical-align: 1px;
+}

@@ -3,6 +3,7 @@ import type { PiCompactionPromptsReport } from '../../../shared/pi-compaction-pr
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { JsonObject, SessionEnvironmentSnapshot } from '../../../shared/types.ts'
 import { CapturedText, CompactionFact } from './CompactionDetails.tsx'
+import { CompactionGuide } from './CompactionGuide.tsx'
 import { type ContextComposition, contextComposition } from './context-composition.ts'
 import {
   compactionRecord,
@@ -68,7 +69,7 @@ export function CompactionDialog({
 }: CompactionDialogProps) {
   const [focus, setFocus] = useState('')
   const [reasoning, setReasoning] = useState(thinkingLevel)
-  const [tab, setTab] = useState<'overview' | 'instructions'>('overview')
+  const [tab, setTab] = useState<'overview' | 'guide' | 'instructions'>('overview')
 
   useEffect(() => {
     onRequestPiSettings()
@@ -143,6 +144,14 @@ export function CompactionDialog({
             Context & compaction
           </button>
           <button
+            aria-selected={tab === 'guide'}
+            onClick={() => setTab('guide')}
+            role='tab'
+            type='button'
+          >
+            How it works
+          </button>
+          <button
             aria-selected={tab === 'instructions'}
             onClick={() => setTab('instructions')}
             role='tab'
@@ -151,6 +160,18 @@ export function CompactionDialog({
             Pi instructions
           </button>
         </div>
+        {tab === 'guide' && (
+          <div className='compaction-dialog-content' role='tabpanel'>
+            <CompactionGuide
+              hasPreviousSummary={Boolean(previous)}
+              keepRecentTokens={settings?.keepRecentTokens}
+              maxTokens={maxTokens}
+              modelLabel={modelLabel}
+              thinkingLevel={reasoning}
+              threshold={settings?.autoEnabled === false ? undefined : threshold}
+            />
+          </div>
+        )}
         {tab === 'instructions' && (
           <div className='compaction-dialog-content' role='tabpanel'>
             <PiInstructions onError={onError} onLoad={onLoadPrompts} />
