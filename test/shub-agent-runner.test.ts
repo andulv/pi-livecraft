@@ -15,6 +15,7 @@ const baseOptions = {
   extensions: ['/ext/fff.ts', '/ext/budget-guard.ts'],
   tools: ['fffind', 'ffgrep', 'read', 'bash'],
   task: 'Explain the session store',
+  files: [],
   images: [],
   ownerSessionId: 'owner-id',
   agentName: 'research',
@@ -65,6 +66,35 @@ test('images are passed as @path arguments before the task', () => {
     '--print',
     '@/tmp/one.png',
     '@/tmp/two.png',
+    'Explain the session store',
+  ])
+})
+
+test('files are passed as @path arguments before the task', () => {
+  const args = shubChildArguments({
+    ...baseOptions,
+    files: ['/tmp/one.md', '/tmp/two.md'],
+  })
+
+  deepEqual(args.slice(args.indexOf('--print')), [
+    '--print',
+    '@/tmp/one.md',
+    '@/tmp/two.md',
+    'Explain the session store',
+  ])
+})
+
+test('files and images are passed together as @path arguments before the task', () => {
+  const args = shubChildArguments({
+    ...baseOptions,
+    files: ['/tmp/one.md'],
+    images: ['/tmp/one.png'],
+  })
+
+  deepEqual(args.slice(args.indexOf('--print')), [
+    '--print',
+    '@/tmp/one.md',
+    '@/tmp/one.png',
     'Explain the session store',
   ])
 })

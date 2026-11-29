@@ -12,10 +12,12 @@ internal budget, ownership-marker, and browser-session identity extensions. The 
 extension entries and toolchain flags via `extensions`, `providerArgs`, and
 `providerEnv`. Declaring `bash` grants full Bash access; there is no sandbox yet.
 
-The caller may select a declared effort level and `max_chars` from 1 to 100,000.
-Effort controls the hard process timeout and soft/hard tool-call counts;
-`max_chars` independently controls the report returned to the parent. The child
-is told both values. Progress updates stay in tool UI state rather than parent
+The caller may select a declared effort level, `max_chars` from 1 to 100,000,
+and `files`: paths of text files whose contents Pi embeds into the child's
+initial message at spawn (the child never gets file tools). Effort controls the
+hard process timeout and soft/hard tool-call counts; `max_chars` independently
+controls the report returned to the parent. The child is told the effort and
+report values. Progress updates stay in tool UI state rather than parent
 conversation context.
 
 Each definition declares an ordered `models` list. `modelSelection` sets how the

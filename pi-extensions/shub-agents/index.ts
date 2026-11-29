@@ -65,6 +65,7 @@ export default async function registerShubAgents(pi: ExtensionAPI): Promise<void
 type SharedRunParameters = {
   effort?: string
   max_chars?: number
+  files?: string[]
   images?: string[]
 }
 
@@ -103,6 +104,12 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           `Maximum characters in the returned report. Pick the size you want: ~1500 for a terse answer, ~6000 for a focused report, ${agent.maxOutputChars}+ for a full investigation. This limits the report, not the investigation.`,
       }),
     ),
+    files: Type.Optional(
+      Type.Array(Type.String(), {
+        description:
+          'Paths of text files to read into the subagent prompt. Relative paths resolve from the workspace. Contents are embedded at spawn; the subagent never gets file tools.',
+      }),
+    ),
     ...imageParameter,
   })
 
@@ -127,6 +134,13 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
       const settings = await resolveExtensionSettings(SHUB_SETTINGS)
       const piExecutable = stringSetting(settings, 'piExecutable') ?? DEFAULT_PI_BIN
       for (const extension of agent.extensions ?? []) await access(extension)
+
+      const files: string[] = []
+      for (const file of runParams.files ?? []) {
+        const filePath = resolve(ctx.cwd, file.replace(/^@/, ''))
+        await access(filePath)
+        files.push(filePath)
+      }
 
       const images: string[] = []
       for (const image of runParams.images ?? []) {
@@ -178,6 +192,7 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           providerEnv: { ...(agent.providerEnv ?? {}) },
           cwd: ctx.cwd,
           task,
+          files,
           images,
           ownerSessionId,
           agentName: agent.name,

@@ -40,6 +40,9 @@ export interface ShubChildOptions {
   providerEnv?: Record<string, string>
   cwd: string
   task: string
+  /** Absolute file paths read into the child's initial message as `@path` args;
+   *  Pi embeds their contents at spawn, so the child needs no file tools. */
+  files: string[]
   /** Absolute image paths passed as `@path` so a vision model reads them. */
   images: string[]
   /** Pi session id of the owning parent session, passed to the session marker. */
@@ -103,6 +106,7 @@ export function shubChildArguments(
     | 'extensions'
     | 'tools'
     | 'task'
+    | 'files'
     | 'images'
     | 'sessionName'
     | 'systemPrompt'
@@ -128,7 +132,12 @@ export function shubChildArguments(
   args.push('--system-prompt', options.systemPrompt)
   if (options.model) args.push('--model', options.model)
   args.push('--thinking', options.thinking)
-  args.push('--print', ...options.images.map((image) => `@${image}`), options.task)
+  args.push(
+    '--print',
+    ...options.files.map((file) => `@${file}`),
+    ...options.images.map((image) => `@${image}`),
+    options.task,
+  )
   return args
 }
 
