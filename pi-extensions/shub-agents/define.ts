@@ -22,6 +22,15 @@ export type SubagentTool =
   | 'codex-research'
   | 'codex-search'
 
+export type SubagentThinkingLevel =
+  | 'off'
+  | 'minimal'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'xhigh'
+  | 'max'
+
 export interface SubagentDefinition<
   TArguments extends Record<string, unknown> = Record<string, unknown>,
 > {
@@ -43,7 +52,9 @@ export interface SubagentDefinition<
   /** How the model list is used: 'fallback' (ordered; retry the next model when a
    *  run fails with a provider error) or 'random' (pick one per call). Default 'fallback'. */
   modelSelection?: 'fallback' | 'random'
-  thinking: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  thinking: SubagentThinkingLevel
+  /** Thinking level per effort name; falls back to `thinking` for others. */
+  thinkingByEffort?: Readonly<Record<string, SubagentThinkingLevel>>
   effort: Readonly<Record<string, SubagentEffort>>
   defaultEffort: string
   maxOutputChars: number

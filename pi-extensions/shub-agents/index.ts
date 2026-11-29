@@ -287,11 +287,14 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
 }
 
 function effortDescription(agent: SubagentDefinition): string {
-  const levels = Object.entries(agent.effort).map(([name, effort]) =>
-    `${name} (${
+  const levels = Object.entries(agent.effort).map(([name, effort]) => {
+    const thinking = agent.thinkingByEffort?.[name]
+    return `${name} (${
       Math.round(effort.timeoutMs / 1000)
-    }s, ${effort.softToolCalls}/${effort.hardToolCalls} tool calls)`
-  )
+    }s, ${effort.softToolCalls}/${effort.hardToolCalls} tool calls${
+      thinking ? `, ${thinking} thinking` : ''
+    })`
+  })
   return `Effort: ${levels.join(', ')}. Default: ${agent.defaultEffort}.`
 }
 

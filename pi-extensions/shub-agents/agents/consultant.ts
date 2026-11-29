@@ -33,10 +33,15 @@ Output will be consumed by an LLM, so keep it dense and structured without pleas
     'openai-codex/gpt-6-luna',
   ],
   modelSelection: 'random',
-  thinking: 'off',
+  thinking: 'medium',
+  // Tool-free agent: thinking is the only quality lever, so effort drives it;
+  // tool-call budgets stay 0 (guard inert) and the timeout stays a backstop.
+  thinkingByEffort: {
+    quick: 'minimal',
+    standard: 'medium',
+    deep: 'high',
+  },
   effort: {
-    // Tool-free agent: call budgets stay 0 so the budget guard stays inert;
-    // the timeout is the only binding limit.
     quick: { timeoutMs: 60_000, softToolCalls: 0, hardToolCalls: 0 },
     standard: { timeoutMs: 150_000, softToolCalls: 0, hardToolCalls: 0 },
     deep: { timeoutMs: 300_000, softToolCalls: 0, hardToolCalls: 0 },
