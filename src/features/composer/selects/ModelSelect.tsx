@@ -26,6 +26,30 @@ import {
 
 const POPOVER_HEIGHT = 360
 
+function CopyIcon() {
+  return (
+    <svg aria-hidden='true' viewBox='0 0 16 16'>
+      <rect
+        x='5.3'
+        y='5.3'
+        width='7'
+        height='7'
+        rx='1.2'
+        fill='none'
+        stroke='currentColor'
+        strokeWidth='1.3'
+      />
+      <path
+        d='M10.7 3.7H4.9a1.2 1.2 0 0 0-1.2 1.2v5.8'
+        fill='none'
+        stroke='currentColor'
+        strokeLinecap='round'
+        strokeWidth='1.3'
+      />
+    </svg>
+  )
+}
+
 function InfoIcon() {
   return (
     <svg aria-hidden='true' viewBox='0 0 16 16'>
@@ -367,6 +391,17 @@ export const ModelSelect = memo(function ModelSelect(
                           </span>
                           <ModelPricing listPrices={listPrices} option={option} />
                           <span className='model-menu-item-actions'>
+                            <button
+                              aria-label={`Copy ${option.provider}/${option.id}`}
+                              className='model-menu-copy'
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                void navigator.clipboard.writeText(option.key).catch(onError)
+                              }}
+                              type='button'
+                            >
+                              <CopyIcon />
+                            </button>
                             <button
                               aria-label={`Show information for ${option.name}`}
                               className='model-menu-info'
