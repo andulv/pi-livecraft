@@ -12,6 +12,7 @@ import {
   buildResourceInventory,
   findExtensionSettingGroup,
 } from '../src/features/session-environment/resource-inventory.ts'
+import { buildPromptSections } from '../src/features/session-environment/context-inspector.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -86,6 +87,18 @@ const fullReport = JSON.stringify({
       scope: 'temporary',
     },
   ],
+  contextSummary: {
+    messageCount: 12,
+    userMessages: 4,
+    assistantMessages: 4,
+    toolResults: 2,
+    customMessages: 1,
+    compactionSummaries: 1,
+    compactions: 1,
+    imageParts: 2,
+    historyEstimatedTokens: 12_000,
+    persistedSystemTokens: 4_000,
+  },
   systemPrompt: {
     totalChars: 18_400,
     guidelinesCount: 2,
@@ -183,6 +196,8 @@ test('accepts the versioned environment payload', () => {
     ],
   })
   assert.deepEqual(snapshot.contextFiles, [{ path: '/repo/AGENTS.md', bytes: 8_400 }])
+  assert.equal(snapshot.contextSummary?.historyEstimatedTokens, 12_000)
+  assert.equal(snapshot.contextSummary?.imageParts, 2)
   assert.equal(snapshot.updatedAt, 1_000)
   assert.equal(snapshot.refreshing, false)
 })
@@ -204,7 +219,22 @@ test('ignores payloads with the wrong protocol, version, or shape', () => {
     refreshedAt: 1_000,
     resources: [{ kind: 'extension', name: 'bad', path: '/bad', owner: 'unknown' }],
   })
-  for (const payload of [wrongProtocol, wrongVersion, invalidTool, invalidResource, '{not json']) {
+  const invalidContextSummary = JSON.stringify({
+    protocol: 'pi-livecraft.environment',
+    version: 1,
+    refreshedAt: 1_000,
+    contextSummary: { messageCount: -1 },
+  })
+  for (
+    const payload of [
+      wrongProtocol,
+      wrongVersion,
+      invalidTool,
+      invalidResource,
+      invalidContextSummary,
+      '{not json',
+    ]
+  ) {
     assert.equal(cache.receiveManagerEvent(setStatusEvent(payload)), false)
   }
   assert.equal(cache.snapshot('session-1', true).updatedAt, undefined)
@@ -285,6 +315,7 @@ test('keeps the previous section when a newer report omits it', () => {
     'livecraft',
   ])
   assert.deepEqual(snapshot.contextFiles, [{ path: '/repo/AGENTS.md', bytes: 8_400 }])
+  assert.equal(snapshot.contextSummary?.messageCount, 12)
   assert.equal(snapshot.updatedAt, 2_000)
 })
 
@@ -499,6 +530,40 @@ test('environment service sends the private tool toggle command and returns its 
       message: '/livecraft-set-tool {"tool":"read","active":false}',
     },
   }])
+})
+
+test('prompt sections preserve the exact assembled text and owner offsets', () => {
+  const prompt = {
+    totalChars: 27,
+    text: 'Pi baseExtensionProject tail',
+    parts: [
+      { kind: 'base' as const, source: 'pi' as const, chars: 7, start: 0, end: 7 },
+      {
+        kind: 'guidelines' as const,
+        source: 'extension' as const,
+        owner: 'external' as const,
+        ownerPath: '/home/user/.pi/agent/extensions/example.ts',
+        ownerName: 'example.ts',
+        chars: 9,
+        start: 7,
+        end: 16,
+      },
+      {
+        kind: 'context' as const,
+        source: 'project' as const,
+        ownerPath: '/repo/AGENTS.md',
+        ownerName: 'AGENTS.md',
+        chars: 7,
+        start: 16,
+        end: 23,
+      },
+    ],
+  }
+  const sections = buildPromptSections(prompt)
+  assert.ok(sections)
+  assert.equal(sections.map((section) => section.text).join(''), prompt.text)
+  assert.equal(sections[1].label, 'External extension · example.ts · Guidelines')
+  assert.equal(sections[2].label, 'Project · AGENTS.md')
 })
 
 test('snapshot reports session requirement and refresh state', () => {

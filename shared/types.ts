@@ -940,6 +940,25 @@ export interface SessionEnvironmentSystemPrompt {
  * optional because session start reports tools before a command context can read the
  * system-prompt options; the cache keeps the previous value of an absent section.
  */
+/** Privacy-bounded summary of model-visible session context, excluding content. */
+export interface SessionEnvironmentContextSummary {
+  /** Model-visible messages after compaction and context edits. */
+  messageCount: number
+  userMessages: number
+  assistantMessages: number
+  toolResults: number
+  customMessages: number
+  compactionSummaries: number
+  /** Durable compaction entries on the active branch. */
+  compactions: number
+  /** Renderable image attachments in visible messages. */
+  imageParts: number
+  /** chars/4 estimate for non-system projected messages. */
+  historyEstimatedTokens: number
+  /** chars/4 estimate for persisted system messages retained in the projection. */
+  persistedSystemTokens: number
+}
+
 export interface SessionEnvironmentReport {
   protocol: 'pi-livecraft.environment'
   version: 1
@@ -948,6 +967,7 @@ export interface SessionEnvironmentReport {
   skills?: SessionEnvironmentSkill[]
   resources?: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
+  contextSummary?: SessionEnvironmentContextSummary
   contextFiles?: SessionEnvironmentContextFile[]
 }
 
@@ -956,6 +976,7 @@ export interface SessionEnvironmentSnapshot {
   skills: SessionEnvironmentSkill[]
   resources: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
+  contextSummary?: SessionEnvironmentContextSummary
   contextFiles: SessionEnvironmentContextFile[]
   updatedAt?: number
   refreshing: boolean

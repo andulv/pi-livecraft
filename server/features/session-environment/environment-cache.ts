@@ -2,6 +2,7 @@ import { isObject } from '../../../shared/is-object.ts'
 import type {
   JsonObject,
   SessionEnvironmentContextFile,
+  SessionEnvironmentContextSummary,
   SessionEnvironmentPromptPart,
   SessionEnvironmentPromptSource,
   SessionEnvironmentReport,
@@ -20,6 +21,7 @@ interface EnvironmentEntry {
   skills: SessionEnvironmentSkill[]
   resources: SessionEnvironmentResource[]
   systemPrompt?: SessionEnvironmentSystemPrompt
+  contextSummary?: SessionEnvironmentContextSummary
   contextFiles: SessionEnvironmentContextFile[]
   updatedAt?: number
 }
@@ -47,6 +49,7 @@ export class EnvironmentCache {
       skills: entry.skills,
       resources: entry.resources,
       ...(entry.systemPrompt ? { systemPrompt: entry.systemPrompt } : {}),
+      ...(entry.contextSummary ? { contextSummary: entry.contextSummary } : {}),
       contextFiles: entry.contextFiles,
       ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
       refreshing: this.#refreshing.has(sessionId),
@@ -85,6 +88,7 @@ export class EnvironmentCache {
     if (report.skills) entry.skills = report.skills
     if (report.resources) entry.resources = report.resources
     if (report.systemPrompt) entry.systemPrompt = report.systemPrompt
+    if (report.contextSummary) entry.contextSummary = report.contextSummary
     if (report.contextFiles) entry.contextFiles = report.contextFiles
     entry.updatedAt = report.refreshedAt
     this.#entries.set(sessionId, entry)
@@ -110,7 +114,11 @@ function parseEnvironmentReport(value: unknown): SessionEnvironmentReport | unde
   const systemPrompt = report.systemPrompt === undefined
     ? undefined
     : parseSystemPrompt(report.systemPrompt)
-  if (!tools && !skills && !resources && !contextFiles && !systemPrompt) return undefined
+  const contextSummary = report.contextSummary === undefined
+    ? undefined
+    : parseContextSummary(report.contextSummary)
+  if (!tools && !skills && !resources && !contextFiles && !systemPrompt && !contextSummary)
+    return undefined
   return {
     protocol: 'pi-livecraft.environment',
     version: 1,
@@ -119,6 +127,7 @@ function parseEnvironmentReport(value: unknown): SessionEnvironmentReport | unde
     ...(skills ? { skills } : {}),
     ...(resources ? { resources } : {}),
     ...(systemPrompt ? { systemPrompt } : {}),
+    ...(contextSummary ? { contextSummary } : {}),
     ...(contextFiles ? { contextFiles } : {}),
   }
 }
@@ -257,6 +266,30 @@ function parseToolParam(value: unknown): SessionEnvironmentToolParam | undefined
   if (typeof param.description === 'string' && param.description)
     entry.description = param.description.slice(0, 200)
   return entry
+}
+
+function parseContextSummary(value: unknown): SessionEnvironmentContextSummary | undefined {
+  const summary = object(value)
+  if (!summary) return undefined
+  const required = [
+    'messageCount',
+    'userMessages',
+    'assistantMessages',
+    'toolResults',
+    'customMessages',
+    'compactionSummaries',
+    'compactions',
+    'imageParts',
+    'historyEstimatedTokens',
+    'persistedSystemTokens',
+  ] as const
+  const result: Partial<SessionEnvironmentContextSummary> = {}
+  for (const field of required) {
+    const number = summary[field]
+    if (!finiteNumber(number) || number < 0) return undefined
+    result[field] = Math.min(Math.floor(number), 100_000_000)
+  }
+  return result as SessionEnvironmentContextSummary
 }
 
 function parseContextFile(value: unknown): SessionEnvironmentContextFile | undefined {

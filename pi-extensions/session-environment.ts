@@ -1,5 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { estimateTokens } from '@earendil-works/pi-coding-agent'
 import type {
   BuildSystemPromptOptions,
   ExtensionAPI,
@@ -15,6 +16,7 @@ import {
 } from './session-environment-tools.ts'
 import type {
   SessionEnvironmentContextFile,
+  SessionEnvironmentContextSummary,
   SessionEnvironmentPromptPart,
   SessionEnvironmentPromptSource,
   SessionEnvironmentReport,
@@ -102,6 +104,7 @@ function publish(
   const skills = buildSkills(pi, ctx.cwd, options)
   if (skills) report.skills = skills
   report.systemPrompt = buildSystemPrompt(pi, ctx, options)
+  report.contextSummary = buildContextSummary(ctx)
   const contextFiles = buildContextFiles(options)
   if (contextFiles) report.contextFiles = contextFiles
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
@@ -669,6 +672,54 @@ function buildPromptParts(
     }
   }
   return parts
+}
+
+/** Counts model-visible context without publishing any conversation content. */
+function buildContextSummary(
+  ctx: ExtensionContext | ExtensionCommandContext,
+): SessionEnvironmentContextSummary {
+  const projection = ctx.sessionManager.buildSessionProjection()
+  const summary: SessionEnvironmentContextSummary = {
+    messageCount: 0,
+    userMessages: 0,
+    assistantMessages: 0,
+    toolResults: 0,
+    customMessages: 0,
+    compactionSummaries: 0,
+    compactions: ctx
+      .sessionManager
+      .buildContextEntries()
+      .filter((entry) => entry.type === 'compaction')
+      .length,
+    imageParts: 0,
+    historyEstimatedTokens: 0,
+    persistedSystemTokens: 0,
+  }
+  for (const message of projection.messages) {
+    const tokens = estimateTokens(message)
+    const role = message.role
+    if (role === 'system') {
+      summary.persistedSystemTokens += tokens
+      continue
+    }
+    summary.messageCount += 1
+    summary.historyEstimatedTokens += tokens
+    summary.imageParts += countImages(message)
+    if (role === 'user') summary.userMessages += 1
+    else if (role === 'assistant') summary.assistantMessages += 1
+    else if (role === 'toolResult') summary.toolResults += 1
+    else if (role === 'compactionSummary') summary.compactionSummaries += 1
+    else summary.customMessages += 1
+  }
+  return summary
+}
+
+function countImages(value: unknown): number {
+  if (Array.isArray(value))
+    return value.reduce((total, item) => total + countImages(item), 0)
+  if (!isObject(value)) return 0
+  if (value.type === 'image' && typeof value.mimeType === 'string') return 1
+  return Object.values(value).reduce((total, item) => total + countImages(item), 0)
 }
 
 /** Context file contents stay inside Pi; only paths and byte sizes are published. */
