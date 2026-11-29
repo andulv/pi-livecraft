@@ -619,18 +619,6 @@
   color: var(--subtle);
   font: 650 10px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
-.context-composition-bar {
-  display: flex;
-  gap: 2px;
-  height: 10px;
-  margin-bottom: 8px;
-  overflow: hidden;
-  border-radius: 5px;
-}
-.context-composition-bar > span {
-  flex-basis: 0;
-  min-width: 2px;
-}
 .context-composition {
   width: 100%;
   border-collapse: collapse;
@@ -658,6 +646,26 @@
 .context-composition td {
   color: var(--ink);
   font: 11px/1.3 ui-monospace, monospace;
+}
+.context-composition thead th.context-composition-share {
+  text-align: left;
+}
+.context-composition td.context-composition-bar-cell {
+  width: 40%;
+  padding-right: 0;
+}
+.context-composition-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--line) 60%, transparent);
+}
+.context-composition-track > span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: inherit;
 }
 .context-composition tbody th > i {
   display: inline-block;

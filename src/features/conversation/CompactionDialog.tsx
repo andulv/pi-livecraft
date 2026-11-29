@@ -394,22 +394,13 @@ function ContextOverview({
       {total > 0 && (
         <>
           <p className='context-composition-caption'>What the model sees, by source</p>
-          <div className='context-composition-bar' aria-hidden='true'>
-            {composition.parts.map((part) => (
-              <span
-                className={`context-part-${part.id}`}
-                key={part.id}
-                style={{ flexGrow: part.chars }}
-              />
-            ))}
-          </div>
           <table className='context-composition'>
             <thead>
               <tr>
                 <th scope='col'>Part</th>
                 <th scope='col'>Items</th>
                 <th scope='col'>≈ Tokens</th>
-                <th scope='col'>Share</th>
+                <th className='context-composition-share' colSpan={2} scope='col'>Share</th>
               </tr>
             </thead>
             <tbody>
@@ -421,6 +412,14 @@ function ContextOverview({
                   </th>
                   <td>{part.count?.toLocaleString() ?? ''}</td>
                   <td>{formatCompactionTokens(Math.round(part.chars / 4))}</td>
+                  <td className='context-composition-bar-cell'>
+                    <span aria-hidden='true' className='context-composition-track'>
+                      <span
+                        className={`context-part-${part.id}`}
+                        style={{ width: `${part.chars / total * 100}%` }}
+                      />
+                    </span>
+                  </td>
                   <td>{share(part.chars, total)}</td>
                 </tr>
               ))}
@@ -432,6 +431,7 @@ function ContextOverview({
                   </th>
                   <td>{composition.images.toLocaleString()}</td>
                   <td>n/a</td>
+                  <td />
                   <td />
                 </tr>
               )}
