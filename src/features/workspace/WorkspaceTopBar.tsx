@@ -187,35 +187,33 @@ export function WorkspaceTopBar({
       failedSessionIds,
     )
     const snapshot = workspaceGit[workspace.path]
+    const branch = workspace.branch ?? 'Detached HEAD'
+    const gitSummary = snapshot ? workspaceGitStatus(snapshot).summary : 'Git status loading'
     return (
       <div className={`workspace-nav-card${selected ? ' selected' : ''}`} key={workspace.path}>
         <button
           aria-current={selected ? 'page' : undefined}
-          aria-label={`${workspace.main ? 'Main checkout: ' : ''}${
-            workspace.branch ?? workspace.path
-          }`}
+          aria-label={`${workspace.main ? 'Main checkout: ' : ''}${branch}. ${gitSummary}`}
           className='workspace-nav-select'
           onClick={() => {
             focusSelectedRef.current = popup?.kind === 'overflow'
             setPopup(null)
             onSelectWorkspace(workspace.path)
           }}
-          title={`${workspace.main ? 'Main checkout — ' : ''}${
-            workspace.branch ?? 'Detached HEAD'
-          } — ${workspace.path}`}
+          title={`${
+            workspace.main ? 'Main checkout — ' : ''
+          }${branch} — ${workspace.path} — ${gitSummary}`}
           type='button'
         >
           <span className='workspace-nav-head'>
-            <strong>{workspace.branch ?? 'Detached HEAD'}</strong>
+            {workspace.main && <span className='workspace-nav-kind'>Main</span>}
+            <strong>{branch}</strong>
             {indicator && <SessionStatusIndicator status={indicator} />}
             {selected && <span aria-hidden='true' className='workspace-nav-check'>✓</span>}
           </span>
-          <span
-            className={`workspace-nav-path${workspace.main ? ' workspace-nav-main-label' : ''}`}
-          >
-            {workspace.main ? 'Main checkout' : workspace.path}
-          </span>
-          {snapshot && <GitLine snapshot={snapshot} />}
+          {snapshot
+            ? <GitLine snapshot={snapshot} />
+            : <span className='workspace-nav-git loading'>Loading Git status…</span>}
         </button>
         <Tooltip label={`Workspace actions for ${workspace.branch ?? workspace.path}`}>
           <button
@@ -410,20 +408,62 @@ export function WorkspaceTopBar({
   )
 }
 
-/** Each checkout retains its own Git summary, including linked-worktree divergence. */
+interface WorkspaceGitStatus {
+  changes: number
+  ahead: number
+  behind: number | null
+  reference: string
+  summary: string
+}
+
+/** Linked worktrees compare with the local main checkout; main uses its tracked upstream. */
+function workspaceGitStatus(snapshot: GitSnapshot): WorkspaceGitStatus {
+  const baseBranch = snapshot.worktree ? snapshot.baseBranch : null
+  const changes = snapshot.files.length
+  const ahead = baseBranch ? snapshot.baseAhead : snapshot.ahead
+  const behind = baseBranch ? snapshot.baseBehind : snapshot.behind
+  const reference = baseBranch ? `vs ${baseBranch}` : 'upstream'
+  const comparison = baseBranch ? `local ${baseBranch}` : 'the tracked upstream'
+  const changeCount = `${changes} uncommitted ${changes === 1 ? 'file' : 'files'}`
+  const aheadCount = `${ahead} ${ahead === 1 ? 'commit' : 'commits'} ahead`
+  const divergence = behind === null
+    ? `${aheadCount} compared with ${comparison}; behind count unavailable`
+    : `${aheadCount} and ${behind} ${behind === 1 ? 'commit' : 'commits'} behind ${comparison}`
+  return {
+    changes,
+    ahead,
+    behind,
+    reference,
+    summary: `${changeCount}; ${divergence}`,
+  }
+}
+
+/** Put the three scannable counts on one stable axis, not in a sentence. */
 function GitLine({ snapshot }: { snapshot: GitSnapshot }) {
-  const clean = snapshot.files.length === 0
-  const summary = `${clean ? 'Clean' : `${snapshot.files.length} changed`}${
-    snapshot.ahead > 0 ? ` · ↑ ${snapshot.ahead}` : ''
-  }${
-    snapshot.worktree && snapshot.baseBranch
-      ? ` · vs ${snapshot.baseBranch} +${snapshot.baseAhead} −${snapshot.baseBehind}`
-      : ''
-  }`
+  const status = workspaceGitStatus(snapshot)
+  const changesClass = status.changes === 0 ? 'clean' : 'dirty'
   return (
-    <span className='workspace-nav-git' title={summary}>
-      <i aria-hidden='true' className={clean ? 'clean' : 'dirty'} />
-      <span>{summary}</span>
+    <span className='workspace-nav-git' title={status.summary}>
+      <span className={`workspace-nav-changes ${changesClass}`}>
+        <i aria-hidden='true' />
+        <b>{status.changes}</b>
+        <span className='workspace-nav-change-label'>changed</span>
+      </span>
+      <span className='workspace-nav-divergence'>
+        <span className='workspace-nav-reference'>{status.reference}</span>
+        <span className={`workspace-nav-direction ahead${status.ahead === 0 ? ' zero' : ''}`}>
+          <span aria-hidden='true'>↑</span>
+          <b>{status.ahead}</b>
+        </span>
+        <span
+          className={`workspace-nav-direction behind${
+            status.behind === null ? ' unknown' : status.behind === 0 ? ' zero' : ''
+          }`}
+        >
+          <span aria-hidden='true'>↓</span>
+          <b>{status.behind ?? '—'}</b>
+        </span>
+      </span>
     </span>
   )
 }
