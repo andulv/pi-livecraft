@@ -543,18 +543,6 @@ export function WorkspaceSidebar({
           role='tabpanel'
         >
           <div className='sessions-panel-actions'>
-            <Tooltip label='New session'>
-              <button
-                aria-label={`New session in ${selectedWorkspaceLabel}`}
-                className='new-session'
-                disabled={startingNewSession}
-                onClick={() => void startNewSession()}
-                type='button'
-              >
-                <span aria-hidden='true'>＋</span>
-                <span>New</span>
-              </button>
-            </Tooltip>
             <Tooltip label='Session list options'>
               <button
                 aria-expanded={sessionListMenuOpen}
@@ -604,6 +592,17 @@ export function WorkspaceSidebar({
                 type='button'
               >
                 <RefreshIcon />
+              </button>
+            </Tooltip>
+            <Tooltip label='New session'>
+              <button
+                aria-label={`New session in ${selectedWorkspaceLabel}`}
+                className='new-session'
+                disabled={startingNewSession}
+                onClick={() => void startNewSession()}
+                type='button'
+              >
+                <span aria-hidden='true'>+</span>
               </button>
             </Tooltip>
           </div>
