@@ -35,9 +35,11 @@ Output will be consumed by an LLM, so keep it dense and structured without pleas
   modelSelection: 'random',
   thinking: 'off',
   effort: {
-    quick: { timeoutMs: 60_000, softToolCalls: 4, hardToolCalls: 6 },
-    standard: { timeoutMs: 150_000, softToolCalls: 8, hardToolCalls: 12 },
-    deep: { timeoutMs: 300_000, softToolCalls: 16, hardToolCalls: 24 },
+    // Tool-free agent: call budgets stay 0 so the budget guard stays inert;
+    // the timeout is the only binding limit.
+    quick: { timeoutMs: 60_000, softToolCalls: 0, hardToolCalls: 0 },
+    standard: { timeoutMs: 150_000, softToolCalls: 0, hardToolCalls: 0 },
+    deep: { timeoutMs: 300_000, softToolCalls: 0, hardToolCalls: 0 },
   },
   defaultEffort: 'standard',
   maxOutputChars: 12_000,
