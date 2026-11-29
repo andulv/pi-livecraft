@@ -488,7 +488,12 @@
   height: auto;
   max-height: min(680px, calc(100dvh - 32px));
 }
+.compaction-dialog .settings-tab-bar {
+  flex-shrink: 0;
+}
 .compaction-dialog-content {
+  flex: 1 1 auto;
+  align-content: start;
   display: grid;
   gap: 12px;
   min-height: 0;
@@ -498,6 +503,16 @@
 .compaction-dialog .compaction-section-heading h3 {
   margin: 0;
   font: 700 9px/1.2 ui-sans-serif, system-ui, sans-serif;
+}
+.compaction-dialog-content[hidden] {
+  display: none;
+}
+.compaction-instructions {
+  display: grid;
+  gap: 10px;
+}
+.compaction-instructions > p {
+  margin: 0;
 }
 .compaction-dialog-warning {
   margin: 8px 0 0;

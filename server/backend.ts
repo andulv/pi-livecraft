@@ -109,6 +109,7 @@ import {
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { readCompactionInput } from './compaction-inputs.ts'
+import { readPiCompactionPrompts } from './pi-compaction-prompts.ts'
 import { providerFailure } from '../shared/provider-failure.ts'
 
 const host = '127.0.0.1'
@@ -465,6 +466,12 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       'X-Content-Type-Options': 'nosniff',
     })
     response.end(image.bytes)
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/pi/compaction-prompts') {
+    diagnostics.request('pi-compaction-prompts')
+    sendJson(response, 200, readPiCompactionPrompts())
     return
   }
 

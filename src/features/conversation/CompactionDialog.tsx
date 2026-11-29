@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { PiCompactionPromptsReport } from '../../../shared/pi-compaction-prompts.ts'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { JsonObject } from '../../../shared/types.ts'
-import { CompactionFact } from './CompactionDetails.tsx'
+import { CapturedText, CompactionFact } from './CompactionDetails.tsx'
 import {
   compactionRecord,
   compactionSettings,
@@ -25,6 +26,8 @@ interface CompactionDialogProps {
   modelInfo?: JsonObject
   onClose: () => void
   onCompact: (options: ManualCompactionOptions) => void
+  onError: (cause: unknown) => void
+  onLoadPrompts: () => Promise<PiCompactionPromptsReport>
   onOpenPiSettings: () => void
   onRequestPiSettings: () => void
   onSetAutoCompaction: (enabled: boolean) => void
@@ -48,6 +51,8 @@ export function CompactionDialog({
   modelInfo,
   onClose,
   onCompact,
+  onError,
+  onLoadPrompts,
   onOpenPiSettings,
   onRequestPiSettings,
   onSetAutoCompaction,
@@ -59,6 +64,7 @@ export function CompactionDialog({
 }: CompactionDialogProps) {
   const [focus, setFocus] = useState('')
   const [reasoning, setReasoning] = useState(thinkingLevel)
+  const [tab, setTab] = useState<'compact' | 'instructions'>('compact')
 
   useEffect(() => {
     onRequestPiSettings()
@@ -118,7 +124,30 @@ export function CompactionDialog({
           </div>
           <button aria-label='Close' onClick={onClose} type='button'>×</button>
         </header>
-        <div className='compaction-dialog-content'>
+        <div className='settings-tab-bar' role='tablist'>
+          <button
+            aria-selected={tab === 'compact'}
+            onClick={() => setTab('compact')}
+            role='tab'
+            type='button'
+          >
+            Compact
+          </button>
+          <button
+            aria-selected={tab === 'instructions'}
+            onClick={() => setTab('instructions')}
+            role='tab'
+            type='button'
+          >
+            Pi instructions
+          </button>
+        </div>
+        {tab === 'instructions' && (
+          <div className='compaction-dialog-content' role='tabpanel'>
+            <PiInstructions onError={onError} onLoad={onLoadPrompts} />
+          </div>
+        )}
+        <div className='compaction-dialog-content' hidden={tab !== 'compact'} role='tabpanel'>
           <section className='compaction-section' aria-label='Current state'>
             <div className='compaction-section-heading'>
               <h3>Now</h3>
@@ -284,6 +313,91 @@ export function CompactionDialog({
         </footer>
       </section>
     </div>
+  )
+}
+
+type PromptsState =
+  | { status: 'loading' }
+  | { status: 'loaded'; report: PiCompactionPromptsReport }
+  | { status: 'error'; message: string }
+
+/** Pi's fixed compaction instructions, read on request from the installed Pi package. */
+function PiInstructions(
+  { onError, onLoad }: {
+    onError: (cause: unknown) => void
+    onLoad: () => Promise<PiCompactionPromptsReport>
+  },
+) {
+  const [state, setState] = useState<PromptsState>({ status: 'loading' })
+  useEffect(() => {
+    let current = true
+    onLoad()
+      .then((report) => {
+        if (current) setState({ status: 'loaded', report })
+      })
+      .catch((cause: unknown) => {
+        if (current) {
+          setState({
+            status: 'error',
+            message: cause instanceof Error ? cause.message : String(cause),
+          })
+        }
+      })
+    return () => {
+      current = false
+    }
+  }, [onLoad])
+  if (state.status === 'loading')
+    return <p className='compaction-empty'>Reading Pi’s installed code…</p>
+  if (state.status === 'error')
+    return (
+      <p className='compaction-settings-error'>Could not read Pi’s instructions: {state.message}</p>
+    )
+  const { report } = state
+  return (
+    <section className='compaction-section compaction-instructions' aria-label='Pi instructions'>
+      <p className='compaction-settings-note'>
+        {report
+            .version
+          ? `Pi ${report.version}`
+          : 'Pi'}
+        {report
+            .sources
+            .length
+          ? `, read from ${
+            report
+              .sources
+              .join(', ')
+          }`
+          : ''}. Pi does not expose these texts, so a Pi update may move them. Each request sends
+        the system prompt and one message: <code>&lt;conversation&gt;</code>,{' '}
+        <code>&lt;previous-summary&gt;</code>{' '}
+        when updating, the instructions below, then “Additional focus: …”.
+      </p>
+      {report
+        .error && (
+        <p className='compaction-settings-error'>{report.error}</p>
+      )}
+      {report.prompts.map((prompt) =>
+        prompt.text === undefined
+          ? (
+            <p
+              className='compaction-settings-error'
+              key={prompt.id}
+            >
+              {prompt.label}: {prompt.error}
+            </p>
+          )
+          : (
+            <CapturedText
+              key={prompt.id}
+              label={prompt.label}
+              onError={onError}
+              text={prompt.text}
+            />
+          )
+      )}
+    </section>
   )
 }
 

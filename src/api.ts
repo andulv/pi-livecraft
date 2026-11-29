@@ -4,6 +4,7 @@ import type {
 } from '../shared/extension-settings.ts'
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../shared/compaction-run.ts'
+import type { PiCompactionPromptsReport } from '../shared/pi-compaction-prompts.ts'
 import type {
   BrowserDialogAnswer,
   BrowserInputEvent,
@@ -655,6 +656,11 @@ export async function getCompactionInput(
   return request<CompactionInputCapture>(
     `/api/sessions/${encodeURIComponent(sessionId)}/compaction-inputs/${encodeURIComponent(runId)}`,
   )
+}
+
+/** Pi's compaction instructions read from the installed Pi package; best effort, per prompt. */
+export async function getPiCompactionPrompts(): Promise<PiCompactionPromptsReport> {
+  return request<PiCompactionPromptsReport>('/api/pi/compaction-prompts')
 }
 
 export async function getQuotas(cause: RequestCause): Promise<QuotaSnapshot> {

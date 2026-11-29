@@ -23,6 +23,7 @@ import {
   getExtensionSettings,
   getPiSettings,
   getCompactionInput,
+  getPiCompactionPrompts,
   getQuotas,
   improvePrompt,
   openExplorer,
@@ -2249,6 +2250,8 @@ function LivecraftProjectApp(
                         modelInfo={currentModelInfo(snapshot)}
                         onClose={closeCompactionDialog}
                         onCompact={compactFromDialog}
+                        onError={handleConversationError}
+                        onLoadPrompts={getPiCompactionPrompts}
                         onOpenPiSettings={() => {
                           setCompactionDialogOpen(false)
                           openPiSettings()

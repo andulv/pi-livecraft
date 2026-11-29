@@ -305,7 +305,8 @@ function CapturedInput({
   )
 }
 
-function CapturedText(
+/** A labelled raw-text block with its size and a copy action. */
+export function CapturedText(
   { label, onError, text }: { label: string; onError: (cause: unknown) => void; text: string },
 ) {
   return (

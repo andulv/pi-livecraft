@@ -39,7 +39,7 @@ Summaries are chained: each is rewritten from the previous summary plus new mess
 | Update instructions | 1,257 |
 | Split-turn prefix instructions | 664 |
 
-None of these are exported by Pi, so neither the session nor Livecraft records them.
+None of these are exported by Pi, so the session does not record them. The compaction dialog's "Pi instructions" tab reads them on request from the installed Pi package (`server/pi-compaction-prompts.ts`): it locates the `pi` command Livecraft launches, scans the bundle it runs for the constants, resolves only constant-to-constant interpolations, and reports a reason per prompt when something moved. This is a deliberate, display-only exception to using Pi's public interfaces; nothing depends on it.
 
 ## Configuration
 
