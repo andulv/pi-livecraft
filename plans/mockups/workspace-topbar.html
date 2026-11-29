@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Workspace navigator direction — Pi Livecraft</title>
+    <style>
+    :root {
+      --canvas: #fafafc;
+      --surface: #ffffff;
+      --ink: #1d2924;
+      --accent: #23776d;
+      --secondary: #6851a4;
+      --success: #28734b;
+      --warning: #b8860b;
+      --danger: #a13f37;
+      --sidebar: color-mix(in srgb, var(--canvas) 96%, var(--ink));
+      --surface-raised: color-mix(in srgb, var(--surface) 92%, var(--canvas));
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 12%, var(--canvas));
+      --line-strong: color-mix(in srgb, var(--ink) 20%, var(--canvas));
+      --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--ink));
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --success-soft: color-mix(in srgb, var(--success) 13%, var(--surface));
+      --warning-soft: color-mix(in srgb, var(--warning) 12%, var(--surface));
+      --warning-strong: color-mix(in srgb, var(--warning) 75%, var(--danger));
+      --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+      --shadow: 0 16px 42px rgb(0 0 0 / 11%);
+      --shadow-soft: 0 4px 14px rgb(0 0 0 / 6%);
+      color-scheme: light;
+    }
+
+    html[data-theme="dark"] {
+      --canvas: #171c1a;
+      --surface: #1e2422;
+      --ink: #dde3e0;
+      --accent: #4fb9ab;
+      --secondary: #9d91d4;
+      --success: #59ba7c;
+      --warning: #d6aa45;
+      --danger: #e26e63;
+      --sidebar: color-mix(in srgb, var(--canvas) 90%, var(--ink));
+      --shadow: 0 18px 44px rgb(0 0 0 / 35%);
+      --shadow-soft: 0 4px 14px rgb(0 0 0 / 22%);
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      min-width: 320px;
+      background: var(--canvas);
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font:
+        13px/1.5 ui-sans-serif,
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+
+    button,
+    a {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+      transform: none;
+    }
+
+    .page {
+      width: min(1480px, 100%);
+      margin: 0 auto;
+      padding: 28px clamp(16px, 3vw, 40px) 48px;
+    }
+
+    .intro {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin: 0 auto 18px;
+    }
+
+    .intro-copy {
+      max-width: 790px;
+    }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+      color: var(--accent-hover);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .kicker::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      content: "";
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(21px, 2.4vw, 30px);
+      line-height: 1.15;
+      letter-spacing: -0.035em;
+    }
+
+    .intro p {
+      max-width: 720px;
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .preview-controls {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 6px;
+      padding-top: 3px;
+    }
+
+    .control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      padding: 2px;
+      background: var(--surface);
+    }
+
+    .control-group button,
+    .single-control {
+      display: inline-grid;
+      place-items: center;
+      min-width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 7px;
+      padding: 0 9px;
+      color: var(--muted);
+      background: transparent;
+      transition:
+        background 180ms ease,
+        color 180ms ease,
+        border-color 180ms ease;
+    }
+
+    .control-group button:hover:not(:disabled),
+    .single-control:hover:not(:disabled) {
+      color: var(--ink);
+      background: var(--surface-raised);
+    }
+
+    .control-group button.selected {
+      color: var(--accent-hover);
+      background: var(--accent-soft);
+      font-weight: 700;
+    }
+
+    .single-control {
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+    }
+
+    .preview-stage {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .app-preview {
+      container: livecraft / inline-size;
+      width: 100%;
+      min-width: 320px;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 13px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      transition: width 180ms ease;
+    }
+
+    .app-preview[data-preview-width="medium"] {
+      width: 900px;
+    }
+
+    .app-preview[data-preview-width="narrow"] {
+      width: 420px;
+    }
+
+    .workspace-topbar {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      align-items: center;
+      min-height: 58px;
+      border-bottom: 2px solid var(--line-strong);
+      background: var(--sidebar);
+    }
+
+    .project-chrome {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      height: 100%;
+      border-right: 1px solid var(--line-strong);
+      padding: 7px 10px;
+    }
+
+    .sidebar-toggle,
+    .utility-button {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 0;
+      background: var(--surface);
+      color: var(--muted);
+      transition:
+        background 180ms ease,
+        color 180ms ease,
+        border-color 180ms ease,
+        transform 180ms ease;
+    }
+
+    .sidebar-toggle:hover:not(:disabled),
+    .utility-button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .sidebar-toggle svg,
+    .utility-button svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.7;
+    }
+
+    .project-link {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+      border-radius: 8px;
+      color: var(--ink);
+      text-decoration: none;
+      transition: color 180ms ease, background 180ms ease;
+    }
+
+    .project-link:hover {
+      color: var(--accent-hover);
+    }
+
+    .brand-mark {
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: #8a5b22;
+      color: #ffffff;
+      font: 750 20px Georgia, serif;
+    }
+
+    .project-copy {
+      display: grid;
+      align-content: center;
+      min-width: 0;
+      gap: 0;
+    }
+
+    .project-copy small {
+      color: var(--muted);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      line-height: 1.1;
+      text-transform: uppercase;
+    }
+
+    .project-copy strong {
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 680;
+      line-height: 1.4;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .workspace-navigation {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      height: 100%;
+      padding: 6px 8px 6px 10px;
+    }
+
+    .workspace-label {
+      display: grid;
+      flex: 0 0 68px;
+      align-content: center;
+      gap: 1px;
+      min-width: 0;
+      color: var(--muted);
+    }
+
+    .workspace-label strong {
+      color: var(--ink);
+      font-size: 9px;
+      font-weight: 750;
+      letter-spacing: 0.05em;
+      line-height: 1.15;
+      text-transform: uppercase;
+    }
+
+    .workspace-label span {
+      font: 9px/1.2 ui-monospace, monospace;
+    }
+
+    .workspace-rail {
+      display: flex;
+      flex: 1;
+      align-items: stretch;
+      min-width: 0;
+      height: 44px;
+      overflow: visible;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--surface);
+      box-shadow: 0 1px 0 color-mix(in srgb, var(--canvas) 70%, transparent);
+    }
+
+    .workspace-tab-wrap {
+      position: relative;
+      display: flex;
+      flex: 0 1 190px;
+      min-width: 132px;
+      max-width: 210px;
+    }
+
+    .workspace-tab-wrap + .workspace-tab-wrap,
+    .more-wrap {
+      border-left: 1px solid var(--line);
+    }
+
+    .workspace-tab {
+      position: relative;
+      display: grid;
+      flex: 1;
+      align-content: center;
+      gap: 3px;
+      min-width: 0;
+      border: 0;
+      padding: 5px 22px 5px 9px;
+      overflow: hidden;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+    }
+
+    .workspace-tab:hover:not(:disabled) {
+      background: var(--surface-raised);
+    }
+
+    .workspace-tab.selected {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .workspace-tab.selected::after {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: 3px;
+      background: var(--accent);
+      content: "";
+    }
+
+    .workspace-tab-main {
+      border-radius: 8px 0 0 8px;
+    }
+
+    .workspace-tab-head {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      height: 15px;
+    }
+
+    .workspace-kind {
+      flex: 0 0 auto;
+      border-radius: 4px;
+      padding: 2px 4px;
+      background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+      color: var(--muted);
+      font-size: 8px;
+      font-weight: 750;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .workspace-tab-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font: 650 11px/1.2 ui-monospace, monospace;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .session-state {
+      flex: 0 0 auto;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--subtle);
+    }
+
+    .session-state.working {
+      background: var(--danger);
+      box-shadow: 0 0 0 2px var(--danger-soft);
+    }
+
+    .session-state.waiting {
+      background: var(--warning);
+      box-shadow: 0 0 0 2px var(--warning-soft);
+    }
+
+    .git-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      min-width: 0;
+      height: 12px;
+      color: var(--muted);
+      font: 9px/1 ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .git-changes {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .git-changes i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .git-changes.dirty {
+      color: var(--warning-strong);
+    }
+
+    .git-changes.clean {
+      color: var(--success);
+    }
+
+    .git-changes b,
+    .git-counts b {
+      font: 750 9px ui-monospace, monospace;
+    }
+
+    .git-changes span {
+      color: var(--muted);
+    }
+
+    .git-counts {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .git-reference {
+      max-width: 45px;
+      overflow: hidden;
+      color: var(--subtle);
+      font: 8px ui-sans-serif, system-ui, sans-serif;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .git-count {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      color: var(--subtle);
+    }
+
+    .git-count.ahead.has-commits {
+      color: var(--accent-hover);
+    }
+
+    .git-count.behind.has-commits {
+      color: var(--warning-strong);
+    }
+
+    .workspace-actions {
+      position: absolute;
+      top: 5px;
+      right: 4px;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border: 0;
+      border-radius: 6px;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+      opacity: 0;
+      transition:
+        background 160ms ease,
+        color 160ms ease,
+        opacity 160ms ease,
+        transform 160ms ease;
+    }
+
+    .workspace-tab-wrap:hover .workspace-actions,
+    .workspace-tab-wrap:focus-within .workspace-actions,
+    .workspace-tab-wrap.selected .workspace-actions {
+      opacity: 1;
+    }
+
+    .workspace-actions:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--ink) 8%, transparent);
+      color: var(--ink);
+    }
+
+    .more-wrap {
+      position: relative;
+      display: flex;
+      flex: 0 0 72px;
+      min-width: 72px;
+    }
+
+    .more-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+      border: 0;
+      border-radius: 0 8px 8px 0;
+      padding: 0 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px;
+      transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+    }
+
+    .more-button:hover:not(:disabled),
+    .more-button[aria-expanded="true"] {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .more-button svg {
+      width: 10px;
+      height: 10px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.6;
+    }
+
+    .workspace-actions-cluster {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .utility-button.primary {
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--line-strong));
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .workspace-menu {
+      position: absolute;
+      z-index: 20;
+      top: calc(100% + 8px);
+      right: 0;
+      display: none;
+      width: min(340px, calc(100vw - 36px));
+      max-height: 320px;
+      overflow-y: auto;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      padding: 5px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .workspace-menu.open {
+      display: grid;
+      gap: 3px;
+    }
+
+    .menu-workspace {
+      display: grid;
+      gap: 4px;
+      width: 100%;
+      border: 0;
+      border-radius: 7px;
+      padding: 7px 8px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      transition: background 160ms ease, color 160ms ease;
+    }
+
+    .menu-workspace:hover,
+    .menu-workspace:focus-visible {
+      outline: 0;
+      background: var(--surface-raised);
+    }
+
+    .menu-workspace.selected {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      box-shadow: inset 3px 0 var(--accent);
+    }
+
+    .menu-name {
+      overflow: hidden;
+      font: 650 11px ui-monospace, monospace;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .menu-workspace .git-strip {
+      width: 100%;
+    }
+
+    .demo-body {
+      display: grid;
+      grid-template-columns: 231px minmax(0, 1fr) 48px;
+      height: 510px;
+      min-height: 430px;
+      background: var(--surface);
+    }
+
+    .demo-body.sidebar-collapsed {
+      grid-template-columns: 0 minmax(0, 1fr) 48px;
+    }
+
+    .session-pane {
+      min-width: 0;
+      overflow: hidden;
+      border-right: 1px solid var(--line);
+      background: var(--sidebar);
+      opacity: 1;
+      transition: opacity 160ms ease;
+    }
+
+    .sidebar-collapsed .session-pane {
+      border: 0;
+      opacity: 0;
+    }
+
+    .session-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      border-bottom: 1px solid var(--line);
+      padding: 7px;
+    }
+
+    .session-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 30px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .session-tab.active {
+      background: color-mix(in srgb, var(--ink) 7%, transparent);
+      color: var(--ink);
+    }
+
+    .session-tab small {
+      display: inline-grid;
+      place-items: center;
+      min-width: 16px;
+      height: 16px;
+      border-radius: 8px;
+      padding: 0 4px;
+      background: color-mix(in srgb, var(--ink) 9%, transparent);
+      color: inherit;
+      font: 700 9px ui-monospace, monospace;
+    }
+
+    .session-list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px 6px;
+      color: var(--subtle);
+      font-size: 9px;
+      font-weight: 750;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .session-list {
+      display: grid;
+      gap: 2px;
+      padding: 0 6px 10px;
+    }
+
+    .session-row {
+      display: grid;
+      grid-template-columns: 8px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      border-radius: 7px;
+      padding: 5px 7px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .session-row.selected {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      box-shadow: inset 3px 0 var(--accent);
+    }
+
+    .session-row strong {
+      min-width: 0;
+      overflow: hidden;
+      font-weight: 650;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .session-row time {
+      color: var(--subtle);
+      font: 9px ui-monospace, monospace;
+    }
+
+    .conversation-placeholder {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+      background:
+        linear-gradient(var(--surface), var(--surface)) padding-box,
+        var(--surface);
+    }
+
+    .chat-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      border-bottom: 1px solid var(--line);
+      padding: 6px 12px;
+      color: var(--ink);
+    }
+
+    .chat-head strong {
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 680;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chat-head small {
+      margin-left: auto;
+      color: var(--muted);
+      font: 9px ui-monospace, monospace;
+      white-space: nowrap;
+    }
+
+    .chat-content {
+      display: grid;
+      place-items: center;
+      height: calc(100% - 40px);
+      padding: 28px;
+    }
+
+    .chat-empty {
+      width: min(500px, 100%);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .chat-empty-mark {
+      display: inline-grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      margin-bottom: 12px;
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      font: 750 25px Georgia, serif;
+    }
+
+    .chat-empty strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--ink);
+      font-size: 14px;
+    }
+
+    .chat-empty p {
+      margin: 0;
+      font-size: 11px;
+    }
+
+    .context-shell {
+      min-width: 250px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 13px;
+      margin-top: 28px;
+      background: var(--surface-raised);
+      text-align: left;
+    }
+
+    .context-shell > span {
+      color: var(--subtle);
+      font-size: 9px;
+      font-weight: 750;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .context-workspace {
+      display: block;
+      margin: 4px 0 8px;
+      overflow: hidden;
+      color: var(--ink);
+      font: 650 12px ui-monospace, monospace;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .context-stats {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font: 10px ui-monospace, monospace;
+    }
+
+    .context-stats b {
+      color: var(--accent-hover);
+    }
+
+    .right-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      border-left: 1px solid var(--line);
+      padding: 8px 6px;
+      background: var(--sidebar);
+    }
+
+    .rail-button {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .rail-button:hover {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .rail-button:last-child {
+      margin-top: auto;
+    }
+
+    .rationale {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .rationale-item {
+      min-width: 0;
+      border-left: 2px solid var(--line-strong);
+      padding: 3px 0 3px 11px;
+    }
+
+    .rationale-item strong {
+      display: block;
+      margin-bottom: 2px;
+      color: var(--ink);
+      font-size: 11px;
+    }
+
+    .rationale-item p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 100;
+      right: 18px;
+      bottom: 18px;
+      max-width: calc(100vw - 36px);
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      padding: 8px 11px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-soft);
+      font-size: 11px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @container livecraft (max-width: 1150px) {
+      .workspace-topbar {
+        grid-template-columns: 202px minmax(0, 1fr);
+      }
+
+      .demo-body {
+        grid-template-columns: 201px minmax(0, 1fr) 48px;
+      }
+
+      .demo-body.sidebar-collapsed {
+        grid-template-columns: 0 minmax(0, 1fr) 48px;
+      }
+
+      .workspace-label {
+        display: none;
+      }
+
+      .workspace-tab-wrap.optional-2 {
+        display: none;
+      }
+    }
+
+    @container livecraft (max-width: 850px) {
+      .workspace-topbar {
+        grid-template-columns: 184px minmax(0, 1fr);
+      }
+
+      .demo-body {
+        grid-template-columns: 183px minmax(0, 1fr) 42px;
+      }
+
+      .demo-body.sidebar-collapsed {
+        grid-template-columns: 0 minmax(0, 1fr) 42px;
+      }
+
+      .project-chrome {
+        padding-inline: 7px;
+      }
+
+      .project-copy small {
+        display: none;
+      }
+
+      .workspace-navigation {
+        gap: 6px;
+        padding-left: 7px;
+      }
+
+      .workspace-tab-wrap.optional-1 {
+        display: none;
+      }
+
+      .workspace-actions-cluster .refresh-control {
+        display: none;
+      }
+    }
+
+    @container livecraft (max-width: 620px) {
+      .workspace-topbar {
+        grid-template-columns: 1fr;
+        min-height: 0;
+      }
+
+      .project-chrome {
+        min-height: 43px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+        padding: 6px 8px;
+      }
+
+      .project-copy small {
+        display: block;
+      }
+
+      .workspace-navigation {
+        min-height: 54px;
+        padding: 5px 7px;
+      }
+
+      .demo-body {
+        grid-template-columns: minmax(0, 1fr) 42px;
+      }
+
+      .demo-body .session-pane {
+        display: none;
+      }
+
+      .workspace-tab-wrap {
+        min-width: 138px;
+      }
+
+      .workspace-tab-wrap.optional-1,
+      .workspace-tab-wrap.optional-2 {
+        display: none;
+      }
+
+      .workspace-actions-cluster .refresh-control {
+        display: none;
+      }
+
+      .more-wrap {
+        flex-basis: 66px;
+        min-width: 66px;
+      }
+    }
+
+    @container livecraft (max-width: 390px) {
+      .workspace-navigation {
+        gap: 5px;
+      }
+
+      .workspace-tab-wrap {
+        flex-basis: 142px;
+        min-width: 112px;
+      }
+
+      .git-changes span,
+      .git-reference {
+        display: none;
+      }
+
+      .workspace-actions-cluster .add-control {
+        display: none;
+      }
+
+      .more-button .more-word {
+        display: none;
+      }
+
+      .more-wrap {
+        flex-basis: 50px;
+        min-width: 50px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .intro {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .preview-controls {
+        align-self: flex-start;
+      }
+
+      .rationale {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .page {
+        padding-inline: 10px;
+      }
+
+      .intro h1 {
+        font-size: 23px;
+      }
+
+      .preview-controls {
+        flex-wrap: wrap;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <section class="intro">
+        <div class="intro-copy">
+          <div class="kicker">Preferred direction</div>
+          <h1>One project anchor, one workspace rail</h1>
+          <p>
+            The sidebar control belongs to the project chrome, while branch
+            switching becomes a single compact tab strip. Main stays pinned, the
+            active worktree stays visible, and every tab exposes the three Git
+            counts on the same axis.
+          </p>
+        </div>
+        <div class="preview-controls" aria-label="Mockup controls">
+          <div class="control-group" aria-label="Preview width">
+            <button class="selected" data-width="wide" type="button">
+              Wide
+            </button>
+            <button data-width="medium" type="button">Tablet</button>
+            <button data-width="narrow" type="button">Phone</button>
+          </div>
+          <button
+            class="single-control"
+            id="theme-toggle"
+            type="button"
+            aria-label="Switch to dark theme"
+          >
+            Dark
+          </button>
+        </div>
+      </section>
+
+      <div class="preview-stage">
+        <section
+          class="app-preview"
+          id="app-preview"
+          data-preview-width="wide"
+          aria-label="Interactive workspace header mockup"
+        >
+          <header class="workspace-topbar">
+            <div class="project-chrome">
+              <button
+                class="sidebar-toggle"
+                id="sidebar-toggle"
+                type="button"
+                aria-label="Collapse session sidebar"
+                aria-expanded="true"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M9 4v16" />
+                  <path id="sidebar-chevron" d="m16 9-3 3 3 3" />
+                </svg>
+              </button>
+              <a
+                class="project-link"
+                href="#"
+                aria-label="Pi Livecraft project pi-livecraft"
+              >
+                <span class="brand-mark" aria-hidden="true">π</span>
+                <span class="project-copy">
+                  <small>Project · 8 workspaces</small>
+                  <strong>pi-livecraft</strong>
+                </span>
+              </a>
+            </div>
+
+            <nav class="workspace-navigation" aria-label="Workspaces">
+              <div class="workspace-label" aria-hidden="true">
+                <strong>Workspaces</strong>
+                <span>8 available</span>
+              </div>
+
+              <div class="workspace-rail">
+                <div class="workspace-tab-wrap">
+                  <button
+                    class="workspace-tab workspace-tab-main"
+                    type="button"
+                    data-workspace="main"
+                    data-changes="8"
+                    data-ahead="84"
+                    data-behind="0"
+                    aria-label="Main checkout main, 8 uncommitted files, 84 ahead, 0 behind"
+                  >
+                    <span class="workspace-tab-head">
+                      <span class="workspace-kind">Main</span>
+                      <strong class="workspace-tab-name">main</strong>
+                      <span
+                        class="session-state working"
+                        title="Pi is working"
+                      ></span>
+                    </span>
+                    <span class="git-strip">
+                      <span class="git-changes dirty"><i></i><b>8</b><span
+                        >changed</span></span>
+                      <span class="git-counts">
+                        <span class="git-reference">upstream</span>
+                        <span class="git-count ahead has-commits"><span
+                          >↑</span><b>84</b></span>
+                        <span class="git-count behind"><span>↓</span><b
+                          >0</b></span>
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    class="workspace-actions"
+                    type="button"
+                    aria-label="Actions for main"
+                  >
+                    …
+                  </button>
+                </div>
+
+                <div class="workspace-tab-wrap selected">
+                  <button
+                    class="workspace-tab selected"
+                    type="button"
+                    data-workspace="feature/worktree-status"
+                    data-changes="3"
+                    data-ahead="7"
+                    data-behind="2"
+                    aria-current="page"
+                    aria-label="feature/worktree-status, 3 uncommitted files, 7 ahead of main, 2 behind main"
+                  >
+                    <span class="workspace-tab-head">
+                      <strong class="workspace-tab-name"
+                      >feature/worktree-status</strong>
+                      <span
+                        class="session-state working"
+                        title="Pi is working"
+                      ></span>
+                    </span>
+                    <span class="git-strip">
+                      <span class="git-changes dirty"><i></i><b>3</b><span
+                        >changed</span></span>
+                      <span class="git-counts">
+                        <span class="git-reference">vs main</span>
+                        <span class="git-count ahead has-commits"><span
+                          >↑</span><b>7</b></span>
+                        <span class="git-count behind has-commits"><span
+                          >↓</span><b>2</b></span>
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    class="workspace-actions"
+                    type="button"
+                    aria-label="Actions for feature/worktree-status"
+                  >
+                    …
+                  </button>
+                </div>
+
+                <div class="workspace-tab-wrap optional-1">
+                  <button
+                    class="workspace-tab"
+                    type="button"
+                    data-workspace="fix/model-picker-overflow"
+                    data-changes="0"
+                    data-ahead="2"
+                    data-behind="0"
+                    aria-label="fix/model-picker-overflow, clean, 2 ahead of main, 0 behind main"
+                  >
+                    <span class="workspace-tab-head">
+                      <strong class="workspace-tab-name"
+                      >fix/model-picker-overflow</strong>
+                    </span>
+                    <span class="git-strip">
+                      <span class="git-changes clean"><i></i><b>0</b><span
+                        >changed</span></span>
+                      <span class="git-counts">
+                        <span class="git-reference">vs main</span>
+                        <span class="git-count ahead has-commits"><span
+                          >↑</span><b>2</b></span>
+                        <span class="git-count behind"><span>↓</span><b
+                          >0</b></span>
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    class="workspace-actions"
+                    type="button"
+                    aria-label="Actions for fix/model-picker-overflow"
+                  >
+                    …
+                  </button>
+                </div>
+
+                <div class="workspace-tab-wrap optional-2">
+                  <button
+                    class="workspace-tab"
+                    type="button"
+                    data-workspace="feat/browser-shell-polish"
+                    data-changes="5"
+                    data-ahead="1"
+                    data-behind="4"
+                    aria-label="feat/browser-shell-polish, 5 uncommitted files, 1 ahead of main, 4 behind main"
+                  >
+                    <span class="workspace-tab-head">
+                      <strong class="workspace-tab-name"
+                      >feat/browser-shell-polish</strong>
+                      <span
+                        class="session-state waiting"
+                        title="Pi is waiting for input"
+                      ></span>
+                    </span>
+                    <span class="git-strip">
+                      <span class="git-changes dirty"><i></i><b>5</b><span
+                        >changed</span></span>
+                      <span class="git-counts">
+                        <span class="git-reference">vs main</span>
+                        <span class="git-count ahead has-commits"><span
+                          >↑</span><b>1</b></span>
+                        <span class="git-count behind has-commits"><span
+                          >↓</span><b>4</b></span>
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    class="workspace-actions"
+                    type="button"
+                    aria-label="Actions for feat/browser-shell-polish"
+                  >
+                    …
+                  </button>
+                </div>
+
+                <div class="more-wrap">
+                  <button
+                    class="more-button"
+                    id="more-button"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="workspace-menu"
+                  >
+                    <span class="more-word">More</span> · 4
+                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="m3 5 3 3 3-3" />
+                    </svg>
+                  </button>
+                  <div
+                    class="workspace-menu"
+                    id="workspace-menu"
+                    role="menu"
+                    aria-label="More workspaces"
+                  >
+                    <button
+                      class="menu-workspace"
+                      data-menu-workspace="ui/session-sidebar"
+                      data-changes="2"
+                      data-ahead="4"
+                      data-behind="1"
+                      role="menuitem"
+                      type="button"
+                    >
+                      <span class="menu-name">ui/session-sidebar</span>
+                      <span class="git-strip"><span
+                          class="git-changes dirty"
+                        ><i></i><b>2</b><span>changed</span></span><span
+                          class="git-counts"
+                        ><span class="git-reference">vs main</span><span
+                            class="git-count ahead has-commits"
+                          >↑<b>4</b></span><span
+                            class="git-count behind has-commits"
+                          >↓<b>1</b></span></span></span>
+                    </button>
+                    <button
+                      class="menu-workspace"
+                      data-menu-workspace="fix/terminal-resume"
+                      data-changes="0"
+                      data-ahead="0"
+                      data-behind="6"
+                      role="menuitem"
+                      type="button"
+                    >
+                      <span class="menu-name">fix/terminal-resume</span>
+                      <span class="git-strip"><span
+                          class="git-changes clean"
+                        ><i></i><b>0</b><span>changed</span></span><span
+                          class="git-counts"
+                        ><span class="git-reference">vs main</span><span
+                            class="git-count ahead"
+                          >↑<b>0</b></span><span
+                            class="git-count behind has-commits"
+                          >↓<b>6</b></span></span></span>
+                    </button>
+                    <button
+                      class="menu-workspace"
+                      data-menu-workspace="docs/architecture"
+                      data-changes="1"
+                      data-ahead="1"
+                      data-behind="0"
+                      role="menuitem"
+                      type="button"
+                    >
+                      <span class="menu-name">docs/architecture</span>
+                      <span class="git-strip"><span
+                          class="git-changes dirty"
+                        ><i></i><b>1</b><span>changed</span></span><span
+                          class="git-counts"
+                        ><span class="git-reference">vs main</span><span
+                            class="git-count ahead has-commits"
+                          >↑<b>1</b></span><span
+                            class="git-count behind"
+                          >↓<b>0</b></span></span></span>
+                    </button>
+                    <button
+                      class="menu-workspace"
+                      data-menu-workspace="experiment/rpc-streaming"
+                      data-changes="11"
+                      data-ahead="12"
+                      data-behind="3"
+                      role="menuitem"
+                      type="button"
+                    >
+                      <span class="menu-name">experiment/rpc-streaming</span>
+                      <span class="git-strip"><span
+                          class="git-changes dirty"
+                        ><i></i><b>11</b><span>changed</span></span><span
+                          class="git-counts"
+                        ><span class="git-reference">vs main</span><span
+                            class="git-count ahead has-commits"
+                          >↑<b>12</b></span><span
+                            class="git-count behind has-commits"
+                          >↓<b>3</b></span></span></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="workspace-actions-cluster"
+                aria-label="Workspace tools"
+              >
+                <button
+                  class="utility-button refresh-control"
+                  id="refresh-button"
+                  type="button"
+                  aria-label="Refresh workspaces"
+                  title="Refresh workspaces"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 11a8 8 0 1 0-2.35 5.65" />
+                    <path d="M20 5v6h-6" />
+                  </svg>
+                </button>
+                <button
+                  class="utility-button primary add-control"
+                  id="new-worktree-button"
+                  type="button"
+                  aria-label="New worktree"
+                  title="New worktree"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              </div>
+            </nav>
+          </header>
+
+          <div class="demo-body" id="demo-body">
+            <aside class="session-pane" aria-label="Session sidebar">
+              <div class="session-tabs">
+                <button class="session-tab active" type="button">
+                  Sessions <small>18</small>
+                </button>
+                <button class="session-tab" type="button">Files</button>
+                <button class="session-tab" type="button">
+                  Git <small>10</small>
+                </button>
+              </div>
+              <div class="session-list-head">
+                <span>Recent</span><span>Updated</span>
+              </div>
+              <div class="session-list">
+                <div class="session-row selected">
+                  <span class="session-state working"></span><strong>Polish
+                    worktree status strip</strong><time>04:43</time>
+                </div>
+                <div class="session-row">
+                  <span class="session-state"></span><strong>Review browser
+                    shell tabs</strong><time>03:18</time>
+                </div>
+                <div class="session-row">
+                  <span class="session-state"></span><strong>Investigate model
+                    picker overflow</strong><time>02:54</time>
+                </div>
+                <div class="session-row">
+                  <span class="session-state waiting"></span><strong>Draft
+                    manager lifecycle note</strong><time>01:22</time>
+                </div>
+                <div class="session-row">
+                  <span class="session-state"></span><strong>Add session outline
+                    test</strong><time>00:48</time>
+                </div>
+              </div>
+            </aside>
+
+            <main class="conversation-placeholder">
+              <header class="chat-head">
+                <span class="session-state working"></span>
+                <strong>Polish worktree status strip</strong>
+                <small>Detailed · Live reasoning</small>
+              </header>
+              <div class="chat-content">
+                <div class="chat-empty">
+                  <span class="chat-empty-mark" aria-hidden="true">π</span>
+                  <strong>The top bar now communicates its hierarchy.</strong>
+                  <p>
+                    The project is the anchor. The tab rail is the navigation.
+                    Git status is the scan target.
+                  </p>
+                  <div class="context-shell">
+                    <span>Selected workspace</span>
+                    <strong class="context-workspace" id="context-workspace"
+                    >feature/worktree-status</strong>
+                    <div class="context-stats">
+                      <span><b id="context-changes">3</b> changed</span>
+                      <span><b id="context-ahead">↑7</b> ahead</span>
+                      <span><b id="context-behind">↓2</b> behind</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+
+            <aside class="right-rail" aria-label="Workspace tools">
+              <button
+                class="rail-button"
+                type="button"
+                aria-label="Conversation outline"
+              >
+                ☰
+              </button>
+              <button
+                class="rail-button"
+                type="button"
+                aria-label="Session analysis"
+              >
+                ⌁
+              </button>
+              <button class="rail-button" type="button" aria-label="Quotas">
+                ◴
+              </button>
+              <button
+                class="rail-button"
+                type="button"
+                aria-label="Browser sessions"
+              >
+                ◎
+              </button>
+              <button class="rail-button" type="button" aria-label="Settings">
+                ⚙
+              </button>
+            </aside>
+          </div>
+        </section>
+      </div>
+
+      <section class="rationale" aria-label="Design rationale">
+        <div class="rationale-item">
+          <strong>Separate chrome from navigation</strong>
+          <p>
+            The sidebar toggle and π project link share one anchored block,
+            aligned with the session pane below.
+          </p>
+        </div>
+        <div class="rationale-item">
+          <strong>Use one rail, not repeated cards</strong>
+          <p>
+            Light separators create compact branch tabs; selection reads from a
+            bottom marker instead of nested borders.
+          </p>
+        </div>
+        <div class="rationale-item">
+          <strong>Keep Git numbers predictable</strong>
+          <p>
+            Changed, ahead, and behind stay in fixed positions. Overflow
+            preserves the same row pattern.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+    const root = document.documentElement
+    const preview = document.querySelector('#app-preview')
+    const demoBody = document.querySelector('#demo-body')
+    const sidebarToggle = document.querySelector('#sidebar-toggle')
+    const sidebarChevron = document.querySelector('#sidebar-chevron')
+    const themeToggle = document.querySelector('#theme-toggle')
+    const moreButton = document.querySelector('#more-button')
+    const workspaceMenu = document.querySelector('#workspace-menu')
+    const toast = document.querySelector('#toast')
+    let toastTimer
+    let activeLinkedSlot = document.querySelector(
+      '.workspace-tab-wrap.selected',
+    )
+
+    function showToast(message) {
+      clearTimeout(toastTimer)
+      toast.textContent = message
+      toast.classList.add('visible')
+      toastTimer = setTimeout(() => toast.classList.remove('visible'), 1800)
+    }
+
+    function closeMenu() {
+      workspaceMenu.classList.remove('open')
+      moreButton.setAttribute('aria-expanded', 'false')
+    }
+
+    function updateGitStrip(root, changes, ahead, behind) {
+      const dirty = Number(changes) > 0
+      const changesGroup = root.querySelector('.git-changes')
+      changesGroup.classList.toggle('dirty', dirty)
+      changesGroup.classList.toggle('clean', !dirty)
+      changesGroup.querySelector('b').textContent = changes
+      const aheadGroup = root.querySelector('.git-count.ahead')
+      const behindGroup = root.querySelector('.git-count.behind')
+      aheadGroup.querySelector('b').textContent = ahead
+      behindGroup.querySelector('b').textContent = behind
+      aheadGroup.classList.toggle('has-commits', Number(ahead) > 0)
+      behindGroup.classList.toggle('has-commits', Number(behind) > 0)
+    }
+
+    function setVisibleWorkspace(wrap, name, changes, ahead, behind) {
+      const button = wrap.querySelector('.workspace-tab')
+      button.dataset.workspace = name
+      button.dataset.changes = changes
+      button.dataset.ahead = ahead
+      button.dataset.behind = behind
+      button.setAttribute(
+        'aria-label',
+        `${name}, ${changes} uncommitted files, ${ahead} ahead of main, ${behind} behind main`,
+      )
+      button.querySelector('.workspace-tab-name').textContent = name
+      updateGitStrip(button, changes, ahead, behind)
+      wrap.querySelector('.workspace-actions').setAttribute(
+        'aria-label',
+        `Actions for ${name}`,
+      )
+    }
+
+    function setMenuWorkspace(button, name, changes, ahead, behind) {
+      button.dataset.menuWorkspace = name
+      button.dataset.changes = changes
+      button.dataset.ahead = ahead
+      button.dataset.behind = behind
+      button.querySelector('.menu-name').textContent = name
+      updateGitStrip(button, changes, ahead, behind)
+    }
+
+    function selectWorkspace(name, changes, ahead, behind) {
+      let visible = Array
+        .from(document.querySelectorAll('[data-workspace]'))
+        .find((button) => button.dataset.workspace === name)
+      if (!visible) {
+        const menuButton = Array
+          .from(
+            document.querySelectorAll('[data-menu-workspace]'),
+          )
+          .find((button) => button.dataset.menuWorkspace === name)
+        const previousButton = activeLinkedSlot.querySelector(
+          '[data-workspace]',
+        )
+        const previous = {
+          name: previousButton.dataset.workspace,
+          changes: previousButton.dataset.changes,
+          ahead: previousButton.dataset.ahead,
+          behind: previousButton.dataset.behind,
+        }
+        setVisibleWorkspace(activeLinkedSlot, name, changes, ahead, behind)
+        setMenuWorkspace(
+          menuButton,
+          previous.name,
+          previous.changes,
+          previous.ahead,
+          previous.behind,
+        )
+        visible = activeLinkedSlot.querySelector('[data-workspace]')
+      } else {
+        const selectedWrap = visible.closest('.workspace-tab-wrap')
+        if (!visible.classList.contains('workspace-tab-main')) {
+          activeLinkedSlot = selectedWrap
+        }
+      }
+
+      document.querySelectorAll('.workspace-tab-wrap').forEach((wrap) => {
+        const selected = wrap
+          .querySelector('[data-workspace]')
+          ?.dataset
+          .workspace === name
+        wrap.classList.toggle('selected', selected)
+        wrap.querySelector('.workspace-tab')?.classList.toggle(
+          'selected',
+          selected,
+        )
+        if (selected)
+          wrap.querySelector('.workspace-tab')?.setAttribute(
+            'aria-current',
+            'page',
+          )
+        else wrap.querySelector('.workspace-tab')?.removeAttribute(
+            'aria-current',
+          )
+      })
+      document.querySelectorAll('.menu-workspace').forEach((button) => {
+        button.classList.toggle(
+          'selected',
+          button.dataset.menuWorkspace === name,
+        )
+      })
+      document.querySelector('#context-workspace').textContent = name
+      document.querySelector('#context-changes').textContent = changes
+      document.querySelector('#context-ahead').textContent = `↑${ahead}`
+      document.querySelector('#context-behind').textContent = `↓${behind}`
+      closeMenu()
+    }
+
+    document.querySelectorAll('[data-width]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('[data-width]').forEach((candidate) =>
+          candidate.classList.toggle('selected', candidate === button)
+        )
+        preview.dataset.previewWidth = button.dataset.width
+      })
+    })
+
+    themeToggle.addEventListener('click', () => {
+      const dark = root.dataset.theme !== 'dark'
+      root.dataset.theme = dark ? 'dark' : 'light'
+      themeToggle.textContent = dark ? 'Light' : 'Dark'
+      themeToggle.setAttribute(
+        'aria-label',
+        `Switch to ${dark ? 'light' : 'dark'} theme`,
+      )
+    })
+
+    sidebarToggle.addEventListener('click', () => {
+      const collapsed = demoBody.classList.toggle('sidebar-collapsed')
+      sidebarToggle.setAttribute('aria-expanded', String(!collapsed))
+      sidebarToggle.setAttribute(
+        'aria-label',
+        `${collapsed ? 'Expand' : 'Collapse'} session sidebar`,
+      )
+      sidebarChevron.setAttribute(
+        'd',
+        collapsed ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3',
+      )
+    })
+
+    moreButton.addEventListener('click', () => {
+      const open = workspaceMenu.classList.toggle('open')
+      moreButton.setAttribute('aria-expanded', String(open))
+      if (open) workspaceMenu.querySelector('button')?.focus()
+    })
+
+    workspaceMenu.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const buttons = Array.from(workspaceMenu.querySelectorAll('button'))
+      const index = buttons.indexOf(document.activeElement)
+      const next = event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+        ? buttons.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length)
+          % buttons.length
+      event.preventDefault()
+      buttons[next]?.focus()
+    })
+
+    document.querySelectorAll('[data-workspace]').forEach((button) => {
+      button.addEventListener('click', () =>
+        selectWorkspace(
+          button.dataset.workspace,
+          button.dataset.changes,
+          button.dataset.ahead,
+          button.dataset.behind,
+        ))
+    })
+
+    document.querySelectorAll('[data-menu-workspace]').forEach((button) => {
+      button.addEventListener('click', () =>
+        selectWorkspace(
+          button.dataset.menuWorkspace,
+          button.dataset.changes,
+          button.dataset.ahead,
+          button.dataset.behind,
+        ))
+    })
+
+    document.querySelector('#refresh-button').addEventListener(
+      'click',
+      (event) => {
+        const button = event.currentTarget
+        button.disabled = true
+        showToast('Workspace list refreshed')
+        setTimeout(() => {
+          button.disabled = false
+        }, 650)
+      },
+    )
+
+    document.querySelector('#new-worktree-button').addEventListener(
+      'click',
+      () => {
+        showToast('New worktree dialog would open here')
+      },
+    )
+
+    document.querySelectorAll('.workspace-actions').forEach((button) => {
+      button.addEventListener(
+        'click',
+        () =>
+          showToast(
+            `${button.getAttribute('aria-label')} · Open in VS Code / Delete`,
+          ),
+      )
+    })
+
+    document.addEventListener('pointerdown', (event) => {
+      if (
+        !workspaceMenu.contains(event.target)
+        && !moreButton.contains(event.target)
+      ) closeMenu()
+    })
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      closeMenu()
+      moreButton.focus()
+    })
+    </script>
+  </body>
+</html>
