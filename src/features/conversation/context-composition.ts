@@ -67,11 +67,8 @@ const historyIds: ContextPartId[] = [
   'toolResults',
   'extension',
 ]
-/**
- * Allocation weight of one image inside a measured gap, in characters (about 1,000 tokens).
- * Image tokens are provider-specific; this only keeps them from being charged to nearby text.
- */
-const imageWeightChars = 4_000
+/** Pi's own size estimate for one image (`ESTIMATED_IMAGE_CHARS`, about 1,200 tokens). */
+const imageWeightChars = 4_800
 
 type Amounts = Partial<Record<ContextPartId, number>>
 
@@ -331,7 +328,7 @@ function allocate(target: Amounts, tokens: number, segment: Segment, fallback?: 
 
 function addEstimate(target: Amounts, segment: Segment): void {
   for (const id of partIds) {
-    const chars = segment.chars[id] ?? 0
+    const chars = (segment.chars[id] ?? 0) + (segment.images[id] ?? 0) * imageWeightChars
     if (chars > 0) add(target, id, chars / 4)
   }
 }

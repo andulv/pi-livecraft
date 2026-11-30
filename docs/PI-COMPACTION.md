@@ -9,10 +9,10 @@ Livecraft surfaces: the [compaction card](/src/features/conversation/README.md) 
 Only step 4 calls a model; everything else is deterministic.
 
 1. **Trigger.** `threshold`: projected context exceeds the context window minus `reserveTokens`, checked after tool results and before a new prompt. `overflow`: the provider rejected the request as too long, or the reply stopped because the window filled; Pi omits that attempt (`context_edit`), compacts, then retries. `manual`: `/compact [focus]`, which first aborts any running turn, automatic compaction, or retry.
-2. **Cut.** Walking back from the newest message, Pi keeps about `keepRecentTokens` verbatim. It cuts at a user, assistant, bash, or custom message, never between a tool call and its result. If one user turn alone exceeds the budget, the cut lands inside it (a *split turn*).
+2. **Cut.** Walking back from the newest message, Pi keeps about `keepRecentTokens` verbatim, images included (each estimated at 4,800 characters, about 1,200 tokens). It cuts at a user, assistant, bash, or custom message, never between a tool call and its result. If one user turn alone exceeds the budget, the cut lands inside it (a *split turn*).
 3. **Prepare.** Messages from the previous compaction's kept boundary (or the session start) up to the cut are summarized; with a split turn, the turn's earlier part is a separate *prefix*. The previous summary and cumulative read/modified file lists are carried along. `convertToLlm` then `serializeConversation` turn messages into `[User]:`, `[Assistant]:`, `[Assistant tool calls]: name(args)`, and `[Tool result]:` lines:
    - tool results keep their first 2,000 characters, followed by `[... N more characters truncated]`;
-   - thinking blocks and images are dropped;
+   - thinking blocks are dropped; images are dropped without a placeholder (`contentText` keeps only text parts), so an image-only message leaves no line;
    - tool-call arguments are kept in full;
    - the agent's system prompt and tool definitions are not sent.
 4. **Summarize.** One request to the session's model at the session's current reasoning level, without tools and without prompt caching: Pi's summarizer system prompt, then `<conversation>…</conversation>`, `<previous-summary>…</previous-summary>` when present, the instructions, and `Additional focus: …` for manual focus text. A split turn adds a second request for the prefix. Output is capped by the model's `maxTokens` (reduced so input and output fit the window); hitting the cap fails the compaction rather than saving a partial summary.

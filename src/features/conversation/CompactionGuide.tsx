@@ -52,7 +52,8 @@ export function CompactionGuide({
         </Step>
         <Step title='Choose what to keep and what to summarize'>
           <li>
-            Walk back from the newest message and keep {keep} tokens verbatim.
+            Walk back from the newest message and keep {keep}{' '}
+            tokens verbatim (estimated; an image counts as ~1,200).
           </li>
           <li>
             Cut at a user, assistant, bash, or extension message, never between a tool call and its
@@ -94,7 +95,9 @@ export function CompactionGuide({
             <code>[... N more characters truncated]</code>.
           </li>
           <li>Reasoning (thinking) is dropped.</li>
-          <li>Images are dropped without a placeholder.</li>
+          <li>
+            Images are dropped without a placeholder; an image-only message leaves no line at all.
+          </li>
           <li>Tool call arguments are kept in full.</li>
           <li>The agent’s system prompt and tool definitions are not included.</li>
         </Step>
@@ -138,7 +141,7 @@ export function CompactionGuide({
             The summary, sent as a user message: “The conversation history before this point was
             compacted into the following summary: <code>&lt;summary&gt;…</code>”.
           </li>
-          <li>Kept messages, verbatim, from the kept point onward.</li>
+          <li>Kept messages, verbatim, from the kept point onward, images included.</li>
           <li>
             Older messages stay in the session file, and Livecraft still shows them, but the model
             no longer sees them.
