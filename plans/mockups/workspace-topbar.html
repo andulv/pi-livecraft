@@ -229,9 +229,9 @@
 
     .workspace-topbar {
       display: grid;
-      grid-template-columns: 232px minmax(0, 1fr);
+      grid-template-columns: 220px minmax(0, 1fr);
       align-items: center;
-      min-height: 58px;
+      min-height: 54px;
       border-bottom: 2px solid var(--line-strong);
       background: var(--sidebar);
     }
@@ -337,42 +337,45 @@
     }
 
     .workspace-navigation {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 10px 38px;
+      gap: 1px 6px;
       min-width: 0;
       height: 100%;
-      padding: 6px 8px 6px 10px;
+      padding: 2px 8px 2px 10px;
     }
 
     .workspace-label {
-      display: grid;
-      flex: 0 0 68px;
-      align-content: center;
-      gap: 1px;
+      display: flex;
+      grid-column: 1;
+      grid-row: 1;
+      align-items: baseline;
+      gap: 5px;
       min-width: 0;
       color: var(--muted);
     }
 
     .workspace-label strong {
-      color: var(--ink);
-      font-size: 9px;
+      color: var(--muted);
+      font-size: 8px;
       font-weight: 750;
-      letter-spacing: 0.05em;
-      line-height: 1.15;
+      letter-spacing: 0.07em;
+      line-height: 1;
       text-transform: uppercase;
     }
 
     .workspace-label span {
-      font: 9px/1.2 ui-monospace, monospace;
+      font: 8px/1 ui-monospace, monospace;
     }
 
     .workspace-rail {
       display: flex;
-      flex: 1;
+      grid-column: 1;
+      grid-row: 2;
       align-items: stretch;
       min-width: 0;
-      height: 44px;
+      height: 38px;
       overflow: visible;
       border: 1px solid var(--line-strong);
       border-radius: 9px;
@@ -383,9 +386,9 @@
     .workspace-tab-wrap {
       position: relative;
       display: flex;
-      flex: 0 1 190px;
-      min-width: 132px;
-      max-width: 210px;
+      flex: 0 1 200px;
+      min-width: 122px;
+      max-width: 220px;
     }
 
     .workspace-tab-wrap + .workspace-tab-wrap,
@@ -398,10 +401,10 @@
       display: grid;
       flex: 1;
       align-content: center;
-      gap: 3px;
+      gap: 2px;
       min-width: 0;
       border: 0;
-      padding: 5px 22px 5px 9px;
+      padding: 2px 19px 2px 8px;
       overflow: hidden;
       background: transparent;
       color: var(--ink);
@@ -423,7 +426,7 @@
       right: 0;
       bottom: 0;
       left: 0;
-      height: 3px;
+      height: 2px;
       background: var(--accent);
       content: "";
     }
@@ -435,9 +438,9 @@
     .workspace-tab-head {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       min-width: 0;
-      height: 15px;
+      height: 14px;
     }
 
     .workspace-kind {
@@ -484,9 +487,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
-      height: 12px;
+      height: 11px;
       color: var(--muted);
       font: 9px/1 ui-monospace, monospace;
       font-variant-numeric: tabular-nums;
@@ -557,19 +560,19 @@
 
     .workspace-actions {
       position: absolute;
-      top: 5px;
-      right: 4px;
+      top: 3px;
+      right: 3px;
       z-index: 1;
       display: grid;
       place-items: center;
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border: 0;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 0;
       background: transparent;
       color: var(--muted);
-      font-size: 16px;
+      font-size: 15px;
       line-height: 1;
       opacity: 0;
       transition:
@@ -593,8 +596,8 @@
     .more-wrap {
       position: relative;
       display: flex;
-      flex: 0 0 72px;
-      min-width: 72px;
+      flex: 0 0 66px;
+      min-width: 66px;
     }
 
     .more-button {
@@ -630,6 +633,9 @@
 
     .workspace-actions-cluster {
       display: flex;
+      grid-column: 2;
+      grid-row: 2;
+      align-self: center;
       flex: 0 0 auto;
       align-items: center;
       gap: 5px;
@@ -700,7 +706,7 @@
 
     .demo-body {
       display: grid;
-      grid-template-columns: 231px minmax(0, 1fr) 48px;
+      grid-template-columns: 219px minmax(0, 1fr) 48px;
       height: 510px;
       min-height: 430px;
       background: var(--surface);
@@ -1018,10 +1024,6 @@
         grid-template-columns: 0 minmax(0, 1fr) 48px;
       }
 
-      .workspace-label {
-        display: none;
-      }
-
       .workspace-tab-wrap.optional-2 {
         display: none;
       }
@@ -1049,7 +1051,7 @@
       }
 
       .workspace-navigation {
-        gap: 6px;
+        gap: 1px 5px;
         padding-left: 7px;
       }
 
@@ -1080,8 +1082,8 @@
       }
 
       .workspace-navigation {
-        min-height: 54px;
-        padding: 5px 7px;
+        min-height: 52px;
+        padding: 2px 7px;
       }
 
       .demo-body {
@@ -1113,7 +1115,7 @@
 
     @container livecraft (max-width: 390px) {
       .workspace-navigation {
-        gap: 5px;
+        gap: 1px 4px;
       }
 
       .workspace-tab-wrap {
@@ -1190,9 +1192,9 @@
           <h1>One project anchor, one workspace rail</h1>
           <p>
             The sidebar control belongs to the project chrome, while branch
-            switching becomes a single compact tab strip. Main stays pinned, the
-            active worktree stays visible, and every tab exposes the three Git
-            counts on the same axis.
+            switching becomes a single compact tab strip. Its caption sits above
+            the tabs, so it consumes height rather than valuable horizontal
+            space.
           </p>
         </div>
         <div class="preview-controls" aria-label="Mockup controls">
@@ -1243,7 +1245,7 @@
               >
                 <span class="brand-mark" aria-hidden="true">π</span>
                 <span class="project-copy">
-                  <small>Project · 8 workspaces</small>
+                  <small>Project</small>
                   <strong>pi-livecraft</strong>
                 </span>
               </a>
@@ -1651,10 +1653,10 @@
           </p>
         </div>
         <div class="rationale-item">
-          <strong>Use one rail, not repeated cards</strong>
+          <strong>Use one rail, with a caption above it</strong>
           <p>
-            Light separators create compact branch tabs; selection reads from a
-            bottom marker instead of nested borders.
+            The workspace label uses a shallow caption row, while compact tabs
+            gain width for branch names and Git state.
           </p>
         </div>
         <div class="rationale-item">
