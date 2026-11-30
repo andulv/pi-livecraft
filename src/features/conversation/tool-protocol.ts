@@ -31,6 +31,8 @@ export interface ToolCallUpdate {
 }
 
 export interface ToolExecution extends ToolCall {
+  /** The Pi-assigned ID of the tool that made this call, absent on model-issued calls. */
+  parentToolCallId?: string
   contentIndex?: number
   /** Retains delta-only JSON while public RPC omits partial assistant messages. */
   rawArguments?: string
@@ -153,6 +155,23 @@ export function interruptToolCallGeneration(executions: ToolExecution[]): ToolEx
       ? { ...execution, status: 'interrupted' }
       : execution
   )
+}
+
+/** Reads the execution identity and its parent from Pi's start event. */
+export function toolExecutionInStartEvent(event: JsonObject): ToolExecution | null {
+  if (
+    event.type !== 'tool_execution_start' || typeof event.toolCallId !== 'string'
+    || typeof event.toolName !== 'string'
+  ) return null
+  return {
+    id: event.toolCallId,
+    name: event.toolName,
+    args: event.args,
+    status: 'running',
+    ...(typeof event.parentToolCallId === 'string'
+      ? { parentToolCallId: event.parentToolCallId }
+      : {}),
+  }
 }
 
 /** Extracts a validated tool execution update that carries a partial result from Pi. */

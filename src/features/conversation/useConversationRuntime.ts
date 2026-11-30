@@ -29,6 +29,7 @@ import {
   interruptToolCallGeneration,
   toolCallInUpdate,
   toolExecutionDurationInEvent,
+  toolExecutionInStartEvent,
   toolExecutionUpdateInEvent,
   type ToolExecution,
   type ToolResult,
@@ -400,15 +401,12 @@ export function useConversationRuntime(
       const toolExecutionUpdate = toolExecutionUpdateInEvent(event)
       if (toolExecutionUpdate)
         queueToolExecutions((current) => applyToolExecutionUpdate(current, toolExecutionUpdate))
-      if (
-        event.type === 'tool_execution_start' && typeof event.toolCallId === 'string'
-        && typeof event.toolName === 'string'
-      ) {
-        const { args, toolCallId: id, toolName: name } = event
-        toolStartedAtRef.current.set(id, performance.now())
+      const startedTool = toolExecutionInStartEvent(event)
+      if (startedTool) {
+        toolStartedAtRef.current.set(startedTool.id, performance.now())
         queueToolExecutions((current) => [
-          ...current.filter((execution) => execution.id !== id),
-          { id, name, args, status: 'running' },
+          ...current.filter((execution) => execution.id !== startedTool.id),
+          startedTool,
         ])
       }
       if (event.type === 'compaction_end')

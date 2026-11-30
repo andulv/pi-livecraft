@@ -2,7 +2,7 @@ import { isObject } from '../../../shared/is-object.ts'
 import { providerFailure, type ProviderFailure } from '../../../shared/provider-failure.ts'
 import { isSessionImagePart } from '../../../shared/session-image.ts'
 import type { JsonObject } from '../../../shared/types.ts'
-import { toolCallsInMessage } from './tool-protocol.ts'
+import { toolCallsInMessage, type ToolCall, type ToolExecution } from './tool-protocol.ts'
 
 export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
@@ -10,6 +10,21 @@ export type { ProviderFailure as ProviderError }
 export type ConversationView = 'hide' | 'show'
 export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
 export type TurnView = 'show' | 'responses' | 'hide'
+
+/** Extra live cards exclude calls rendered in messages or grouped inside a Codemode card. */
+export function standaloneToolExecutions(
+  executions: ReadonlyMap<string, ToolExecution>,
+  historyCalls: ReadonlyMap<string, ToolCall>,
+  liveCalls: ReadonlyMap<string, ToolCall>,
+): ToolExecution[] {
+  return [...executions.values()].filter((execution) => {
+    if (historyCalls.has(execution.id) || liveCalls.has(execution.id)) return false
+    const parentId = execution.parentToolCallId
+    if (!parentId) return true
+    const parent = historyCalls.get(parentId) ?? liveCalls.get(parentId) ?? executions.get(parentId)
+    return parent?.name !== 'codemode'
+  })
+}
 
 /** Preserves whether tool calls were visible under the previous display policies. */
 export function conversationViewFromStorage(

@@ -43,6 +43,7 @@ import {
   mergeReasoningMessages,
   providerError,
   reasoningOnlyMessageText,
+  standaloneToolExecutions,
   supersededProviderFailures,
   userPromptText,
   type ConversationView,
@@ -234,7 +235,7 @@ export const Conversation = memo(function Conversation(
       !responseNotices.has(message) && reasoningOnlyMessageText(message) !== undefined,
     [responseNotices],
   )
-  const { visibleMessages, toolCallIds, resultsByCallId } = useMemo(
+  const { visibleMessages, historyCallsById, resultsByCallId } = useMemo(
     () => {
       const visible = allMessages.filter(isRenderableMessage)
       const calls = allMessages.flatMap(toolCallsInMessage)
@@ -244,7 +245,7 @@ export const Conversation = memo(function Conversation(
       }))
       return {
         visibleMessages: visible,
-        toolCallIds: new Set(calls.map((call) => call.id)),
+        historyCallsById: new Map(calls.map((call) => [call.id, call])),
         resultsByCallId: results,
       }
     },
@@ -285,12 +286,12 @@ export const Conversation = memo(function Conversation(
     },
     [allMessages, resultsByCallId, toolExecutions, turnView],
   )
-  const liveToolCallIds = useMemo(
+  const liveCallsById = useMemo(
     () =>
-      new Set(
+      new Map(
         liveMessages
           .flatMap(({ message }) => toolCallsInMessage(message))
-          .map((call) => call.id),
+          .map((call) => [call.id, call]),
       ),
     [liveMessages],
   )
@@ -842,34 +843,32 @@ export const Conversation = memo(function Conversation(
             </div>
           )
         })}
-        {showToolCalls && toolExecutions
-          .filter((execution) =>
-            !toolCallIds.has(execution.id) && !liveToolCallIds.has(execution.id)
-          )
-          .map((execution) => (
-            <ToolCallCard
-              animateLiveChanges
-              args={execution.args}
-              hasResult={execution.result !== undefined}
-              id={execution.id}
-              durationMs={toolDurations.get(execution.id)}
-              interrupted={execution.status === 'interrupted'}
-              key={execution.id}
-              name={execution.name}
-              onError={onError}
-              onOpenShubAgentSession={onOpenShubAgentSession}
-              partialResultContent={execution.partialResult?.content}
-              partialResultDetails={execution.partialResult?.details}
-              repositoryRoot={repositoryRoot}
-              resultContent={execution.result?.content}
-              workingDirectory={workingDirectory}
-              resultDetails={execution.result?.details}
-              resultError={execution.result?.isError}
-              streaming={execution.status === 'generating'}
-              streamingArguments={execution.rawArguments}
-              targeted={highlightedTarget === `tool:${execution.id}`}
-            />
-          ))}
+        {showToolCalls
+          && standaloneToolExecutions(executionsByCallId, historyCallsById, liveCallsById)
+            .map((execution) => (
+              <ToolCallCard
+                animateLiveChanges
+                args={execution.args}
+                hasResult={execution.result !== undefined}
+                id={execution.id}
+                durationMs={toolDurations.get(execution.id)}
+                interrupted={execution.status === 'interrupted'}
+                key={execution.id}
+                name={execution.name}
+                onError={onError}
+                onOpenShubAgentSession={onOpenShubAgentSession}
+                partialResultContent={execution.partialResult?.content}
+                partialResultDetails={execution.partialResult?.details}
+                repositoryRoot={repositoryRoot}
+                resultContent={execution.result?.content}
+                workingDirectory={workingDirectory}
+                resultDetails={execution.result?.details}
+                resultError={execution.result?.isError}
+                streaming={execution.status === 'generating'}
+                streamingArguments={execution.rawArguments}
+                targeted={highlightedTarget === `tool:${execution.id}`}
+              />
+            ))}
         {pendingSteering.map((message, index) => (
           <article
             className='message user pending-steering conversation-entry'

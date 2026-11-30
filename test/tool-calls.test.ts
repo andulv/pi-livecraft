@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { standaloneToolExecutions } from '../src/features/conversation/message-display.ts'
 import {
   formatToolData,
   provisionalToolName,
@@ -17,8 +18,10 @@ import {
   toolCallsInMessage,
   toolContentText,
   toolExecutionDurationInEvent,
+  toolExecutionInStartEvent,
   toolExecutionUpdateInEvent,
   toolResultInMessage,
+  type ToolCall,
   type ToolExecution,
 } from '../src/features/conversation/tool-protocol.ts'
 
@@ -401,6 +404,45 @@ test('strips executable HTML from the inline preview', () => {
     ),
     '<button>Open</button><a>Run</a><img src="image.png">',
   )
+})
+
+test('keeps live Codemode children out of standalone cards before result details arrive', () => {
+  const parent: ToolExecution = { id: 'script', name: 'codemode', args: {}, status: 'running' }
+  const child = toolExecutionInStartEvent({
+    type: 'tool_execution_start',
+    toolCallId: 'script/1',
+    toolName: 'read',
+    args: { path: 'test.ts' },
+    parentToolCallId: 'script',
+  })
+  assert.ok(child)
+  assert.equal(child.parentToolCallId, parent.id)
+
+  const standalone: ToolExecution = { id: 'script/2', name: 'read', args: {}, status: 'running' }
+  const otherParent = { id: 'other', name: 'other_tool', args: {} }
+  const otherChild = { ...child, id: 'other/1', parentToolCallId: otherParent.id }
+  const extras = new Map([child, standalone, otherChild].map((call) => [call.id, call]))
+  const empty = new Map<string, ToolCall>()
+  const scriptMessage = new Map<string, ToolCall>([[parent.id, parent]])
+  const history = new Map<string, ToolCall>([[otherParent.id, otherParent]])
+
+  assert.deepEqual(
+    standaloneToolExecutions(new Map([[parent.id, parent], ...extras]), history, empty),
+    [parent, standalone, otherChild],
+  )
+  assert.deepEqual(standaloneToolExecutions(extras, history, scriptMessage), [
+    standalone,
+    otherChild,
+  ])
+  assert.deepEqual(
+    standaloneToolExecutions(extras, new Map([...history, ...scriptMessage]), empty),
+    [standalone, otherChild],
+  )
+  assert.deepEqual(standaloneToolExecutions(extras, history, empty), [
+    child,
+    standalone,
+    otherChild,
+  ])
 })
 
 test('codemode presentation shows the script and ignores calls without details', () => {
