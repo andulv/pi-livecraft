@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { createServer as createHttpServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import test from 'node:test'
+
+const exec = promisify(execFile)
+
+test('scrolling into older history keeps the current message in place as the batch lays out', {
+  skip: process.env.LIVECRAFT_BROWSER_TEST !== '1',
+  timeout: 45_000,
+}, async () => {
+  const [{ createServer }, { default: react }] = await Promise.all([
+    import('vite'),
+    import('@vitejs/plugin-react'),
+  ])
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'livecraft-history-scroll-')))
+  await mkdir(join(workspace, '.playwright'))
+  const name = `livecraft-history-scroll-${process.pid}`
+  const cli = async (...args: string[]) => {
+    const { stdout } = await exec('playwright-cli', [`-s=${name}`, ...args, '--json'], {
+      cwd: workspace,
+      env: { ...process.env, NO_UPDATE_NOTIFIER: '1', FORCE_COLOR: '0' },
+      timeout: 20_000,
+    })
+    const value = JSON.parse(stdout)
+    assert.ok(!value.isError && !value.result?.isError, stdout)
+    return value.result
+  }
+  const vite = await createServer({
+    configFile: false,
+    cacheDir: join(workspace, 'vite'),
+    plugins: [react()],
+    server: { middlewareMode: true, hmr: false, watch: null },
+  })
+  const server = createHttpServer(vite.middlewares)
+  try {
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address === 'object')
+    await cli('open', 'about:blank', '--browser=chrome')
+    const raw = await cli(
+      'run-code',
+      `async page => {
+      await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html');
+      // The app must preserve the position even when the browser does not anchor a wheel scroll.
+      await page.addStyleTag({content: '.conversation { overflow-anchor: none }'});
+      const conversation = page.locator('.conversation');
+      const rows = conversation.locator('.conversation-history-entry');
+      await rows.first().waitFor();
+      const atBottom = await conversation.evaluate(el =>
+        Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= 1);
+      const box = await conversation.boundingBox();
+      const initialCount = await rows.count();
+      const first = await rows.first().getAttribute('data-message-index');
+      const offsetAtTop = await rows.first().evaluate(row => {
+        const viewport = row.closest('.conversation');
+        return row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+          + viewport.scrollTop;
+      });
+      await page.mouse.move(box.x + 4, box.y + box.height / 2);
+      await page.mouse.wheel(0, -100_000);
+      await page.waitForFunction(index =>
+        document.querySelector('.conversation-history-entry')?.dataset.messageIndex !== index,
+      first);
+      // Include subsequent frames: skipped rows used to change height after the correction.
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 4; frame++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      });
+      const anchor = conversation.locator('[data-message-index="' + first + '"]');
+      const offset = await anchor.evaluate(row =>
+        row.getBoundingClientRect().top - row.closest('.conversation').getBoundingClientRect().top);
+      const count = await rows.count();
+      const resume = conversation.locator('.scroll-to-bottom.visible');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await resume.click();
+      await conversation.focus();
+      await page.keyboard.press('PageUp');
+      await page.waitForFunction(() => {
+        const viewport = document.querySelector('.conversation');
+        return viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop > 50;
+      });
+      const pausedAfterPageUp = await resume.count() === 1;
+      await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html?short');
+      await page.waitForFunction(() => {
+        const viewport = document.querySelector('.conversation');
+        return viewport?.querySelectorAll('.conversation-history-entry').length === 100
+          && viewport.scrollHeight > viewport.clientHeight
+          && Math.abs(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) <= 1;
+      });
+      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp };
+    }`,
+    )
+    const result = JSON.parse(String(raw))
+    assert.equal(result.atBottom, true, 'existing history should open at the latest message')
+    assert.equal(result.initialCount, 50, 'only the recent window should mount initially')
+    assert.equal(result.count, 100, 'only one earlier batch should mount')
+    assert.ok(Math.abs(result.offset - result.offsetAtTop) <= 1, JSON.stringify(result))
+    assert.equal(result.pausedAfterPageUp, true, 'Page Up should stop following the latest message')
+  } finally {
+    await cli('close').catch(() => {})
+    server.close()
+    await vite.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

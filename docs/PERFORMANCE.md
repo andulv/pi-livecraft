@@ -32,8 +32,9 @@ belongs in the browser until a measurement says otherwise.
 ## In place
 
 - **History is a window.** A conversation mounts its recent complete turns and loads one older
-  batch when the reader scrolls within a screen of the mounted top; offscreen entries skip style,
-  layout, and paint ([conversation](/src/features/conversation/README.md)). Measured 2026-11-27 in
+  batch when the reader scrolls within a screen of the mounted top. Mounted rows use their actual
+  layout heights to keep that scroll stable ([conversation](/src/features/conversation/README.md)).
+  The initial implementation, which also skipped offscreen layout, was measured 2026-11-27 in
   Firefox 156 on the production build, 11.4 MB session: 541 → 37 mounted messages,
   48,109 → 3,129 elements, about 230 MB per tab.
 - **Streamed commits are batched** to one commit per animation frame at most and never more than

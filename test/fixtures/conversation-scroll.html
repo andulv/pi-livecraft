@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Conversation scroll fixture</title>
+  <style>
+  #scroll-fixture {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    height: 420px;
+  }
+  </style>
+  <div id="scroll-fixture"></div>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { Conversation } from '/src/features/conversation/Conversation.tsx'
+  import '/src/App.css'
+
+  // Put a tall response directly before the first initially mounted row.
+  const messages = Array.from({ length: 300 }, (_, index) => ({
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    timestamp: index,
+    entryId: 'entry-' + index,
+    content: [{
+      type: 'text',
+      text: index === 249
+        ? Array
+          .from({ length: 160 }, (_, paragraph) => 'Paragraph ' + paragraph)
+          .join('\n\n')
+        : 'Message ' + index,
+    }],
+  }))
+  const fixture = document.getElementById('scroll-fixture')
+  if (new URLSearchParams(location.search).has('short'))
+    fixture.style.height = '8000px'
+  createRoot(fixture).render(
+    React.createElement(Conversation, {
+      activity: null,
+      conversationView: 'detailed',
+      liveMessages: [],
+      messages,
+      onError: (cause) => {
+        throw cause
+      },
+      pendingSteering: [],
+      reasoningView: 'collapsed',
+      requestDurations: new Map(),
+      scrollToBottomRequest: 0,
+      toolDurations: new Map(),
+      toolExecutions: [],
+      turnView: 'hide',
+      workingDirectory: '/fixture',
+    }),
+  )
+  </script>
+</html>
