@@ -146,13 +146,7 @@ export const ToolCallCard = memo(function ToolCallCard({
       && presentation.headerDetail
     ? resolveFileIcon(presentation.headerDetail.title)
     : null
-  const commandText = presentation.headerDetail?.text
-  const bashCommandMatch = toolName === 'bash' ? commandText?.match(/^\s*(\S+)/) : undefined
-  const bashCommandName = bashCommandMatch?.[1]
-  const headingName = bashCommandName ?? (toolName || 'tool').replace(/^subagent_/, '')
-  const displayedCommand = bashCommandMatch && commandText
-    ? commandText.slice(bashCommandMatch[0].length).trimStart()
-    : commandText
+  const headingName = (toolName || 'tool').replace(/^subagent_/, '')
   const tooltip = formatToolCallTooltip(
     presentation.headerDetail?.title ?? input,
     inputLength,
@@ -229,12 +223,12 @@ export const ToolCallCard = memo(function ToolCallCard({
         >
           <span aria-hidden='true'>⌘</span>
           <span>
-            <strong aria-label={tooltip}>{headingName}</strong>
+            <strong aria-label={`${headingName}: ${tooltip}`}>{headingName}</strong>
           </span>
-          {presentation.headerDetail && displayedCommand && (
+          {presentation.headerDetail?.text && (
             <span className='tool-call-command'>
               <code aria-label={`Full command: ${presentation.headerDetail.title}`}>
-                {displayedCommand}
+                {presentation.headerDetail.text}
               </code>
               {fileIcon && (
                 <span

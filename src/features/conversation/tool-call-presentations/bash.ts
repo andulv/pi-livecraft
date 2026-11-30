@@ -1,7 +1,7 @@
 import { isObject } from '../../../../shared/is-object.ts'
 import { truncateToolText, type ToolCallPresentation } from './shared.ts'
 
-/** Adapts Bash by placing its command in the header and its timeout in the status. */
+/** Shows a compact command in the header and the original command in the expanded input. */
 export function bashPresentation(args: unknown): ToolCallPresentation {
   if (!isObject(args) || typeof args.command !== 'string') return {}
 
@@ -11,6 +11,7 @@ export function bashPresentation(args: unknown): ToolCallPresentation {
     : undefined
   return {
     headerDetail: { text: truncateToolText(command, 80).text, title: command },
+    expandedInput: command,
     pendingDetail: timeout === undefined ? undefined : `timeout: ${timeout}s`,
   }
 }

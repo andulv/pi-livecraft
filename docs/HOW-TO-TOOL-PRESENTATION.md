@@ -22,6 +22,7 @@ The third argument carries the extension-reported result details (settled runs o
 - `headerDetail.title`: full version for the tooltip and screen reader.
 - `headerDetail.suffix`: optional, appended after the text (e.g. line range `[1:10]`).
 - `pendingDetail`: optional, shown under the "In progress…" status.
+- `expandedInput`: optional, full readable input shown above the output in the open card.
 - `repositoryRoot` lets you render absolute paths relative to the repo root via
   `pathFromRepositoryRoot`.
 - Types and shared helpers (`ToolCallPresentation`, `ToolCallPresenter`,
@@ -115,7 +116,7 @@ test('myToolPresentation ignores invalid arguments', () => {
 
 Every presentation lives in [`src/features/conversation/tool-call-presentations/`](/src/features/conversation/tool-call-presentations/):
 
-- [`bash.ts`](/src/features/conversation/tool-call-presentations/bash.ts) — simplest: a text field + `pendingDetail`
+- [`bash.ts`](/src/features/conversation/tool-call-presentations/bash.ts) — compact command header, full expanded command, and timeout status
 - [`codemode.ts`](/src/features/conversation/tool-call-presentations/codemode.ts) — script as expanded input plus nested `tools.*` calls listed in the card with live status, and the `ToolCallCard` strips the `Script completed` header from its output
 - [`file.ts`](/src/features/conversation/tool-call-presentations/file.ts) — repo-relative path via `pathFromRepositoryRoot`, shared by `edit` and `write`
 - [`read.ts`](/src/features/conversation/tool-call-presentations/read.ts) — enriches `file.ts` with a line-range suffix

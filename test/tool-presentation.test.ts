@@ -168,12 +168,14 @@ test('ignores invalid subagent arguments', () => {
   )
 })
 
-test('uses the Bash presentation while preserving the generic fallback', () => {
-  const command = 'a'.repeat(81)
+test('shows a compact Bash header and preserves the full multiline command as input', () => {
+  const firstLine = `echo ${'a'.repeat(78)}`
+  const command = `${firstLine}\necho done`
   assert.deepEqual(
     toolCallPresentation({ id: 'call_1', name: 'bash', args: { command, timeout: 30 } }),
     {
-      headerDetail: { text: `${'a'.repeat(80)}…`, title: command },
+      headerDetail: { text: `${firstLine.slice(0, 80)}…`, title: command },
+      expandedInput: command,
       pendingDetail: 'timeout: 30s',
     },
   )
@@ -208,6 +210,7 @@ test('shows streamed scalar arguments before the JSON body is complete', () => {
     ),
     {
       headerDetail: { text: 'npm run bu', title: 'npm run bu' },
+      expandedInput: 'npm run bu',
       pendingDetail: undefined,
     },
   )
