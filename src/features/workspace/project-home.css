@@ -40,14 +40,18 @@
   color: var(--muted);
   font-size: 12px;
 }
-.project-home-add,
-.project-home-empty button {
+.project-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.project-home-action {
   height: 36px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--line-strong);
   border-radius: 9px;
   padding: 0 13px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 750;
   transition:
@@ -55,17 +59,23 @@
     border-color 180ms ease,
     transform 180ms ease;
 }
-.project-home-add:hover:not(:disabled),
-.project-home-empty button:hover:not(:disabled) {
+.project-home-action.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.project-home-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.project-home-action.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
-.project-home-add:focus-visible,
-.project-home-empty button:focus-visible {
+.project-home-action:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.project-home-add:active:not(:disabled),
-.project-home-empty button:active:not(:disabled) {
+.project-home-action:active:not(:disabled) {
   transform: scale(0.97);
 }
 .project-card-grid {
@@ -173,16 +183,10 @@
   font-size: 17px;
 }
 .project-home-empty p {
-  margin: 7px 0 18px;
+  margin: 7px 0 0;
   color: color-mix(in srgb, var(--ink) 65%, var(--canvas));
   font-size: 12px;
   line-height: 1.5;
-}
-.project-home-error {
-  width: min(1120px, 100%);
-  margin: -16px auto 18px;
-  color: var(--danger);
-  font-size: 12px;
 }
 .project-themed .brand-mark {
   border-color: var(--project-color);
@@ -204,13 +208,14 @@
   }
   .project-home-header {
     align-items: flex-start;
+    flex-wrap: wrap;
   }
   .project-home-brand .brand-mark {
     width: 34px;
     height: 34px;
     font-size: 20px;
   }
-  .project-home-add {
+  .project-home-action {
     height: 34px;
     padding-inline: 10px;
   }

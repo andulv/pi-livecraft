@@ -24,11 +24,18 @@ import {
   getGitOutgoingFileDiff,
   getGitProject,
   getGitSnapshot,
+  getGitWorktreeRoot,
   pullCommits,
   pushCommits,
   resetGitCommit,
   revertGitCommit,
 } from './features/git/git.ts'
+import {
+  createProject,
+  folderProject,
+  projectBreadcrumbs,
+  ProjectCreationError,
+} from './features/projects/projects.ts'
 import { QuotaService } from './features/quotas/quota-service.ts'
 import { QwenLoginService } from './features/quotas/qwen-login.ts'
 import { EnvironmentService } from './features/session-environment/environment-service.ts'
@@ -105,6 +112,7 @@ import {
   type OperationsSnapshot,
   type PiProcessInventory,
   type PiProcessSnapshot,
+  type ProjectDirectoryListing,
   type SessionSnapshot,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
@@ -699,7 +707,46 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   }
 
   if (method === 'GET' && url.pathname === '/api/directories') {
-    sendJson(response, 200, await listDirectories(url.searchParams.get('path') ?? '~/.pi'))
+    const path = url.searchParams.get('path') ?? '~/.pi'
+    const purpose = url.searchParams.get('project')
+    const listing = await listDirectories(path)
+    if (purpose === 'add' || purpose === 'parent') {
+      const home = await realpath(expandHomePath('~')).catch(() => '')
+      const result: ProjectDirectoryListing = {
+        ...listing,
+        breadcrumbs: projectBreadcrumbs(listing.path, home),
+        gitRoot: purpose === 'add' ? await getGitWorktreeRoot(listing.path) : null,
+      }
+      sendJson(response, 200, result)
+    } else sendJson(response, 200, listing)
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/projects/folder') {
+    const cwd = await resolveWorkingDirectory(url.searchParams.get('cwd') ?? '')
+    sendJson(response, 200, folderProject(cwd))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/projects') {
+    const { name, parentPath, mode, repositoryUrl } = await readJsonBody(request)
+    if (typeof name !== 'string' || typeof parentPath !== 'string') {
+      throw new HttpError(400, 'Project name and parent folder are required.')
+    }
+    const parent = await resolveWorkingDirectory(parentPath)
+    try {
+      const fields = { name, parentPath: parent }
+      if (mode === 'clone' && typeof repositoryUrl === 'string') {
+        sendJson(response, 201, await createProject({ ...fields, mode, repositoryUrl }))
+      } else if (mode === 'init' || mode === 'folder') {
+        sendJson(response, 201, await createProject({ ...fields, mode }))
+      } else throw new HttpError(400, 'Choose a Git option and provide a source when cloning.')
+    } catch (error) {
+      if (error instanceof ProjectCreationError) {
+        throw new HttpError(error.conflict ? 409 : 400, error.message)
+      }
+      throw error
+    }
     return
   }
 

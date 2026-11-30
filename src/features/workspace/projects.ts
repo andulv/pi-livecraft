@@ -1,7 +1,7 @@
 import { projectColor, projectId, type Project } from './project-definition.ts'
 
 export type { Project } from './project-definition.ts'
-export { projectFromGit } from './project-definition.ts'
+export { projectFromDetails } from './project-definition.ts'
 
 export const PROJECTS_KEY = 'pi-livecraft.projects'
 
@@ -16,7 +16,13 @@ export function readProjects(): Project[] {
       const color = storedColor && !current.some((project) => project.color === storedColor)
         ? storedColor
         : projectColor(value.root, current.map((project) => project.color))
-      return [...current, { id: projectId(value.root), name: value.name, root: value.root, color }]
+      return [...current, {
+        id: projectId(value.root),
+        name: value.name,
+        root: value.root,
+        color,
+        ...(value.kind === 'folder' && { kind: 'folder' }),
+      }]
     }, [])
     writeProjects(projects)
     return projects
@@ -29,7 +35,9 @@ export function writeProjects(projects: readonly Project[]): void {
   window.localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects))
 }
 
-function isLegacyProject(value: unknown): value is { name: string; root: string; color?: string } {
+function isLegacyProject(
+  value: unknown,
+): value is { name: string; root: string; color?: string; kind?: unknown } {
   return typeof value === 'object' && value !== null
     && typeof (value as { name?: unknown }).name === 'string'
     && typeof (value as { root?: unknown }).root === 'string'

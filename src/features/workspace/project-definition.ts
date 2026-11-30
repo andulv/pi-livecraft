@@ -1,10 +1,12 @@
-import type { GitProject } from '../../../shared/types.ts'
+import type { ProjectDetails } from '../../../shared/types.ts'
 
 export interface Project {
   id: string
   name: string
   root: string
   color: string
+  /** Legacy registrations omit the kind and remain Git projects. */
+  kind?: 'folder'
 }
 
 const projectColors = [
@@ -18,15 +20,30 @@ const projectColors = [
   '#596b9d',
 ] as const
 
-/** Creates a stable browser-local identity and colour from a repository root. */
-export function projectFromGit(project: GitProject, existing: readonly Project[] = []): Project {
+/** Creates a stable browser-local identity and colour from a canonical project root. */
+export function projectFromDetails(
+  project: Pick<ProjectDetails, 'root' | 'kind'>,
+  existing: readonly Project[] = [],
+): Project {
   const segments = project.root.replaceAll('\\', '/').split('/').filter(Boolean)
   return {
     id: projectId(project.root),
     name: segments.at(-1) ?? project.root,
     root: project.root,
-    color: projectColor(project.root, existing.map(({ color }) => color)),
+    color: existing.find(({ root }) => root === project.root)?.color
+      ?? projectColor(project.root, existing.map(({ color }) => color)),
+    ...(project.kind === 'folder' && { kind: 'folder' }),
   }
+}
+
+/** Suggests a project name from a clone URL, SSH shorthand, or local repository path. */
+export function repositoryProjectName(source: string): string {
+  const trimmed = source.trim()
+  const urlPrefix = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i
+  const path = urlPrefix.test(trimmed)
+    ? trimmed.replace(urlPrefix, '').split(/[?#]/, 1)[0]
+    : trimmed
+  return path.replace(/[\\/]+$/, '').split(/[\\/:]/).at(-1)?.replace(/\.git$/i, '') ?? ''
 }
 
 /** FNV-1a gives stable URL-safe IDs without exposing local filesystem paths. */

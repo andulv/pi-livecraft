@@ -1,21 +1,21 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import type { GitProject } from '../../../shared/types.ts'
-import { ProjectPicker } from './ProjectPicker.tsx'
+import type { ProjectDetails } from '../../../shared/types.ts'
+import { ProjectPicker, type ProjectPickerMode } from './ProjectPicker.tsx'
 import type { Project } from './projects.ts'
 import { projectPageUrl } from './project-url.ts'
 
 interface ProjectHomeProps {
   activity: Record<string, number>
-  details: Record<string, GitProject>
+  details: Record<string, ProjectDetails>
   projects: Project[]
   isDiscovering: boolean
   unavailableProjectIds: ReadonlySet<string>
-  onAdd: (project: GitProject) => Project
+  onAdd: (project: ProjectDetails) => Project
   onOpen: (project: Project) => void
   onRemove: (projectId: string) => void
 }
 
-/** Entry screen for choosing or registering a local Git project. */
+/** Entry screen for opening, registering, or creating a local project. */
 export function ProjectHome({
   activity,
   details,
@@ -26,8 +26,7 @@ export function ProjectHome({
   onOpen,
   onRemove,
 }: ProjectHomeProps) {
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [error, setError] = useState('')
+  const [pickerMode, setPickerMode] = useState<ProjectPickerMode | null>(null)
   const orderedProjects = useMemo(
     () => [...projects].sort((left, right) => (activity[right.id] ?? 0) - (activity[left.id] ?? 0)),
     [activity, projects],
@@ -45,18 +44,23 @@ export function ProjectHome({
             </span>
           </div>
         </div>
-        {projects.length > 0 && (
+        <div className='project-home-actions'>
           <button
-            className='project-home-add'
-            onClick={() => setPickerOpen(true)}
+            className='project-home-action'
+            onClick={() => setPickerMode('add')}
             type='button'
           >
-            ＋ Add project
+            Add folder
           </button>
-        )}
+          <button
+            className='project-home-action primary'
+            onClick={() => setPickerMode('create')}
+            type='button'
+          >
+            ＋ New project
+          </button>
+        </div>
       </header>
-
-      {error && <p className='project-home-error' role='alert'>{error}</p>}
       {projects.length > 0
         ? (
           <section aria-label='Registered projects' className='project-card-grid'>
@@ -78,10 +82,16 @@ export function ProjectHome({
                     <span className='project-card-path'>{project.root}</span>
                     <span className='project-card-meta'>
                       {checking
-                        ? 'Checking repository…'
+                        ? 'Checking project…'
                         : unavailable
-                        ? 'Repository unavailable'
-                        : `${workspaceCount ?? 1} workspace${workspaceCount === 1 ? '' : 's'}`}
+                        ? project.kind === 'folder'
+                          ? 'Folder unavailable'
+                          : 'Repository unavailable'
+                        : project.kind === 'folder'
+                        ? 'Local folder'
+                        : `${workspaceCount ?? 1} workspace${
+                          (workspaceCount ?? 1) === 1 ? '' : 's'
+                        }`}
                     </span>
                   </a>
                   <button
@@ -100,18 +110,17 @@ export function ProjectHome({
         : (
           <section className='project-home-empty'>
             <strong>No projects registered</strong>
-            <p>Add a local Git repository to create your first Livecraft project.</p>
-            <button onClick={() => setPickerOpen(true)} type='button'>Add project</button>
+            <p>Add an existing folder or create a new project to get started.</p>
           </section>
         )}
 
-      {pickerOpen && (
+      {pickerMode && (
         <ProjectPicker
-          onClose={() => setPickerOpen(false)}
-          onError={(cause) => setError(cause instanceof Error ? cause.message : String(cause))}
-          onSelect={(gitProject) => {
-            setPickerOpen(false)
-            onOpen(onAdd(gitProject))
+          mode={pickerMode}
+          onClose={() => setPickerMode(null)}
+          onSelect={(details) => {
+            setPickerMode(null)
+            onOpen(onAdd(details))
           }}
         />
       )}

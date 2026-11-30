@@ -1,0 +1,362 @@
+.project-picker {
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: 13px/1.4 "Noto Sans", "Segoe UI", system-ui, sans-serif;
+}
+.project-picker::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.project-picker-browse[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(780px, calc(100% - 32px));
+  height: min(800px, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.project-picker-heading {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  padding: 12px 16px;
+}
+.project-picker-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+.project-picker-heading h2:focus {
+  outline: none;
+}
+.project-picker-heading span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.project-picker-browse .project-picker-heading {
+  padding: 11px 12px 8px;
+}
+.project-picker button {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 640;
+  white-space: nowrap;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+.project-picker button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.project-picker button.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.project-picker button.quiet:hover:not(:disabled) {
+  color: var(--ink);
+}
+.project-picker button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.project-picker button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.project-picker button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.project-picker :is(button, input):disabled,
+.project-create-options label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.project-picker :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.project-picker input:not([type="radio"]) {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.project-picker input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.project-picker-path,
+.project-folder-path-edit input {
+  font: 12px/1.4 ui-monospace, monospace;
+}
+.project-folder-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  padding: 0 12px 8px;
+}
+.project-folder-location,
+.project-folder-path-edit,
+.project-folder-crumbs,
+.project-folder-repository {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.project-folder-location > button,
+.project-folder-path-edit > button {
+  flex: none;
+}
+.project-folder-location .project-folder-up {
+  width: 30px;
+  padding: 0;
+}
+.project-folder-path-edit,
+.project-folder-crumbs {
+  flex: 1 1 auto;
+}
+.project-folder-path-edit input:not([type="radio"]) {
+  height: 30px;
+}
+.project-folder-crumbs {
+  gap: 2px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 5px;
+  background: var(--surface-raised);
+}
+.project-folder-crumbs :is(button, strong) {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-folder-crumbs button.quiet {
+  height: 24px;
+}
+.project-folder-crumbs > strong {
+  flex: 0 0 auto;
+  max-width: 55%;
+}
+.project-folder-crumbs > span {
+  flex: none;
+  color: var(--muted);
+}
+.project-folder-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+  scrollbar-color: var(--line-strong) var(--surface-raised);
+  scrollbar-gutter: stable;
+}
+.project-picker button.project-folder-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  border: 0;
+  border-radius: 5px;
+  padding: 0 7px;
+  font-weight: 510;
+  text-align: left;
+}
+.project-folder-row svg {
+  color: var(--accent);
+}
+.project-folder-row > span:first-of-type,
+.project-folder-current .project-picker-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-folder-row > span:last-child {
+  color: var(--muted);
+}
+.project-picker button.project-folder-row:focus-visible {
+  outline-offset: -2px;
+}
+.project-folder-empty {
+  margin: 0;
+  padding: 7px;
+  color: var(--muted);
+}
+.project-folder-repository {
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-folder-repository button.quiet {
+  height: 24px;
+  padding-inline: 4px;
+  color: var(--accent-hover);
+}
+.project-picker-footer,
+.project-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.project-picker-footer {
+  flex: none;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+  background: var(--surface-raised);
+}
+.project-picker-actions {
+  flex: none;
+  justify-content: flex-end;
+}
+.project-folder-current {
+  min-width: 0;
+}
+.project-picker small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.project-picker-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.project-create-fields {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.project-create-fields > label,
+.project-create-parent {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 650;
+}
+.project-create-fields fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.project-create-fields legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 650;
+}
+.project-create-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.project-create-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.project-create-options label:hover:not(:has(input:disabled)),
+.project-create-options label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.project-create-options input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.project-create-parent > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-create-parent output {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: var(--surface-raised);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-create-destination {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.project-create-destination output {
+  display: block;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .project-picker {
+    width: calc(100% - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .project-picker-browse[open] {
+    width: calc(100% - 20px);
+    height: min(800px, calc(100dvh - 20px));
+  }
+  .project-picker-browse .project-picker-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .project-picker button.project-folder-row {
+    height: 32px;
+  }
+  .project-create-options {
+    display: grid;
+  }
+}
+@media (max-height: 350px) {
+  .project-picker-browse[open] {
+    overflow: auto;
+  }
+  .project-folder-body {
+    flex-shrink: 0;
+  }
+  .project-folder-rows {
+    max-height: 55dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-picker button {
+    transition: none;
+  }
+}

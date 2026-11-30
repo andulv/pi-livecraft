@@ -1,21 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  projectFromGit,
+  projectFromDetails,
   projectId,
+  repositoryProjectName,
   worktreeColor,
 } from '../src/features/workspace/project-definition.ts'
 
 test('creates stable URL-safe project identities and colors', () => {
   const root = '/home/user/source/example'
-  const first = projectFromGit({
-    root,
-    workspaces: [{ path: root, branch: 'main', main: true }],
-  })
-  const second = projectFromGit({
-    root,
-    workspaces: [{ path: root, branch: 'main', main: true }],
-  })
+  const first = projectFromDetails({ root, kind: 'git' })
+  const second = projectFromDetails({ root, kind: 'git' })
 
   assert.equal(first.id, projectId(root))
   assert.match(first.id, /^project-[a-f0-9]{8}$/)
@@ -39,7 +34,25 @@ test('uses a stable distinct color for a linked worktree', () => {
 })
 
 test('allocates a different palette color to registered projects', () => {
-  const first = projectFromGit({ root: '/source/one', workspaces: [] })
-  const second = projectFromGit({ root: '/source/two', workspaces: [] }, [first])
+  const first = projectFromDetails({ root: '/source/one', kind: 'git' })
+  const second = projectFromDetails({ root: '/source/two', kind: 'folder' }, [first])
   assert.notEqual(first.color, second.color)
+})
+
+test('a plain folder keeps the same identity and colour if registered as Git later', () => {
+  const root = '/source/plain'
+  const folder = projectFromDetails({ root, kind: 'folder' })
+  const git = projectFromDetails({ root, kind: 'git' }, [folder])
+  assert.equal(folder.kind, 'folder')
+  assert.equal(git.kind, undefined)
+  assert.equal(git.id, folder.id)
+  assert.equal(git.color, folder.color)
+})
+
+test('suggests names from clone URLs, SSH shorthand and local paths', () => {
+  assert.equal(repositoryProjectName('https://example.com/team/toolbox.git'), 'toolbox')
+  assert.equal(repositoryProjectName('ssh://git@example.com:22/team/toolbox.git'), 'toolbox')
+  assert.equal(repositoryProjectName('git@example.com:toolbox.git'), 'toolbox')
+  assert.equal(repositoryProjectName('C:\\source\\toolbox'), 'toolbox')
+  assert.equal(repositoryProjectName('https://example.com'), '')
 })

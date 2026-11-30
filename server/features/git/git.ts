@@ -205,6 +205,49 @@ export function isLinkedWorktree(
   return resolve(absoluteGitDir.trim()) !== resolve(cwd, commonDirRaw.trim())
 }
 
+const worktreeRootRuns = new FreshRuns<string | null>(snapshotGatherMs)
+
+/** Cheap probe for the folder browser; does not enumerate linked worktrees. */
+export function getGitWorktreeRoot(cwd: string): Promise<string | null> {
+  return worktreeRootRuns
+    .run(cwd, async () => {
+      const result = await runGit(cwd, ['rev-parse', '--show-toplevel'], [0, 128], { LC_ALL: 'C' })
+      if (result.exitCode === 0) return realpath(result.stdout.replace(/\r?\n$/, ''))
+      if (/not a git repository|must be run in a work tree/.test(result.stderr)) return null
+      throw new Error('Could not inspect Git in this folder.')
+    })
+    .catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return null
+      throw error
+    })
+}
+
+export async function initProjectRepository(cwd: string): Promise<void> {
+  await runGit(cwd, ['init'])
+}
+
+export async function cloneProjectRepository(
+  cwd: string,
+  source: string,
+  destination: string,
+): Promise<void> {
+  try {
+    // Disallow custom transport helpers and recursive submodules. Git owns only its new clone.
+    await runGit(
+      cwd,
+      ['clone', '--no-local', '--no-recurse-submodules', '--', source, destination],
+      [0],
+      {
+        GIT_ALLOW_PROTOCOL: 'file:git:http:https:ssh',
+        GIT_TERMINAL_PROMPT: '0',
+      },
+    )
+  } catch {
+    // Git's error may echo credentials supplied in the source URL.
+    throw new Error('Could not clone the repository. Check the source and your Git credentials.')
+  }
+}
+
 /** Lists the main checkout and linked worktrees belonging to the repository at cwd. */
 export async function getGitProject(cwd: string): Promise<GitProject | null> {
   const repository = await runGit(cwd, ['rev-parse', '--is-inside-work-tree'], [0, 128])
@@ -717,21 +760,27 @@ async function runGit(
   cwd: string,
   args: string[],
   allowedExitCodes = [0],
+  env?: NodeJS.ProcessEnv,
 ): Promise<GitCommandResult> {
-  return measureOperation('git', args[0] ?? 'unknown', () => spawnGit(cwd, args, allowedExitCodes))
+  return measureOperation(
+    'git',
+    args[0] ?? 'unknown',
+    () => spawnGit(cwd, args, allowedExitCodes, env),
+  )
 }
 
 function spawnGit(
   cwd: string,
   args: string[],
   allowedExitCodes: number[],
+  env?: NodeJS.ProcessEnv,
 ): Promise<GitCommandResult> {
   return new Promise((resolve, reject) => {
     // Optional locks off: read-only commands such as `status` then never take the index
     // lock, so refreshes cannot make the agent's own Git commands fail on `index.lock`.
     const process = spawn('git', args, {
       cwd,
-      env: { ...globalThis.process.env, GIT_OPTIONAL_LOCKS: '0' },
+      env: { ...globalThis.process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let stdout = ''

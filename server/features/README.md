@@ -7,6 +7,7 @@ This directory contains local product capabilities used by `server/backend.ts`. 
 - [`diagram/`](/server/features/diagram/README.md) renders workspace `.reladraw` diagrams to SVG for the file viewer.
 - [`extension-settings/`](/server/features/extension-settings/README.md) reads and writes the settings document that Pi extensions publish to Pi's agent directory.
 - [`git/`](/server/features/git/README.md) reads and mutates the selected repository.
+- [`projects/`](/server/features/projects/README.md) resolves plain projects and creates new folders, initialized repositories, or clones.
 - [`pi-settings/`](/server/features/pi-settings/README.md) reads and writes Pi's own global and project `settings.json` files, shared with the `pi` command line.
 - [`quotas/`](/server/features/quotas/README.md) caches provider reports and coordinates refreshes through the manager.
 - [`session-environment/`](/server/features/session-environment/README.md) caches loaded tools and context files and coordinates refreshes through the manager.

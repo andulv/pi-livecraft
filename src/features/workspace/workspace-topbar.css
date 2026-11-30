@@ -154,6 +154,13 @@
   color: var(--subtle);
   text-overflow: ellipsis;
 }
+.workspace-nav-folder-path {
+  overflow: hidden;
+  color: var(--muted);
+  font: 10px/1.4 ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .workspace-nav-changes {
   display: inline-flex;
   flex: 0 0 auto;

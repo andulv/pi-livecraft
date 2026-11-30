@@ -48,6 +48,21 @@ export interface DirectoryListing {
   directories: DirectoryEntry[]
 }
 
+export interface ProjectDirectoryListing extends DirectoryListing {
+  breadcrumbs: DirectoryEntry[]
+  /** Worktree root, or null when the current folder is not inside Git (or Git was not requested). */
+  gitRoot: string | null
+}
+
+export type ProjectKind = 'git' | 'folder'
+
+export type CreateProjectInput =
+  & { parentPath: string; name: string }
+  & (
+    | { mode: 'init' | 'folder' }
+    | { mode: 'clone'; repositoryUrl: string }
+  )
+
 export interface GitWorkspace {
   path: string
   branch: string | null
@@ -57,6 +72,11 @@ export interface GitWorkspace {
 export interface GitProject {
   root: string
   workspaces: GitWorkspace[]
+}
+
+/** Plain folders have one workspace and no Git capabilities. */
+export interface ProjectDetails extends GitProject {
+  kind: ProjectKind
 }
 
 export interface GitFileChange {

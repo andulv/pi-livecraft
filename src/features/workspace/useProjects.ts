@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { GitProject } from '../../../shared/types.ts'
-import { getGitProject, listWorkspaceActivity } from '../../api.ts'
-import { projectFromGit, readProjects, writeProjects, type Project } from './projects.ts'
+import type { ProjectDetails } from '../../../shared/types.ts'
+import { getProjectDetails, listWorkspaceActivity } from '../../api.ts'
+import { projectFromDetails, readProjects, writeProjects, type Project } from './projects.ts'
 
 /** Owns the browser's project registry independently from any open Livecraft project view. */
 export function useProjects() {
   const [projects, setProjects] = useState<Project[]>(readProjects)
   const [isDiscovering, setIsDiscovering] = useState(() => projects.length > 0)
   const [projectActivity, setProjectActivity] = useState<Record<string, number>>({})
-  const [projectDetails, setProjectDetails] = useState<Record<string, GitProject>>({})
+  const [projectDetails, setProjectDetails] = useState<Record<string, ProjectDetails>>({})
   const [unavailableProjectIds, setUnavailableProjectIds] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => writeProjects(projects), [projects])
@@ -16,7 +16,7 @@ export function useProjects() {
   const refreshProjects = useCallback(async (): Promise<void> => {
     const results = await Promise.all(projects.map(async (project) => {
       try {
-        const details = await getGitProject(project.root, 'projects:discovery')
+        const details = await getProjectDetails(project.root, 'projects:discovery', project.kind)
         // Ordering projects needs only each worktree's newest session file, which the activity
         // endpoint answers from modification times in one batch. Listing recent sessions instead
         // read and parsed session content in every worktree on every page load and hot update.
@@ -47,8 +47,8 @@ export function useProjects() {
     setIsDiscovering(false)
   }, [projects])
 
-  const addProject = useCallback((details: GitProject): Project => {
-    const project = projectFromGit(details, projects)
+  const addProject = useCallback((details: ProjectDetails): Project => {
+    const project = projectFromDetails(details, projects)
     setProjects((current) => [project, ...current.filter(({ root }) => root !== project.root)])
     setProjectActivity((current) => ({ ...current, [project.id]: 0 }))
     setProjectDetails((current) => ({ ...current, [project.id]: details }))

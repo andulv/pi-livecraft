@@ -885,6 +885,7 @@ function LivecraftProjectApp(
     cwd = workspacePath,
     notifyOnError = false,
   ) => {
+    if (project.kind === 'folder') return
     if (gitRefreshTimerRef.current !== undefined) {
       window.clearTimeout(gitRefreshTimerRef.current)
       gitRefreshTimerRef.current = undefined
@@ -899,16 +900,17 @@ function LivecraftProjectApp(
     } catch (cause) {
       if (notifyOnError && gitRefreshVersionsRef.current.get(cwd) === version) throw cause
     }
-  }, [workspacePath])
+  }, [project.kind, workspacePath])
   /** Schedules one Git refresh for a burst of completed tools. */
   const scheduleGitRefresh = useCallback((cwd = workspacePath): void => {
+    if (project.kind === 'folder') return
     if (gitRefreshTimerRef.current !== undefined)
       window.clearTimeout(gitRefreshTimerRef.current)
     gitRefreshTimerRef.current = window.setTimeout(() => {
       gitRefreshTimerRef.current = undefined
       void refreshGit('git:tool-end', cwd)
     }, gitRefreshDelayMs)
-  }, [refreshGit, workspacePath])
+  }, [project.kind, refreshGit, workspacePath])
 
   /** Refreshes quotas, allowing manual clicks to bypass automatic throttling. */
   const refreshSessionQuotas = useCallback(
@@ -1969,10 +1971,11 @@ function LivecraftProjectApp(
       <main className='project-unavailable'>
         <section className='welcome'>
           <span className='brand-mark large'>π</span>
-          <h1>Repository unavailable</h1>
+          <h1>{project.kind === 'folder' ? 'Folder unavailable' : 'Repository unavailable'}</h1>
           <p>
-            {project.name}{' '}
-            can't be opened. It may have been moved, deleted, or is no longer a Git repository.
+            {project.name} can't be opened. {project.kind === 'folder'
+              ? 'The folder may have been moved or deleted.'
+              : 'It may have been moved, deleted, or is no longer a Git repository.'}
           </p>
           <button className='welcome-action' onClick={retryProjectDiscovery} type='button'>
             Retry

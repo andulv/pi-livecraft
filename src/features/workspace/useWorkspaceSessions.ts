@@ -3,6 +3,7 @@ import {
   closeSession as requestCloseSession,
   createWorktree as createStoredWorktree,
   getGitProject,
+  getProjectDetails,
   listRecentSessions,
   listSessions,
   listWorkspaceActivity,
@@ -138,7 +139,7 @@ export function useWorkspaceSessions(
       active = false
     }
   }, [discoveredWorkspaceKey])
-  /** Valid workspace paths from the live `getGitProject` result — the single source of truth. */
+  /** Valid workspace paths from live project discovery — the single source of truth. */
   const workspacePaths = useMemo(
     () =>
       Object.values(projectWorkspaces).flatMap((entry) =>
@@ -198,7 +199,7 @@ export function useWorkspaceSessions(
     let active = true
     setProjectDiscoveryComplete(false)
     setProjectDiscoveryError(null)
-    void getGitProject(project.root, 'projects:workspaces')
+    void getProjectDetails(project.root, 'projects:workspaces', project.kind)
       .then((details) => {
         if (active) setProjectWorkspaces({ [project.root]: details })
       })
@@ -209,7 +210,7 @@ export function useWorkspaceSessions(
     return () => {
       active = false
     }
-  }, [project.root, discoveryVersion])
+  }, [project.root, project.kind, discoveryVersion])
 
   useEffect(() => {
     const sessionKey = sessionsRef

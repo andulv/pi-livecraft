@@ -18,6 +18,7 @@ import type {
   BrowserTabInfo,
   BrowserCreatedPage,
   DirectoryListing,
+  CreateProjectInput,
   GitCommitFiles,
   GitFileDiff,
   GitOutgoingChanges,
@@ -31,6 +32,9 @@ import type {
   JsonObject,
   ManagerEvent,
   PlanBundle,
+  ProjectDetails,
+  ProjectDirectoryListing,
+  ProjectKind,
   PromptTemplate,
   PiProcessSnapshot,
   QuotaSnapshot,
@@ -340,6 +344,35 @@ export async function resolveSessions(
 
 export async function listDirectories(path: string): Promise<DirectoryListing> {
   return request<DirectoryListing>(`/api/directories?path=${encodeURIComponent(path)}`)
+}
+
+export function listProjectDirectories(
+  path: string,
+  purpose: 'add' | 'parent',
+): Promise<ProjectDirectoryListing> {
+  return request<ProjectDirectoryListing>(
+    `/api/directories?project=${purpose}&path=${encodeURIComponent(path)}`,
+    { headers: causeHeaders(purpose === 'add' ? 'projects:browse' : 'projects:pick-parent') },
+  )
+}
+
+export async function getProjectDetails(
+  cwd: string,
+  cause: RequestCause,
+  kind: ProjectKind = 'git',
+): Promise<ProjectDetails> {
+  if (kind === 'git') return { ...await getGitProject(cwd, cause), kind }
+  return request<ProjectDetails>(`/api/projects/folder?cwd=${encodeURIComponent(cwd)}`, {
+    headers: causeHeaders(cause),
+  })
+}
+
+export function createProject(input: CreateProjectInput): Promise<ProjectDetails> {
+  return request<ProjectDetails>('/api/projects', {
+    method: 'POST',
+    headers: causeHeaders('projects:create'),
+    body: JSON.stringify(input),
+  })
 }
 
 export async function openExplorer(cwd: string): Promise<void> {

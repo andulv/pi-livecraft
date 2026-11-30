@@ -517,22 +517,24 @@ export function WorkspaceSidebar({
               {tab.label}
             </button>
           ))}
-          <button
-            aria-controls='workspace-git-panel'
-            aria-selected={openWorkspacePanel === 'git'}
-            id='workspace-git-tab'
-            onClick={() => setOpenWorkspacePanel('git')}
-            role='tab'
-            title={gitChangeCount > 0
-              ? `${gitDirtyCount} changed file${
-                gitDirtyCount === 1 ? '' : 's'
-              } · ${gitUnpushedCount} to push`
-              : undefined}
-            type='button'
-          >
-            Git
-            {gitChangeCount > 0 && <small>{gitChangeCount}</small>}
-          </button>
+          {project.kind !== 'folder' && (
+            <button
+              aria-controls='workspace-git-panel'
+              aria-selected={openWorkspacePanel === 'git'}
+              id='workspace-git-tab'
+              onClick={() => setOpenWorkspacePanel('git')}
+              role='tab'
+              title={gitChangeCount > 0
+                ? `${gitDirtyCount} changed file${
+                  gitDirtyCount === 1 ? '' : 's'
+                } · ${gitUnpushedCount} to push`
+                : undefined}
+              type='button'
+            >
+              Git
+              {gitChangeCount > 0 && <small>{gitChangeCount}</small>}
+            </button>
+          )}
         </div>
       </div>
       {openWorkspacePanel === 'sessions' && (
@@ -751,7 +753,7 @@ export function WorkspaceSidebar({
           />
         </section>
       )}
-      {openWorkspacePanel === 'git' && (
+      {project.kind !== 'folder' && openWorkspacePanel === 'git' && (
         <section
           aria-labelledby='workspace-git-tab'
           className='workspace-view-panel'

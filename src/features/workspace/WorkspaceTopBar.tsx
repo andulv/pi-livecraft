@@ -187,31 +187,38 @@ export function WorkspaceTopBar({
       failedSessionIds,
     )
     const snapshot = workspaceGit[workspace.path]
-    const branch = workspace.branch ?? 'Detached HEAD'
+    const folder = project.kind === 'folder'
+    const branch = folder ? 'Local folder' : workspace.branch ?? 'Detached HEAD'
     const gitSummary = snapshot ? workspaceGitStatus(snapshot).summary : 'Git status loading'
     return (
       <div className={`workspace-nav-card${selected ? ' selected' : ''}`} key={workspace.path}>
         <button
           aria-current={selected ? 'page' : undefined}
-          aria-label={`${workspace.main ? 'Main checkout: ' : ''}${branch}. ${gitSummary}`}
+          aria-label={folder
+            ? `Local folder: ${workspace.path}`
+            : `${workspace.main ? 'Main checkout: ' : ''}${branch}. ${gitSummary}`}
           className='workspace-nav-select'
           onClick={() => {
             focusSelectedRef.current = popup?.kind === 'overflow'
             setPopup(null)
             onSelectWorkspace(workspace.path)
           }}
-          title={`${
-            workspace.main ? 'Main checkout — ' : ''
-          }${branch} — ${workspace.path} — ${gitSummary}`}
+          title={folder
+            ? workspace.path
+            : `${
+              workspace.main ? 'Main checkout — ' : ''
+            }${branch} — ${workspace.path} — ${gitSummary}`}
           type='button'
         >
           <span className='workspace-nav-head'>
-            {workspace.main && <span className='workspace-nav-kind'>Main</span>}
+            {workspace.main && !folder && <span className='workspace-nav-kind'>Main</span>}
             <strong>{branch}</strong>
             {indicator && <SessionStatusIndicator status={indicator} />}
             {selected && <span aria-hidden='true' className='workspace-nav-check'>✓</span>}
           </span>
-          {snapshot
+          {folder
+            ? <span className='workspace-nav-folder-path'>{workspace.path}</span>
+            : snapshot
             ? <GitLine snapshot={snapshot} />
             : <span className='workspace-nav-git loading'>Loading Git status…</span>}
         </button>
@@ -339,7 +346,7 @@ export function WorkspaceTopBar({
           >
             Open in VS Code
           </button>
-          {popup.workspace.main
+          {project.kind === 'folder' ? null : popup.workspace.main
             ? (
               <button
                 onClick={() => {
