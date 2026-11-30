@@ -73,6 +73,8 @@ All public in Pi 1.6.1:
 | `pi.appendEntry` | Hidden session data, never sent to the model (used by Livecraft telemetry). |
 | Virtual models | A router sees compaction summaries as `reason: "direct"` and may choose their physical model and reasoning level. |
 
+Research on manual context editing, custom compaction modes, and related community extensions: [Pi context editing and custom compaction](/plans/investigations/pi-context-editing-and-custom-compaction.md).
+
 Not reachable: `before_provider_request` does not fire for summary requests, so the exact request payload cannot be observed; the instruction texts are module-private.
 
 ## What Livecraft records and shows
