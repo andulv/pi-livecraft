@@ -29,7 +29,8 @@ export function ProjectFolderBrowser({
   const [listing, setListing] = useState<ProjectDirectoryListing | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState(false)
+  const [editMode, setEditMode] = useState<'select' | 'append' | null>(null)
+  const [showHidden, setShowHidden] = useState(false)
   const [activeRow, setActiveRow] = useState(0)
   const [path, setPath] = useState(initialPath)
   const requests = useRef({ version: 0 })
@@ -52,7 +53,7 @@ export function ProjectFolderBrowser({
       focusAfterNavigation.current = !initial
       setListing(next)
       setActiveRow(0)
-      if (!initial) setEditing(false)
+      if (!initial) setEditMode(null)
     } catch (cause) {
       if (version === requests.current.version) {
         setError(cause instanceof Error ? cause.message : String(cause))
@@ -81,11 +82,17 @@ export function ProjectFolderBrowser({
   }, [listing])
 
   useLayoutEffect(() => {
-    if (editing) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }
-  }, [editing])
+    const input = inputRef.current
+    if (!editMode || !input) return
+    input.focus()
+    if (editMode === 'select') input.select()
+    else input.setSelectionRange(input.value.length, input.value.length)
+  }, [editMode])
+
+  function editPath(mode: 'select' | 'append'): void {
+    setPath(listing?.path ?? initialPath)
+    setEditMode(mode)
+  }
 
   function onRowKeyDown(event: KeyboardEvent<HTMLElement>): void {
     const rows = Array.from(event.currentTarget.querySelectorAll('button'))
@@ -98,7 +105,10 @@ export function ProjectFolderBrowser({
     rows[next]?.focus()
   }
 
-  const count = listing?.directories.length
+  const directories = showHidden
+    ? listing?.directories
+    : listing?.directories.filter(({ name }) => !name.startsWith('.'))
+  const count = directories?.length
   const breadcrumbs = listing?.breadcrumbs ?? []
   const nested = listing?.gitRoot && listing.gitRoot !== listing.path ? listing.gitRoot : null
   const title = purpose === 'add' ? 'Add folder' : 'Choose parent folder'
@@ -106,8 +116,23 @@ export function ProjectFolderBrowser({
   return (
     <>
       <header className='project-picker-heading'>
-        <h2 id='project-picker-title' tabIndex={-1}>{title}</h2>
-        {count !== undefined && <span>{count} {count === 1 ? 'folder' : 'folders'}</span>}
+        <div className='project-folder-heading-copy'>
+          <h2 id='project-picker-title' tabIndex={-1}>{title}</h2>
+          {count !== undefined && <span>{count} {count === 1 ? 'folder' : 'folders'}</span>}
+        </div>
+        <button
+          aria-pressed={showHidden}
+          className='quiet project-folder-hidden-toggle'
+          disabled={busy}
+          onClick={() => {
+            setShowHidden(!showHidden)
+            setActiveRow(0)
+            if (rowsRef.current) rowsRef.current.scrollTop = 0
+          }}
+          type='button'
+        >
+          Show hidden
+        </button>
       </header>
       <div className='project-folder-body'>
         <div className='project-folder-location'>
@@ -121,7 +146,7 @@ export function ProjectFolderBrowser({
           >
             ↑
           </button>
-          {editing
+          {editMode
             ? (
               <form
                 className='project-folder-path-edit'
@@ -143,7 +168,7 @@ export function ProjectFolderBrowser({
                   onKeyDown={(event) => {
                     if (event.key !== 'Escape') return
                     event.preventDefault()
-                    setEditing(false)
+                    setEditMode(null)
                     setError('')
                     requestAnimationFrame(() => editRef.current?.focus())
                   }}
@@ -184,14 +209,19 @@ export function ProjectFolderBrowser({
                         </button>
                       )
                   })}
+                  <button
+                    aria-label='Edit path at end'
+                    className='quiet project-folder-path-space'
+                    disabled={busy}
+                    onClick={() => editPath('append')}
+                    tabIndex={-1}
+                    type='button'
+                  />
                 </nav>
                 <button
                   className='quiet'
                   disabled={busy}
-                  onClick={() => {
-                    setPath(listing?.path ?? initialPath)
-                    setEditing(true)
-                  }}
+                  onClick={() => editPath('select')}
                   ref={editRef}
                   type='button'
                 >
@@ -210,7 +240,7 @@ export function ProjectFolderBrowser({
           onKeyDown={onRowKeyDown}
           ref={rowsRef}
         >
-          {listing?.directories.map((directory, index) => (
+          {directories?.map((directory, index) => (
             <button
               className='project-folder-row'
               disabled={busy}
