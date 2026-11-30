@@ -104,7 +104,7 @@ export function CompactionDialog({
     () => contextComposition(messages, environment),
     [environment, messages],
   )
-  const historyTokens = Math.round(composition.historyChars / 4)
+  const historyTokens = composition.historyTokens
 
   function submit(): void {
     const customInstructions = focus.trim()
@@ -356,7 +356,7 @@ function ContextOverview({
   const thresholdPercent = threshold !== undefined && contextWindow && autoEnabled !== false
     ? threshold / contextWindow * 100
     : undefined
-  const total = composition.totalChars
+  const total = composition.totalTokens
   return (
     <section className='compaction-section' aria-label='Current context'>
       <div className='compaction-section-heading'>
@@ -399,14 +399,19 @@ function ContextOverview({
               <tr>
                 <th scope='col'>Part</th>
                 <th scope='col'>Items</th>
-                <th scope='col'>≈ Tokens</th>
+                <th scope='col'>Tokens</th>
                 <th className='context-composition-share' colSpan={2} scope='col'>Share</th>
               </tr>
             </thead>
             <tbody>
               {composition.parts.map((part) => (
                 <tr key={part.id}>
-                  <th scope='row'>
+                  <th
+                    scope='row'
+                    title={part.id === 'reasoning'
+                      ? 'Some providers drop earlier reasoning'
+                      : undefined}
+                  >
                     <i aria-hidden='true' className={`context-part-${part.id}`} />
                     {part.label}
                   </th>
@@ -418,16 +423,23 @@ function ContextOverview({
                       }`
                       : ''}
                   </td>
-                  <td>{formatCompactionTokens(Math.round(part.chars / 4))}</td>
+                  <td
+                    title={part.estimatedShare > estimatedMarkShare
+                      ? `${Math.round(part.estimatedShare * 100)}% estimated`
+                      : 'Measured'}
+                  >
+                    {part.estimatedShare > estimatedMarkShare ? '~' : ''}
+                    {formatCompactionTokens(part.tokens)}
+                  </td>
                   <td className='context-composition-bar-cell'>
                     <span aria-hidden='true' className='context-composition-track'>
                       <span
                         className={`context-part-${part.id}`}
-                        style={{ width: `${part.chars / total * 100}%` }}
+                        style={{ width: `${part.tokens / total * 100}%` }}
                       />
                     </span>
                   </td>
-                  <td>{share(part.chars, total)}</td>
+                  <td>{share(part.tokens, total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -435,16 +447,20 @@ function ContextOverview({
         </>
       )}
       <p className='compaction-settings-note'>
-        Estimated at 4 characters per token. Images belong to their messages; their tokens and
-        provider formatting are not counted.
-        {composition.approximate ? ' A few kept messages may be missing.' : ''}
-        {environmentLoaded
-          ? ''
-          : ' System prompt and tools appear once the session environment loads.'}
+        <span title='Totals from response usage; split by characters'>
+          {Math.round(composition.measuredShare * 100)}% measured
+        </span>
+        {' · '}
+        <span title='Estimated at 4 characters per token'>~ estimated</span>
+        {composition.approximate ? ' · scope approximate' : ''}
+        {environmentLoaded ? '' : ' · system prompt pending'}
       </p>
     </section>
   )
 }
+
+/** Rows with more than this estimated share show a `~`. */
+const estimatedMarkShare = 0.1
 
 function share(part: number, total: number): string {
   const percent = part / total * 100
