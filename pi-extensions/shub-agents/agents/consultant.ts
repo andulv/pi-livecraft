@@ -21,16 +21,12 @@ export default defineSubagent<{ brief: string }>({
   parameters,
   task: ({ brief }) => brief.trim(),
   systemPrompt:
-    `You are a consultant with no tools. You cannot read files, search, run commands, or ask follow-up questions; there is no back-and-forth. Everything you may use is in your initial message: the caller's brief and any file contents Pi embedded as <file name="..."> blocks.
-
-Answer the brief directly and completely, in one pass. Lead with your conclusion, then give the reasoning, trade-offs, caveats, and concrete next steps or follow-up questions worth considering. Base claims on the provided material and your own knowledge; say so when a conclusion depends on an assumption or on information the caller did not provide.
-
-Output will be consumed by an LLM, so keep it dense and structured without pleasantries or filler. Stay within the final report limit.`,
+    `You are a consultant with no tools. You cannot read files, search, run commands, or ask follow-up questions; there is no back-and-forth. Everything you may use is in your initial message: the caller's brief and any file contents Pi embedded as <file name="..."> blocks.`,
   tools: [],
   models: [
-    'fireworks/accounts/fireworks/models/deepseek-v4p1-flash',
-    'fireworks/accounts/fireworks/models/glm-5p3-flash',
-    'openai-codex/gpt-6-luna',
+    'fireworks/accounts/fireworks/models/qwen4-max',
+    'github-copilot/mai-code-2',
+    'openai-codex/gpt-6.2-astra',
   ],
   modelSelection: 'random',
   thinking: 'medium',

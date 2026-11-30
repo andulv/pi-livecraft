@@ -1,0 +1,27 @@
+// Pi Livecraft: processes and services, and how they reach Pi.
+// Open this file in the Files pane to see it rendered.
+
+style livecraft  fill: theme-primary-subtle  border: theme-primary
+style piservice  fill: theme-secondary-subtle  border: theme-secondary
+style outside  fill: theme-fill  border: theme-border  text: (color: theme-muted)
+
+node frontend   "Frontend / React in the browser"
+node backend    "Backend / HTTP API + SSE"          right of frontend   style: livecraft
+node manager    "Manager / owns every Pi process"   right of backend    style: livecraft
+node supervisor "Supervisor / starts the manager"   above manager       style: livecraft
+
+node pi         "Pi sessions / pi --mode rpc, pooled"   below manager    style: piservice
+node sessions   "~/.pi/agent/sessions"                  below pi         style: outside
+node chrome     "Shared Chrome / livecast + CDP"        below backend    style: outside
+node reladraw   "reladraw CLI / one per render"         below chrome     style: outside
+
+node spawnargs  "pi-extensions/ and pi-skills/ passed at spawn" (wrap: 26)  shape: none  right of pi
+
+edge frontend <-> backend   "HTTP · SSE · viewer WS"             from: right  to: left
+edge backend  <-> manager   "JSON Lines / local TCP"             from: right  to: left
+edge supervisor -> manager  "replace only on / accepted restart" from: bottom  to: top
+edge manager  <-> pi        "spawn · pool · public RPC"          from: bottom  to: top
+edge pi       -> sessions   "session .jsonl"                     from: bottom  to: top
+edge backend  -> chrome     "livecast + input"                   from: bottom  to: top
+edge pi       -> chrome     "playwright-cli / CDP"               from: left    to: right
+edge backend  -> reladraw   "renders .reladraw"                  from: bottom  to: top

@@ -41,8 +41,8 @@ caches rarely-changing metadata, while state, entries, and stats remain fresh:
 The backend follows the active entry branch, keeps user, assistant, tool-result, and explicitly
 visible custom messages, marks forkable user messages with their entry ID, and represents
 compactions as visible custom messages (with telemetry from Livecraft's
-`livecraft.compaction-run` entries attached; failed attempts become `compaction-failed` messages). It also derives `snapshot.responseControls` from the
-current model, the registered `livecraft-response-controls` extension command, and the newest
+`livecraft.compaction-run` entries attached; failed attempts become `compaction-failed`
+messages). It also derives `snapshot.responseControls` from the current model, the registered `livecraft-response-controls` extension command, and the newest
 response-controls entry on the active branch. It then assembles the result into a
 `SessionSnapshot` and sends it to the frontend as JSON. These seven commands are
 the only ones called as part of snapshot refreshes; you never need to invoke them yourself.
