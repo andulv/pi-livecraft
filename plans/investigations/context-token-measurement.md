@@ -21,7 +21,7 @@ Consecutive successful responses on the same model, last 60 sessions. `D` = inpu
 | llama.cpp qwen3.8-flash | 482 | 1.39 |
 | anthropic claude-opus-5-5 | 397 | 1.58 |
 
-Input growth was negative in at most 1% of pairs. Claude tokenizes about 2.3 characters per token, so chars/4 undercounted Claude sessions by 40–50%. Reconstructed totals matched Pi's figure to within one token on the sampled Claude, GLM, GPT, and llama.cpp sessions.
+Input growth was negative in at most 1% of pairs. Claude tokenizes about 2.3 characters per token, so chars/4 undercounted Claude sessions by 40–50%. On sampled Claude, GLM, GPT, and llama.cpp sessions whose context ended with a response, the reconstructed total matched that response's usage to within one token; later messages add the same chars/4 estimate Pi adds.
 
 ## Known limits
 
