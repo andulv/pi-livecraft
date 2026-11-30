@@ -3,6 +3,20 @@ const HISTORY_RENDER_BATCH_SIZE = 50
 /** Largest single on-demand mount, so one commit stays small enough to interrupt. */
 const MAX_HISTORY_RENDER_BATCH_SIZE = 200
 
+export interface HistoryScrollAnchor {
+  element: {
+    readonly isConnected: boolean
+    getBoundingClientRect(): { readonly top: number }
+  }
+  top: number
+}
+
+/** Refreshes a pending prepend anchor after scrolling but before React commits the insertion. */
+export function refreshHistoryScrollAnchor(anchor: HistoryScrollAnchor | undefined): void {
+  if (anchor?.element.isConnected)
+    anchor.top = anchor.element.getBoundingClientRect().top
+}
+
 /**
  * Finds a bounded recent render boundary, preferring a nearby complete user turn. `batchSize`
  * is how many messages the window may grow by; it defaults to the initial window.

@@ -5,6 +5,7 @@ import {
   isNearConversationBottom,
   isNearHistoryTop,
   nextHistoryBatchSize,
+  refreshHistoryScrollAnchor,
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from '../src/features/conversation/conversation-scroll.ts'
@@ -66,6 +67,24 @@ test('nextHistoryBatchSize starts at the initial window, doubles, and stays capp
   assert.equal(nextHistoryBatchSize(60), 60)
   assert.equal(nextHistoryBatchSize(130), 130)
   assert.equal(nextHistoryBatchSize(400), 200)
+})
+
+test('refreshHistoryScrollAnchor excludes continued scrolling from a prepend correction', () => {
+  let currentTop = 20
+  const anchor = {
+    element: {
+      isConnected: true,
+      getBoundingClientRect: () => ({ top: currentTop }),
+    },
+    top: 20,
+  }
+
+  currentTop += 111
+  refreshHistoryScrollAnchor(anchor)
+  assert.equal(anchor.top, 131)
+
+  currentTop += 500
+  assert.equal(currentTop - anchor.top, 500)
 })
 
 test('isNearHistoryTop is true only within one viewport of the mounted history top', () => {

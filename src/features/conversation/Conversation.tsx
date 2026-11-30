@@ -50,7 +50,9 @@ import {
   conversationHistoryStart,
   isNearHistoryTop,
   nextHistoryBatchSize,
+  refreshHistoryScrollAnchor,
   resumesAutoScrollAfterDownwardScroll,
+  type HistoryScrollAnchor,
   suspendsAutoScrollAfterUpwardScroll,
 } from './conversation-scroll.ts'
 
@@ -328,12 +330,17 @@ export const Conversation = memo(function Conversation(
    * batch is inserted above it; navigating to an unmounted target still mounts everything first.
    */
   const olderHistoryPendingRef = useRef(false)
-  /** First visible message when older history was requested, with its viewport position. */
-  const historyAnchorRef = useRef<{ element: Element; top: number } | undefined>(undefined)
+  /** First visible message for a pending prepend, with its latest viewport position. */
+  const historyAnchorRef = useRef<HistoryScrollAnchor | undefined>(undefined)
   const appliedHistoryStartRef = useRef(renderedHistoryStart)
   const loadOlderHistory = useCallback((): void => {
     const conversation = conversationRef.current
-    if (!conversation || olderHistoryPendingRef.current || renderedHistoryStart === 0) return
+    if (!conversation) return
+    if (olderHistoryPendingRef.current) {
+      refreshHistoryScrollAnchor(historyAnchorRef.current)
+      return
+    }
+    if (renderedHistoryStart === 0) return
     if (!isNearHistoryTop(conversation.scrollTop, conversation.clientHeight)) return
     const nextHistoryStart = conversationHistoryStart(
       allMessages,
