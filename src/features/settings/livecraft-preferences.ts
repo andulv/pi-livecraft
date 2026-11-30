@@ -23,7 +23,7 @@ export const livecraftPreferences: LivecraftPreference[] = [
   {
     key: 'pi-livecraft.conversation-view',
     label: 'Tool call display',
-    description: 'Simplified, semi-detailed, or detailed tool calls.',
+    description: 'Show tool call headers or hide tool calls.',
     section: 'preferences',
   },
   {

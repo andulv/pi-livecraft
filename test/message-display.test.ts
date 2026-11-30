@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   assistantResponseNotices,
+  conversationViewFromStorage,
   hasVisibleContent,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
@@ -16,6 +17,18 @@ import {
   turnViewFromStorage,
   userPromptText,
 } from '../src/features/conversation/message-display.ts'
+
+test('defaults tool calls to shown and preserves visibility from older preferences', () => {
+  assert.equal(conversationViewFromStorage(null, null), 'show')
+  assert.equal(conversationViewFromStorage('unknown', null), 'show')
+  assert.equal(conversationViewFromStorage('hide', null), 'hide')
+  assert.equal(conversationViewFromStorage('show', 'false'), 'show')
+  assert.equal(conversationViewFromStorage('simple', 'true'), 'hide')
+  for (const value of ['semi-detailed', 'detailed', 'simple-expanded']) {
+    assert.equal(conversationViewFromStorage(value, 'false'), 'show')
+  }
+  assert.equal(conversationViewFromStorage(null, 'false'), 'hide')
+})
 
 test('defaults reasoning display to live-only and rejects malformed stored values', () => {
   assert.equal(reasoningViewFromStorage('expanded'), 'expanded')

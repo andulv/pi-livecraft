@@ -1,12 +1,13 @@
 import { memo } from 'react'
 import type { SessionStats, SessionSummary } from '../../../../shared/types.ts'
+import type {
+  ConversationView,
+  ReasoningView,
+  TurnView,
+} from '../../conversation/message-display.ts'
 import { formatSessionStats, formatTokens } from '../composer-utils.ts'
 import { SessionInfo } from './SessionInfo.tsx'
 import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
-
-type ConversationView = 'simple' | 'semi-detailed' | 'detailed'
-type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
-type TurnView = 'show' | 'responses' | 'hide'
 
 /** Compact session strip with independent chat display controls. */
 export const ChatTopBar = memo(function ChatTopBar(
@@ -61,9 +62,8 @@ export const ChatTopBar = memo(function ChatTopBar(
               onChange={(event) => onConversationViewChange(event.target.value as ConversationView)}
               value={conversationView}
             >
-              <option value='simple'>Simplified</option>
-              <option value='semi-detailed'>Semi-detailed</option>
-              <option value='detailed'>Detailed</option>
+              <option value='show'>Show</option>
+              <option value='hide'>Hide</option>
             </select>
           </label>
           <label className='chat-view-control'>

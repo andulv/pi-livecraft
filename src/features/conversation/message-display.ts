@@ -7,8 +7,23 @@ import { toolCallsInMessage } from './tool-protocol.ts'
 export { providerFailure as providerError }
 export type { ProviderFailure as ProviderError }
 
+export type ConversationView = 'hide' | 'show'
 export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
 export type TurnView = 'show' | 'responses' | 'hide'
+
+/** Preserves whether tool calls were visible under the previous display policies. */
+export function conversationViewFromStorage(
+  value: string | null,
+  legacyDetailedView: string | null,
+): ConversationView {
+  if (value === 'hide' || value === 'simple') return 'hide'
+  if (
+    value === 'show' || value === 'semi-detailed' || value === 'detailed'
+    || value === 'simple-expanded'
+  )
+    return 'show'
+  return legacyDetailedView === 'false' ? 'hide' : 'show'
+}
 
 /** Resolves the stored display preference while keeping malformed values harmless. */
 export function reasoningViewFromStorage(value: string | null): ReasoningView {

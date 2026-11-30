@@ -45,6 +45,7 @@ import {
   reasoningOnlyMessageText,
   supersededProviderFailures,
   userPromptText,
+  type ConversationView,
   type ReasoningView,
   type TurnView,
 } from './message-display.ts'
@@ -171,7 +172,7 @@ export const Conversation = memo(function Conversation(
     onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
     messages: JsonObject[]
     liveMessages: LiveMessage[]
-    conversationView: 'simple' | 'semi-detailed' | 'detailed'
+    conversationView: ConversationView
     reasoningView: ReasoningView
     turnView: TurnView
     navigationRequest?: { id: number; target: ConversationNavigationTarget }
@@ -191,8 +192,7 @@ export const Conversation = memo(function Conversation(
     onRetractSteering: (index: number, message: string) => Promise<void>
   },
 ) {
-  const showToolCalls = conversationView !== 'simple'
-  const semiDetailed = conversationView === 'semi-detailed'
+  const showToolCalls = conversationView === 'show'
   const allMessages = messages
   const persistedCompaction = useMemo(() => {
     if (!compaction) return false
@@ -727,7 +727,6 @@ export const Conversation = memo(function Conversation(
                     <ToolCallCard
                       args={call.args}
                       hasResult={result !== undefined}
-                      semiDetailed={semiDetailed}
                       id={call.id}
                       durationMs={toolDurations.get(call.id)}
                       interrupted={execution?.status === 'interrupted'}
@@ -818,7 +817,6 @@ export const Conversation = memo(function Conversation(
                     animateLiveChanges
                     args={part.call.args}
                     hasResult={result !== undefined}
-                    semiDetailed={semiDetailed}
                     id={part.call.id}
                     durationMs={toolDurations.get(part.call.id)}
                     interrupted={execution?.status === 'interrupted'}
@@ -853,7 +851,6 @@ export const Conversation = memo(function Conversation(
               animateLiveChanges
               args={execution.args}
               hasResult={execution.result !== undefined}
-              semiDetailed={semiDetailed}
               id={execution.id}
               durationMs={toolDurations.get(execution.id)}
               interrupted={execution.status === 'interrupted'}

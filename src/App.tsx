@@ -92,8 +92,10 @@ import {
 } from './features/conversation/CompactionDialog.tsx'
 import { isCompactionActive } from './features/conversation/compaction.ts'
 import {
+  conversationViewFromStorage,
   reasoningViewFromStorage,
   turnViewFromStorage,
+  type ConversationView,
   type ReasoningView,
   type TurnView,
 } from './features/conversation/message-display.ts'
@@ -184,14 +186,6 @@ import type { ConversationNavigationTarget } from './features/conversation/conve
 import './features/commands/commands.css'
 
 const emptyAgentOptions: string[] = []
-type ConversationView = 'simple' | 'semi-detailed' | 'detailed'
-
-function nextConversationView(current: ConversationView): ConversationView {
-  if (current === 'simple') return 'semi-detailed'
-  if (current === 'semi-detailed') return 'detailed'
-  return 'simple'
-}
-
 const gitRefreshDelayMs = 250
 const managerUnavailableMessage = 'Pi manager is unavailable'
 const managerUnavailableToastDelayMs = 1_000
@@ -316,15 +310,12 @@ function LivecraftProjectApp(
     state: 'disconnected',
     canRestart: false,
   })
-  const [conversationView, setConversationView] = useState<ConversationView>(() => {
-    const stored = window.localStorage.getItem('pi-livecraft.conversation-view')
-    if (stored === 'detailed' || stored === 'simple-expanded') return 'detailed'
-    if (stored === 'semi-detailed') return 'semi-detailed'
-    if (stored === 'simple') return 'simple'
-    return window.localStorage.getItem('pi-livecraft.detailed-view') === 'false'
-      ? 'simple'
-      : 'detailed'
-  })
+  const [conversationView, setConversationView] = useState(() =>
+    conversationViewFromStorage(
+      window.localStorage.getItem('pi-livecraft.conversation-view'),
+      window.localStorage.getItem('pi-livecraft.detailed-view'),
+    )
+  )
   const changeConversationView = useCallback((next: ConversationView) => {
     setConversationView(next)
     window.localStorage.setItem('pi-livecraft.conversation-view', next)
@@ -1837,7 +1828,7 @@ function LivecraftProjectApp(
     }
     if (id === 'toggle-conversation-view') {
       setConversationView((current) => {
-        const next = nextConversationView(current)
+        const next = current === 'show' ? 'hide' : 'show'
         window.localStorage.setItem('pi-livecraft.conversation-view', next)
         return next
       })
@@ -1953,12 +1944,9 @@ function LivecraftProjectApp(
 
   /** Positions the conversation on an element chosen from a session navigation widget. */
   const navigateToConversationTarget = useCallback((target: ConversationNavigationTarget): void => {
-    if (target.kind === 'tool' || target.kind === 'turn') {
-      setConversationView('detailed')
-      window.localStorage.setItem('pi-livecraft.conversation-view', 'detailed')
-    }
+    if (target.kind === 'tool' || target.kind === 'turn') changeConversationView('show')
     setConversationNavigation((current) => ({ id: (current?.id ?? 0) + 1, target }))
-  }, [])
+  }, [changeConversationView])
 
   // Application layout
   const rightPanelVisible = activeRightWidget === 'index'

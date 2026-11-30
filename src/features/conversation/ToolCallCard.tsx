@@ -62,7 +62,6 @@ interface ToolCallCardProps {
   resultContent?: unknown
   resultDetails?: unknown
   resultError?: boolean
-  semiDetailed?: boolean
   streaming?: boolean
   streamingArguments?: string
   targeted?: boolean
@@ -72,7 +71,7 @@ interface ToolCallCardProps {
 /** Nested-call rows shown before the rest fold behind a button; the newest stay visible. */
 const NESTED_CALLS_VISIBLE = 20
 
-/** Displays the official card whose full result replaces the preview when expanded. */
+/** Shows a tool call header with the full result available on demand. */
 export const ToolCallCard = memo(function ToolCallCard({
   animateLiveChanges = false,
   args,
@@ -89,7 +88,6 @@ export const ToolCallCard = memo(function ToolCallCard({
   resultContent,
   resultDetails,
   resultError,
-  semiDetailed = false,
   streaming = false,
   streamingArguments,
   targeted = false,
@@ -105,8 +103,9 @@ export const ToolCallCard = memo(function ToolCallCard({
   const display = filePath && toolName !== 'edit'
     ? readContentDisplay({ path: filePath })
     : { kind: 'text' as const }
-  const [expanded, setExpanded] = useState(toolName === 'edit')
-  const [semiExpanded, setSemiExpanded] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [outputView, setOutputView] = useState<'full' | 'preview'>()
+  const expanded = outputView === 'full'
   const [partialOutputExpanded, setPartialOutputExpanded] = useState(false)
   const [codeRendered, setCodeRendered] = useState(false)
   const [argsExpanded, setArgsExpanded] = useState(false)
@@ -172,7 +171,11 @@ export const ToolCallCard = memo(function ToolCallCard({
   const hasRenderedPreview = isRenderable && hasResult && !expanded && !resultError
   const hasCodePreview = display.kind === 'code' && hasResult && !expanded
     && canHighlightFile(content)
-  const isNearViewport = useInView(cardRef, hasCodePreview || hasRenderedPreview)
+  const isNearViewport = useInView(
+    cardRef,
+    open && outputView === 'preview'
+      && (hasCodePreview || hasRenderedPreview),
+  )
   const contentError = resultError
   const preview = useMemo(
     () =>
@@ -200,21 +203,10 @@ export const ToolCallCard = memo(function ToolCallCard({
     return () => window.clearTimeout(timeout)
   }, [codeRendered, display.kind, expanded])
 
-  useEffect(() => {
-    if (semiDetailed) setSemiExpanded(false)
-  }, [semiDetailed])
-
-  /** Expands the call from its header-only presentation or toggles its full result. */
-  const activate = () => {
-    if (semiDetailed) {
-      if (!semiExpanded) setExpanded(true)
-      setSemiExpanded((isExpanded) => !isExpanded)
-      return
-    }
-    setExpanded((isExpanded) => !isExpanded)
+  const toggleDetails = () => {
+    if (!open) setOutputView('full')
+    setOpen(!open)
   }
-
-  const showDetails = !semiDetailed || semiExpanded
   const hasBody = streaming || interrupted || hasResult || Boolean(partialOutput)
     || Boolean(active && presentation.expandedInput)
 
@@ -223,17 +215,16 @@ export const ToolCallCard = memo(function ToolCallCard({
       className={`tool-call${subagentCall ? ' subagent-call' : ''}${
         animateLiveChanges && streaming ? ' entering' : ''
       }${contentError ? ' error' : ''}${interrupted ? ' interrupted' : ''}${
-        semiDetailed ? ' semi-detailed' : ''
-      }${targeted ? ' conversation-target' : ''}`}
+        targeted ? ' conversation-target' : ''
+      }`}
       data-tool-call-id={id}
       ref={cardRef}
     >
       <Tooltip label={tooltip}>
         <button
-          aria-expanded={semiDetailed ? semiExpanded : hasResult ? expanded : undefined}
+          aria-expanded={open}
           className='tool-call-heading'
-          disabled={!hasResult && !semiDetailed}
-          onClick={activate}
+          onClick={toggleDetails}
           type='button'
         >
           <span aria-hidden='true'>⌘</span>
@@ -330,7 +321,7 @@ export const ToolCallCard = memo(function ToolCallCard({
           />
         )}
       </div>
-      <div className={`tool-call-body${hasBody && showDetails ? ' visible' : ''}`}>
+      <div className={`tool-call-body${hasBody && open ? ' visible' : ''}`} inert={!open}>
         <div>
           {(active || (hasResult && expanded)) && presentation
             .expandedInput
@@ -470,14 +461,14 @@ export const ToolCallCard = memo(function ToolCallCard({
                 )}
             </>
           )}
-          {hasResult && (
+          {hasResult && outputView && (
             <div className={animateLiveChanges ? 'tool-call-result entering' : 'tool-call-result'}>
               {expanded
                 ? (
                   <ToolCallContent
                     call={{ name: toolName, args }}
                     content={content}
-                    onCollapse={() => setExpanded(false)}
+                    onCollapse={() => setOutputView('preview')}
                     renderingCode={renderingCode}
                     resultDetails={resultDetails}
                     showEditDiff={!contentError}
@@ -496,7 +487,7 @@ export const ToolCallCard = memo(function ToolCallCard({
                       : preview
                         .text}
                     isNearViewport={isNearViewport}
-                    onClick={activate}
+                    onClick={toggleDetails}
                     previewText={preview
                       .text}
                     showHtmlPreview={!contentError}
