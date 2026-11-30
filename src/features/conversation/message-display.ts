@@ -11,19 +11,35 @@ export type ConversationView = 'hide' | 'show'
 export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
 export type TurnView = 'show' | 'responses' | 'hide'
 
-/** Extra live cards exclude calls rendered in messages or grouped inside a Codemode card. */
-export function standaloneToolExecutions(
+/** Places live descendants of Codemode under the outermost Codemode card. */
+export function groupToolExecutions(
   executions: ReadonlyMap<string, ToolExecution>,
   historyCalls: ReadonlyMap<string, ToolCall>,
   liveCalls: ReadonlyMap<string, ToolCall>,
-): ToolExecution[] {
-  return [...executions.values()].filter((execution) => {
-    if (historyCalls.has(execution.id) || liveCalls.has(execution.id)) return false
-    const parentId = execution.parentToolCallId
-    if (!parentId) return true
-    const parent = historyCalls.get(parentId) ?? liveCalls.get(parentId) ?? executions.get(parentId)
-    return parent?.name !== 'codemode'
-  })
+): { standalone: ToolExecution[]; childrenByParent: Map<string, ToolExecution[]> } {
+  const childrenByParent = new Map<string, ToolExecution[]>()
+  const standalone: ToolExecution[] = []
+  for (const execution of executions.values()) {
+    if (historyCalls.has(execution.id) || liveCalls.has(execution.id)) continue
+    let parentId = execution.parentToolCallId
+    let codemodeId: string | undefined
+    const seen = parentId ? new Set([execution.id]) : undefined
+    while (parentId && seen && !seen.has(parentId)) {
+      seen.add(parentId)
+      const parentExecution = executions.get(parentId)
+      const parent = historyCalls.get(parentId) ?? liveCalls.get(parentId) ?? parentExecution
+      if (parent?.name === 'codemode') codemodeId = parentId
+      parentId = parentExecution?.parentToolCallId
+    }
+    if (!codemodeId) {
+      standalone.push(execution)
+      continue
+    }
+    const children = childrenByParent.get(codemodeId) ?? []
+    children.push(execution)
+    childrenByParent.set(codemodeId, children)
+  }
+  return { standalone, childrenByParent }
 }
 
 /** Preserves whether tool calls were visible under the previous display policies. */

@@ -10,7 +10,6 @@ import { positiveInteger, type ToolCallPresentation } from './tool-call-presenta
 import type { ToolCall } from './tool-protocol.ts'
 
 export {
-  codemodeStatusGlyph,
   formatCodemodeCost,
   stripCodemodeScriptHeader,
 } from './tool-call-presentations/codemode.ts'

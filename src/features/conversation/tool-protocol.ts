@@ -15,6 +15,8 @@ export interface ToolResult {
   content: unknown
   isError: boolean
   details?: unknown
+  /** Pi saves bounded child-call metadata, but not their output. */
+  nestedCalls?: unknown
 }
 
 export interface ToolExecutionUpdate {
@@ -228,6 +230,7 @@ export function toolResultInMessage(message: JsonObject): ToolResult | null {
     content: message.content,
     isError: message.isError === true,
     details: message.details,
+    ...(message.nestedCalls === undefined ? {} : { nestedCalls: message.nestedCalls }),
   }
 }
 
@@ -260,7 +263,7 @@ function toolCallFromPartial(value: unknown, contentIndex: number): ToolCall | n
   return toolCallFromValue(value.content[contentIndex])
 }
 
-function parseToolArguments(value: string): unknown | undefined {
+export function parseToolArguments(value: string): unknown | undefined {
   if (!value) return undefined
   try {
     return JSON.parse(value)

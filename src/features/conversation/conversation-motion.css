@@ -22,9 +22,6 @@
   .turn-usage {
     animation: none;
   }
-  .tool-call-call-glyph.running {
-    animation: none;
-  }
   .tool-call-body {
     transition: none;
   }

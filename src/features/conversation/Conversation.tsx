@@ -38,12 +38,12 @@ import { MessageCard, TurnUsage } from './MessageCard.tsx'
 import { RetractButton } from './RetractButton.tsx'
 import {
   assistantResponseNotices,
+  groupToolExecutions,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
   mergeReasoningMessages,
   providerError,
   reasoningOnlyMessageText,
-  standaloneToolExecutions,
   supersededProviderFailures,
   userPromptText,
   type ConversationView,
@@ -294,6 +294,10 @@ export const Conversation = memo(function Conversation(
           .map((call) => [call.id, call]),
       ),
     [liveMessages],
+  )
+  const { standalone, childrenByParent } = useMemo(
+    () => groupToolExecutions(executionsByCallId, historyCallsById, liveCallsById),
+    [executionsByCallId, historyCallsById, liveCallsById],
   )
   /** Retry handler per failed assistant message, bound to the prompt it should resend. */
   const retryByMessage = useMemo(() => {
@@ -733,6 +737,8 @@ export const Conversation = memo(function Conversation(
                       interrupted={execution?.status === 'interrupted'}
                       key={call.id}
                       name={call.name}
+                      nestedExecutions={childrenByParent.get(call.id)}
+                      recordedNestedCalls={result?.nestedCalls}
                       onError={onError}
                       onOpenShubAgentSession={onOpenShubAgentSession}
                       partialResultContent={execution?.partialResult?.content}
@@ -825,6 +831,7 @@ export const Conversation = memo(function Conversation(
                     name={part
                       .call
                       .name}
+                    nestedExecutions={childrenByParent.get(part.call.id)}
                     onError={onError}
                     onOpenShubAgentSession={onOpenShubAgentSession}
                     partialResultContent={execution?.partialResult?.content}
@@ -843,32 +850,31 @@ export const Conversation = memo(function Conversation(
             </div>
           )
         })}
-        {showToolCalls
-          && standaloneToolExecutions(executionsByCallId, historyCallsById, liveCallsById)
-            .map((execution) => (
-              <ToolCallCard
-                animateLiveChanges
-                args={execution.args}
-                hasResult={execution.result !== undefined}
-                id={execution.id}
-                durationMs={toolDurations.get(execution.id)}
-                interrupted={execution.status === 'interrupted'}
-                key={execution.id}
-                name={execution.name}
-                onError={onError}
-                onOpenShubAgentSession={onOpenShubAgentSession}
-                partialResultContent={execution.partialResult?.content}
-                partialResultDetails={execution.partialResult?.details}
-                repositoryRoot={repositoryRoot}
-                resultContent={execution.result?.content}
-                workingDirectory={workingDirectory}
-                resultDetails={execution.result?.details}
-                resultError={execution.result?.isError}
-                streaming={execution.status === 'generating'}
-                streamingArguments={execution.rawArguments}
-                targeted={highlightedTarget === `tool:${execution.id}`}
-              />
-            ))}
+        {showToolCalls && standalone.map((execution) => (
+          <ToolCallCard
+            animateLiveChanges
+            args={execution.args}
+            hasResult={execution.result !== undefined}
+            id={execution.id}
+            durationMs={toolDurations.get(execution.id)}
+            interrupted={execution.status === 'interrupted'}
+            key={execution.id}
+            name={execution.name}
+            nestedExecutions={childrenByParent.get(execution.id)}
+            onError={onError}
+            onOpenShubAgentSession={onOpenShubAgentSession}
+            partialResultContent={execution.partialResult?.content}
+            partialResultDetails={execution.partialResult?.details}
+            repositoryRoot={repositoryRoot}
+            resultContent={execution.result?.content}
+            workingDirectory={workingDirectory}
+            resultDetails={execution.result?.details}
+            resultError={execution.result?.isError}
+            streaming={execution.status === 'generating'}
+            streamingArguments={execution.rawArguments}
+            targeted={highlightedTarget === `tool:${execution.id}`}
+          />
+        ))}
         {pendingSteering.map((message, index) => (
           <article
             className='message user pending-steering conversation-entry'

@@ -224,13 +224,9 @@
   word-break: break-word;
 }
 
-/* Nested calls a compound tool made (codemode scripts), listed in the same card. */
+/* Keep the standard child cards indented without another framed panel. */
 .tool-call-calls {
   margin: 0 0 8px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 98%, var(--canvas));
 }
 .tool-call-calls-header {
   padding: 7px 10px 5px;
@@ -246,77 +242,29 @@
   padding: 0 10px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-}
-.tool-call-call {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.tool-call-call-row {
-  display: flex;
-  align-items: baseline;
   gap: 6px;
-  min-width: 0;
-  font: 11px/1.5 ui-monospace, monospace;
 }
-.tool-call-call-glyph {
-  flex: 0 0 auto;
-  width: 13px;
-  text-align: center;
-  font-weight: 700;
+.tool-call-calls-list .tool-call {
+  margin: 0;
 }
-.tool-call-call-glyph.running {
-  color: var(--warning);
-  animation: tool-call-call-pulse 1.2s ease-in-out infinite;
-}
-.tool-call-call-glyph.ok {
-  color: var(--success);
-}
-.tool-call-call-glyph.error {
-  color: var(--danger);
-}
-.tool-call-call-glyph.cancelled {
-  color: var(--subtle);
-}
-@keyframes tool-call-call-pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-.tool-call-call-name {
-  flex: 0 0 auto;
-  font-weight: 600;
-  color: var(--ink);
-}
-.tool-call-call-args {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tool-call-output-unavailable {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
   color: var(--muted);
+  font: 11px/1.5 ui-sans-serif, system-ui, sans-serif;
 }
-.tool-call-call-duration,
-.tool-call-call-cost {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
-  color: var(--subtle);
+.tool-call-output-unavailable p,
+.tool-call-output-unavailable pre {
+  margin: 0;
 }
-.tool-call-call-cost {
-  margin-left: 2px;
-}
-.tool-call-call-error {
-  padding-left: 19px;
+.tool-call-output-unavailable pre {
   color: var(--danger);
-  font: 11px/1.5 ui-monospace, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .tool-call-calls-more {
   align-self: flex-start;
-  margin: 1px 0 2px 19px;
+  margin: 1px 0 2px;
   border: 0;
   padding: 0;
   background: none;

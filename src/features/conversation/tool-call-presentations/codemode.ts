@@ -9,18 +9,12 @@ import {
 /** The header codemode results lead with, before the script's own output. */
 const SCRIPT_HEADER = /^Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:\n/
 const STATUSES = new Set<string>(['running', 'ok', 'error', 'cancelled'])
-const STATUS_GLYPHS: Record<ToolCallNestedStatus, string> = {
-  running: '…',
-  ok: '✓',
-  error: '✗',
-  cancelled: '⊘',
-}
 
 /**
  * Adapts codemode: the script is the input, and the nested tool calls the
  * script made are listed inside the card with live status from the tool
- * details. They never reach the model as tool calls, so they are rows in this
- * card, not separate cards. The row count comes from the extension-reported
+ * details. They never reach the model as tool calls, so they stay inside this
+ * card. The summary count comes from the extension-reported
  * `CodemodeToolDetails.calls`; live snapshots carry `running` entries until
  * the script settles.
  */
@@ -92,11 +86,6 @@ function summaryHeader(calls: readonly ToolCallNestedCall[]) {
 /** Dollars with cents, or two significant digits for fractions of a cent. */
 export function formatCodemodeCost(cost: number): string {
   return `$${cost >= 0.01 ? cost.toFixed(2) : cost.toPrecision(2)}`
-}
-
-/** Status glyph for a nested-call row, in the card's list surface. */
-export function codemodeStatusGlyph(status: ToolCallNestedStatus): string {
-  return STATUS_GLYPHS[status]
 }
 
 /** Removes the "Script completed|failed / Wall time / Output:" header codemode results lead with. */

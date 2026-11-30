@@ -3,12 +3,12 @@ import { isObject } from '../../../shared/is-object.ts'
 import { resolveFileIcon } from '../../../shared/file-icon.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { CopyButton } from './CopyButton.tsx'
+import { codemodeChildCalls, type CodemodeChildCall } from './codemode-child-calls.ts'
 import { canHighlightFile } from './code-highlight-budget.ts'
 import { formatDuration } from './message-usage.ts'
 import { OpenFileButton } from './OpenFileButton.tsx'
 import { OpenShubAgentSessionButton } from './OpenShubAgentSessionButton.tsx'
 import {
-  codemodeStatusGlyph,
   formatCodemodeCost,
   formatToolCallTooltip,
   formatToolData,
@@ -23,7 +23,7 @@ import {
   toolWriteContent,
 } from './tool-presentation.ts'
 import { ToolCallContent, ToolCallPreview } from './ToolCallOutput.tsx'
-import { toolContentText } from './tool-protocol.ts'
+import { toolContentText, type ToolExecution } from './tool-protocol.ts'
 
 export { Markdown } from './Markdown.tsx'
 
@@ -54,6 +54,9 @@ interface ToolCallCardProps {
   durationMs?: number
   interrupted?: boolean
   name: string
+  nestedExecutions?: readonly ToolExecution[]
+  nestedRecord?: CodemodeChildCall
+  recordedNestedCalls?: unknown
   onError: (cause: unknown) => void
   onOpenShubAgentSession?: (cwd: string, sessionPath: string) => Promise<void>
   repositoryRoot?: string | null
@@ -68,11 +71,11 @@ interface ToolCallCardProps {
   workingDirectory: string
 }
 
-/** Nested-call rows shown before the rest fold behind a button; the newest stay visible. */
+/** Nested cards shown before the rest fold behind a button; the newest stay visible. */
 const NESTED_CALLS_VISIBLE = 20
 
 /** Shows a tool call header with the full result available on demand. */
-export const ToolCallCard = memo(function ToolCallCard({
+export const ToolCallCard = memo(function ToolCallCardImpl({
   animateLiveChanges = false,
   args,
   hasResult,
@@ -80,6 +83,9 @@ export const ToolCallCard = memo(function ToolCallCard({
   durationMs,
   interrupted = false,
   name,
+  nestedExecutions,
+  nestedRecord,
+  recordedNestedCalls,
   onError,
   onOpenShubAgentSession,
   partialResultContent,
@@ -95,8 +101,12 @@ export const ToolCallCard = memo(function ToolCallCard({
 }: ToolCallCardProps) {
   const toolName = name || provisionalToolName(args, streamingArguments) || ''
   const subagentCall = toolName.startsWith('subagent_')
-  const pending = !hasResult
-  const active = pending && !interrupted
+  const outputUnavailable = !hasResult && nestedRecord !== undefined
+    && nestedRecord.status !== 'running'
+  const settled = hasResult || outputUnavailable
+  const cancelled = nestedRecord?.status === 'cancelled'
+  const contentError = resultError || nestedRecord?.status === 'error'
+  const active = !settled && !interrupted
   const filePath = toolName === 'read' || toolName === 'write' || toolName === 'edit'
     ? toolFilePath(args)
     : null
@@ -111,8 +121,10 @@ export const ToolCallCard = memo(function ToolCallCard({
   const [argsExpanded, setArgsExpanded] = useState(false)
   const [nestedCallsExpanded, setNestedCallsExpanded] = useState(false)
   const cardRef = useRef<HTMLElement>(null)
-  const input = formatToolData(args)
-  const inputLength = toolDataLength(args)
+  const input = nestedRecord && args === undefined ? nestedRecord.argsPreview : formatToolData(args)
+  const inputLength = args === undefined && nestedRecord
+    ? input?.length ?? 0
+    : toolDataLength(args)
   const maxPreviewChars = 400
   const output = hasResult ? toolContentText(resultContent) : ''
   const partialOutput = !hasResult && partialResultContent !== undefined
@@ -133,7 +145,9 @@ export const ToolCallCard = memo(function ToolCallCard({
     repositoryRoot,
     streamingArguments,
   )
-  const nestedCalls = presentation.nestedCalls ?? []
+  const nestedCalls = !nestedRecord && toolName === 'codemode'
+    ? codemodeChildCalls(id, presentation.nestedCalls, nestedExecutions, recordedNestedCalls)
+    : []
   const hiddenNestedCalls = nestedCalls.length > NESTED_CALLS_VISIBLE && !nestedCallsExpanded
     ? nestedCalls.length - NESTED_CALLS_VISIBLE
     : 0
@@ -148,10 +162,17 @@ export const ToolCallCard = memo(function ToolCallCard({
     : null
   const headingName = (toolName || 'tool').replace(/^subagent_/, '')
   const tooltip = formatToolCallTooltip(
-    presentation.headerDetail?.title ?? input,
+    presentation.headerDetail?.title ?? input ?? headingName,
     inputLength,
     hasResult ? outputLength : undefined,
   )
+  const resultStatus = cancelled
+    ? 'Cancelled'
+    : contentError
+    ? 'Failed'
+    : outputUnavailable
+    ? 'Completed'
+    : undefined
   const resolvedSizeLabel = `Input: ${inputLength} characters. Output: ${outputLength} characters.${
     durationLabel ? ` Duration: ${durationLabel}.` : ''
   }`
@@ -170,7 +191,6 @@ export const ToolCallCard = memo(function ToolCallCard({
     open && outputView === 'preview'
       && (hasCodePreview || hasRenderedPreview),
   )
-  const contentError = resultError
   const preview = useMemo(
     () =>
       display.kind === 'csv'
@@ -201,14 +221,16 @@ export const ToolCallCard = memo(function ToolCallCard({
     if (!open) setOutputView('full')
     setOpen(!open)
   }
-  const hasBody = streaming || interrupted || hasResult || Boolean(partialOutput)
-    || Boolean(active && presentation.expandedInput)
+  const expandedInput = presentation.expandedInput
+    ?? (outputUnavailable ? input : nestedRecord?.argsPreview)
+  const hasBody = streaming || interrupted || settled || Boolean(partialOutput)
+    || nestedCalls.length > 0 || Boolean(active && expandedInput)
 
   return (
     <article
       className={`tool-call${subagentCall ? ' subagent-call' : ''}${
         animateLiveChanges && streaming ? ' entering' : ''
-      }${contentError ? ' error' : ''}${interrupted ? ' interrupted' : ''}${
+      }${contentError ? ' error' : ''}${interrupted || cancelled ? ' interrupted' : ''}${
         targeted ? ' conversation-target' : ''
       }`}
       data-tool-call-id={id}
@@ -249,9 +271,9 @@ export const ToolCallCard = memo(function ToolCallCard({
             </span>
           )}
           <small
-            aria-label={hasResult
-              ? contentError
-                ? `Tool failed.${durationLabel ? ` Duration: ${durationLabel}.` : ''}`
+            aria-label={settled
+              ? resultStatus
+                ? `${resultStatus}.${durationLabel ? ` Duration: ${durationLabel}.` : ''}`
                 : resolvedSizeLabel
               : partialOutput
               ? `Output: ${partialOutputLength} characters so far`
@@ -259,14 +281,12 @@ export const ToolCallCard = memo(function ToolCallCard({
           >
             <span className='tool-call-status'>
               {active && presentation.pendingDetail && `${presentation.pendingDetail} · `}
-              {hasResult
-                ? contentError
-                  ? 'Failed'
-                  : (
-                    <span aria-hidden='true' className='tool-call-size-label'>
-                      ↘ {inputLength} car. · ↗ {outputLength} car.
-                    </span>
-                  )
+              {settled
+                ? resultStatus ?? (
+                  <span aria-hidden='true' className='tool-call-size-label'>
+                    ↘ {inputLength} car. · ↗ {outputLength} car.
+                  </span>
+                )
                 : interrupted
                 ? 'Generation interrupted'
                 : streaming
@@ -275,7 +295,10 @@ export const ToolCallCard = memo(function ToolCallCard({
                 ? <span aria-hidden='true'>↗ {partialOutputLength} car.</span>
                 : 'In progress…'}
             </span>
-            {hasResult && durationLabel && (
+            {nestedRecord?.cost !== undefined && (
+              <span title='Model call cost'>{formatCodemodeCost(nestedRecord.cost)}</span>
+            )}
+            {settled && durationLabel && (
               <span aria-hidden='true' className='tool-call-duration-label'>
                 Took {durationLabel}
               </span>
@@ -291,7 +314,14 @@ export const ToolCallCard = memo(function ToolCallCard({
         </button>
       </Tooltip>
       <div className='conversation-actions tool-call-actions'>
-        <CopyButton direction='input' label='Copy tool input' onError={onError} value={input} />
+        {input !== undefined && (
+          <CopyButton
+            direction='input'
+            label={nestedRecord?.argsPreview ? 'Copy input preview' : 'Copy tool input'}
+            onError={onError}
+            value={input}
+          />
+        )}
         {hasResult && (
           <CopyButton
             direction='output'
@@ -317,8 +347,7 @@ export const ToolCallCard = memo(function ToolCallCard({
       </div>
       <div className={`tool-call-body${hasBody && open ? ' visible' : ''}`} inert={!open}>
         <div>
-          {(active || (hasResult && expanded)) && presentation
-            .expandedInput
+          {(active || (settled && expanded)) && expandedInput
             && (
               <div className='tool-call-input'>
                 {presentation.expandedMeasurement && (
@@ -339,11 +368,11 @@ export const ToolCallCard = memo(function ToolCallCard({
                       ))}
                   </dl>
                 )}
-                <strong>Input</strong>
-                <pre>{presentation.expandedInput}</pre>
+                <strong>{nestedRecord?.argsPreview ? 'Saved input preview' : 'Input'}</strong>
+                <pre>{expandedInput}</pre>
               </div>
             )}
-          {shownNestedCalls.length > 0 && (
+          {outputView && shownNestedCalls.length > 0 && (
             <div className='tool-call-calls'>
               <div className='tool-call-calls-header'>Tool calls</div>
               <ul className='tool-call-calls-list'>
@@ -358,37 +387,25 @@ export const ToolCallCard = memo(function ToolCallCard({
                     </button>
                   </li>
                 )}
-                {shownNestedCalls.map((call, index) => (
-                  <li
-                    className='tool-call-call'
-                    key={call.id || `${call.name}:${index}`}
-                  >
-                    <div className='tool-call-call-row'>
-                      <span
-                        aria-label={call.status}
-                        className={`tool-call-call-glyph ${call.status}`}
-                        title={call.status}
-                      >
-                        {codemodeStatusGlyph(call.status)}
-                      </span>
-                      <span className='tool-call-call-name'>{call.name}</span>
-                      {call.args && (
-                        <span className='tool-call-call-args' title={call.args}>
-                          {call.args}
-                        </span>
-                      )}
-                      {call.durationMs !== undefined && (
-                        <span className='tool-call-call-duration'>
-                          {formatDuration(call.durationMs)}
-                        </span>
-                      )}
-                      {call.cost !== undefined && (
-                        <span className='tool-call-call-cost'>
-                          {formatCodemodeCost(call.cost)}
-                        </span>
-                      )}
-                    </div>
-                    {call.error && <div className='tool-call-call-error'>{call.error}</div>}
+                {shownNestedCalls.map((call) => (
+                  <li key={call.id}>
+                    <ToolCallCard
+                      args={call.args}
+                      durationMs={call.durationMs}
+                      hasResult={call.execution?.result !== undefined}
+                      id={call.id}
+                      name={call.name}
+                      nestedRecord={call}
+                      onError={onError}
+                      onOpenShubAgentSession={onOpenShubAgentSession}
+                      partialResultContent={call.execution?.partialResult?.content}
+                      partialResultDetails={call.execution?.partialResult?.details}
+                      repositoryRoot={repositoryRoot}
+                      resultContent={call.execution?.result?.content}
+                      resultDetails={call.execution?.result?.details}
+                      resultError={call.execution?.result?.isError}
+                      workingDirectory={workingDirectory}
+                    />
                   </li>
                 ))}
               </ul>
@@ -454,6 +471,12 @@ export const ToolCallCard = memo(function ToolCallCard({
                   </button>
                 )}
             </>
+          )}
+          {outputUnavailable && expanded && (
+            <div className='tool-call-output-unavailable'>
+              <p>Output unavailable. Pi does not save nested tool output in history.</p>
+              {nestedRecord.error && <pre>{nestedRecord.error}</pre>}
+            </div>
           )}
           {hasResult && outputView && (
             <div className={animateLiveChanges ? 'tool-call-result entering' : 'tool-call-result'}>

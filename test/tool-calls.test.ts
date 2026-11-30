@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { standaloneToolExecutions } from '../src/features/conversation/message-display.ts'
+import { codemodeChildCalls } from '../src/features/conversation/codemode-child-calls.ts'
+import { groupToolExecutions } from '../src/features/conversation/message-display.ts'
 import {
   formatToolData,
   provisionalToolName,
@@ -421,28 +422,102 @@ test('keeps live Codemode children out of standalone cards before result details
   const standalone: ToolExecution = { id: 'script/2', name: 'read', args: {}, status: 'running' }
   const otherParent = { id: 'other', name: 'other_tool', args: {} }
   const otherChild = { ...child, id: 'other/1', parentToolCallId: otherParent.id }
-  const extras = new Map([child, standalone, otherChild].map((call) => [call.id, call]))
+  const descendant = { ...child, id: 'script/1/1', parentToolCallId: child.id }
+  const extras = new Map([child, standalone, otherChild, descendant].map((call) => [call.id, call]))
   const empty = new Map<string, ToolCall>()
   const scriptMessage = new Map<string, ToolCall>([[parent.id, parent]])
   const history = new Map<string, ToolCall>([[otherParent.id, otherParent]])
 
-  assert.deepEqual(
-    standaloneToolExecutions(new Map([[parent.id, parent], ...extras]), history, empty),
-    [parent, standalone, otherChild],
-  )
-  assert.deepEqual(standaloneToolExecutions(extras, history, scriptMessage), [
-    standalone,
-    otherChild,
-  ])
-  assert.deepEqual(
-    standaloneToolExecutions(extras, new Map([...history, ...scriptMessage]), empty),
-    [standalone, otherChild],
-  )
-  assert.deepEqual(standaloneToolExecutions(extras, history, empty), [
+  const childrenByParent = new Map([[parent.id, [child, descendant]]])
+  assert.deepEqual(groupToolExecutions(new Map([[parent.id, parent], ...extras]), history, empty), {
+    standalone: [parent, standalone, otherChild],
+    childrenByParent,
+  })
+  assert.deepEqual(groupToolExecutions(extras, history, scriptMessage), {
+    standalone: [standalone, otherChild],
+    childrenByParent,
+  })
+  assert.deepEqual(groupToolExecutions(extras, new Map([...history, ...scriptMessage]), empty), {
+    standalone: [standalone, otherChild],
+    childrenByParent,
+  })
+  assert.deepEqual(groupToolExecutions(extras, history, empty).standalone, [
     child,
     standalone,
     otherChild,
+    descendant,
   ])
+})
+
+test('merges Codemode child calls by ID and uses live output only for the matching call', () => {
+  const output = { toolCallId: 'script/1', toolName: 'bash', isError: false, content: 'done' }
+  const first: ToolExecution = {
+    id: 'script/1',
+    name: 'bash',
+    args: { command: 'echo live\necho second line' },
+    status: 'running',
+    result: output,
+  }
+  const second: ToolExecution = {
+    id: 'script/2',
+    name: 'bash',
+    args: { command: 'other command' },
+    status: 'running',
+  }
+  const calls = codemodeChildCalls('script', [
+    { id: first.id, name: 'bash', args: '{"command":"preview"}', status: 'ok', durationMs: 12 },
+    { id: 'script/?', name: 'bash', args: '{"command":"not real args"}', status: 'running' },
+    {
+      id: 'script/models.classify/1',
+      name: 'models.classify',
+      args: '{}',
+      status: 'ok',
+      cost: 0.02,
+    },
+  ], [first, second])
+  assert.deepEqual(calls.map((call) => call.id), [first.id, second.id, 'script/models.classify/1'])
+  assert.deepEqual(calls[0]?.args, first.args)
+  assert.equal(calls[0]?.execution?.result, output)
+  assert.equal(calls[0]?.durationMs, 12)
+  assert.deepEqual(calls[1]?.args, second.args)
+  assert.equal(calls[1]?.execution?.result, undefined)
+  assert.equal(calls[2]?.cost, 0.02)
+})
+
+test('uses bounded saved arguments and preserves unavailable results and previews in history', () => {
+  const saved = {
+    calls: [
+      { id: 'script/1', name: 'read', arguments: { path: 'saved.txt' }, status: 'ok' },
+      { id: 'script/1/1', name: 'grep', status: 'error', error: 'failed to read' },
+      { id: 'script/2', name: 'sleep', status: 'unfinished' },
+    ],
+    complete: false,
+  }
+  const result = toolResultInMessage({
+    role: 'toolResult',
+    toolCallId: 'script',
+    toolName: 'codemode',
+    nestedCalls: saved,
+  })
+  const calls = codemodeChildCalls(
+    'script',
+    [
+      { id: 'script/1', name: 'read', args: '{"path":"truncated…', status: 'ok' },
+      { id: 'script/?', name: 'bash', args: '{"command":"truncated…', status: 'cancelled' },
+      { id: 'script/?', name: 'sleep', args: '{"duration":5}', status: 'cancelled' },
+    ],
+    [],
+    result?.nestedCalls,
+  )
+  assert.deepEqual(calls[0]?.args, { path: 'saved.txt' })
+  assert.equal(calls[0]?.execution, undefined)
+  assert.equal(calls[1]?.argsPreview, '{"command":"truncated…')
+  assert.equal(calls[1]?.status, 'cancelled')
+  assert.equal(calls[2]?.id, 'script/2')
+  assert.equal(calls[2]?.status, 'cancelled')
+  assert.equal(calls[3]?.id, 'script/1/1')
+  assert.equal(calls[3]?.error, 'failed to read')
+  assert.equal(calls.length, 4)
 })
 
 test('codemode presentation shows the script and ignores calls without details', () => {
