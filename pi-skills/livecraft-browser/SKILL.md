@@ -19,12 +19,23 @@ Check `playwright-cli list --json` first. If your named session is already open,
 reuse it; otherwise launch it:
 
 ```bash
-playwright-cli open --browser=chrome
-playwright-cli goto http://localhost:3000
-playwright-cli snapshot
+playwright-cli open --browser=chrome && playwright-cli goto http://localhost:3000
 ```
 
-Use ordinary CLI commands for clicking, typing, screenshots, and other work.
+When the next steps are already known, run the action and its check in one
+`bash` call with `&&`. Stop for a model decision when the result determines
+what to do next.
+
+Choose the smallest result that answers the question:
+- To find an unfamiliar control, use `snapshot`. If the snapshot is large,
+  inspect the relevant section rather than returning the whole page.
+- To check a known fact, use `eval` or `run-code` to return just that fact
+  (for example, the selected tab or whether a panel overflows).
+- To judge appearance, take a screenshot and inspect the relevant region.
+  A screenshot saved for human review does not need to be read back into
+  model context. For viewport sweeps, save all requested views but read
+  only those needed for the visual check.
+
 Use `tab-new`, `tab-list`, and `tab-select` for multiple pages. Tabs share the
 browser's login/storage. Do not repeatedly run `open`: it replaces that named
 browser session and loses temporary state.
