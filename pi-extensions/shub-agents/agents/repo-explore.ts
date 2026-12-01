@@ -12,12 +12,12 @@ const parameters = Type.Object({
 export default defineSubagent<{ task: string }>({
   name: 'repo_explore',
   promptSnippet:
-    'Use repo_explore to investigate, analyze, research, find/search, summarize code, documentation, plans, text, images: find usages, explain code, summarize code or features, verify claims against source, trace flows across files, find gaps between components, map symbols/paths, etc. Your own context is a scarce and valuable resource. repo_explore is at your disposal and powered by a competent model with high capacity. Use it to keep your own context lean and focused on the assigned task instead of filled with search results and research details.',
+    'Use repo_explore for read-only indexed source inspection: investigate, analyze, search, and summarize code, documentation, plans, text, and images; find usages; verify claims; and trace flows or map symbols. It cannot run Git, commands, builds, or tests, or inspect staged/untracked state. Use it to keep your own context lean and focused instead of filling it with search results and research details.',
   // promptGuidelines: [
   //   'Subagent repo_explore is powered by competent model with high capacity. Use its services to keep your context trimmed, lean and focused on the important bits and not filled up with search results and research.',
   // ],
   description:
-    'Investigate, analyze, research, find/search, summarize. Most effective with specific numbered questions or claims to verify. For open exploration, prefer a focused scope ("how does X reach Y") over broad surveys ("investigate everything about X").',
+    'Read-only indexed source inspection; cannot run Git, commands, builds, tests, or inspect staged/untracked state. Most effective with specific numbered questions or claims to verify. For open exploration, prefer a focused scope ("how does X reach Y") over broad surveys ("investigate everything about X").',
   parameters,
   task: ({ task }) => task.trim(),
   systemPrompt:
