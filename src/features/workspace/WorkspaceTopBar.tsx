@@ -20,6 +20,7 @@ import { aggregateSessionIndicator } from './session-indicator.ts'
 import { SessionStatusIndicator } from './SessionStatusIndicator.tsx'
 import { NewWorktreeDialog } from './NewWorktreeDialog.tsx'
 import { WorktreeDeleteErrorDialog } from './WorktreeDeleteErrorDialog.tsx'
+import { WorktreeDetailsDialog } from './WorktreeDetailsDialog.tsx'
 import { workspaceNavigation } from './workspace-navigation.ts'
 
 interface WorkspaceTopBarProps {
@@ -38,6 +39,7 @@ interface WorkspaceTopBarProps {
   onRefreshWorkspaces: () => void
   onSelectWorkspace: (path: string) => void
   onOpenVSCode: (workspace: GitWorkspace) => void
+  onCopyWorkspacePath: (workspace: GitWorkspace) => void
   onDeleteWorktree: (workspace: GitWorkspace) => Promise<void>
   onCreateWorktree: (branch: string) => Promise<void>
 }
@@ -66,6 +68,7 @@ export function WorkspaceTopBar({
   onRefreshWorkspaces,
   onSelectWorkspace,
   onOpenVSCode,
+  onCopyWorkspacePath,
   onDeleteWorktree,
   onCreateWorktree,
 }: WorkspaceTopBarProps) {
@@ -78,6 +81,7 @@ export function WorkspaceTopBar({
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [newWorktreeOpen, setNewWorktreeOpen] = useState(false)
+  const [detailsFor, setDetailsFor] = useState<GitWorkspace | null>(null)
   const [deleteError, setDeleteError] = useState<{ label: string; message: string } | null>(null)
   const { visible, overflow, cardWidth } = workspaceNavigation(
     projectDetails?.workspaces ?? [],
@@ -346,6 +350,27 @@ export function WorkspaceTopBar({
           >
             Open in VS Code
           </button>
+          <button
+            onClick={() => {
+              onCopyWorkspacePath(popup.workspace)
+              dismissPopup()
+            }}
+            role='menuitem'
+            type='button'
+          >
+            Copy path
+          </button>
+          <button
+            onClick={() => {
+              const workspace = popup.workspace
+              dismissPopup()
+              setDetailsFor(workspace)
+            }}
+            role='menuitem'
+            type='button'
+          >
+            See details…
+          </button>
           {project.kind === 'folder' ? null : popup.workspace.main
             ? (
               <button
@@ -400,6 +425,16 @@ export function WorkspaceTopBar({
               </button>
             )}
         </div>
+      )}
+      {detailsFor && (
+        <WorktreeDetailsDialog
+          folder={project.kind === 'folder'}
+          lastActivityAt={workspaceActivity[detailsFor.path] ?? 0}
+          onCopyPath={() => onCopyWorkspacePath(detailsFor)}
+          onClose={() => setDetailsFor(null)}
+          snapshot={workspaceGit[detailsFor.path]}
+          workspace={detailsFor}
+        />
       )}
       {newWorktreeOpen && (
         <NewWorktreeDialog onClose={() => setNewWorktreeOpen(false)} onConfirm={onCreateWorktree} />

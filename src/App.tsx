@@ -2012,6 +2012,13 @@ function LivecraftProjectApp(
           )
             .catch((cause) => showToast('error', messageOf(cause)))
         }}
+        onCopyWorkspacePath={(workspace) => {
+          void navigator
+            .clipboard
+            .writeText(workspace.path)
+            .then(() => showToast('notice', `Copied ${workspace.path}`))
+            .catch((cause) => showToast('error', messageOf(cause)))
+        }}
         onDeleteWorktree={async (workspace) => {
           const mainPath = projectWorkspaces[project.root]
             ?.workspaces

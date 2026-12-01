@@ -897,3 +897,113 @@
     transition: none;
   }
 }
+
+/* Worktree details stay readable with live snapshots: long paths wrap, subjects ellipsize. */
+.modal.worktree-details-modal {
+  width: min(620px, 100%);
+}
+.modal .worktree-details-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font: 650 12px/1.45 ui-monospace, monospace;
+}
+.worktree-details-subtitle span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.worktree-details-kind {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  padding: 2px 5px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font: 750 9px/1.4 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.worktree-details-facts {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.worktree-details-facts > div {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.worktree-details-facts dt {
+  color: var(--subtle);
+  font: 10px/1.45 ui-sans-serif, system-ui, sans-serif;
+}
+.worktree-details-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 11px/1.45 ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.worktree-details-facts dd.wrap {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.worktree-details-section {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.worktree-details-section h3 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.worktree-details-commits {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.worktree-details-commit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font: 11px/1.45 ui-monospace, monospace;
+}
+.worktree-details-commit code {
+  color: var(--accent);
+  font-weight: 700;
+}
+.worktree-details-commit span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modal .worktree-details-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .worktree-details-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+}
