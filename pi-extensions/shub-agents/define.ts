@@ -58,6 +58,8 @@ export interface SubagentDefinition<
   effort: Readonly<Record<string, SubagentEffort>>
   defaultEffort: string
   maxOutputChars: number
+  /** Keep partial reports, tool output, and stderr out of model-facing errors. */
+  omitFailureEvidence?: boolean
   images?: boolean
 }
 

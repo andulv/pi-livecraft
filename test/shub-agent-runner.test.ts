@@ -263,6 +263,39 @@ test('an already cancelled call never attempts to spawn a child', async () => {
   )
 })
 
+test('a browser-style cancellation keeps child tool output out of the error', async () => {
+  const script = join(tmpdir(), `shub-fake-pi-private-${process.pid}.sh`)
+  const evidence = JSON.stringify({
+    type: 'tool_execution_end',
+    toolName: 'bash',
+    result: { content: [{ type: 'text', text: 'private browser snapshot' }] },
+  })
+  await writeFile(
+    script,
+    `#!/bin/sh\necho '{"type":"session","id":"fake"}'\necho '${evidence}'\nsleep 10\n`,
+  )
+  await chmod(script, 0o755)
+  const controller = new AbortController()
+  await rejects(
+    runShubChild({
+      ...baseOptions,
+      piExecutable: script,
+      cwd: process.cwd(),
+      effort: 'quick',
+      softToolCalls: 6,
+      hardToolCalls: 8,
+      timeoutMs: 5000,
+      maxOutputChars: 1000,
+      omitFailureEvidence: true,
+      signal: controller.signal,
+      onProgress: ({ completedToolCount }) => {
+        if (completedToolCount > 0) controller.abort()
+      },
+    }),
+    { message: 'shub-agent cancelled.\nChild session: fake' },
+  )
+})
+
 test('malformed and unrelated lines are ignored', () => {
   const stream = createShubStream()
 

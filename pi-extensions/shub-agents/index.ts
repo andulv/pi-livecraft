@@ -210,6 +210,7 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           hardToolCalls: effort.hardToolCalls,
           timeoutMs: effort.timeoutMs,
           maxOutputChars,
+          omitFailureEvidence: agent.omitFailureEvidence,
           signal,
           onProgress: report,
         })
@@ -239,12 +240,15 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
         ? `${body.slice(0, maxOutputChars)}\n\n[Output truncated at ${maxOutputChars} characters.]`
         : body
 
-      if (result.code !== 0)
-        throw new Error(brief || `subagent_${agent.name} failed with exit code ${result.code}.`)
-      if (!result.text.trim())
-        throw new Error(
-          result.stderr.trim() || `subagent_${agent.name} completed without a report.`,
-        )
+      if (result.code !== 0 || !result.text.trim()) {
+        const reason = result.code !== 0
+          ? `subagent_${agent.name} failed with exit code ${result.code}.`
+          : `subagent_${agent.name} completed without a report.`
+        if (agent.omitFailureEvidence) {
+          throw new Error(`${reason}${sessionPath ? `\nSession: ${sessionPath}` : ''}`)
+        }
+        throw new Error(brief || reason)
+      }
 
       const header = `${agent.name} [${effortName}] · ${
         Math.round(result.elapsedMs / 1000)

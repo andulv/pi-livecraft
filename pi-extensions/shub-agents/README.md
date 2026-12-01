@@ -31,6 +31,35 @@ entry. The server uses that marker to hide child sessions by default and group
 them under their owner when requested. The tool result includes the child
 session path when it can be resolved.
 
+## Browser verification
+
+Use `subagent_browser` with an absolute `url` and a `task` that names the workflow,
+checks, permitted state changes, and desired evidence. It uses a fresh named
+Playwright browser, not the parent's open or authenticated tabs. Use the parent
+browser for a single quick check or when the existing browser state matters.
+
+The parent receives a text report (2,400 characters by default), usage metadata,
+and a child session link when available, not the tool trace or screenshots.
+On failure, diagnostics omit raw tool evidence; the child session remains available
+for inspection. To inspect an individual screenshot, ask the worker to save it
+and return its path. The worker has `bash` and `read`; browser-only scope is an
+instruction, not a sandbox. Delegate only authorized sites and actions.
+
+The opt-in model comparison runs a local workflow with a known viewport regression
+and a screenshot-only check. It calls configured model providers. It prints JSONL
+with elapsed time, tool work, report checks, token usage (including cache), and the
+location of the child sessions and artifacts:
+
+```bash
+pi --no-extensions --no-mcp --no-tools --no-session --print \
+  -e pi-extensions/shub-agents/evals/browser.ts --browser-eval-reps 2 </dev/null
+```
+
+See the [pilot results](/plans/investigations/browser-subagent-benchmark.md) for
+model tradeoffs and limits of the comparison.
+
+## Add an agent
+
 Add an agent by creating one TypeScript module with `defineSubagent(...)` and
 adding it to `agents/index.ts`. Keep parent-visible descriptions, parameter
 help, snippets, and guidelines concise. The v2 design history is in

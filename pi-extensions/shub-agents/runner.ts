@@ -59,6 +59,7 @@ export interface ShubChildOptions {
   hardToolCalls: number
   timeoutMs: number
   maxOutputChars: number
+  omitFailureEvidence?: boolean
   signal?: AbortSignal
   onProgress?: (progress: ShubProgress) => void
 }
@@ -395,6 +396,8 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
 
     /** Bounded diagnostics: final/partial assistant text, tool evidence, stderr, raw event tail. */
     const failureDiagnostics = (message: string): string => {
+      const session = stream.sessionId ? `\nChild session: ${stream.sessionId}` : ''
+      if (options.omitFailureEvidence) return `${message}${session}`
       const evidence = stream.evidence.trim()
       const answer = stream.output.trim() || stream.partialOutput.trim()
       const diagnostics = [
@@ -406,7 +409,6 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
         .filter(Boolean)
         .join('\n\n')
         .slice(-options.maxOutputChars)
-      const session = stream.sessionId ? `\nChild session: ${stream.sessionId}` : ''
       return diagnostics
         ? `${message}${session}\n\nPartial child output:\n${diagnostics}`
         : `${message}${session}`
