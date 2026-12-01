@@ -55,8 +55,20 @@ pi --no-extensions --no-mcp --no-tools --no-session --print \
   -e pi-extensions/shub-agents/evals/browser.ts --browser-eval-reps 2 </dev/null
 ```
 
-See the [pilot results](/plans/investigations/browser-subagent-benchmark.md) for
-model tradeoffs and limits of the comparison.
+For public-site checks, the separate opt-in benchmark runs the current worker
+against AmberSolutions and Hydrafit with real Chrome navigation and screenshots.
+It calls external model providers and visits those sites. Run the model matrix or
+replace `models` with `prompts` to vary one prompt at a time:
+
+```bash
+pi --no-extensions --no-mcp --no-tools --no-session --print \
+  -e pi-extensions/shub-agents/evals/browser-live.ts --browser-live-suite models </dev/null
+```
+
+Use `--browser-live-match haiku,amber` to select specific trials. Site content
+can change; re-verify expected facts before interpreting reruns. See the
+[pilot](/plans/investigations/browser-subagent-benchmark.md) and
+[live-site results](/plans/investigations/browser-subagent-live-benchmark.md).
 
 ## Add an agent
 
