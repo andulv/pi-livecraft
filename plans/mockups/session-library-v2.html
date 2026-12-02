@@ -339,8 +339,9 @@
     .pane-heading {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 13px 12px 10px;
+      gap: 6px;
+      min-height: 38px;
+      padding: 7px 9px 6px 11px;
     }
     .pane-heading h2 {
       margin: 0;
@@ -353,8 +354,48 @@
       font-size: 11px;
       font-variant-numeric: tabular-nums;
     }
+    .folder-view-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      margin-left: auto;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 2px;
+      background: var(--surface-raised);
+    }
+    .folder-view-button {
+      display: inline-flex;
+      min-width: 46px;
+      height: 22px;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      border: 0;
+      border-radius: 5px;
+      padding: 0 5px;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 9.5px;
+      font-weight: 650;
+    }
+    .folder-view-button:hover {
+      color: var(--ink);
+    }
+    .folder-view-button.selected {
+      background: var(--surface);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+      color: var(--accent-hover);
+    }
+    .folder-view-button svg {
+      width: 13px;
+      height: 13px;
+    }
+    .folder-pane .pane-count {
+      display: none;
+    }
     .folder-search-wrap {
-      padding: 0 10px 9px;
+      padding: 0 8px 6px;
     }
     .folder-search, .search-box {
       display: flex;
@@ -367,8 +408,12 @@
       color: var(--muted);
     }
     .folder-search {
-      height: 30px;
-      padding: 0 8px;
+      height: 28px;
+      padding: 0 7px;
+    }
+    .folder-search svg {
+      width: 14px;
+      height: 14px;
     }
     .folder-search svg, .search-box svg {
       color: var(--subtle);
@@ -392,21 +437,33 @@
       min-height: 0;
       flex: 1;
       overflow-y: auto;
-      padding: 0 6px 12px;
+      padding: 0 5px 8px;
     }
     .folder-item {
+      --depth: 0;
       display: grid;
-      grid-template-columns: 18px minmax(0, 1fr) auto;
+      grid-template-columns: 15px minmax(0, 1fr) auto;
       align-items: center;
       width: 100%;
-      min-height: 49px;
+      min-height: 32px;
       border: 0;
-      border-radius: 7px;
-      padding: 7px 7px 7px 6px;
+      border-radius: 6px;
+      padding: 4px 6px 4px calc(5px + var(--depth) * 13px);
       background: transparent;
       color: var(--ink);
       text-align: left;
       transition: background 160ms ease, color 160ms ease;
+    }
+    .folder-item.tree-branch {
+      grid-template-columns: 13px minmax(0, 1fr) auto;
+      min-height: 28px;
+      color: var(--muted);
+    }
+    .folder-item.tree-branch.child-branch {
+      color: var(--subtle);
+    }
+    .folder-item.all-folders {
+      margin-bottom: 3px;
     }
     .folder-item:hover {
       background: color-mix(in srgb, var(--surface) 70%, transparent);
@@ -417,14 +474,25 @@
       font-weight: 650;
     }
     .folder-item svg {
+      width: 14px;
+      height: 14px;
       color: var(--subtle);
+    }
+    .tree-chevron {
+      width: 13px !important;
+      height: 13px !important;
+      transform: rotate(-90deg);
+      transition: transform 160ms ease;
+    }
+    .tree-branch[aria-expanded="true"] .tree-chevron {
+      transform: rotate(0);
     }
     .folder-item.selected svg {
       color: var(--accent);
     }
     .folder-copy {
       min-width: 0;
-      padding-left: 7px;
+      padding-left: 5px;
     }
     .folder-copy strong, .folder-copy small {
       display: block;
@@ -434,19 +502,22 @@
       white-space: nowrap;
     }
     .folder-copy strong {
-      font-size: 12px;
-      font-weight: 670;
+      font-size: 11.5px;
+      font-weight: 650;
     }
     .folder-copy small {
-      margin-top: 1px;
-      color: var(--subtle);
-      font: 10.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-weight: 450;
+      display: none;
+    }
+    .folder-item.tree-branch .folder-copy strong {
+      font: 600 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .folder-item.child-branch .folder-copy strong {
+      font-size: 10px;
     }
     .folder-count {
-      min-width: 25px;
+      min-width: 23px;
       color: var(--subtle);
-      font-size: 11px;
+      font-size: 10.5px;
       font-variant-numeric: tabular-nums;
       text-align: right;
     }
@@ -456,9 +527,9 @@
     .folder-footer {
       display: flex;
       align-items: center;
-      gap: 7px;
-      min-height: 37px;
-      padding: 8px 12px;
+      gap: 6px;
+      min-height: 31px;
+      padding: 6px 10px;
       border-top: 1px solid var(--line);
       color: var(--subtle);
       font-size: 10.5px;
@@ -477,8 +548,8 @@
     .session-title-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 12px 12px 8px;
+      gap: 7px;
+      padding: 8px 10px 5px;
     }
     .session-title-row h2 {
       margin: 0;
@@ -491,10 +562,10 @@
       display: flex;
       align-items: center;
       gap: 2px;
-      padding: 0 10px 7px;
+      padding: 0 8px 5px;
     }
     .mode-button {
-      height: 27px;
+      height: 25px;
       border: 1px solid transparent;
       border-radius: 7px;
       padding: 0 9px;
@@ -524,11 +595,11 @@
       white-space: nowrap;
     }
     .search-box-wrap {
-      padding: 0 10px 9px;
+      padding: 0 8px 6px;
     }
     .search-box {
-      height: 33px;
-      padding: 0 9px;
+      height: 30px;
+      padding: 0 8px;
     }
     .search-box .clear-search {
       display: grid;
@@ -555,8 +626,8 @@
       display: flex;
       align-items: center;
       gap: 7px;
-      min-height: 29px;
-      padding: 0 12px;
+      min-height: 25px;
+      padding: 0 10px;
       border-top: 1px solid var(--panel-line);
       color: var(--muted);
       font-size: 10.5px;
@@ -590,7 +661,7 @@
       min-width: 0;
       border: 0;
       border-bottom: 1px solid var(--panel-line);
-      padding: 11px 12px 10px 13px;
+      padding: 7px 9px 7px 11px;
       background: transparent;
       color: var(--ink);
       text-align: left;
@@ -598,7 +669,7 @@
     }
     .session-row::before {
       position: absolute;
-      inset: 7px auto 7px 0;
+      inset: 5px auto 5px 0;
       width: 3px;
       border-radius: 0 2px 2px 0;
       background: transparent;
@@ -629,13 +700,13 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 680;
     }
     .session-row-title time {
       flex: 0 0 auto;
       color: var(--subtle);
-      font-size: 10.5px;
+      font-size: 10px;
       font-variant-numeric: tabular-nums;
     }
     .session-meta {
@@ -643,9 +714,9 @@
       align-items: center;
       gap: 5px;
       min-width: 0;
-      margin-top: 3px;
+      margin-top: 1px;
       color: var(--subtle);
-      font-size: 10.5px;
+      font-size: 10px;
     }
     .session-project {
       min-width: 0;
@@ -666,13 +737,13 @@
     }
     .session-snippet {
       display: -webkit-box;
-      margin-top: 6px;
+      margin-top: 3px;
       overflow: hidden;
       color: var(--muted);
-      font-size: 11px;
-      line-height: 1.4;
+      font-size: 10.5px;
+      line-height: 1.35;
       -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 1;
     }
     .empty-state {
       padding: 46px 25px;
@@ -1298,6 +1369,47 @@
           stroke-width="1.35"
         />
       </symbol>
+      <symbol id="i-tree" viewBox="0 0 24 24">
+        <path
+          d="M5 4v16M5 8h6M5 14h6M11 8v3M11 14v3"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.6"
+        />
+        <rect
+          x="10"
+          y="5.5"
+          width="9"
+          height="5"
+          rx="1.2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        />
+        <rect
+          x="10"
+          y="14"
+          width="9"
+          height="5"
+          rx="1.2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path
+          d="M9 6h11M9 12h11M9 18h11"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.7"
+        />
+        <circle cx="4.5" cy="6" r="1" fill="currentColor" />
+        <circle cx="4.5" cy="12" r="1" fill="currentColor" />
+        <circle cx="4.5" cy="18" r="1" fill="currentColor" />
+      </symbol>
       <symbol id="i-eye" viewBox="0 0 24 24">
         <path
           d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"
@@ -1320,8 +1432,8 @@
     <div class="mock-bar" aria-label="Mock preview controls">
       <strong>Session library UX direction</strong>
       <span class="hint"
-      >Flat rows · explicit search modes · match context · read-only
-        orientation</span>
+      >Compact rows · tree/flat folders · explicit search modes · match
+        context</span>
       <span class="spacer"></span>
       <span class="mock-size-label">Preview</span>
       <div class="mock-group" role="group" aria-label="Preview width">
@@ -1383,7 +1495,34 @@
             >
               <div class="pane-heading">
                 <h2>Folders</h2>
-                <span class="pane-count">11</span>
+                <div
+                  class="folder-view-toggle"
+                  role="group"
+                  aria-label="Folder view"
+                >
+                  <button
+                    class="folder-view-button selected"
+                    data-folder-view="tree"
+                    type="button"
+                    aria-label="Tree view"
+                    aria-pressed="true"
+                    title="Tree view"
+                  >
+                    <svg><use href="#i-tree" /></svg>
+                    <span>Tree</span>
+                  </button>
+                  <button
+                    class="folder-view-button"
+                    data-folder-view="flat"
+                    type="button"
+                    aria-label="Flat view"
+                    aria-pressed="false"
+                    title="Flat view"
+                  >
+                    <svg><use href="#i-list" /></svg>
+                    <span>Flat</span>
+                  </button>
+                </div>
                 <button
                   class="icon-button mobile-folders"
                   id="close-folders"
@@ -1633,6 +1772,47 @@
       },
     ]
 
+    const folderTree = [
+      {
+        key: 'source',
+        label: '/home/anders/source',
+        count: 134,
+        children: [
+          {
+            key: 'source-agent',
+            label: 'agent',
+            count: 76,
+            children: [{ folder: 'pi-livecraft' }],
+          },
+          {
+            key: 'source-client',
+            label: 'client',
+            count: 42,
+            children: [{ folder: 'atlas-mobile' }],
+          },
+          { folder: 'edge-gateway' },
+        ],
+      },
+      {
+        key: 'work',
+        label: '/home/anders/work',
+        count: 55,
+        children: [{ folder: 'infra-ops' }, { folder: 'design-system' }],
+      },
+      {
+        key: 'notes',
+        label: '/home/anders/notes',
+        count: 18,
+        children: [{ folder: 'session-notes' }],
+      },
+      {
+        key: 'tmp',
+        label: '/home/anders/tmp',
+        count: 41,
+        children: [{ folder: 'experiments' }],
+      },
+    ]
+
     const conversationA = [
       {
         role: 'user',
@@ -1801,6 +1981,8 @@
 
     const state = {
       folder: 'all',
+      folderView: 'tree',
+      expandedFolders: new Set(['source', 'source-agent']),
       mode: 'conversation',
       query: 'retry budget',
       folderQuery: '',
@@ -1854,29 +2036,83 @@
         .sort((a, b) => a.updatedOrder - b.updatedOrder)
     }
 
+    function renderFolderButton(folder, depth = 0) {
+      const all = folder.id === 'all'
+      return `
+        <button class="folder-item ${all ? 'all-folders' : ''} ${
+        state.folder === folder.id ? 'selected' : ''
+      }" data-folder="${folder.id}" type="button" aria-pressed="${
+        state.folder === folder.id
+      }" title="${escaped(folder.path)}" style="--depth:${depth}">
+          ${icon(all ? 'folders' : 'folder')}
+          <span class="folder-copy">
+            <strong>${escaped(folder.name)}</strong>
+            <small>${escaped(folder.path)}</small>
+          </span>
+          <span class="folder-count">${folder.count}</span>
+        </button>
+      `
+    }
+
+    function folderTreeNodeMatches(node, filter) {
+      if (!filter) return true
+      if (node.folder) {
+        const folder = folderById(node.folder)
+        return folder.name.toLocaleLowerCase().includes(filter)
+          || folder.path.toLocaleLowerCase().includes(filter)
+      }
+      return node.label.toLocaleLowerCase().includes(filter)
+        || node.children.some(child => folderTreeNodeMatches(child, filter))
+    }
+
+    function renderFolderTreeNode(node, depth = 0, filter = '') {
+      if (!folderTreeNodeMatches(node, filter)) return ''
+      if (node.folder) return renderFolderButton(folderById(node.folder), depth)
+      const expanded = state.expandedFolders.has(node.key) || filter.length > 0
+      return `
+        <button class="folder-item tree-branch ${depth ? 'child-branch' : ''}"
+          data-branch="${node.key}" type="button" aria-expanded="${expanded}"
+          style="--depth:${depth}">
+          <svg class="tree-chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+          <span class="folder-copy"><strong>${
+        escaped(node.label)
+      }</strong></span>
+          <span class="folder-count">${node.count}</span>
+        </button>
+        ${
+        expanded
+          ? node
+            .children
+            .map(child => renderFolderTreeNode(child, depth + 1, filter))
+            .join('')
+          : ''
+      }
+      `
+    }
+
     function renderFolders() {
       const list = document.querySelector('#folder-list')
       const filter = state.folderQuery.toLocaleLowerCase()
-      list.innerHTML = folders
-        .filter(folder =>
-          folder.name.toLocaleLowerCase().includes(filter)
-          || folder.path.toLocaleLowerCase().includes(filter)
-        )
-        .map(folder => `
-          <button class="folder-item ${
-          state.folder === folder.id ? 'selected' : ''
-        }" data-folder="${folder.id}" type="button" aria-pressed="${
-          state.folder === folder.id
-        }">
-            ${icon(folder.id === 'all' ? 'folders' : 'folder')}
-            <span class="folder-copy">
-              <strong>${escaped(folder.name)}</strong>
-              <small>${escaped(folder.path)}</small>
-            </span>
-            <span class="folder-count">${folder.count}</span>
-          </button>
-        `)
-        .join('')
+      document.querySelectorAll('[data-folder-view]').forEach(button => {
+        const selected = button.dataset.folderView === state.folderView
+        button.classList.toggle('selected', selected)
+        button.setAttribute('aria-pressed', String(selected))
+      })
+
+      const visibleFolders = folders.filter(folder =>
+        folder.name.toLocaleLowerCase().includes(filter)
+        || folder.path.toLocaleLowerCase().includes(filter)
+      )
+      list.innerHTML = state.folderView === 'flat'
+        ? visibleFolders.map(folder => renderFolderButton(folder)).join('')
+        : visibleFolders
+          .filter(folder => folder.id === 'all')
+          .map(folder => renderFolderButton(folder))
+          .join('')
+          + folderTree
+            .map(node => renderFolderTreeNode(node, 0, filter))
+            .join('')
+
       list.querySelectorAll('[data-folder]').forEach(button => {
         button.addEventListener('click', () => {
           state.folder = button.dataset.folder
@@ -1885,6 +2121,14 @@
             'show-folders',
           )
           render()
+        })
+      })
+      list.querySelectorAll('[data-branch]').forEach(button => {
+        button.addEventListener('click', () => {
+          const key = button.dataset.branch
+          if (state.expandedFolders.has(key)) state.expandedFolders.delete(key)
+          else state.expandedFolders.add(key)
+          renderFolders()
         })
       })
     }
@@ -1922,9 +2166,7 @@
                 </span>
                 <span class="session-meta">
                   <span class="session-project">${escaped(folder.name)}</span>
-                  <span>·</span><span>${
-              escaped(session.path.split('/').slice(-2).join('/'))
-            }</span>
+                  <span>·</span><span>${session.messageCount} messages</span>
                   ${
               session.folder === 'experiments'
                 ? '<span class="child-badge">subagent</span>'
@@ -2189,6 +2431,12 @@
         renderFolders()
       },
     )
+    document.querySelectorAll('[data-folder-view]').forEach(button => {
+      button.addEventListener('click', () => {
+        state.folderView = button.dataset.folderView
+        renderFolders()
+      })
+    })
     document.querySelector('#previous-match').addEventListener(
       'click',
       () => moveMatch(-1),
