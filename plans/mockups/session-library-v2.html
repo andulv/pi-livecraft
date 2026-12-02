@@ -724,6 +724,33 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .session-times {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      min-width: 0;
+      margin-top: 2px;
+      color: var(--subtle);
+      font: 9.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .session-time {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .session-time-label {
+      margin-right: 3px;
+      color: var(--subtle);
+      font: 650 8px/1 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .session-time-arrow {
+      color: color-mix(in srgb, var(--subtle) 75%, transparent);
+      font-size: 10px;
+    }
     .child-badge {
       flex: 0 0 auto;
       border: 1px solid color-mix(in srgb, var(--secondary) 28%, var(--line));
@@ -1862,6 +1889,8 @@
         updatedOrder: 1,
         path: '/home/anders/source/agent/pi-livecraft',
         messageCount: 39,
+        startedAt: '2026-12-02T08:42:00',
+        endedAt: '2026-12-02T09:33:00',
         snippet:
           'Carry the retry budget through compaction and keep one owner for provider recovery.',
         body:
@@ -1876,6 +1905,8 @@
         updatedOrder: 2,
         path: '/home/anders/source/agent/pi-livecraft',
         messageCount: 24,
+        startedAt: '2026-12-02T08:03:00',
+        endedAt: '2026-12-02T08:44:00',
         snippet:
           'The retry budget can be checked before a cached snapshot read is retained.',
         body:
@@ -1889,6 +1920,8 @@
         updatedOrder: 3,
         path: '/home/anders/work/infra-ops',
         messageCount: 51,
+        startedAt: '2026-12-02T05:17:00',
+        endedAt: '2026-12-02T06:02:00',
         snippet:
           'Compare the retry budget with queue age and the 429 response horizon.',
         body: 'We audited retry budget rules and provider queue age.',
@@ -1901,6 +1934,8 @@
         updatedOrder: 4,
         path: '/home/anders/source/client/atlas-mobile',
         messageCount: 18,
+        startedAt: '2026-12-02T03:28:00',
+        endedAt: '2026-12-02T03:59:00',
         snippet:
           'A network retry consumes the same retry budget as a provider error.',
         body: 'Mobile retry budget and offline queue behavior.',
@@ -1913,6 +1948,8 @@
         updatedOrder: 5,
         path: '/home/anders/source/agent/pi-livecraft',
         messageCount: 46,
+        startedAt: '2026-12-01T14:11:00',
+        endedAt: '2026-12-01T15:06:00',
         snippet:
           'The second request was rejected after the retry budget had already reached zero.',
         body: 'Compaction and retry budget race on reconnect.',
@@ -1925,6 +1962,8 @@
         updatedOrder: 6,
         path: '/home/anders/tmp/experiments/session-browsers',
         messageCount: 15,
+        startedAt: '2026-12-01T09:05:00',
+        endedAt: '2026-12-01T09:41:00',
         snippet:
           'Snippet-first results make retry budget matches easier to scan than full titles alone.',
         body: 'Session browser search, snippets, and retry budget exploration.',
@@ -1937,6 +1976,8 @@
         updatedOrder: 7,
         path: '/home/anders/source/edge-gateway',
         messageCount: 63,
+        startedAt: '2026-11-29T16:22:00',
+        endedAt: '2026-11-29T18:10:00',
         snippet:
           'Resetting the retry budget after a 429 can hide a bad upstream connection.',
         body: 'Retry budget regression from gateway 429 responses.',
@@ -1949,6 +1990,8 @@
         updatedOrder: 8,
         path: '/home/anders/work/design-system',
         messageCount: 12,
+        startedAt: '2026-11-27T10:08:00',
+        endedAt: '2026-11-27T10:47:00',
         snippet:
           'The retry budget state should expose a calm reconnect notice, never a generic spinner.',
         body: 'Retry budget state and reconnect notice design.',
@@ -1961,6 +2004,8 @@
         updatedOrder: 9,
         path: '/home/anders/source/agent/pi-livecraft',
         messageCount: 9,
+        startedAt: '2026-11-26T13:31:00',
+        endedAt: '2026-11-26T13:52:00',
         snippet: '',
         body:
           'This session discusses title fallback rules but does not contain the current query.',
@@ -1973,6 +2018,8 @@
         updatedOrder: 10,
         path: '/home/anders/notes/pi',
         messageCount: 7,
+        startedAt: '2026-11-25T21:04:00',
+        endedAt: '2026-11-25T21:26:00',
         snippet: '',
         body:
           'A short note about browsing and grouping historical coding-agent sessions.',
@@ -2007,6 +2054,7 @@
       )
     const icon = name =>
       `<svg aria-hidden="true"><use href="#i-${name}" /></svg>`
+    const formatSessionDateTime = value => value.replace('T', ' ').slice(0, 16)
 
     function highlight(text, query, active = false) {
       if (!query.trim()) return escaped(text)
@@ -2172,6 +2220,25 @@
                 ? '<span class="child-badge">subagent</span>'
                 : ''
             }
+                </span>
+                <span class="session-times" aria-label="Started ${
+              escaped(formatSessionDateTime(session.startedAt))
+            }; ended ${escaped(formatSessionDateTime(session.endedAt))}">
+                  <span class="session-time" title="Started ${
+              escaped(session.startedAt.replace('T', ' '))
+            }">
+                    <span class="session-time-label">Start</span><time datetime="${session.startedAt}">${
+              formatSessionDateTime(session.startedAt)
+            }</time>
+                  </span>
+                  <span class="session-time-arrow" aria-hidden="true">→</span>
+                  <span class="session-time" title="Ended ${
+              escaped(session.endedAt.replace('T', ' '))
+            }">
+                    <span class="session-time-label">End</span><time datetime="${session.endedAt}">${
+              formatSessionDateTime(session.endedAt)
+            }</time>
+                  </span>
                 </span>
                 ${
               snippet
