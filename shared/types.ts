@@ -652,6 +652,57 @@ export interface PiProcessSnapshot extends PiProcessInventory {
   sampleError?: string
 }
 
+/**
+ * One OS process whose environment carries the session marker Pi's bash tool sets on every
+ * command (`PI_SESSION_FILE`, `PI_SESSION_ID`). Children inherit it even after the command's shell
+ * exits and they are adopted by a reaper, which is how background leftovers stay attributable.
+ */
+export interface AgentProcessRecord extends ProcessResourceUsage {
+  pid: number
+  parentPid: number
+  /** Kernel start time in clock ticks since boot; with the pid, the identity a kill must match. */
+  startTicks: number
+  /** Epoch ms derived from the kernel start time and boot time. */
+  startedAt: number
+  /** Kernel state letter: `R` running, `S` sleeping, `D` disk wait, `T` stopped, `Z` zombie. */
+  state: string
+  /** Kernel process name (`comm`), at most 15 characters. */
+  name: string
+  /** Command line joined with spaces, bounded in length. */
+  command: string
+  cwd?: string
+  sessionFile?: string
+  sessionId?: string
+  /** Share of one CPU core over the scan's sampling window; absent when it could not be sampled twice. */
+  cpuPercent?: number
+  /** Kernel name of the parent when the parent is not itself listed: a Pi process or a reaper. */
+  parentName?: string
+}
+
+/** One explicit scan of the OS process table for marked processes. */
+export interface AgentProcessScan {
+  sampledAt: number
+  /** Wall time the scan took, including the CPU sampling window. */
+  durationMs: number
+  /** Pause between the two CPU reads behind `cpuPercent`. */
+  cpuWindowMs: number
+  processes: AgentProcessRecord[]
+  /** Session metadata for marked session files that are still in Pi's session directory. */
+  sessions: RecentSession[]
+  /** Why the list is empty, e.g. a platform without `/proc`. */
+  sampleError?: string
+}
+
+/** Outcome of terminating one marked process and its descendants. */
+export interface AgentProcessKillResult {
+  /** Every pid in the tree that was signalled. */
+  signalled: number[]
+  /** Pids that are gone (or zombies awaiting their reaper) after the signals. */
+  ended: number[]
+  /** Pids still alive after SIGTERM and then SIGKILL. */
+  survived: number[]
+}
+
 export interface OpenAiQuotaWindow {
   period: '5h' | '7d'
   remainingPercent: number

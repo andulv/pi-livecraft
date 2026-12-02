@@ -37,6 +37,8 @@ import type {
   ProjectKind,
   PromptTemplate,
   PiProcessSnapshot,
+  AgentProcessKillResult,
+  AgentProcessScan,
   QuotaSnapshot,
   RecentSession,
   DiagnosticsSnapshot,
@@ -707,6 +709,25 @@ export async function getDiagnostics(): Promise<DiagnosticsSnapshot> {
 /** Every Pi process the manager owns, with memory and CPU read from the OS process table. */
 export async function getPiProcessSnapshot(): Promise<PiProcessSnapshot> {
   return request<PiProcessSnapshot>('/api/pi-processes')
+}
+
+/**
+ * Scans the OS process table once for processes launched by Pi sessions, with memory and current
+ * CPU. Takes about a second because CPU is sampled twice; it is requested only on demand.
+ */
+export async function scanAgentProcesses(cause: RequestCause): Promise<AgentProcessScan> {
+  return request<AgentProcessScan>('/api/agent-processes', { headers: causeHeaders(cause) })
+}
+
+/** Terminates one scanned process and its descendants, matched by pid and kernel start time. */
+export async function killAgentProcessTree(
+  pid: number,
+  startTicks: number,
+): Promise<AgentProcessKillResult> {
+  return request<AgentProcessKillResult>('/api/agent-processes/kill', {
+    method: 'POST',
+    body: JSON.stringify({ pid, startTicks }),
+  })
 }
 
 export async function refreshQuotas(

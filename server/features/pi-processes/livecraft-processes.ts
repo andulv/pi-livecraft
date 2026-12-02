@@ -145,7 +145,7 @@ export function classifyRole(
 }
 
 /** Seconds since boot, from the `btime` line that turns kernel tick start times into wall clock. */
-async function readBootSeconds(procDirectory: string): Promise<number | null> {
+export async function readBootSeconds(procDirectory: string): Promise<number | null> {
   try {
     const match = /^btime\s+(\d+)$/m.exec(await readFile(`${procDirectory}/stat`, 'utf8'))
     return match ? Number(match[1]) : null

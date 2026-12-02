@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import type { AgentProcessRecord } from '../shared/types.ts'
+import {
+  killAgentProcessTree,
+  parseSessionMarker,
+  scanAgentProcesses,
+} from '../server/features/agent-processes/agent-processes.ts'
+import {
+  displayCommand,
+  groupAgentProcesses,
+  summarizeAgentProcesses,
+} from '../src/features/agent-processes/agent-process-groups.ts'
+
+const bootSeconds = 1_700_000_000
+
+interface FakeProcess {
+  pid: number
+  parentPid: number
+  name: string
+  argv: string[]
+  /** Omitted to model another user's process, whose environment cannot be read. */
+  environ?: Record<string, string>
+  state?: string
+  startTicks?: number
+  utimeTicks?: number
+  rssKb?: number
+}
+
+/** Builds a `/proc`-shaped tree with the files the scan and the kill read. */
+async function fakeProc(processes: FakeProcess[]): Promise<string> {
+  const procDirectory = await mkdtemp(join(tmpdir(), 'agent-proc '))
+  await writeFile(join(procDirectory, 'stat'), `cpu 1 2 3 4\nbtime ${bootSeconds}\n`)
+  for (const entry of processes) await writeFakeProcess(procDirectory, entry)
+  return procDirectory
+}
+
+async function writeFakeProcess(procDirectory: string, entry: FakeProcess): Promise<void> {
+  const pidDirectory = join(procDirectory, String(entry.pid))
+  await mkdir(pidDirectory, { recursive: true })
+  // After the name: state, ppid, pgrp, session, tty, tpgid, flags, four fault counters, utime,
+  // stime, cutime, cstime, priority, nice, threads, itrealvalue, then the start time.
+  await writeFile(
+    join(pidDirectory, 'stat'),
+    `${entry.pid} (${entry.name}) ${entry.state ?? 'S'} ${entry.parentPid} ${entry.pid} `
+      + `${entry.pid} 0 -1 0 0 0 0 0 ${entry.utimeTicks ?? 100} 0 0 0 20 0 1 0 `
+      + `${entry.startTicks ?? 5_000} 0 0\n`,
+  )
+  await writeFile(
+    join(pidDirectory, 'status'),
+    `Name:\t${entry.name}\nVmRSS:\t   ${entry.rssKb ?? 10_000} kB\n`,
+  )
+  await writeFile(join(pidDirectory, 'cmdline'), `${entry.argv.join('\0')}\0`)
+  await symlink('/work/project', join(pidDirectory, 'cwd'))
+  if (entry.environ) {
+    await writeFile(
+      join(pidDirectory, 'environ'),
+      `${Object.entries(entry.environ).map(([key, value]) => `${key}=${value}`).join('\0')}\0`,
+    )
+  }
+}
+
+const sessionA = { PATH: '/usr/bin', PI_SESSION_FILE: '/sessions/a.jsonl', PI_SESSION_ID: 'a' }
+const sessionB = { PI_SESSION_FILE: '/sessions/b.jsonl', PI_SESSION_ID: 'b' }
+
+test('reads only the session marker out of an environment', () => {
+  assert.deepEqual(
+    parseSessionMarker('HOME=/h\0SECRET_TOKEN=x\0PI_SESSION_FILE=/s/a.jsonl\0PI_SESSION_ID=a\0'),
+    { sessionFile: '/s/a.jsonl', sessionId: 'a' },
+  )
+  assert.deepEqual(parseSessionMarker('PI_SESSION_ID=b\0'), { sessionId: 'b' })
+  assert.equal(parseSessionMarker('HOME=/h\0PI_MODEL=x\0'), null)
+  assert.equal(parseSessionMarker('PI_SESSION_FILE=\0'), null)
+})
+
+test('lists marked processes with their parent and skips unmarked or unreadable ones', async () => {
+  const procDirectory = await fakeProc([
+    { pid: 1, parentPid: 0, name: 'systemd', argv: ['/sbin/init'] },
+    { pid: 50, parentPid: 1, name: 'pi', argv: ['pi'], environ: { PATH: '/usr/bin' } },
+    {
+      pid: 100,
+      parentPid: 1,
+      name: 'npm run dev',
+      argv: ['npm run dev'],
+      environ: sessionA,
+      rssKb: 2_000,
+    },
+    {
+      pid: 101,
+      parentPid: 100,
+      name: 'node',
+      argv: ['/usr/bin/node', 'server.js'],
+      environ: sessionA,
+    },
+    // Another user's process: its environment cannot be read, so it is never matched.
+    { pid: 200, parentPid: 1, name: 'sshd', argv: ['sshd'] },
+    {
+      pid: 300,
+      parentPid: 50,
+      name: 'bash',
+      argv: ['/bin/bash', '-c', 'sleep 30'],
+      environ: sessionB,
+    },
+  ])
+  const scan = await scanAgentProcesses({ procDirectory, platform: 'linux', cpuWindowMs: 0 })
+  await rm(procDirectory, { force: true, recursive: true })
+
+  assert.equal(scan.sampleError, undefined)
+  assert.deepEqual(scan.processes.map((record) => record.pid).sort((a, b) => a - b), [
+    100,
+    101,
+    300,
+  ])
+  const byPid = new Map(scan.processes.map((record) => [record.pid, record]))
+  assert.equal(byPid.get(100)?.parentName, 'systemd')
+  assert.equal(byPid.get(100)?.rssBytes, 2_000 * 1_024)
+  assert.equal(byPid.get(100)?.startedAt, (bootSeconds + 50) * 1_000)
+  assert.equal(byPid.get(100)?.cwd, '/work/project')
+  // A listed parent needs no name; the Pi process running a command is named.
+  assert.equal(byPid.get(101)?.parentName, undefined)
+  assert.equal(byPid.get(300)?.parentName, 'pi')
+  assert.equal(byPid.get(300)?.sessionFile, '/sessions/b.jsonl')
+  assert.equal(byPid.get(101)?.command, '/usr/bin/node server.js')
+  assert.equal(byPid.get(101)?.cpuPercent, undefined)
+})
+
+test('reports a platform without /proc instead of an empty success', async () => {
+  const scan = await scanAgentProcesses({ platform: 'darwin' })
+  assert.deepEqual(scan.processes, [])
+  assert.match(scan.sampleError ?? '', /\/proc/)
+})
+
+function record(overrides: Partial<AgentProcessRecord> & { pid: number }): AgentProcessRecord {
+  return {
+    parentPid: 1,
+    startTicks: overrides.pid,
+    startedAt: 0,
+    state: 'S',
+    name: 'node',
+    command: 'node',
+    sessionFile: '/sessions/a.jsonl',
+    rssBytes: 1_000,
+    cpuSeconds: 1,
+    cpuPercent: 0,
+    ...overrides,
+  }
+}
+
+test('groups by session and nests trees, splitting where the session changes', () => {
+  const groups = groupAgentProcesses({
+    processes: [
+      record({ pid: 10, parentName: 'systemd', command: '/bin/bash -c npm run dev &' }),
+      record({ pid: 11, parentPid: 10, rssBytes: 5_000, cpuPercent: 60 }),
+      record({ pid: 12, parentPid: 11 }),
+      // Started by session A's process tree, but by another session's bash tool.
+      record({ pid: 20, parentPid: 11, sessionFile: '/sessions/b.jsonl', parentName: undefined }),
+      record({ pid: 30, parentPid: 999, parentName: 'pi', sessionFile: '/sessions/b.jsonl' }),
+    ],
+    sessions: [
+      {
+        id: 'a',
+        cwd: '/work/a',
+        name: 'Build the website',
+        sessionPath: '/sessions/a.jsonl',
+        updatedAt: 0,
+      },
+    ],
+  })
+
+  assert.deepEqual(groups.map((group) => group.title), ['Build the website', 'b'])
+  const [first, second] = groups
+  assert.equal(first?.cwd, '/work/a')
+  assert.deepEqual(
+    first?.trees[0]?.members.map(({ depth, record }) => [record.pid, depth]),
+    [[10, 0], [11, 1], [12, 2]],
+  )
+  assert.equal(first?.trees[0]?.orphaned, true)
+  assert.equal(first?.trees[0]?.rssBytes, 7_000)
+  assert.equal(first?.trees[0]?.cpuPercent, 60)
+  assert.deepEqual(second?.trees.map((tree) => tree.root.pid).sort(), [20, 30])
+  assert.equal(second?.trees.find((tree) => tree.root.pid === 30)?.orphaned, false)
+  assert.deepEqual(summarizeAgentProcesses(groups), {
+    processes: 5,
+    trees: 3,
+    sessions: 2,
+    orphanedTrees: 1,
+    rssBytes: 9_000,
+    cpuPercent: 60,
+  })
+})
+
+test('shows the script a shell wraps and shortens interpreter paths', () => {
+  assert.equal(
+    displayCommand(record({ pid: 1, command: '/bin/bash -c cd /x && npm run dev' })),
+    'npm run dev',
+  )
+  assert.equal(
+    displayCommand(record({ pid: 1, command: '/bin/bash -c cd "/a b" && sleep 1 &' })),
+    'sleep 1 &',
+  )
+  assert.equal(
+    displayCommand(record({ pid: 1, command: '/usr/bin/node-22 /srv/app/server.js --port 1' })),
+    'node-22 …/server.js --port 1',
+  )
+  assert.equal(displayCommand(record({ pid: 1, command: 'sleep 900' })), 'sleep 900')
+})
+
+test('kills a marked tree but never a reused pid, an unmarked one, or Livecraft itself', async () => {
+  const procDirectory = await fakeProc([
+    { pid: 1, parentPid: 0, name: 'systemd', argv: ['/sbin/init'] },
+    // Livecraft: the manager (40) owns a Pi process (41); the backend (60) serves the request.
+    { pid: 40, parentPid: 1, name: 'node', argv: ['node', 'server/manager.ts'], environ: sessionA },
+    { pid: 41, parentPid: 40, name: 'pi', argv: ['pi'], environ: sessionA },
+    { pid: 59, parentPid: 1, name: 'npm', argv: ['npm run dev'], environ: sessionA },
+    { pid: 60, parentPid: 59, name: 'node', argv: ['node', 'server/backend.ts'] },
+    { pid: 100, parentPid: 1, name: 'npm', argv: ['npm', 'start'], environ: sessionA },
+    { pid: 101, parentPid: 100, name: 'node', argv: ['node', 'a.js'], environ: sessionA },
+    { pid: 102, parentPid: 101, name: 'esbuild', argv: ['esbuild'], environ: {} },
+    { pid: 103, parentPid: 1, name: 'node', argv: ['node', 'b.js'], environ: sessionA },
+    { pid: 104, parentPid: 1, name: 'vim', argv: ['vim'], environ: {} },
+  ])
+  const signals: Array<[number, string]> = []
+  const options = {
+    selfPid: 60,
+    runtimePids: [40],
+    procDirectory,
+    terminateGraceMs: 200,
+    killGraceMs: 200,
+    signal: (pid: number, signal: NodeJS.Signals) => {
+      signals.push([pid, signal])
+      // Every process obeys SIGTERM except the stubborn esbuild, which needs SIGKILL.
+      if (pid !== 102 || signal === 'SIGKILL') {
+        void rm(join(procDirectory, String(pid)), { force: true, recursive: true })
+      }
+    },
+  }
+
+  const reused = await killAgentProcessTree({ pid: 100, startTicks: 1 }, options)
+  assert.deepEqual(reused.ok ? null : reused.status, 404)
+  const unmarked = await killAgentProcessTree({ pid: 104, startTicks: 5_000 }, options)
+  assert.deepEqual(unmarked.ok ? null : unmarked.status, 409)
+  const manager = await killAgentProcessTree({ pid: 40, startTicks: 5_000 }, options)
+  assert.deepEqual(manager.ok ? null : manager.status, 409)
+  const managedPi = await killAgentProcessTree({ pid: 41, startTicks: 5_000 }, options)
+  assert.deepEqual(managedPi.ok ? null : managedPi.status, 409)
+  const backendAncestor = await killAgentProcessTree({ pid: 59, startTicks: 5_000 }, options)
+  assert.deepEqual(backendAncestor.ok ? null : backendAncestor.status, 409)
+  assert.deepEqual(signals, [])
+
+  const killed = await killAgentProcessTree({ pid: 100, startTicks: 5_000 }, options)
+  await rm(procDirectory, { force: true, recursive: true })
+  assert.ok(killed.ok)
+  assert.deepEqual(killed.result, {
+    signalled: [100, 101, 102],
+    ended: [100, 101, 102],
+    survived: [],
+  })
+  assert.deepEqual(signals, [
+    [100, 'SIGTERM'],
+    [101, 'SIGTERM'],
+    [102, 'SIGTERM'],
+    [102, 'SIGKILL'],
+  ])
+})
+
+test(
+  'finds and kills a real background process that kept the marker after its shell exited',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    const marker = `/tmp/agent-processes-test-${process.pid}-${Date.now()}.jsonl`
+    // Like Pi's bash tool: a detached shell starts a background job and exits at once.
+    const shell = spawn('/bin/sh', ['-c', 'sleep 60 & echo $!'], {
+      detached: true,
+      env: { ...process.env, PI_SESSION_FILE: marker },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const sleepPid = await new Promise<number>((resolve) => {
+      shell.stdout.once('data', (chunk: Buffer) => resolve(Number(String(chunk).trim())))
+    })
+    try {
+      const scan = await scanAgentProcesses({ cpuWindowMs: 0 })
+      const found = scan.processes.find((candidate) => candidate.pid === sleepPid)
+      assert.ok(found)
+      assert.equal(found.sessionFile, marker)
+      assert.equal(found.name, 'sleep')
+
+      const outcome = await killAgentProcessTree(
+        { pid: sleepPid, startTicks: found.startTicks },
+        { selfPid: process.pid, runtimePids: [] },
+      )
+      assert.ok(outcome.ok)
+      assert.deepEqual(outcome.result.ended, [sleepPid])
+    } finally {
+      try {
+        process.kill(sleepPid, 'SIGKILL')
+      } catch {
+        // Already ended by the test.
+      }
+    }
+  },
+)

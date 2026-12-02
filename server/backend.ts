@@ -65,6 +65,10 @@ import {
   withProcessUsage,
 } from './features/pi-processes/process-snapshot.ts'
 import { scanLivecraftProcesses } from './features/pi-processes/livecraft-processes.ts'
+import {
+  killAgentProcessTree,
+  scanAgentProcesses,
+} from './features/agent-processes/agent-processes.ts'
 import { createRequestGuard, isJsonContentType } from './request-guard.ts'
 import { WebSocket, WebSocketServer } from 'ws'
 import { attachViewerSocket } from './features/browser/viewer-socket.ts'
@@ -108,6 +112,7 @@ import {
   type ManagerEventFocusMessage,
   type DirectoryListing,
   type JsonObject,
+  type AgentProcessScan,
   type ManagerEvent,
   type OperationsSnapshot,
   type PiProcessInventory,
@@ -430,6 +435,38 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === 'GET' && url.pathname === '/api/pi-processes') {
     diagnostics.request('pi-processes')
     sendJson(response, 200, await readPiProcessSnapshot())
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/agent-processes') {
+    diagnostics.request('agent-processes')
+    sendJson(response, 200, await readAgentProcessScan())
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/agent-processes/kill') {
+    diagnostics.request('agent-processes-kill')
+    const body = await readJsonBody(request)
+    if (
+      !Number.isSafeInteger(body.pid) || (body.pid as number) <= 1
+      || !Number.isSafeInteger(body.startTicks) || (body.startTicks as number) < 0
+    ) {
+      throw new HttpError(400, 'A process id and its kernel start time are required')
+    }
+    // Manager and supervisor are found the same way the Pi process panel finds them.
+    const livecraft = await scanLivecraftProcesses()
+    const outcome = await killAgentProcessTree(
+      { pid: body.pid as number, startTicks: body.startTicks as number },
+      {
+        selfPid: process.pid,
+        runtimePids: livecraft
+          .processes
+          .filter((record) => record.role === 'manager' || record.role === 'supervisor')
+          .map((record) => record.pid),
+      },
+    )
+    if (!outcome.ok) throw new HttpError(outcome.status, outcome.error)
+    sendJson(response, 200, outcome.result)
     return
   }
 
@@ -1781,6 +1818,27 @@ async function readPiProcessSnapshot(): Promise<PiProcessSnapshot> {
     livecraft: livecraft.processes.filter((record) => !piPids.has(record.pid)),
     managerRuntime: managerRuntime.status,
     sampleError: base.sampleError ?? livecraft.sampleError,
+  }
+}
+
+/**
+ * One explicit scan for processes carrying Pi's session marker, with the names of the sessions
+ * that launched them. Only the panel's Scan button requests it; nothing polls this.
+ */
+async function readAgentProcessScan(): Promise<AgentProcessScan> {
+  const startedAt = performance.now()
+  const scan = await scanAgentProcesses()
+  const sessionFiles = [
+    ...new Set(scan.processes.flatMap((record) => record.sessionFile ? [record.sessionFile] : [])),
+  ]
+  const sessions = await resolvePiSessions(sessionFiles)
+  return {
+    sampledAt: Date.now(),
+    durationMs: Math.round(performance.now() - startedAt),
+    cpuWindowMs: scan.cpuWindowMs,
+    processes: scan.processes,
+    sessions,
+    ...(scan.sampleError === undefined ? {} : { sampleError: scan.sampleError }),
   }
 }
 

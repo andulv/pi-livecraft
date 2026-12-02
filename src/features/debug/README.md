@@ -2,7 +2,9 @@
 
 Shared shell, primitives, polling, and formatting for the panels that explain what the running
 application is doing: [Diagnostics](/src/features/diagnostics/DiagnosticsWidget.tsx) and the
-[Pi process](/src/features/pi-processes/README.md) panel. Browser sessions use their own
+[Pi process](/src/features/pi-processes/README.md) panel. The
+[Agent process](/src/features/agent-processes/README.md) panel uses the primitives but not the
+polling hook, because it reads only when the user presses Scan. Browser sessions use their own
 workspace inventory, not a process diagnostics panel. Nothing here owns data; each panel reads
 its own endpoint and decides which numbers matter.
 

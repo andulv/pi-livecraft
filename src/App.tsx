@@ -1952,7 +1952,8 @@ function LivecraftProjectApp(
   const rightPanelVisible = activeRightWidget === 'index'
     || activeRightWidget === 'quotas' || activeRightWidget === 'environment'
     || activeRightWidget === 'browser' || activeRightWidget === 'analysis'
-    || activeRightWidget === 'pi-processes' || activeRightWidget === 'diagnostics'
+    || activeRightWidget === 'pi-processes' || activeRightWidget === 'agent-processes'
+    || activeRightWidget === 'diagnostics'
 
   if (projectDiscoveryError) {
     return (

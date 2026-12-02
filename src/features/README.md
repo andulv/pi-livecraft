@@ -30,6 +30,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 - `debug/` holds the shell, primitives, polling, and formatting shared by every diagnostics panel. See [debug panels](/src/features/debug/README.md).
 - `diagnostics/` shows the backend's and manager's operation ledgers, snapshot stages, and stability windows. See [backend diagnostics](/server/features/diagnostics/README.md).
 - `pi-processes/` shows every Pi process the manager owns, its memory and CPU cost, and its RPC calls. See [Pi process panel](/src/features/pi-processes/README.md).
+- `agent-processes/` lists, on an explicit Scan, the processes Pi sessions launched and left running, grouped by session and process tree, and can kill a tree. See [Agent process panel](/src/features/agent-processes/README.md).
 - `browser/` also renders the right-sidebar Browser sessions list for the current workspace (not process diagnostics).
 
 Read the [project architecture](/docs/ARCHITECTURE.md) only when a change crosses the frontend, HTTP API, manager, or Pi process boundaries.

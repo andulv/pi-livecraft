@@ -24,6 +24,7 @@ import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
+import { AgentProcessWidget } from '../agent-processes/AgentProcessWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
 import { WidgetLayout } from './WidgetLayout.tsx'
 
@@ -266,6 +267,7 @@ export function RightSidebar({
               />
             )}
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
+            {activeWidget === 'agent-processes' && <AgentProcessWidget />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
           </section>
         </div>
@@ -364,6 +366,22 @@ export function RightSidebar({
               type='button'
             >
               <PiProcessesIcon />
+            </button>
+          </Tooltip>
+          <Tooltip label='Agent processes'>
+            <button
+              aria-controls={activeWidget === 'agent-processes'
+                ? 'agent-processes-panel'
+                : undefined}
+              aria-expanded={activeWidget === 'agent-processes'}
+              aria-label={`${
+                activeWidget === 'agent-processes' ? 'Collapse' : 'Expand'
+              } agent processes`}
+              className='rail-tab'
+              onClick={() => onWidgetSelect('agent-processes')}
+              type='button'
+            >
+              <AgentProcessesIcon />
             </button>
           </Tooltip>
           <Tooltip label='Browser sessions'>
@@ -568,6 +586,26 @@ function PiProcessesIcon() {
   )
 }
 
+/** Shell prompt: the commands agents started and left running. */
+function AgentProcessesIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <rect height='15' rx='2' width='19' x='2.5' y='4.5' />
+      <path d='m6.5 9.5 3 2.5-3 2.5M12 15h5' />
+    </svg>
+  )
+}
+
 function panelLabel(activeWidget: RightWidget | null): string {
   return activeWidget === 'index'
     ? 'Conversation outline'
@@ -579,6 +617,8 @@ function panelLabel(activeWidget: RightWidget | null): string {
     ? 'Browser sessions'
     : activeWidget === 'pi-processes'
     ? 'Pi processes'
+    : activeWidget === 'agent-processes'
+    ? 'Agent processes'
     : activeWidget === 'diagnostics'
     ? 'Diagnostics'
     : 'Session environment'
