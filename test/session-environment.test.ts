@@ -12,7 +12,10 @@ import {
   buildResourceInventory,
   findExtensionSettingGroup,
 } from '../src/features/session-environment/resource-inventory.ts'
-import { buildPromptSections } from '../src/features/session-environment/context-inspector.ts'
+import {
+  buildPromptSections,
+  isExtensionPromptSection,
+} from '../src/features/session-environment/context-inspector.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -564,6 +567,38 @@ test('prompt sections preserve the exact assembled text and owner offsets', () =
   assert.equal(sections.map((section) => section.text).join(''), prompt.text)
   assert.equal(sections[1].label, 'External extension · example.ts · Guidelines')
   assert.equal(sections[2].label, 'Project · AGENTS.md')
+})
+
+test('extension prompt contributions match only attributed tool text by canonical path', () => {
+  const path = '/example/extensions/index.ts'
+  const text = 'RulesSnippetCustomOtherSamePathUnknown'
+  const sections = buildPromptSections({
+    text,
+    totalChars: text.length,
+    parts: [
+      { kind: 'guidelines', source: 'extension', ownerPath: path, chars: 5, start: 0, end: 5 },
+      { kind: 'snippets', source: 'extension', ownerPath: path, chars: 7, start: 5, end: 12 },
+      { kind: 'custom', source: 'extension', ownerPath: path, chars: 6, start: 12, end: 18 },
+      {
+        kind: 'guidelines',
+        source: 'extension',
+        ownerPath: '/other/extensions/index.ts',
+        chars: 5,
+        start: 18,
+        end: 23,
+      },
+      { kind: 'guidelines', source: 'session', ownerPath: path, chars: 8, start: 23, end: 31 },
+      { kind: 'guidelines', source: 'extension', chars: 7, start: 31, end: 38 },
+    ],
+  })
+  assert.ok(sections)
+  assert.deepEqual(
+    sections.filter((section) => isExtensionPromptSection(section, path)).map((section) =>
+      section.text
+    ),
+    ['Rules', 'Snippet'],
+  )
+  assert.equal(sections.some((section) => isExtensionPromptSection(section, undefined)), false)
 })
 
 test('snapshot reports session requirement and refresh state', () => {

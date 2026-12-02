@@ -13,6 +13,15 @@ export interface PromptSection {
   chars: number
 }
 
+/** Match canonical paths, not file names, and only display text attributed to an extension. */
+export function isExtensionPromptSection(
+  section: PromptSection,
+  extensionPath: string | undefined,
+): boolean {
+  return !!extensionPath && section.ownerPath === extensionPath && section.source === 'extension'
+    && (section.kind === 'guidelines' || section.kind === 'snippets')
+}
+
 const promptKindLabels: Record<SessionEnvironmentPromptPart['kind'], string> = {
   base: 'Base prompt',
   guidelines: 'Guidelines',

@@ -2,10 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SessionEnvironmentSnapshot, SessionStats } from '../../../shared/types.ts'
 import { formatTokens } from '../composer/composer-utils.ts'
-import { buildPromptSections, type PromptSection } from './context-inspector.ts'
+import {
+  buildPromptSections,
+  isExtensionPromptSection,
+  type PromptSection,
+} from './context-inspector.ts'
 
 interface ContextInspectorDialogProps {
   environment: SessionEnvironmentSnapshot
+  initialExtensionPath?: string
   modelLabel?: string
   stats: SessionStats | null
   onClose: () => void
@@ -13,7 +18,7 @@ interface ContextInspectorDialogProps {
 
 /** Readable, owner-marked inspection of Pi's exact assembled prompt and model-visible context. */
 export function ContextInspectorDialog(
-  { environment, modelLabel, stats, onClose }: ContextInspectorDialogProps,
+  { environment, initialExtensionPath, modelLabel, stats, onClose }: ContextInspectorDialogProps,
 ) {
   const [selectedSection, setSelectedSection] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -65,15 +70,21 @@ export function ContextInspectorDialog(
   }, [onClose])
 
   useEffect(() => {
-    setSelectedSection(0)
-  }, [systemPrompt])
+    const index = initialExtensionPath
+      ? promptSections.findIndex((section) =>
+        isExtensionPromptSection(section, initialExtensionPath)
+      )
+      : -1
+    setSelectedSection(Math.max(0, index))
+    if (index >= 0) scrollToSection(index, 'auto')
+  }, [initialExtensionPath, promptSections])
 
   function jumpToSection(index: number): void {
     setSelectedSection(index)
-    document.getElementById(`context-inspector-section-${index}`)?.scrollIntoView({
-      block: 'start',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
+    scrollToSection(
+      index,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    )
   }
 
   async function copyPrompt(): Promise<void> {
@@ -281,6 +292,13 @@ export function ContextInspectorDialog(
     </div>,
     document.body,
   )
+}
+
+function scrollToSection(index: number, behavior: ScrollBehavior): void {
+  document.getElementById(`context-inspector-section-${index}`)?.scrollIntoView({
+    block: 'start',
+    behavior,
+  })
 }
 
 function Metric({ detail, label, value }: { label: string; value: string; detail: string }) {

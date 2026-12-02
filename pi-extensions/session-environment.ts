@@ -436,7 +436,13 @@ function buildSystemPrompt(
   const prompt = ctx.getSystemPrompt()
   const entry: SessionEnvironmentSystemPrompt = { totalChars: prompt.length, text: prompt }
   if (options?.customPrompt) entry.hasCustomPrompt = true
-  const guidelines = options?.promptGuidelines ?? []
+  const guidelines = [...(options?.promptGuidelines ?? [])]
+  if (options?.toolGuidelines) {
+    for (const name of pi.getActiveTools()) {
+      if (!options.hiddenTools?.includes(name))
+        guidelines.push(...(options.toolGuidelines[name] ?? []))
+    }
+  }
   if (guidelines.length > 0) {
     entry.guidelinesCount = guidelines.length
     entry.guidelinesChars = guidelines.reduce((total, guideline) => total + guideline.length, 0)
@@ -454,7 +460,6 @@ function buildSystemPrompt(
 
 /** Owner of a prompt contribution, derived from the registering tool's source metadata. */
 interface PromptOwner {
-  key: string
   source: SessionEnvironmentPromptSource
   owner?: SessionEnvironmentResourceOwner
   path?: string
@@ -472,22 +477,24 @@ interface PromptSpan {
 
 function ownerOfTool(
   tool: {
+    name: string
     sourceInfo?: { source?: unknown; path?: unknown; scope?: unknown }
   },
   cwd: string,
 ): PromptOwner {
   const source = tool.sourceInfo?.source
-  if (source === 'sdk') return { key: 'sdk', source: 'sdk', owner: 'sdk' }
-  if (source === 'builtin') return { key: 'pi', source: 'pi', owner: 'pi' }
-  // Pi reports locally loaded extensions as 'local'; anything that is not builtin/sdk
-  // is an extension owner, keyed by its file path.
+  if (source === 'sdk') return { source: 'sdk', owner: 'sdk' }
+  if (source === 'builtin' && (coreToolNames.has(tool.name) || !tool.sourceInfo?.path)) {
+    return { source: 'pi', owner: 'pi' }
+  }
+  // Like the resource inventory, treat non-core built-ins as Pi-owned extensions.
   if (typeof tool.sourceInfo?.path !== 'string' || !tool.sourceInfo.path) {
-    return { key: 'extension:unknown', source: 'extension', owner: 'external' }
+    return { source: 'extension', owner: 'external' }
   }
   const path = tool.sourceInfo.path
   const scope = typeof tool.sourceInfo.scope === 'string' ? tool.sourceInfo.scope : undefined
   const owner = resourceOwner(path, typeof source === 'string' ? source : undefined, scope, cwd)
-  return { key: `extension:${path}`, source: 'extension', owner, path, name: fileNameOf(path) }
+  return { source: 'extension', owner, path, name: fileNameOf(path) }
 }
 
 /** Records the first non-overlapping occurrence of `text` in the assembled prompt. */
@@ -513,10 +520,9 @@ function claimSpan(
 
 /**
  * Locates the system prompt's attributable sections inside the assembled text.
- * Tools carry their own snippet and guideline texts, so ownership comes from the
- * tool registry; guideline bullets Pi received without a matching tool stay under
- * the unattributable 'session' owner. Unmatched spans are simply absent, and every
- * remaining region belongs to Pi's own prompt skeleton. Returns undefined when no
+ * Ownership comes from Pi's tool-keyed snippets and guidelines plus the tool registry;
+ * additional rules without a matching tool stay under the unattributable 'session' owner.
+ * Unmatched spans are absent; remaining text stays in the base prompt. Returns undefined when no
  * command context exposed the system-prompt options (session start).
  */
 function buildPromptParts(
@@ -538,43 +544,35 @@ function buildPromptParts(
   }
   const spans: PromptSpan[] = []
   const active = new Set(pi.getActiveTools())
-  const ownerBuckets = new Map<string, { owner: PromptOwner; tools: string[]; bullets: string[] }>()
   const toolOwners = new Map<string, PromptOwner>()
+  const additionalGuidelines = (options.promptGuidelines ?? []).filter((bullet) =>
+    typeof bullet === 'string'
+  )
   for (const tool of pi.getAllTools()) {
     const owner = ownerOfTool(tool, cwd)
     toolOwners.set(tool.name, owner)
-    if (!active.has(tool.name) || !Array.isArray(tool.promptGuidelines)) continue
-    const bullets = tool.promptGuidelines.filter((bullet): bullet is string =>
-      typeof bullet === 'string' && bullet.length > 0
-    )
-    if (bullets.length === 0) continue
-    const bucket = ownerBuckets.get(owner.key) ?? { owner, tools: [], bullets: [] }
-    bucket.tools.push(tool.name)
-    bucket.bullets.push(...bullets)
-    ownerBuckets.set(owner.key, bucket)
-  }
-  // Claim each published guideline bullet for the first tool that declares it.
-  const published = (options.promptGuidelines ?? []).filter((bullet) => typeof bullet === 'string')
-  const claimed = new Set<number>()
-  for (const bucket of ownerBuckets.values()) {
-    for (const bullet of bucket.bullets) {
-      const index = published.findIndex(
-        (candidate, at) => !claimed.has(at) && candidate === bullet,
-      )
-      if (index < 0) continue
-      claimed.add(index)
-      claimSpan(prompt, bullet, 'guidelines', bucket.owner, [...bucket.tools], spans)
+    if (!active.has(tool.name) || options.hiddenTools?.includes(tool.name)) continue
+    const bullets = options.toolGuidelines
+      ? options.toolGuidelines[tool.name]
+      : tool.promptGuidelines
+    if (!Array.isArray(bullets)) continue
+    for (const bullet of bullets) {
+      if (typeof bullet !== 'string') continue
+      // Older Pi reports tool and session guidelines together rather than per tool.
+      if (!options.toolGuidelines) {
+        const index = additionalGuidelines.indexOf(bullet)
+        if (index < 0) continue
+        additionalGuidelines.splice(index, 1)
+      }
+      claimSpan(prompt, bullet, 'guidelines', owner, [tool.name], spans)
     }
   }
-  // Guideline bullets Pi received that no active tool declares.
-  for (const index of claimed.keys()) published[index] = ''
-  const leftover = published.filter((bullet) => bullet !== '')
-  for (const bullet of leftover) {
-    claimSpan(prompt, bullet, 'guidelines', { key: 'session', source: 'session' }, undefined, spans)
+  for (const bullet of additionalGuidelines) {
+    claimSpan(prompt, bullet, 'guidelines', { source: 'session' }, undefined, spans)
   }
   for (const [tool, snippet] of Object.entries(options.toolSnippets ?? {})) {
     if (typeof snippet !== 'string' || !snippet) continue
-    const owner = toolOwners.get(tool) ?? { key: 'session', source: 'session' }
+    const owner = toolOwners.get(tool) ?? { source: 'session' }
     claimSpan(prompt, `${tool}: ${snippet}`, 'snippets', owner, [tool], spans)
   }
   for (const file of options.contextFiles ?? []) {
@@ -585,7 +583,6 @@ function buildPromptParts(
       file.content,
       'context',
       {
-        key: `project:${file.path}`,
         source: 'project',
         path: file.path,
         name: fileNameOf(file.path),
@@ -599,7 +596,7 @@ function buildPromptParts(
       prompt,
       options.appendSystemPrompt,
       'append',
-      { key: 'session', source: 'session' },
+      { source: 'session' },
       undefined,
       spans,
     )
@@ -618,6 +615,8 @@ function buildPromptParts(
       && part.start !== undefined && part.start - (last.end ?? 0) <= 0
     ) {
       last.end = part.end
+      last.chars += part.chars
+      if (part.tools) last.tools = [...new Set([...(last.tools ?? []), ...part.tools])]
       return
     }
     parts.push(part)

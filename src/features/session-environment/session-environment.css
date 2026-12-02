@@ -165,12 +165,12 @@
 .context-summary-grid strong {
   font: 700 12px ui-monospace, monospace;
 }
-.context-summary-inspect {
+.environment-inspect-button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 32px;
+  min-height: 32px;
   margin-top: 8px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
@@ -179,23 +179,24 @@
   color: var(--ink);
   font-size: 11px;
   font-weight: 700;
+  text-align: left;
   transition:
     border-color 180ms ease,
     background 180ms ease,
     transform 180ms ease;
 }
-.context-summary-inspect:hover:not(:disabled) {
+.environment-inspect-button:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.context-summary-inspect:focus-visible {
+.environment-inspect-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.context-summary-inspect:active:not(:disabled) {
+.environment-inspect-button:active:not(:disabled) {
   transform: scale(0.98);
 }
-.context-summary-inspect:disabled {
+.environment-inspect-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
   transform: none;
@@ -980,6 +981,24 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.environment-prompt-contributions {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.environment-prompt-contributions p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 .environment-resource-scope-note {
   margin: 7px 0 0;
   color: var(--subtle);
@@ -1065,7 +1084,7 @@
   .context-inspector-backdrop {
     animation: none;
   }
-  .context-summary-inspect,
+  .environment-inspect-button,
   .environment-usage-fill,
   .environment-filter,
   .environment-resource-kind-filter,
@@ -1076,7 +1095,7 @@
   .context-inspector-sections > button {
     transition: none;
   }
-  .context-summary-inspect:active,
+  .environment-inspect-button:active,
   .context-inspector-sections > button:active,
   .environment-resource-kind-filter:active,
   .environment-resource-row-toggle:active,

@@ -34,7 +34,9 @@ export function SessionEnvironmentWidget(
   },
 ) {
   const [refreshing, setRefreshing] = useState(false)
-  const [inspectingContext, setInspectingContext] = useState(false)
+  const [contextInspection, setContextInspection] = useState<{ extensionPath?: string } | null>(
+    null,
+  )
   const model = readModel(state)
 
   /** Keeps the button disabled until the manual refresh completes, whether success or error. */
@@ -97,7 +99,7 @@ export function SessionEnvironmentWidget(
         <ContextSummaryCard
           environment={environment}
           modelLabel={model?.label}
-          onInspect={() => setInspectingContext(true)}
+          onInspect={() => setContextInspection({})}
           stats={stats}
           thinkingLevel={model?.thinkingLevel}
         />
@@ -107,6 +109,7 @@ export function SessionEnvironmentWidget(
           environment={environment}
           extensionSettings={extensionSettings}
           key={sessionId}
+          onInspectPrompt={(extensionPath) => setContextInspection({ extensionPath })}
           onOpenSettings={onOpenSettings}
           onToolActiveChange={onToolActiveChange}
           toolsLocked={environment?.sessionRequired === true || !toolControlsAvailable(commands)}
@@ -115,11 +118,12 @@ export function SessionEnvironmentWidget(
             : 'Reopen this Pi session to load tool controls.'}
         />
       </div>
-      {inspectingContext && environment && (
+      {contextInspection && environment && (
         <ContextInspectorDialog
           environment={environment}
+          initialExtensionPath={contextInspection.extensionPath}
           modelLabel={model?.label}
-          onClose={() => setInspectingContext(false)}
+          onClose={() => setContextInspection(null)}
           stats={stats}
         />
       )}

@@ -11,6 +11,11 @@ import type {
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { formatTokens } from '../composer/composer-utils.ts'
 import {
+  buildPromptSections,
+  isExtensionPromptSection,
+  type PromptSection,
+} from './context-inspector.ts'
+import {
   buildResourceInventory,
   findExtensionSettingGroup,
   type ResourceInventoryItem,
@@ -23,6 +28,7 @@ interface ResourceInventoryProps {
   extensionSettings: ExtensionSettingsSnapshot | null
   toolsLocked: boolean
   toolsLockedReason?: string
+  onInspectPrompt: (extensionPath: string) => void
   onOpenSettings: (extensionGroup: string) => void
   onToolActiveChange: (tool: string, active: boolean) => Promise<void>
 }
@@ -55,6 +61,7 @@ export function ResourceInventory(
     extensionSettings,
     toolsLocked,
     toolsLockedReason,
+    onInspectPrompt,
     onOpenSettings,
     onToolActiveChange,
   }: ResourceInventoryProps,
@@ -69,6 +76,13 @@ export function ResourceInventory(
   const inventory = useMemo(
     () => buildResourceInventory(environment, commands),
     [commands, environment],
+  )
+  const systemPrompt = kind === 'extension' && expandedResource
+    ? environment?.systemPrompt
+    : undefined
+  const promptSections = useMemo(
+    () => systemPrompt ? buildPromptSections(systemPrompt) : null,
+    [systemPrompt],
   )
   const toolItems = useMemo(
     () =>
@@ -176,8 +190,14 @@ export function ResourceInventory(
                 expanded={expandedResource === item.key}
                 item={item}
                 key={item.key}
+                onInspectPrompt={onInspectPrompt}
                 onOpenSettings={onOpenSettings}
                 onToolActiveChange={changeToolActive}
+                promptContributions={expandedResource === item.key && item.kind === 'extension'
+                  ? promptSections?.filter((section) =>
+                    isExtensionPromptSection(section, item.path)
+                  )
+                  : undefined}
                 toolItems={toolItems}
                 toolsLocked={toolsLocked}
                 toolsLockedReason={toolsLockedReason}
@@ -191,6 +211,7 @@ export function ResourceInventory(
         )}
       <p className='environment-resource-scope-note'>
         Runtime view · installed but unloaded resources are not shown.
+        {kind === 'extension' && ' Per-turn prompt changes are not tracked here.'}
       </p>
     </section>
   )
@@ -201,9 +222,11 @@ function InventoryRow(
     activeTools,
     expanded,
     item,
+    onInspectPrompt,
     onOpenSettings,
     onToggle,
     onToolActiveChange,
+    promptContributions,
     settingsGroup,
     toolItems,
     toolsLocked,
@@ -213,9 +236,11 @@ function InventoryRow(
     activeTools: ReadonlyMap<string, boolean>
     expanded: boolean
     item: ResourceInventoryItem
+    onInspectPrompt: (extensionPath: string) => void
     onOpenSettings: (extensionGroup: string) => void
     onToggle: () => void
     onToolActiveChange: (tool: string, active: boolean) => Promise<void>
+    promptContributions?: readonly PromptSection[]
     settingsGroup?: ExtensionSettingGroup
     toolItems: ReadonlyMap<string, ResourceInventoryItem>
     toolsLocked: boolean
@@ -328,6 +353,13 @@ function InventoryRow(
               </div>
             </div>
           )}
+          {item.kind === 'extension' && (
+            <ExtensionPromptContributions
+              extensionPath={item.path}
+              onInspectPrompt={onInspectPrompt}
+              sections={promptContributions}
+            />
+          )}
           {item.kind === 'tool' && (
             <div className='environment-resource-chips'>
               {item.exposure && (
@@ -361,6 +393,45 @@ function InventoryRow(
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+function ExtensionPromptContributions(
+  { extensionPath, onInspectPrompt, sections }: {
+    extensionPath?: string
+    onInspectPrompt: (extensionPath: string) => void
+    sections?: readonly PromptSection[]
+  },
+) {
+  return (
+    <div>
+      <span className='environment-resource-detail-label'>Prompt contributions</span>
+      {extensionPath && sections?.length
+        ? (
+          <>
+            <ul className='environment-prompt-contributions'>
+              {sections.map((section, index) => (
+                <li key={`${section.kind}:${index}`}>
+                  <strong>{section.kind === 'guidelines' ? 'Guidelines' : 'Tool snippets'}</strong>
+                  <p>{section.text.trim()}</p>
+                </li>
+              ))}
+            </ul>
+            <button
+              className='environment-inspect-button'
+              onClick={() => onInspectPrompt(extensionPath)}
+              type='button'
+            >
+              Open in context inspector
+            </button>
+          </>
+        )
+        : (
+          <p className='environment-resource-scope-note'>
+            No tool text attributed in this reading.
+          </p>
+        )}
     </div>
   )
 }

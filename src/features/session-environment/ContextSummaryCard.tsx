@@ -89,7 +89,7 @@ export function ContextSummaryCard(
         </div>
       </div>
       <button
-        className='context-summary-inspect'
+        className='environment-inspect-button'
         disabled={!environment?.systemPrompt}
         onClick={onInspect}
         type='button'
