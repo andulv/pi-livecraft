@@ -10,12 +10,10 @@ import {
 } from '../pi-extensions/session-environment-tools.ts'
 import {
   buildResourceInventory,
+  extensionToolPromptPath,
   findExtensionSettingGroup,
 } from '../src/features/session-environment/resource-inventory.ts'
-import {
-  buildPromptSections,
-  isExtensionPromptSection,
-} from '../src/features/session-environment/context-inspector.ts'
+import { buildPromptSections } from '../src/features/session-environment/context-inspector.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -422,6 +420,40 @@ test('merges one extension from resource, command, and tool provenance', () => {
   assert.equal(inventory.some((item) => item.key.startsWith('toolset:')), false)
 })
 
+test('extension footprint combines unique active tool definitions and attributed prompt sizes', () => {
+  const cache = new EnvironmentCache()
+  cache.receiveManagerEvent(setStatusEvent(fullReport))
+  const snapshot = cache.snapshot('session-1', false)
+  const search = snapshot.tools.find((tool) => tool.name === 'ketch_search')
+  assert.ok(search?.sourcePath)
+  const path = search.sourcePath
+  search.active = true
+  snapshot.tools.push(
+    { ...search, name: 'off', active: false },
+    { ...search, name: 'hidden', exposure: 'hidden' },
+    { ...search, name: 'unmeasured', estimatedContextChars: undefined },
+  )
+  snapshot.resources.find((resource) => resource.path === path)?.tools?.push('ketch_search')
+  snapshot.systemPrompt = {
+    totalChars: 400,
+    parts: [
+      { kind: 'guidelines', source: 'extension', ownerPath: path, chars: 35 },
+      { kind: 'snippets', source: 'extension', ownerPath: path, chars: 24 },
+      { kind: 'guidelines', source: 'extension', ownerPath: '/another/index.ts', chars: 240 },
+      { kind: 'guidelines', source: 'session', ownerPath: path, chars: 80 },
+    ],
+  }
+  const extensions = () =>
+    buildResourceInventory(snapshot, []).filter((item) => item.kind === 'extension')
+  assert.equal(extensions().find((item) => item.path === path)?.estimatedContextChars, 1_349)
+  assert.equal(
+    extensions().find((item) => item.name === 'browser-session.ts')?.estimatedContextChars,
+    undefined,
+  )
+  search.active = false
+  assert.equal(extensions().find((item) => item.path === path)?.estimatedContextChars, 59)
+})
+
 test('matches extension setting groups by source path or stable extension identity', () => {
   const inventory = buildResourceInventory(null, [
     {
@@ -593,12 +625,12 @@ test('extension prompt contributions match only attributed tool text by canonica
   })
   assert.ok(sections)
   assert.deepEqual(
-    sections.filter((section) => isExtensionPromptSection(section, path)).map((section) =>
+    sections.filter((section) => extensionToolPromptPath(section) === path).map((section) =>
       section.text
     ),
     ['Rules', 'Snippet'],
   )
-  assert.equal(sections.some((section) => isExtensionPromptSection(section, undefined)), false)
+  assert.equal(extensionToolPromptPath(sections[5]), undefined)
 })
 
 test('snapshot reports session requirement and refresh state', () => {

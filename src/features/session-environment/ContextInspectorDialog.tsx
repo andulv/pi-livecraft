@@ -2,11 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SessionEnvironmentSnapshot, SessionStats } from '../../../shared/types.ts'
 import { formatTokens } from '../composer/composer-utils.ts'
-import {
-  buildPromptSections,
-  isExtensionPromptSection,
-  type PromptSection,
-} from './context-inspector.ts'
+import { buildPromptSections, type PromptSection } from './context-inspector.ts'
+import { extensionToolPromptPath } from './resource-inventory.ts'
 
 interface ContextInspectorDialogProps {
   environment: SessionEnvironmentSnapshot
@@ -72,7 +69,7 @@ export function ContextInspectorDialog(
   useEffect(() => {
     const index = initialExtensionPath
       ? promptSections.findIndex((section) =>
-        isExtensionPromptSection(section, initialExtensionPath)
+        extensionToolPromptPath(section) === initialExtensionPath
       )
       : -1
     setSelectedSection(Math.max(0, index))

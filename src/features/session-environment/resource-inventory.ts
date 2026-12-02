@@ -2,6 +2,7 @@ import type { ExtensionSettingGroup } from '../../../shared/extension-settings.t
 import { isObject } from '../../../shared/is-object.ts'
 import type {
   JsonObject,
+  SessionEnvironmentPromptPart,
   SessionEnvironmentResource,
   SessionEnvironmentResourceOwner,
   SessionEnvironmentSnapshot,
@@ -137,7 +138,34 @@ export function buildResourceInventory(
     if (extension) merge(extension)
   }
 
+  // The snapshot already carries prompt-part sizes; no need to scan the full prompt.
+  for (const part of environment?.systemPrompt?.parts ?? []) {
+    const path = extensionToolPromptPath(part)
+    const item = path ? items.get(`extension:${path}`) : undefined
+    if (item && part.chars > 0) {
+      item.estimatedContextChars = (item.estimatedContextChars ?? 0) + part.chars
+    }
+  }
+  for (const item of items.values()) {
+    if (item.kind !== 'extension') continue
+    let chars = item.estimatedContextChars ?? 0
+    for (const name of new Set(item.tools)) {
+      const tool = items.get(`tool:${name}`)
+      if (tool?.active && tool.exposure !== 'hidden') chars += tool.estimatedContextChars ?? 0
+    }
+    if (chars > 0) item.estimatedContextChars = chars
+  }
+
   return [...items.values()].sort(compareInventoryItems)
+}
+
+/** Canonical owner path for attributed tool text, whether or not a preview is available. */
+export function extensionToolPromptPath(
+  part: Pick<SessionEnvironmentPromptPart, 'kind' | 'source' | 'ownerPath'>,
+): string | undefined {
+  return part.source === 'extension' && (part.kind === 'guidelines' || part.kind === 'snippets')
+    ? part.ownerPath
+    : undefined
 }
 
 /** Finds the unique published settings group that owns one runtime extension. */

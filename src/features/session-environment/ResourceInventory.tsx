@@ -10,13 +10,10 @@ import type {
 } from '../../../shared/types.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { formatTokens } from '../composer/composer-utils.ts'
-import {
-  buildPromptSections,
-  isExtensionPromptSection,
-  type PromptSection,
-} from './context-inspector.ts'
+import { buildPromptSections, type PromptSection } from './context-inspector.ts'
 import {
   buildResourceInventory,
+  extensionToolPromptPath,
   findExtensionSettingGroup,
   type ResourceInventoryItem,
   type ResourceInventoryKind,
@@ -194,8 +191,9 @@ export function ResourceInventory(
                 onOpenSettings={onOpenSettings}
                 onToolActiveChange={changeToolActive}
                 promptContributions={expandedResource === item.key && item.kind === 'extension'
+                    && item.path
                   ? promptSections?.filter((section) =>
-                    isExtensionPromptSection(section, item.path)
+                    extensionToolPromptPath(section) === item.path
                   )
                   : undefined}
                 toolItems={toolItems}
@@ -353,6 +351,17 @@ function InventoryRow(
               </div>
             </div>
           )}
+          {item.kind === 'extension' && item.estimatedContextChars !== undefined && (
+            <div>
+              <span className='environment-resource-detail-label'>Estimated context</span>
+              <span className='environment-chip muted'>
+                {formatEstimatedTokens(item.estimatedContextChars)}
+              </span>
+              <p className='environment-resource-scope-note'>
+                Active tool definitions and attributed prompt text.
+              </p>
+            </div>
+          )}
           {item.kind === 'extension' && (
             <ExtensionPromptContributions
               extensionPath={item.path}
@@ -505,15 +514,18 @@ function displayName(item: ResourceInventoryItem): string {
 }
 
 function resourceSummary(item: ResourceInventoryItem): string | undefined {
-  if (item.kind === 'extension') {
-    const commands = item.commands?.length ?? 0
-    const tools = item.tools?.length ?? 0
-    if (tools) return `${tools} tool${tools === 1 ? '' : 's'}`
-    if (commands) return `${commands} cmd${commands === 1 ? '' : 's'}`
-  }
-  if (item.kind === 'tool' && item.estimatedContextChars !== undefined)
-    return `~${formatTokens(Math.ceil(item.estimatedContextChars / 4))} tok`
-  return undefined
+  const estimate = item.estimatedContextChars === undefined
+    ? undefined
+    : formatEstimatedTokens(item.estimatedContextChars)
+  if (item.kind !== 'extension') return estimate
+  const commands = item.commands?.length ?? 0
+  const tools = item.tools?.length ?? 0
+  const count = tools
+    ? `${tools} tool${tools === 1 ? '' : 's'}`
+    : commands
+    ? `${commands} cmd${commands === 1 ? '' : 's'}`
+    : undefined
+  return count && estimate ? `${count} · ${estimate}` : count ?? estimate
 }
 
 function resourceStatus(
@@ -563,6 +575,10 @@ function provenance(item: ResourceInventoryItem): string {
   return [...new Set([item.scope, item.origin, item.source].filter(Boolean))].join(' · ')
 }
 
+function formatEstimatedTokens(chars: number): string {
+  return `~${formatTokens(Math.ceil(chars / 4))} tok`
+}
+
 function formatPromptFootprint(chars: number): string {
-  return `~${formatTokens(Math.ceil(chars / 4))} tok · ${formatTokens(chars)} ch`
+  return `${formatEstimatedTokens(chars)} · ${formatTokens(chars)} ch`
 }
