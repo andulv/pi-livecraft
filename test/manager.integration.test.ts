@@ -627,14 +627,8 @@ test(
       if (!isObject(inventory.data)) throw new Error('Invalid process inventory')
       assert.equal(inventory.data.closed, 2)
       // The running session keeps the only live process; nothing lingers unattached.
-      const live = Array.isArray(inventory.data.processes)
-        ? inventory.data.processes.filter(
-          (process): process is { status: unknown } =>
-            isObject(process) && process.status !== 'exited',
-        )
-        : []
-      assert.equal(live.length, 1)
-      assert.equal(live[0]?.status, 'running')
+      assert.equal(liveProcesses(inventory), 1)
+      assert.equal(liveStatuses(inventory)[0], 'running')
       assert.deepEqual(inventory.data.children, [])
     } finally {
       client.close()
@@ -712,6 +706,76 @@ test('reloads a session in a fresh Pi process', { timeout: 15_000 }, async () =>
     await rm(directory, { force: true, recursive: true })
   }
 })
+
+test(
+  'resumes an idle-closed session under the same id on reopen or prompt',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+        PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS: '0',
+      },
+      stdio: 'ignore',
+    })
+    const client = await connectManager(port)
+    const waitForExit = async (id: string): Promise<void> => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (sessionStatus(await client.request('list', {}), id) === 'exited') return
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      assert.fail('Session was not released by the idle sweep')
+    }
+    try {
+      const path = join(directory, 'resumed.jsonl')
+      const opened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Resumed',
+        sessionPath: path,
+      })
+      const id = sessionId(opened)
+      await waitForExit(id)
+
+      // Reads still fail fast, so no read path can respawn the released process.
+      const read = await client.request('command', {
+        sessionId: id,
+        command: { type: 'get_commands' },
+      })
+      assert.equal(read.ok, false)
+      assert.equal(liveProcesses(await client.request('pi_processes', {})), 0)
+
+      // Reopening resumes the persisted history under the same id.
+      const reopened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Resumed',
+        sessionPath: path,
+      })
+      assert.equal(reopened.ok, true)
+      assert.equal(sessionId(reopened), id)
+      await waitForExit(id)
+
+      // A prompt to the closed session resumes it before the command is delivered.
+      const prompted = await client.request('command', {
+        sessionId: id,
+        command: { type: 'prompt', message: 'Continue after automatic close' },
+      })
+      assert.equal(prompted.ok, true)
+      const listed = await client.request('list', {})
+      assert.equal(sessionStatus(listed, id), 'running')
+      assert.equal(sessionPath(listed, id), path)
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
 
 test('tracks the new Pi session file after forking', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
@@ -1122,47 +1186,52 @@ test('persists a fallback title once for unnamed sessions', { timeout: 10_000 },
   }
 })
 
-test('restarts an exited Pi session when reopening it', { timeout: 10_000 }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
-  const port = 45_000 + (process.pid % 10_000)
-  await writeFakePi(directory)
-  const manager = spawn(process.execPath, ['server/manager.ts'], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
-      PI_LIVECRAFT_MANAGER_PORT: String(port),
-    },
-    stdio: 'ignore',
-  })
-  const client = await connectManager(port)
-  try {
-    const first = await client.request('open', {
+test(
+  'restarts an exited Pi session under the same id when reopening it',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
       cwd: process.cwd(),
-      name: 'Archived',
-      sessionPath: join(directory, 'archived.jsonl'),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+      },
+      stdio: 'ignore',
     })
-    assert.equal(first.ok, true)
+    const client = await connectManager(port)
+    try {
+      const first = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Archived',
+        sessionPath: join(directory, 'archived.jsonl'),
+      })
+      assert.equal(first.ok, true)
 
-    const stopped = await client.request('command', {
-      sessionId: sessionId(first),
-      command: { type: 'quit_test' },
-    })
-    assert.equal(stopped.ok, false)
+      const stopped = await client.request('command', {
+        sessionId: sessionId(first),
+        command: { type: 'quit_test' },
+      })
+      assert.equal(stopped.ok, false)
 
-    const reopened = await client.request('open', {
-      cwd: process.cwd(),
-      name: 'Archived',
-      sessionPath: join(directory, 'archived.jsonl'),
-    })
-    assert.equal(reopened.ok, true)
-    assert.notEqual(sessionId(reopened), sessionId(first))
-  } finally {
-    client.close()
-    await stopProcess(manager)
-    await rm(directory, { force: true, recursive: true })
-  }
-})
+      const reopened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Archived',
+        sessionPath: join(directory, 'archived.jsonl'),
+      })
+      assert.equal(reopened.ok, true)
+      // The browser's selection and remembered ids stay valid across the restart.
+      assert.equal(sessionId(reopened), sessionId(first))
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
 
 test('improves a prompt with the isolated profile default model', { timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
@@ -1589,6 +1658,21 @@ function processId(response: ManagerResponse): number {
   const pid = response.data.data.pid
   if (typeof pid !== 'number') throw new Error('Invalid Pi process id')
   return pid
+}
+
+/** Statuses of the inventory entries that still own a live Pi process, exited ones excluded. */
+function liveStatuses(inventory: ManagerResponse): unknown[] {
+  if (!isObject(inventory.data) || !Array.isArray(inventory.data.processes))
+    throw new Error('Invalid process inventory')
+  return inventory
+    .data
+    .processes
+    .filter((process) => isObject(process) && process.status !== 'exited')
+    .map((process) => (isObject(process) ? process.status : undefined))
+}
+
+function liveProcesses(inventory: ManagerResponse): number {
+  return liveStatuses(inventory).length
 }
 
 function sessionPendingUi(response: ManagerResponse, id: string): unknown[] {

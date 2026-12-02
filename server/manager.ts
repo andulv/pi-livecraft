@@ -43,6 +43,7 @@ const idleShutdownAfterMs = readDuration('PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS', 
 const clients = new Set<Socket>()
 const sessions = new Map<string, ManagedSession>()
 const openingSessions = new Map<string, Promise<SessionSummary>>()
+const reopeningSessions = new Map<string, Promise<ManagedSession>>()
 const restartExitCode = readRestartExitCode()
 const supervised = process.env.PI_LIVECRAFT_MANAGER_SUPERVISED === '1'
   && restartExitCode !== undefined
@@ -344,7 +345,15 @@ async function openSession(request: ManagerRequest): Promise<SessionSummary> {
       ...existing.summary,
       pendingUi: [...existing.pendingUi.values()],
     }
-  if (existing?.summary.status === 'exited') sessions.delete(existing.summary.id)
+  if (existing?.summary.status === 'exited') {
+    // Reopening an idle-closed session of this workspace resumes it under the same id, so the
+    // browser's selection stays valid; a record moved elsewhere starts over as before.
+    if (existing.summary.cwd === cwd) {
+      const resumed = await resumeExitedSession(existing)
+      return { ...resumed.summary, pendingUi: [...resumed.pendingUi.values()] }
+    }
+    sessions.delete(existing.summary.id)
+  }
 
   const operation = (async (): Promise<SessionSummary> => {
     const summary: SessionSummary = {
@@ -381,6 +390,47 @@ async function closeSession(request: ManagerRequest): Promise<{ closed: true }> 
 }
 
 /**
+ * Replaces an exited session's process with a new one that resumes its persisted history under
+ * the same session id, so the browser stays on the same conversation. Concurrent callers share one
+ * resume. With `reuse` the session may land on an idle pooled process like any reopen; a reload
+ * passes `false` because a reused process still runs the old code. If the fresh process fails to
+ * start, the record is kept as exited so the session stays listed and reopenable.
+ */
+async function resumeExitedSession(
+  session: ManagedSession,
+  { reuse = true }: { reuse?: boolean } = {},
+): Promise<ManagedSession> {
+  if (session.summary.status !== 'exited') return session
+  if (!session.summary.sessionPath)
+    throw new Error('Pi session has no saved history to resume')
+
+  const existing = reopeningSessions.get(session.summary.id)
+  if (existing) return existing
+
+  const summary: SessionSummary = { ...session.summary, status: 'starting', pendingUi: [] }
+  const operation = (async (): Promise<ManagedSession> => {
+    try {
+      await startSession(summary, { reuse })
+    } catch (error) {
+      session.summary.status = 'exited'
+      sessions.set(session.summary.id, session)
+      throw error
+    }
+    const resumed = sessions.get(summary.id)
+    if (!resumed) throw new Error('Pi session could not be resumed')
+    broadcast({ kind: 'event', event: 'session_created', sessionId: summary.id, data: summary })
+    return resumed
+  })()
+  reopeningSessions.set(session.summary.id, operation)
+  try {
+    return await operation
+  } finally {
+    if (reopeningSessions.get(session.summary.id) === operation)
+      reopeningSessions.delete(session.summary.id)
+  }
+}
+
+/**
  * Replaces a live session's Pi process so code loaded at Pi startup (Pi itself, extensions,
  * skills) applies again. The persisted history is resumed in a fresh process, never in a reused
  * one, because a reused idle process still runs the old code. The session keeps its id, so the
@@ -401,17 +451,7 @@ async function reloadSession(request: ManagerRequest): Promise<SessionSummary> {
   // Marking it exited keeps the replaced process silent; its replacement announces itself.
   session.summary.status = 'exited'
   await session.pi.terminate()
-  const summary: SessionSummary = { ...session.summary, status: 'starting', pendingUi: [] }
-  try {
-    await startSession(summary, { reuse: false })
-  } catch (error) {
-    // Keep the record so the session stays listed and reopenable like any exited one.
-    session.summary.status = 'exited'
-    sessions.set(session.summary.id, session)
-    throw error
-  }
-  broadcast({ kind: 'event', event: 'session_created', sessionId: summary.id, data: summary })
-  return summary
+  return (await resumeExitedSession(session, { reuse: false })).summary
 }
 
 /**
@@ -879,8 +919,13 @@ async function sendCommand(request: ManagerRequest): Promise<JsonObject> {
   if (typeof request.sessionId !== 'string' || !isObject(request.command)) {
     throw new Error('Session id and Pi command are required')
   }
-  const session = sessions.get(request.sessionId)
-  if (!session) throw new Error('Unknown session')
+  const existing = sessions.get(request.sessionId)
+  if (!existing) throw new Error('Unknown session')
+  // A prompt to an idle-closed session resumes it first. Other commands still fail fast, so a
+  // read path can never respawn a process the sweep just released.
+  const session = request.command.type === 'prompt'
+    ? await resumeExitedSession(existing)
+    : existing
   if (session.summary.status === 'exited') throw new Error('Pi session has exited')
   if (session.switching && request.command.type !== 'extension_ui_response')
     throw new Error('Pi session is switching')
