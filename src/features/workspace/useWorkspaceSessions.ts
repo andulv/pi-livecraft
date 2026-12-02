@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   closeSession as requestCloseSession,
+  reloadSession as requestReloadSession,
   createWorktree as createStoredWorktree,
   getGitProject,
   getProjectDetails,
@@ -740,6 +741,12 @@ export function useWorkspaceSessions(
     await refreshSessions('sessions:close')
   }, [forgetSessionSelection, rememberSessionId, refreshSessions, workspacePath])
 
+  /** Replaces a live process with a fresh one so Pi loads the code changed on disk. */
+  const reloadManagedSession = useCallback(async (sessionId: string): Promise<void> => {
+    await requestReloadSession(sessionId)
+    await refreshSessions('sessions:reload')
+  }, [refreshSessions])
+
   /** Adds or replaces a pending UI request for a session. */
   const addPendingRequest = useCallback((sessionId: string, request: JsonObject): void => {
     setSessions((current) =>
@@ -821,6 +828,7 @@ export function useWorkspaceSessions(
     addPendingRequest,
     archivedSessionPaths,
     closeManagedSession,
+    reloadManagedSession,
     completedSessionIds,
     failedSessionIds,
     creatingSession,

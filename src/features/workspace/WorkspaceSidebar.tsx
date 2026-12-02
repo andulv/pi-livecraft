@@ -80,6 +80,7 @@ interface WorkspaceSidebarProps {
   onOpenSession: (session: RecentSession) => Promise<void>
   onSelectSession: (sessionId: string) => void
   onCloseSession: (sessionId: string) => Promise<void>
+  onReloadSession: (sessionId: string) => Promise<void>
   onRenameSession: (target: SessionActionTarget, name: string) => Promise<void>
   onMoveSession: (target: SessionActionTarget, targetCwd: string) => Promise<void>
   onResize: (width: number) => void
@@ -135,6 +136,7 @@ export function WorkspaceSidebar({
   onOpenSession,
   onSelectSession,
   onCloseSession,
+  onReloadSession,
   onRenameSession,
   onMoveSession,
   onResize,
@@ -383,6 +385,12 @@ export function WorkspaceSidebar({
       )
     ) return
     void onCloseSession(contextLiveSession.id).catch(onError)
+  }
+
+  function reloadContextProcess(): void {
+    if (!contextLiveSession) return
+    dismissContextMenu()
+    void onReloadSession(contextLiveSession.id).catch(onError)
   }
 
   function moveToWorktree(targetCwd: string): void {
@@ -841,6 +849,11 @@ export function WorkspaceSidebar({
                 <button onClick={toggleContextArchive} role='menuitem' type='button'>
                   {contextSessionArchived ? 'Restore from archive' : 'Archive session'}
                 </button>
+                {contextLiveSession && (
+                  <button onClick={reloadContextProcess} role='menuitem' type='button'>
+                    Reload session
+                  </button>
+                )}
                 {contextLiveSession && (
                   <button
                     className='danger'

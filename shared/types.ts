@@ -253,6 +253,7 @@ export interface ManagerRequest {
     | 'create'
     | 'open'
     | 'close'
+    | 'reload'
     | 'rename'
     | 'move'
     | 'command'

@@ -177,7 +177,8 @@ async function handleRequest(socket: Socket, value: unknown): Promise<void> {
 
 async function executeRequest(socket: Socket, value: ManagerRequest): Promise<void> {
   const tracksActivity = value.action === 'create' || value.action === 'open'
-    || value.action === 'close' || value.action === 'rename' || value.action === 'move'
+    || value.action === 'close' || value.action === 'reload' || value.action === 'rename'
+    || value.action === 'move'
     || value.action === 'command'
     || value.action === 'improve_prompt' || value.action === 'run_prompt'
   if (tracksActivity) activeRequests += 1
@@ -211,6 +212,7 @@ async function executeRequest(socket: Socket, value: ManagerRequest): Promise<vo
     else if (value.action === 'create') data = await createSession(value)
     else if (value.action === 'open') data = await openSession(value)
     else if (value.action === 'close') data = await closeSession(value)
+    else if (value.action === 'reload') data = await reloadSession(value)
     else if (value.action === 'rename') data = await renameSession(value)
     else if (value.action === 'move') data = await moveSession(value)
     else if (value.action === 'improve_prompt') data = await improvePrompt(value)
@@ -379,6 +381,40 @@ async function closeSession(request: ManagerRequest): Promise<{ closed: true }> 
 }
 
 /**
+ * Replaces a live session's Pi process so code loaded at Pi startup (Pi itself, extensions,
+ * skills) applies again. The persisted history is resumed in a fresh process, never in a reused
+ * one, because a reused idle process still runs the old code. The session keeps its id, so the
+ * browser stays on the same conversation and only re-reads its snapshot.
+ */
+async function reloadSession(request: ManagerRequest): Promise<SessionSummary> {
+  if (typeof request.sessionId !== 'string') throw new Error('Session id is required')
+  const session = sessions.get(request.sessionId)
+  if (!session) throw new Error('Unknown session')
+  if (session.summary.status === 'exited') throw new Error('Pi session is not running')
+  if (session.summary.status === 'starting' || session.switching)
+    throw new Error('Pi session is starting')
+  if (session.inFlightRequests > 0 || session.pendingUi.size > 0)
+    throw new Error('Pi session must settle before reloading')
+  if (piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000)))
+    throw new Error('Pi session must settle before reloading')
+
+  // Marking it exited keeps the replaced process silent; its replacement announces itself.
+  session.summary.status = 'exited'
+  await session.pi.terminate()
+  const summary: SessionSummary = { ...session.summary, status: 'starting', pendingUi: [] }
+  try {
+    await startSession(summary, { reuse: false })
+  } catch (error) {
+    // Keep the record so the session stays listed and reopenable like any exited one.
+    session.summary.status = 'exited'
+    sessions.set(session.summary.id, session)
+    throw error
+  }
+  broadcast({ kind: 'event', event: 'session_created', sessionId: summary.id, data: summary })
+  return summary
+}
+
+/**
  * Reports the session exited, then releases its Pi process. Reporting first keeps the
  * `session_exited` broadcast single-sourced: the process exit handler sees the session already
  * exited and stays silent, so the reason the manager chose always reaches the frontend.
@@ -515,11 +551,14 @@ async function moveSession(
 }
 
 /** Keeps three workspace sessions alive and reuses only long-idle processes. */
-async function startSession(summary: SessionSummary): Promise<void> {
+async function startSession(
+  summary: SessionSummary,
+  { reuse = true }: { reuse?: boolean } = {},
+): Promise<void> {
   const openSessions = [...sessions.values()]
     .filter(({ summary: current }) => current.cwd === summary.cwd && current.status !== 'exited')
     .length
-  const reusable = openSessions >= minimumOpenSessionsPerWorkspace
+  const reusable = reuse && openSessions >= minimumOpenSessionsPerWorkspace
     ? [...sessions.values()].find((session) =>
       session.summary.cwd === summary.cwd
       && session.summary.status === 'idle'
@@ -951,7 +990,8 @@ function respond(socket: Socket, response: ManagerResponse): void {
 function isManagerRequest(value: unknown): value is ManagerRequest {
   if (!isObject(value) || typeof value.id !== 'string') return false
   return value.action === 'list' || value.action === 'create' || value.action === 'open'
-    || value.action === 'close' || value.action === 'rename' || value.action === 'move'
+    || value.action === 'close' || value.action === 'reload' || value.action === 'rename'
+    || value.action === 'move'
     || value.action === 'command'
     || value.action === 'improve_prompt' || value.action === 'run_prompt'
     || value.action === 'status' || value.action === 'restart' || value.action === 'diagnostics'
