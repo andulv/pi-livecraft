@@ -435,7 +435,7 @@ async function scanSessionTail(
 }
 
 /** Derives the fallback title from a user message entry with ordinary (non-command) text. */
-function promptTitle(entry: Record<string, unknown>): string | undefined {
+export function promptTitle(entry: Record<string, unknown>): string | undefined {
   if (entry.type !== 'message' || !isObject(entry.message) || entry.message.role !== 'user')
     return undefined
   const content = textContent(entry.message.content)

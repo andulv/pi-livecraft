@@ -300,6 +300,28 @@ export function subscribeManagerEvents(
   }
 }
 
+export function libraryCatalog(cause: RequestCause) {
+  return request<import('../shared/session-library.ts').LibraryCatalog>('/api/session-library', {
+    headers: causeHeaders(cause),
+  })
+}
+export function libraryRead(key: string) {
+  return request<import('../shared/types.ts').ConversationMessage[]>(
+    '/api/session-library/sessions/' + encodeURIComponent(key),
+    { headers: causeHeaders('library:read') },
+  )
+}
+export function librarySearch(text: string, folder: string | null, page: number) {
+  return request<import('../shared/session-library.ts').LibraryResults>(
+    '/api/session-library/search',
+    {
+      method: 'POST',
+      headers: causeHeaders('library:search'),
+      body: JSON.stringify({ text, folder, page }),
+    },
+  )
+}
+
 export async function listSessions(cause: RequestCause): Promise<SessionSummary[]> {
   return request<SessionSummary[]>('/api/sessions', { headers: causeHeaders(cause) })
 }
@@ -638,6 +660,14 @@ export async function openSession(cwd: string, sessionPath: string): Promise<Ses
 
 export async function closeSession(sessionId: string): Promise<void> {
   await request<void>(`/api/sessions/${encodeURIComponent(sessionId)}/close`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+/** Restarts a live session's Pi process so code changed on disk is loaded again. */
+export async function reloadSession(sessionId: string): Promise<SessionSummary> {
+  return request<SessionSummary>(`/api/sessions/${encodeURIComponent(sessionId)}/reload`, {
     method: 'POST',
     body: JSON.stringify({}),
   })

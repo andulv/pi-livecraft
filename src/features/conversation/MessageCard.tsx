@@ -40,6 +40,7 @@ export const MessageCard = memo(
       onFork,
       onDelete,
       onRetry,
+      readOnly = false,
       live = false,
       mergeReasoning = false,
       reasoningView = 'live',
@@ -65,9 +66,10 @@ export const MessageCard = memo(
       onRequestPiSettings?: () => void
       onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
       onError: (cause: unknown) => void
-      onFork: (entryId: string) => Promise<boolean>
-      onDelete: (entryId: string) => Promise<boolean>
+      onFork?: (entryId: string) => Promise<boolean>
+      onDelete?: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
+      readOnly?: boolean
       live?: boolean
       mergeReasoning?: boolean
       reasoningView?: ReasoningView
@@ -92,6 +94,7 @@ export const MessageCard = memo(
           piSettings={piSettings}
           piSettingsError={piSettingsError}
           piSettingsLoading={piSettingsLoading}
+          readOnly={readOnly}
         />
       )
     if (message.role === 'custom' && typeof message.customType === 'string')
@@ -109,9 +112,9 @@ export const MessageCard = memo(
         mergeReasoning={mergeReasoning}
         message={message}
         onError={onError}
-        onFork={onFork}
-        onDelete={onDelete}
-        onRetry={onRetry}
+        onFork={readOnly ? undefined : onFork}
+        onDelete={readOnly ? undefined : onDelete}
+        onRetry={readOnly ? undefined : onRetry}
         reasoningView={reasoningView}
         responseNotice={responseNotice}
       />
@@ -134,8 +137,8 @@ const DefaultMessageCard = memo(
     }: {
       message: JsonObject
       onError: (cause: unknown) => void
-      onFork: (entryId: string) => Promise<boolean>
-      onDelete: (entryId: string) => Promise<boolean>
+      onFork?: (entryId: string) => Promise<boolean>
+      onDelete?: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
       live: boolean
       mergeReasoning: boolean
@@ -160,8 +163,10 @@ const DefaultMessageCard = memo(
       >
         {(text || forkEntryId) && (
           <div className='conversation-actions message-actions'>
-            {forkEntryId && <ForkButton entryId={forkEntryId} onError={onError} onFork={onFork} />}
-            {forkEntryId && (
+            {forkEntryId && onFork && (
+              <ForkButton entryId={forkEntryId} onError={onError} onFork={onFork} />
+            )}
+            {forkEntryId && onDelete && (
               <DeleteFromButton entryId={forkEntryId} onError={onError} onDelete={onDelete} />
             )}
             {text && <CopyButton label='Copy message' onError={onError} value={text} />}

@@ -2,6 +2,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -122,6 +123,7 @@ import {
 } from './features/right-sidebar/right-sidebar.ts'
 import { RightSidebar } from './features/right-sidebar/RightSidebar.tsx'
 import { quotaProviderForModel } from './features/quotas/quota-display.ts'
+import { SessionLibraryPage } from './features/session-library/SessionLibraryPage.tsx'
 import { ProjectHome } from './features/workspace/ProjectHome.tsx'
 import {
   projectIdFromLocation,
@@ -190,8 +192,27 @@ const gitRefreshDelayMs = 250
 const managerUnavailableMessage = 'Pi manager is unavailable'
 const managerUnavailableToastDelayMs = 1_000
 
-/** Routes between the project registry and one URL-addressable Livecraft project. */
+/** Routes between the projects page, saved-session library and URL-addressable projects. */
 function App() {
+  useLayoutEffect(() => {
+    applyStoredTheme()
+  }, [])
+  return window.location.pathname === '/sessions' || window.location.pathname === '/sessions/'
+    ? <SessionLibraryPage />
+    : <ProjectsApp />
+}
+function applyStoredTheme(): void {
+  const theme = resolveActiveTheme(readThemePreferences())
+  const root = document.documentElement
+  root.dataset.theme = theme.mode
+  root.dataset.themeAppearance = theme.appearance ?? 'standard'
+  applyThemePalette(root, theme.palette)
+  const shadows = shadowForMode(theme.mode)
+  root.style.setProperty('--shadow', shadows.shadow)
+  root.style.setProperty('--shadow-soft', shadows['shadow-soft'])
+}
+
+function ProjectsApp() {
   useClientErrorLog()
   const [projectId, setProjectId] = useState(() =>
     projectIdFromLocation(window.location.pathname, window.location.search)
@@ -563,6 +584,7 @@ function LivecraftProjectApp(
     addPendingRequest,
     archivedSessionPaths,
     closeManagedSession,
+    reloadManagedSession,
     completedSessionIds,
     failedSessionIds,
     creatingSession,
@@ -758,6 +780,11 @@ function LivecraftProjectApp(
     },
     [refreshSessions, refreshSnapshot, selectedId],
   )
+  /** Replaces a session's Pi process, then re-reads the conversation when it is the open one. */
+  const handleReloadSession = useCallback(async (sessionId: string): Promise<void> => {
+    await reloadManagedSession(sessionId)
+    if (sessionId === selectedIdRef.current) await refreshSnapshot(sessionId, 'snapshot:reload')
+  }, [refreshSnapshot, reloadManagedSession])
   const handleForkConversation = useCallback(
     (entryId: string) => forkConversationFrom(entryId, false),
     [forkConversationFrom],
@@ -2107,6 +2134,7 @@ function LivecraftProjectApp(
           if (pin) viewerState.handlePinTab(`git:${commitHash ?? 'working-tree'}:${path}`)
         }}
         onCloseSession={closeManagedSession}
+        onReloadSession={handleReloadSession}
         onRenameSession={renameManagedSession}
         onMoveSession={moveManagedSession}
         onResize={updateWorkspaceSidebarWidth}

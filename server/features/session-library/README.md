@@ -1,0 +1,9 @@
+# Saved session library
+
+`library.ts` lazily owns one worker for the backend process; `library-worker.ts` is the file-scanning and projection boundary. No manager request or Pi process is used. The worker reads only regular JSONL files at the configured session root or one directory below it, excludes symlinks, and never follows a header's `cwd` or `parentSession`.
+
+The catalog exposes opaque path-derived keys, grouped client-side by the header working directory. A cached key is revalidated with the file's device/inode/size/mtime/ctime revision on selection. Reads use a no-follow regular-file descriptor and a second revision check, and cap one transcript at 32 MiB. The last persisted complete entry is the branch leaf; `sessionHistoryFromEntries` supplies the same active-branch projection used by live snapshots. The worker ignores an incomplete final line but reports invalid interior records. It never invokes Pi's session loader, which may migrate or repair a source file.
+
+Body search is lazy, literal and newest-first. It caches only extracted visible user/assistant text (plus titles) in worker memory, with a 96 MiB retained-text budget. A catalog refresh reconciles revisions and drops deleted/changed cache entries; typing never stats or reads files. A new or changed file is reparsed in full on its next search. The cache is disposable and survives only for this backend run. Responses expose coverage rather than silently returning “no matches.” Search text, excerpts and transcripts are not logged or persisted by this feature.
+
+HTTP validation stays in `server/backend.ts`; shared response types are in `shared/session-library.ts`; the browser calls the API only through `src/api.ts`. Archive images are externalized through the existing bounded image store only when a transcript is read.

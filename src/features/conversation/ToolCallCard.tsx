@@ -57,6 +57,7 @@ interface ToolCallCardProps {
   nestedExecutions?: readonly ToolExecution[]
   nestedRecord?: CodemodeChildCall
   recordedNestedCalls?: unknown
+  readOnly?: boolean
   onError: (cause: unknown) => void
   onOpenShubAgentSession?: (cwd: string, sessionPath: string) => Promise<void>
   repositoryRoot?: string | null
@@ -68,7 +69,7 @@ interface ToolCallCardProps {
   streaming?: boolean
   streamingArguments?: string
   targeted?: boolean
-  workingDirectory: string
+  workingDirectory?: string
 }
 
 /** Nested cards shown before the rest fold behind a button; the newest stay visible. */
@@ -86,6 +87,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
   nestedExecutions,
   nestedRecord,
   recordedNestedCalls,
+  readOnly = false,
   onError,
   onOpenShubAgentSession,
   partialResultContent,
@@ -330,10 +332,10 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
             value={output}
           />
         )}
-        {hasResult && !contentError && filePath && (
+        {!readOnly && workingDirectory && hasResult && !contentError && filePath && (
           <OpenFileButton cwd={workingDirectory} onError={onError} path={filePath} />
         )}
-        {sessionPath && onOpenShubAgentSession && (
+        {!readOnly && workingDirectory && sessionPath && onOpenShubAgentSession && (
           <OpenShubAgentSessionButton
             cwd={isObject(resultDetails) && typeof resultDetails.cwd === 'string'
                 && resultDetails.cwd.trim()
@@ -390,6 +392,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
                 {shownNestedCalls.map((call) => (
                   <li key={call.id}>
                     <ToolCallCard
+                      readOnly={readOnly}
                       args={call.args}
                       durationMs={call.durationMs}
                       hasResult={call.execution?.result !== undefined}

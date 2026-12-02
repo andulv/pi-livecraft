@@ -159,39 +159,54 @@ export const Conversation = memo(function Conversation(
     onOpenShubAgentSession,
     onRetry,
     onRetractSteering,
-  }: {
-    activity: Activity | null
-    agentName?: string
-    compaction?: CompactionOperation | null
-    compactionModel?: JsonObject
-    autoCompactionEnabled?: boolean
-    piSettings?: PiSettingsSnapshot | null
-    piSettingsError?: string | null
-    piSettingsLoading?: boolean
-    onOpenPiSettings?: () => void
-    onRequestPiSettings?: () => void
-    onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
-    messages: JsonObject[]
-    liveMessages: LiveMessage[]
-    conversationView: ConversationView
-    reasoningView: ReasoningView
-    turnView: TurnView
-    navigationRequest?: { id: number; target: ConversationNavigationTarget }
-    pendingSteering: string[]
-    repositoryRoot?: string | null
-    requestDurations: ReadonlyMap<number, number>
-    scrollToBottomRequest: number
-    toolDurations: ReadonlyMap<string, number>
-    toolExecutions: ToolExecution[]
-    workingDirectory: string
-    onError: (cause: unknown) => void
-    onFork: (entryId: string) => Promise<boolean>
-    onDelete: (entryId: string) => Promise<boolean>
-    /** Opens the session a shub-agent run persisted, from its tool call card. */
-    onOpenShubAgentSession?: (cwd: string, sessionPath: string) => Promise<void>
-    onRetry?: (prompt: string) => Promise<void>
-    onRetractSteering: (index: number, message: string) => Promise<void>
-  },
+    readOnly = false,
+  }:
+    & {
+      activity: Activity | null
+      agentName?: string
+      compaction?: CompactionOperation | null
+      compactionModel?: JsonObject
+      autoCompactionEnabled?: boolean
+      piSettings?: PiSettingsSnapshot | null
+      piSettingsError?: string | null
+      piSettingsLoading?: boolean
+      onOpenPiSettings?: () => void
+      onRequestPiSettings?: () => void
+      onLoadCompactionInput?: (runId: string) => Promise<CompactionInputCapture>
+      messages: JsonObject[]
+      liveMessages: LiveMessage[]
+      conversationView: ConversationView
+      reasoningView: ReasoningView
+      turnView: TurnView
+      navigationRequest?: { id: number; target: ConversationNavigationTarget }
+      pendingSteering: string[]
+      repositoryRoot?: string | null
+      requestDurations: ReadonlyMap<number, number>
+      scrollToBottomRequest: number
+      toolDurations: ReadonlyMap<string, number>
+      toolExecutions: ToolExecution[]
+      onError: (cause: unknown) => void
+    }
+    & ({
+      readOnly: true
+      workingDirectory?: never
+      onFork?: never
+      onDelete?: never
+      onOpenShubAgentSession?: never
+      onRetry?: never
+      onRetractSteering?: never
+      onOpenPiSettings?: never
+      onRequestPiSettings?: never
+      onLoadCompactionInput?: never
+    } | {
+      readOnly?: false
+      workingDirectory: string
+      onFork: (entryId: string) => Promise<boolean>
+      onDelete: (entryId: string) => Promise<boolean>
+      onOpenShubAgentSession?: (cwd: string, sessionPath: string) => Promise<void>
+      onRetry?: (prompt: string) => Promise<void>
+      onRetractSteering: (index: number, message: string) => Promise<void>
+    }),
 ) {
   const showToolCalls = conversationView === 'show'
   const allMessages = messages
@@ -662,6 +677,7 @@ export const Conversation = memo(function Conversation(
                   />
                 ))}
                 <MessageCard
+                  readOnly={readOnly}
                   autoCompactionEnabled={autoCompactionEnabled}
                   compactionModel={compactionModel}
                   compactionOperation={operationForMessage(message)}
@@ -706,6 +722,7 @@ export const Conversation = memo(function Conversation(
               >
                 {messageVisible && (
                   <MessageCard
+                    readOnly={readOnly}
                     autoCompactionEnabled={autoCompactionEnabled}
                     compactionModel={compactionModel}
                     compactionOperation={operationForMessage(message)}
@@ -730,6 +747,7 @@ export const Conversation = memo(function Conversation(
                   const result = resultsByCallId.get(call.id) ?? execution?.result
                   return (
                     <ToolCallCard
+                      readOnly={readOnly}
                       args={call.args}
                       hasResult={result !== undefined}
                       id={call.id}
@@ -794,6 +812,7 @@ export const Conversation = memo(function Conversation(
                   return messageVisible
                     ? (
                       <MessageCard
+                        readOnly={readOnly}
                         autoCompactionEnabled={autoCompactionEnabled}
                         compactionModel={compactionModel}
                         compactionOperation={operationForMessage(part.message)}
@@ -821,6 +840,7 @@ export const Conversation = memo(function Conversation(
                 const result = execution?.result
                 return (
                   <ToolCallCard
+                    readOnly={readOnly}
                     animateLiveChanges
                     args={part.call.args}
                     hasResult={result !== undefined}
@@ -852,6 +872,7 @@ export const Conversation = memo(function Conversation(
         })}
         {showToolCalls && standalone.map((execution) => (
           <ToolCallCard
+            readOnly={readOnly}
             animateLiveChanges
             args={execution.args}
             hasResult={execution.result !== undefined}
@@ -880,12 +901,16 @@ export const Conversation = memo(function Conversation(
             className='message user pending-steering conversation-entry'
             key={`${message}-${index}`}
           >
-            <div className='conversation-actions message-actions'>
-              <RetractButton
-                onError={onError}
-                onRetract={() => onRetractSteering(index, message)}
-              />
-            </div>
+            {!readOnly && (
+              <div className='conversation-actions message-actions'>
+                <RetractButton
+                  onError={onError}
+                  onRetract={async () => {
+                    await onRetractSteering?.(index, message)
+                  }}
+                />
+              </div>
+            )}
             <div className='content'>
               <Markdown>{message || 'Image attached'}</Markdown>
             </div>

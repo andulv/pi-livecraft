@@ -97,6 +97,7 @@ import { DiagramRenderError, renderWorkspaceDiagram } from './features/diagram/r
 import { getPlan } from './features/plans/plans.ts'
 import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session-snapshot.ts'
 import { SessionHistoryCache } from './session-history.ts'
+import { SessionLibrary, SessionLibraryError } from './features/session-library/library.ts'
 import { externalizeImages, SessionImageStore } from './session-images.ts'
 import { loadSnapshotRequests, type SnapshotRpcMeasurements } from './snapshot-requests.ts'
 import { acceptsGzip, encodeSnapshotJson } from './snapshot-encoding.ts'
@@ -191,6 +192,7 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
   if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
 }
 const metadata = new MetadataCache()
+const library = new SessionLibrary()
 const sessionImages = new SessionImageStore()
 const histories = new SessionHistoryCache({ images: sessionImages })
 /** Upper bound on workspaces one activity request scans; a repository never has more in practice. */
@@ -550,6 +552,47 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     )
   }
 
+  if (url.pathname.startsWith('/api/session-library')) {
+    response.setHeader('Cache-Control', 'no-store')
+    if (method === 'GET' && url.pathname === '/api/session-library') {
+      sendJson(response, 200, await library.catalog())
+      return
+    }
+    if (method === 'POST' && url.pathname === '/api/session-library/search') {
+      const b = await readJsonBody(request)
+      if (
+        typeof b.text !== 'string' || !b.text.trim() || b.text.includes('\0') || b.text.length > 512
+        || !(b
+              .folder === null || typeof b.folder === 'string' && b.folder.length <= 8192)
+        || typeof b.page !== 'number' || !Number.isSafeInteger(b.page) || b.page < 0
+        || b.page > 1_000_000
+      ) throw new HttpError(400, 'Invalid search')
+      sendJson(
+        response,
+        200,
+        await library.run({ op: 'search', text: b.text, folder: b.folder, page: b.page }),
+      )
+      return
+    }
+    const key = /^\/api\/session-library\/sessions\/([a-f0-9]{64})$/.exec(url.pathname)?.[1]
+    if (method === 'GET' && key) {
+      try {
+        await sendSnapshotJson(
+          request,
+          response,
+          externalizeImages(await library.run({ op: 'read', key }), sessionImages),
+        )
+      } catch (error) {
+        if (!(error instanceof SessionLibraryError)) throw error
+        throw new HttpError(
+          error.code === 'missing' ? 404 : error.code === 'changed' ? 409 : 422,
+          error.message,
+        )
+      }
+      return
+    }
+    throw new HttpError(404, 'Unknown library route')
+  }
   if (method === 'GET' && url.pathname === '/api/sessions') {
     diagnostics.request('sessions')
     sendJson(response, 200, await manager.request({ action: 'list' }))
@@ -1175,6 +1218,20 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       sessionId: decodeURIComponent(closeMatch[1]),
     })
     sendJson(response, 200, { closed: true })
+    return
+  }
+
+  const reloadMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/reload$/)
+  if (method === 'POST' && reloadMatch) {
+    await readJsonBody(request)
+    sendJson(
+      response,
+      200,
+      await manager.request({
+        action: 'reload',
+        sessionId: decodeURIComponent(reloadMatch[1]),
+      }),
+    )
     return
   }
 

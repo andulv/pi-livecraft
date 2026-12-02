@@ -171,7 +171,13 @@ export function CompactionFlow({
           </li>
         )}
       </ol>
-      <CapturedInput onError={onError} onLoad={onLoadCompactionInput} run={run} />
+      {onLoadCompactionInput
+        ? <CapturedInput onError={onError} onLoad={onLoadCompactionInput} run={run} />
+        : (
+          <p className='compaction-settings-note'>
+            Captured sent text is not available in this read-only view.
+          </p>
+        )}
     </section>
   )
 }

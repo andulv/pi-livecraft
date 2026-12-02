@@ -4,6 +4,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 
 ## Conversation loop
 
+- `session-library/` provides the manager-independent `/sessions` page for folder browsing, literal history search and read-only saved conversations. See [session library](/src/features/session-library/README.md).
 - `workspace/` selects directories and creates, reopens, or switches sessions. See [workspace and sessions](/src/features/workspace/README.md).
 - `files/` browses the selected workspace's files and previews them beside the conversation, rendering Markdown through the shared conversation renderer; its tree also adds folders as sidebar tabs. See [workspace files](/src/features/files/README.md).
 - `browser/` renders workspace Playwright CLI sessions, tabs, and the selected page's interactive live view. See [browser](/src/features/browser/README.md).

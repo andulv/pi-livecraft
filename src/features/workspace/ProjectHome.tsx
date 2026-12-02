@@ -45,6 +45,7 @@ export function ProjectHome({
           </div>
         </div>
         <div className='project-home-actions'>
+          <a className='project-home-action library-link' href='/sessions'>Session library</a>
           <button
             className='project-home-action'
             onClick={() => setPickerMode('add')}

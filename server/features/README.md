@@ -11,6 +11,7 @@ This directory contains local product capabilities used by `server/backend.ts`. 
 - [`projects/`](/server/features/projects/README.md) resolves plain projects and creates new folders, initialized repositories, or clones.
 - [`pi-settings/`](/server/features/pi-settings/README.md) reads and writes Pi's own global and project `settings.json` files, shared with the `pi` command line.
 - [`quotas/`](/server/features/quotas/README.md) caches provider reports and coordinates refreshes through the manager.
+- [`session-library/`](/server/features/session-library/README.md) owns the manager-independent saved-session catalog, read-only branch reads and lazy literal search worker.
 - [`session-environment/`](/server/features/session-environment/README.md) caches loaded tools and context files and coordinates refreshes through the manager.
 - [`terminal/`](/server/features/terminal/README.md) launches an external terminal application in the workspace directory and owns workspace-scoped embedded shell sessions (PTY + replay buffer) for the viewer-pane Terminal tab.
 - [`vscode/`](/server/features/vscode/README.md) launches a branded VS Code window for a worktree.

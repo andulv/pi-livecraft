@@ -1,6 +1,6 @@
 # Session Library: browse and filter saved Pi conversations
 
-**Proposal, not shipped behavior.** Add `/sessions` alongside the projects start page and the live workspace. Answer “which sessions mention this text?” with a newest-first filter, not a relevance-ranked search engine. Deliver the reader first and body search second. Neither needs a running Pi session, a new dependency, or a database.
+**Implemented proposal.** The `/sessions` page now sits alongside the projects start page and the live workspace. Answer “which sessions mention this text?” with a newest-first filter, not a relevance-ranked search engine. Deliver the reader first and body search second. Neither needs a running Pi session, a new dependency, or a database.
 
 ## 1. Folder browser and read-only chat
 
@@ -37,6 +37,6 @@ Apply the existing request guard, no-store responses, input limits and content-f
 
 ## Evidence and fallback
 
-The [synthetic probe](../investigations/session-archive-probe.mjs) compared an unranked in-memory scan with ranked SQLite FTS5 snippets on Node 24.22.1. At **3,072 sessions / 253,680 searchable messages**, the memory scan built in **608 ms** on tmpfs; warm p95 was **8.41 ms** for a rare term and **6.28 ms** for a miss. Neither approach reread transcripts for repeat queries. These are first-page measurements on synthetic, warm filesystem data, not end-to-end timings or a memory budget.
+The [synthetic probe](../investigations/session-archive-probe.mjs) compared an unranked in-memory scan with ranked SQLite FTS5 snippets on Node 24.22.1, and now also exercises the shipped worker. At **3,072 sessions / 253,680 searchable messages**, the original memory scan built in **608 ms** on tmpfs and had an 8.41 ms warm p95 for a rare term. The worker covered all 3,072 fixture sessions and completed its second literal search in milliseconds. These are synthetic, warm-filesystem figures, not a replacement for the production cache/memory check.
 
 [Pi Session Manager](https://github.com/Dwsy/pi-session-manager) is the browse/preview reference; [pi-session-peek](https://github.com/Jeffropz/pi-session-peek) is the reference for excluding tool noise. Keep [Sesame](https://github.com/aliou/sesame/blob/main/docs/library-usage.md) and the FTS5 probe as references **only if** real measurements show unacceptable cold searches or memory use, or users need persistent relevance ranking. Do not build a second engine, index administration, exact-hit navigation or bidirectional history windowing in v1.

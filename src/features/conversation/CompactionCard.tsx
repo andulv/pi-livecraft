@@ -37,6 +37,7 @@ interface CompactionCardProps {
   piSettings?: PiSettingsSnapshot | null
   piSettingsError?: string | null
   piSettingsLoading?: boolean
+  readOnly?: boolean
 }
 
 /** Presents Pi compaction as a compact, inspectable operation rather than a message wall. */
@@ -53,6 +54,7 @@ export const CompactionCard = memo(function CompactionCard({
   piSettings = null,
   piSettingsError,
   piSettingsLoading = false,
+  readOnly = false,
 }: CompactionCardProps) {
   const [expanded, setExpanded] = useState(false)
   const record = useMemo(() => message ? compactionRecord(message) : null, [message])
@@ -293,53 +295,65 @@ export const CompactionCard = memo(function CompactionCard({
             </section>
           )}
 
-          <section className='compaction-section' aria-label='Current compaction settings'>
-            <div className='compaction-section-heading'>
-              <h3>Current settings</h3>
-              {onOpenPiSettings && (
-                <button
-                  className='compaction-settings-action'
-                  onClick={onOpenPiSettings}
-                  type='button'
-                >
-                  Open Pi settings
-                </button>
-              )}
-            </div>
-            {settings
-              ? (
-                <dl className='compaction-facts'>
-                  <CompactionFact label='Automatic' value={settings.autoEnabled ? 'On' : 'Off'} />
-                  <CompactionFact
-                    label='Reserve'
-                    value={`${settings.reserveTokens.toLocaleString()} tokens`}
-                  />
-                  <CompactionFact
-                    label='Keep recent'
-                    value={`${settings.keepRecentTokens.toLocaleString()} tokens`}
-                  />
-                  {settings.modelId && (
+          {!readOnly && (
+            <section className='compaction-section' aria-label='Current compaction settings'>
+              <div className='compaction-section-heading'>
+                <h3>Current settings</h3>
+                {onOpenPiSettings && (
+                  <button
+                    className='compaction-settings-action'
+                    onClick={onOpenPiSettings}
+                    type='button'
+                  >
+                    Open Pi settings
+                  </button>
+                )}
+              </div>
+              {settings
+                ? (
+                  <dl className='compaction-facts'>
                     <CompactionFact
-                      label='Model rule'
-                      value={settings.modelOverride ? settings.modelId : 'Default'}
-                      wrap
+                      label='Automatic'
+                      value={settings.autoEnabled
+                        ? 'On'
+                        : 'Off'}
                     />
-                  )}
-                </dl>
-              )
-              : (
-                <p className={piSettingsError ? 'compaction-settings-error' : 'compaction-empty'}>
-                  {piSettingsError ?? (piSettingsLoading
-                    ? 'Loading current Pi settings…'
-                    : 'Current Pi settings are not loaded yet.')}
-                </p>
-              )}
-            <p className='compaction-settings-note'>
-              {run?.settings
-                ? 'Current configuration, for comparison with the settings used above.'
-                : 'These values are current configuration; no settings were recorded with this compaction.'}
-            </p>
-          </section>
+                    <CompactionFact
+                      label='Reserve'
+                      value={`${settings.reserveTokens.toLocaleString()} tokens`}
+                    />
+                    <CompactionFact
+                      label='Keep recent'
+                      value={`${settings.keepRecentTokens.toLocaleString()} tokens`}
+                    />
+                    {settings
+                      .modelId && (
+                      <CompactionFact
+                        label='Model rule'
+                        value={settings.modelOverride
+                          ? settings
+                            .modelId
+                          : 'Default'}
+                        wrap
+                      />
+                    )}
+                  </dl>
+                )
+                : (
+                  <p className={piSettingsError ? 'compaction-settings-error' : 'compaction-empty'}>
+                    {piSettingsError ?? (piSettingsLoading
+                      ? 'Loading current Pi settings…'
+                      : 'Current Pi settings are not loaded yet.')}
+                  </p>
+                )}
+              <p className='compaction-settings-note'>
+                {run
+                    ?.settings
+                  ? 'Current configuration, for comparison with the settings used above.'
+                  : 'These values are current configuration; no settings were recorded with this compaction.'}
+              </p>
+            </section>
+          )}
 
           {record?.systemMessage && (
             <CompactionSystemMessage

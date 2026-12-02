@@ -19,6 +19,7 @@ server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.t
 - `browser/` — workspace-scoped Playwright CLI session and tab discovery, with live viewing and input for the selected page;
 - `terminal/` — the viewer pane's workspace-scoped embedded shell: PTY output stream plus input forwarding, distinct from the external-launcher terminal action;
 - `composer/` — input, commands, and image preparation;
+- `session-library/` — independent `/sessions` page for read-only saved transcripts and on-demand search; its backend worker reads the configured session store without manager RPC.
 - `conversation/` — history, activity, usage, and tool calls;
 - `dialogs/` — extension questionnaires and dialogs;
 - `files/` — workspace file browsing and the preview pane hosting files and the browser;

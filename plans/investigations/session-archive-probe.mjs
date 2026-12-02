@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { DatabaseSync } from 'node:sqlite'
+import { SessionLibrary } from '../../server/features/session-library/library.ts'
 import { extendSessionHistory, sessionHistoryFromEntries } from '../../server/session-snapshot.ts'
 
 const dir = fs.mkdtempSync(join(tmpdir(), 'livecraft-archive-probe-'))
@@ -181,6 +182,20 @@ const suffix = timed(() => {
 })
 assert.equal(sqliteSearch('suffixhit').get(0).entry, 'next')
 db.close()
+const service = new SessionLibrary(dir)
+let started = performance.now()
+const serviceCatalog = await service.catalog()
+const serviceCatalogMs = round(performance.now() - started)
+started = performance.now()
+const serviceSearch = await service.run({ op: 'search', text: 'needle', folder: null, page: 0 })
+const serviceSearchMs = round(performance.now() - started)
+started = performance.now()
+await service.run({ op: 'search', text: 'missing token probe', folder: null, page: 0 })
+const serviceWarmMs = round(performance.now() - started)
+assert.equal(serviceCatalog.sessions.length, sessions)
+assert.equal(serviceSearch.matched, sessions / 64)
+assert.equal(serviceSearch.searched, sessions)
+await service.close()
 console.log(
   JSON.stringify(
     {
@@ -195,6 +210,11 @@ console.log(
       reopenAndPrepareMs: reopen.ms,
       sourceReadsDuringQueries: counters.reads - beforeQueries.reads,
       queriesMs: queries,
+      serviceCatalogMs,
+      serviceSearchMs,
+      serviceWarmMs,
+      serviceSearched: serviceSearch.searched,
+      probeRssIncludingBaselinesMiB: round(process.memoryUsage().rss / 1024 / 1024),
       largeFileBeforeBytes: large.size,
       appendReadBytes: suffix.result,
       appendAndCommitMs: suffix.ms,

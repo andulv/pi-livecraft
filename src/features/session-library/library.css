@@ -1,0 +1,168 @@
+.session-library {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+  padding: 12px;
+  gap: 8px;
+}
+.session-library > header, .session-library .library-layout > section > form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.session-library > header h1 {
+  font-size: 18px;
+  margin: 0 auto 0 0;
+}
+.session-library a {
+  color: var(--accent);
+}
+.library-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(140px, 18%) minmax(210px, 25%) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  gap: 8px;
+}
+.library-layout > nav, .library-layout > section, .library-reader {
+  overflow: auto;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+}
+.library-reader {
+  display: flex;
+  flex-direction: column;
+}
+.library-reader header {
+  font-size: 12px;
+  color: var(--muted);
+}
+.library-reader header strong {
+  overflow-wrap: anywhere;
+}
+.library-reader .conversation {
+  min-height: 0;
+  flex: 1;
+}
+.session-library > header > button,
+.library-layout > nav > :is(button, input),
+.library-layout > section > form > :is(button, input),
+.library-layout > section > div > button,
+.library-reader > header > button {
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 4px 8px;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+.library-layout > nav > button,
+.library-row,
+.library-layout > nav > input,
+.library-layout > section > form > input {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-row > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library-row small, .library-layout nav small {
+  color: var(--muted);
+}
+.library-layout form {
+  margin-bottom: 8px;
+}
+.library-layout > nav > button[aria-pressed="true"],
+.library-layout .library-row[aria-pressed="true"],
+.library-layout > nav > button:hover:not(:disabled),
+.library-layout .library-row:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.session-library > header :focus-visible,
+.library-layout > nav :focus-visible,
+.library-layout > section > form :focus-visible,
+.library-row:focus-visible,
+.library-reader > header :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.session-library > header button:disabled,
+.library-layout > nav button:disabled,
+.library-layout > section > form button:disabled,
+.library-layout > section > div > button:disabled,
+.library-reader > header button:disabled {
+  opacity: 0.5;
+}
+.session-library > header button:active:not(:disabled),
+.library-layout > nav button:active:not(:disabled),
+.library-layout > section > form button:active:not(:disabled),
+.library-row:active:not(:disabled),
+.library-layout > section > div > button:active:not(:disabled),
+.library-reader > header button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-library > header button,
+  .library-layout > nav :is(button, input),
+  .library-row,
+  .library-layout > section > form input,
+  .library-layout > section > form button,
+  .library-layout > section > div > button,
+  .library-reader > header button {
+    transition: none;
+  }
+}
+@media (max-width: 850px) {
+  .library-layout {
+    grid-template-columns: minmax(130px, 30%) minmax(0, 1fr);
+  }
+  .library-reader {
+    display: none;
+  }
+  .reading .library-layout {
+    display: flex;
+  }
+  .reading .library-reader {
+    display: flex;
+    width: 100%;
+  }
+  .reading .library-layout > :is(nav, section) {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .library-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .library-layout nav {
+    max-height: 30%;
+  }
+  .library-layout section, .reading .library-reader {
+    flex: 1;
+  }
+}
