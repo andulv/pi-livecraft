@@ -493,7 +493,7 @@ test(
 )
 
 test(
-  'releases idle Pi processes beyond the three-session workspace floor',
+  'releases idle Pi processes past the horizon regardless of the workspace floor',
   { timeout: 10_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
@@ -512,40 +512,119 @@ test(
     const client = await connectManager(port)
     try {
       const sessionIds: string[] = []
-      for (let index = 0; index < 5; index += 1) {
+      for (let index = 0; index < 3; index += 1) {
         const opened = await client.request('open', {
           cwd: process.cwd(),
-          name: `Burst ${index}`,
-          sessionPath: join(directory, `burst-${index}.jsonl`),
+          name: `Floor ${index}`,
+          sessionPath: join(directory, `floor-${index}.jsonl`),
         })
         assert.equal(opened.ok, true)
         sessionIds.push(sessionId(opened))
       }
 
-      const reaped = await client.waitForEvent(
+      // The floor never protects an idle process: all three sessions are reaped.
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const listed = await client.request('list', {})
+        if (sessionIds.every((id) => sessionStatus(listed, id) === 'exited')) break
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      const listed = await client.request('list', {})
+      assert.deepEqual(
+        sessionIds.map((id) => sessionStatus(listed, id)),
+        ['exited', 'exited', 'exited'],
+      )
+
+      const inventory = await client.request('pi_processes', {})
+      if (!isObject(inventory.data)) throw new Error('Invalid process inventory')
+      assert.equal(inventory.data.closed, 3)
+      // Released children leave the process registry instead of lingering unattached.
+      assert.deepEqual(inventory.data.children, [])
+
+      // A reaped session reopens on demand exactly like a closed one: the reopened process is a
+      // live pool member again, so the zero horizon reclaims it once more like any other.
+      const reopened = await client.request('open', {
+        cwd: process.cwd(),
+        name: 'Floor 0',
+        sessionPath: join(directory, 'floor-0.jsonl'),
+      })
+      assert.equal(reopened.ok, true)
+      const reopenedId = sessionId(reopened)
+      const reopenedExit = await client.waitForEvent(
         (event) =>
           event.event === 'session_exited'
+          && event.sessionId === reopenedId
           && isObject(event.data)
           && event.data.reason === 'idle_reaped',
       )
-      assert.ok(sessionIds.includes(reaped.sessionId))
+      assert.equal(reopenedExit.sessionId, reopenedId)
+    } finally {
+      client.close()
+      await stopProcess(manager)
+      await rm(directory, { force: true, recursive: true })
+    }
+  },
+)
 
-      let statuses: unknown[] = []
+test(
+  'never releases a Pi process whose session has running work',
+  { timeout: 10_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pi-manager-'))
+    const port = 45_000 + (process.pid % 10_000)
+    await writeFakePi(directory)
+    const manager = spawn(process.execPath, ['server/manager.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PATH: `${fakePiBin(directory)}${delimiter}${process.env.PATH}`,
+        PI_LIVECRAFT_MANAGER_PORT: String(port),
+        PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS: '0',
+      },
+      stdio: 'ignore',
+    })
+    const client = await connectManager(port)
+    try {
+      const sessionIds: string[] = []
+      for (let index = 0; index < 3; index += 1) {
+        const opened = await client.request('open', {
+          cwd: process.cwd(),
+          name: `Work ${index}`,
+          sessionPath: join(directory, `work-${index}.jsonl`),
+        })
+        assert.equal(opened.ok, true)
+        sessionIds.push(sessionId(opened))
+      }
+      // The fake Pi reports isStreaming until aborted, so the first session keeps running work.
+      const prompted = await client.request('command', {
+        sessionId: sessionIds[0],
+        command: { type: 'prompt', message: 'Keep working' },
+      })
+      assert.equal(prompted.ok, true)
+
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const listed = await client.request('list', {})
-        statuses = sessionIds.map((id) => sessionStatus(listed, id))
-        if (statuses.filter((status) => status === 'exited').length === 2) break
+        if (sessionIds.slice(1).every((id) => sessionStatus(listed, id) === 'exited')) break
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
-      // The workspace keeps its live floor, and the most recently touched sessions survive.
-      assert.equal(statuses.filter((status) => status === 'idle').length, 3)
-      assert.equal(statuses[3], 'idle')
-      assert.equal(statuses[4], 'idle')
+      // Two further sweeps pass on the one-second cadence while the running session stays.
+      await new Promise((resolve) => setTimeout(resolve, 2_500))
+      const listed = await client.request('list', {})
+      assert.equal(sessionStatus(listed, sessionIds[0]), 'running')
+      assert.equal(sessionStatus(listed, sessionIds[1]), 'exited')
+      assert.equal(sessionStatus(listed, sessionIds[2]), 'exited')
 
       const inventory = await client.request('pi_processes', {})
       if (!isObject(inventory.data)) throw new Error('Invalid process inventory')
       assert.equal(inventory.data.closed, 2)
-      // Released children leave the process registry instead of lingering unattached.
+      // The running session keeps the only live process; nothing lingers unattached.
+      const live = Array.isArray(inventory.data.processes)
+        ? inventory.data.processes.filter(
+          (process): process is { status: unknown } =>
+            isObject(process) && process.status !== 'exited',
+        )
+        : []
+      assert.equal(live.length, 1)
+      assert.equal(live[0]?.status, 'running')
       assert.deepEqual(inventory.data.children, [])
     } finally {
       client.close()

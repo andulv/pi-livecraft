@@ -37,8 +37,8 @@ const host = '127.0.0.1'
 const port = readPort('PI_LIVECRAFT_MANAGER_PORT', 43_120)
 const minimumOpenSessionsPerWorkspace = 3
 const idleReuseAfterMs = readDuration('PI_LIVECRAFT_IDLE_REUSE_AFTER_MS', 3 * 60_000)
-// Idle processes beyond the workspace floor are released after this long. Sessions stay
-// persisted, so a reaped session is reopened on demand exactly like a closed one.
+// Idle processes are released after this long, floor or not; the floor only governs reuse. Sessions
+// stay persisted, so a reaped session is reopened on demand exactly like a closed one.
 const idleShutdownAfterMs = readDuration('PI_LIVECRAFT_IDLE_SHUTDOWN_AFTER_MS', 30 * 60_000)
 const clients = new Set<Socket>()
 const sessions = new Map<string, ManagedSession>()
@@ -117,9 +117,9 @@ server.listen(port, host, () => {
   console.log(`Pi manager listening on tcp://${host}:${port}`)
 })
 
-// Sweeps the pool for processes that reuse can no longer absorb: bursts leave more live
-// processes than the workspace floor, and nothing else returns them. The timer is unref'd so
-// it never keeps the manager alive by itself.
+// Sweeps the pool for idle processes past the shutdown horizon, whatever the workspace floor, so
+// the pool never retains processes only because their workspace was opened. The timer is unref'd
+// so it never keeps the manager alive by itself.
 setInterval(() => void reapIdleSessions(), idleSweepIntervalMs(idleShutdownAfterMs)).unref()
 
 /** Cadence between pool sweeps: frequent enough to matter, never busier than the horizon. */
@@ -398,41 +398,40 @@ async function stopSession(session: ManagedSession, reason: string): Promise<voi
 }
 
 /**
- * Returns the surplus processes a workspace accumulated during a burst. Each workspace keeps
- * the same live floor that reuse protects, and the longest-idle processes go first, so the
- * sessions the user touched most recently are released last.
+ * Sessions whose Pi process may be released now: idle, unattended and past the horizon,
+ * whatever the workspace floor. The floor only protects processes from reuse, never from
+ * shutdown; longest-idle first so the most recently touched sessions are released last.
  */
 function pickIdleReapableSessions(
   managedSessions: ManagedSession[],
   horizonMs: number,
 ): ManagedSession[] {
-  const byWorkspace = new Map<string, ManagedSession[]>()
-  for (const session of managedSessions) {
-    if (session.summary.status === 'exited') continue
-    const live = byWorkspace.get(session.summary.cwd) ?? []
-    live.push(session)
-    byWorkspace.set(session.summary.cwd, live)
-  }
-  const reapable: ManagedSession[] = []
-  for (const live of byWorkspace.values()) {
-    const surplus = Math.max(0, live.length - minimumOpenSessionsPerWorkspace)
-    if (surplus === 0) continue
-    reapable.push(
-      ...live
-        .filter((session) => canReleaseIdleSession(session, horizonMs))
-        .sort((left, right) => (left.idleSince ?? 0) - (right.idleSince ?? 0))
-        .slice(0, surplus),
-    )
-  }
-  return reapable
+  return managedSessions
+    .filter((session) => canReleaseIdleSession(session, horizonMs))
+    .sort((left, right) => (left.idleSince ?? 0) - (right.idleSince ?? 0))
 }
 
-/** One sweep of the pool. Overlapping sweeps are skipped rather than queued. */
+/**
+ * One sweep of the pool. Overlapping sweeps are skipped rather than queued. The cached gate can
+ * lag behind Pi (a queued message, a compaction handoff), so each candidate's live state is read
+ * right before release: a session found working is marked running again, and one whose state cannot
+ * be read is left for the next sweep, because unknown never counts as idle.
+ */
 async function reapIdleSessions(): Promise<void> {
   if (shuttingDown || restartAccepted || reapingIdleSessions) return
   reapingIdleSessions = true
   try {
     for (const session of pickIdleReapableSessions([...sessions.values()], idleShutdownAfterMs)) {
+      try {
+        const running = session.continuingAfterCompaction
+          || piHasActiveWork(await requestPi(session, { type: 'get_state' }, 5_000))
+        if (running) {
+          markSessionRunning(session)
+          continue
+        }
+      } catch {
+        continue
+      }
       try {
         await stopSession(session, 'idle_reaped')
       } catch (error) {
