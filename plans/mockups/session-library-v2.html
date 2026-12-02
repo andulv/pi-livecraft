@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Session library direction — Pi Livecraft mock</title>
+    <style>
+    :root {
+      --canvas: #fafafc;
+      --surface: #ffffff;
+      --ink: #1d2924;
+      --accent: #23776d;
+      --secondary: #6851a4;
+      --success: #28734b;
+      --warning: #b8860b;
+      --danger: #a13f37;
+      --surface-raised: color-mix(in srgb, var(--surface) 92%, var(--canvas));
+      --sidebar: color-mix(in srgb, var(--canvas) 96%, var(--ink));
+      --muted: color-mix(in srgb, var(--ink) 55%, var(--canvas));
+      --subtle: color-mix(in srgb, var(--ink) 42%, var(--canvas));
+      --line: color-mix(in srgb, var(--ink) 12%, var(--canvas));
+      --panel-line: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+      --line-strong: color-mix(in srgb, var(--ink) 20%, var(--canvas));
+      --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--ink));
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --accent-softer: color-mix(in srgb, var(--accent) 7%, var(--surface));
+      --warning-soft: color-mix(in srgb, var(--warning) 14%, var(--surface));
+      --shadow: 0 16px 42px rgb(0 0 0 / 8%);
+      --shadow-soft: 0 4px 14px rgb(0 0 0 / 5%);
+      --on-accent: #ffffff;
+      color-scheme: light;
+      font-family:
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+    html[data-theme="dark"] {
+      --canvas: #171c1a;
+      --surface: #1e2422;
+      --ink: #dde3e0;
+      --accent: #4fb9ab;
+      --secondary: #9d91d4;
+      --success: #59ba7c;
+      --warning: #d6aa45;
+      --danger: #e26e63;
+      --sidebar: color-mix(in srgb, var(--canvas) 90%, var(--ink));
+      --on-accent: #000000;
+      --shadow: 0 18px 44px rgb(0 0 0 / 35%);
+      --shadow-soft: 0 4px 14px rgb(0 0 0 / 22%);
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+      scrollbar-color: color-mix(in srgb, var(--accent) 30%, var(--surface))
+        transparent;
+      scrollbar-width: thin;
+    }
+    *::-webkit-scrollbar {
+      width: 9px;
+      height: 9px;
+    }
+    *::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 28%, var(--surface))
+        content-box;
+    }
+    html, body {
+      min-width: 320px;
+      height: 100%;
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    button, input {
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    svg {
+      display: block;
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    mark {
+      border-radius: 3px;
+      padding: 0 2px;
+      background: color-mix(in srgb, var(--warning) 34%, var(--surface));
+      color: inherit;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    kbd {
+      display: inline-grid;
+      min-width: 18px;
+      height: 18px;
+      place-items: center;
+      padding: 0 4px;
+      border: 1px solid var(--line-strong);
+      border-bottom-color: color-mix(in srgb, var(--ink) 25%, var(--canvas));
+      border-radius: 4px;
+      background: var(--surface);
+      box-shadow: 0 1px 0 var(--line-strong);
+      color: var(--muted);
+      font: 600 10px/1 ui-monospace, monospace;
+    }
+
+    /* Preview controls — not part of the product. */
+    .mock-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 38px;
+      flex: 0 0 auto;
+      padding: 0 12px;
+      border-bottom: 1px dashed var(--line-strong);
+      background: var(--canvas);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow-x: auto;
+    }
+    .mock-bar strong {
+      color: var(--ink);
+    }
+    .mock-bar .hint {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-bar .spacer {
+      flex: 1;
+    }
+    .mock-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+    .mock-button {
+      min-height: 24px;
+      border: 0;
+      border-radius: 6px;
+      padding: 0 8px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 650;
+    }
+    .mock-button:hover {
+      background: var(--surface-raised);
+      color: var(--ink);
+    }
+    .mock-button.selected {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+
+    .preview-stage {
+      display: flex;
+      min-height: 0;
+      flex: 1;
+      justify-content: center;
+      padding: 0;
+      overflow: hidden;
+    }
+    .app-frame {
+      container: session-library / inline-size;
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--surface);
+      transition: width 180ms ease, height 180ms ease, box-shadow 180ms ease;
+    }
+    .app-frame[data-preview="tablet"] {
+      width: min(820px, 100%);
+      border-inline: 1px solid var(--line-strong);
+      box-shadow: var(--shadow-soft);
+    }
+    .app-frame[data-preview="mobile"] {
+      width: min(390px, 100%);
+      border-inline: 1px solid var(--line-strong);
+      box-shadow: var(--shadow);
+    }
+
+    /* Product shell. */
+    .library-app {
+      display: flex;
+      height: 100%;
+      min-height: 0;
+      flex-direction: column;
+      background: var(--canvas);
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 48px;
+      flex: 0 0 auto;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 96%, var(--canvas));
+    }
+    .brand-mark {
+      display: grid;
+      width: 27px;
+      height: 27px;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-family: ui-serif, Georgia, serif;
+      font-size: 17px;
+      font-weight: 800;
+    }
+    .brand-name {
+      font-size: 14px;
+      font-weight: 750;
+      letter-spacing: -0.015em;
+    }
+    .top-context {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .top-context::before {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--line-strong);
+      content: "";
+    }
+    .top-spacer {
+      flex: 1;
+    }
+    .quiet-button, .icon-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 30px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      transition:
+        background 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease;
+    }
+    .quiet-button:hover, .icon-button:hover {
+      border-color: var(--line);
+      background: var(--surface-raised);
+      color: var(--ink);
+    }
+    .icon-button {
+      width: 30px;
+      padding: 0;
+    }
+    .last-refresh {
+      color: var(--subtle);
+      font-size: 11px;
+    }
+    .library-shell {
+      display: grid;
+      grid-template-columns: 232px minmax(290px, 354px) minmax(0, 1fr);
+      min-height: 0;
+      flex: 1;
+    }
+    .pane {
+      min-width: 0;
+      min-height: 0;
+    }
+    .folder-pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      background: var(--sidebar);
+    }
+    .session-pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .reader-pane {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .pane-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 12px 10px;
+    }
+    .pane-heading h2 {
+      margin: 0;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+    }
+    .pane-count {
+      margin-left: auto;
+      color: var(--subtle);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .folder-search-wrap {
+      padding: 0 10px 9px;
+    }
+    .folder-search, .search-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .folder-search {
+      height: 30px;
+      padding: 0 8px;
+    }
+    .folder-search svg, .search-box svg {
+      color: var(--subtle);
+    }
+    .folder-search input, .search-box input {
+      min-width: 0;
+      flex: 1;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--ink);
+    }
+    .folder-search:focus-within, .search-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent);
+    }
+    .folder-search input::placeholder, .search-box input::placeholder {
+      color: var(--subtle);
+    }
+    .folder-list {
+      min-height: 0;
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 6px 12px;
+    }
+    .folder-item {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr) auto;
+      align-items: center;
+      width: 100%;
+      min-height: 49px;
+      border: 0;
+      border-radius: 7px;
+      padding: 7px 7px 7px 6px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      transition: background 160ms ease, color 160ms ease;
+    }
+    .folder-item:hover {
+      background: color-mix(in srgb, var(--surface) 70%, transparent);
+    }
+    .folder-item.selected {
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      font-weight: 650;
+    }
+    .folder-item svg {
+      color: var(--subtle);
+    }
+    .folder-item.selected svg {
+      color: var(--accent);
+    }
+    .folder-copy {
+      min-width: 0;
+      padding-left: 7px;
+    }
+    .folder-copy strong, .folder-copy small {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .folder-copy strong {
+      font-size: 12px;
+      font-weight: 670;
+    }
+    .folder-copy small {
+      margin-top: 1px;
+      color: var(--subtle);
+      font: 10.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 450;
+    }
+    .folder-count {
+      min-width: 25px;
+      color: var(--subtle);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+    .folder-item.selected .folder-count {
+      color: var(--accent-hover);
+    }
+    .folder-footer {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 37px;
+      padding: 8px 12px;
+      border-top: 1px solid var(--line);
+      color: var(--subtle);
+      font-size: 10.5px;
+    }
+    .folder-footer svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    /* Session list. */
+    .session-list-header {
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .session-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 12px 8px;
+    }
+    .session-title-row h2 {
+      margin: 0;
+      font-size: 13px;
+    }
+    .mobile-folders, .mobile-back {
+      display: none;
+    }
+    .search-mode {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 10px 7px;
+    }
+    .mode-button {
+      height: 27px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+      transition:
+        background 160ms ease,
+        color 160ms ease,
+        border-color 160ms ease;
+    }
+    .mode-button:hover {
+      background: var(--surface-raised);
+      color: var(--ink);
+    }
+    .mode-button.selected {
+      border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+    }
+    .mode-note {
+      min-width: 0;
+      margin-left: auto;
+      color: var(--subtle);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .search-box-wrap {
+      padding: 0 10px 9px;
+    }
+    .search-box {
+      height: 33px;
+      padding: 0 9px;
+    }
+    .search-box .clear-search {
+      display: grid;
+      width: 20px;
+      height: 20px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 0;
+      border-radius: 5px;
+      padding: 0;
+      background: transparent;
+      color: var(--subtle);
+    }
+    .search-box .clear-search:hover {
+      background: var(--surface-raised);
+      color: var(--ink);
+    }
+    .search-box kbd {
+      height: 17px;
+      min-width: 17px;
+      box-shadow: none;
+    }
+    .result-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 29px;
+      padding: 0 12px;
+      border-top: 1px solid var(--panel-line);
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .scope-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .result-line strong {
+      color: var(--ink);
+      font-weight: 650;
+    }
+    .result-line .spacer {
+      flex: 1;
+    }
+    .sort-label {
+      color: var(--subtle);
+      white-space: nowrap;
+    }
+    .session-list {
+      min-height: 0;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .session-row {
+      position: relative;
+      display: block;
+      width: 100%;
+      min-width: 0;
+      border: 0;
+      border-bottom: 1px solid var(--panel-line);
+      padding: 11px 12px 10px 13px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      transition: background 160ms ease, box-shadow 160ms ease;
+    }
+    .session-row::before {
+      position: absolute;
+      inset: 7px auto 7px 0;
+      width: 3px;
+      border-radius: 0 2px 2px 0;
+      background: transparent;
+      content: "";
+    }
+    .session-row:hover {
+      background: var(--surface-raised);
+    }
+    .session-row.selected {
+      background: var(--accent-softer);
+    }
+    .session-row.selected::before {
+      background: var(--accent);
+    }
+    .session-row.keyboard-active:not(.selected) {
+      box-shadow: inset 0 0 0 1px
+        color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .session-row-title {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+    .session-row-title strong {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 680;
+    }
+    .session-row-title time {
+      flex: 0 0 auto;
+      color: var(--subtle);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .session-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      margin-top: 3px;
+      color: var(--subtle);
+      font-size: 10.5px;
+    }
+    .session-project {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .child-badge {
+      flex: 0 0 auto;
+      border: 1px solid color-mix(in srgb, var(--secondary) 28%, var(--line));
+      border-radius: 999px;
+      padding: 0 5px;
+      background: color-mix(in srgb, var(--secondary) 9%, var(--surface));
+      color: var(--secondary);
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 16px;
+    }
+    .session-snippet {
+      display: -webkit-box;
+      margin-top: 6px;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    .empty-state {
+      padding: 46px 25px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .empty-state svg {
+      width: 25px;
+      height: 25px;
+      margin: 0 auto 10px;
+      color: var(--subtle);
+    }
+    .empty-state strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--ink);
+      font-size: 12px;
+    }
+    .empty-state p {
+      margin: 0;
+      font-size: 11px;
+    }
+    .key-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 31px;
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      border-top: 1px solid var(--line);
+      background: var(--canvas);
+      color: var(--subtle);
+      font-size: 10px;
+    }
+    .key-footer span {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* Read-only conversation. */
+    .reader-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 58px;
+      flex: 0 0 auto;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 96%, var(--canvas));
+    }
+    .reader-copy {
+      min-width: 0;
+      flex: 1;
+    }
+    .reader-title-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .reader-title-line h2 {
+      min-width: 0;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+    }
+    .read-only-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 6px;
+      background: var(--surface-raised);
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .read-only-badge svg {
+      width: 11px;
+      height: 11px;
+    }
+    .reader-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .reader-meta span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .reader-meta .path {
+      max-width: 52%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .dot {
+      width: 3px;
+      height: 3px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--subtle);
+    }
+    .reader-actions {
+      display: flex;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+    .latest-button {
+      min-width: 60px;
+    }
+    .match-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 34px;
+      flex: 0 0 auto;
+      padding: 5px 14px;
+      border-bottom: 1px solid
+        color-mix(in srgb, var(--warning) 24%, var(--line));
+      background: var(--warning-soft);
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .match-bar strong {
+      color: var(--ink);
+      font-weight: 650;
+    }
+    .match-bar .spacer {
+      flex: 1;
+    }
+    .match-nav-button {
+      display: grid;
+      width: 23px;
+      height: 23px;
+      place-items: center;
+      border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--line));
+      border-radius: 6px;
+      padding: 0;
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .match-nav-button:hover {
+      border-color: var(--warning);
+      color: var(--ink);
+    }
+    .conversation-scroll {
+      min-height: 0;
+      flex: 1;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+    .conversation {
+      width: min(820px, 100%);
+      min-height: 100%;
+      margin: 0 auto;
+      padding: 26px clamp(16px, 3vw, 34px) 42px;
+    }
+    .conversation-entry {
+      margin-bottom: 22px;
+    }
+    .conversation-entry.user {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .message-user {
+      width: min(660px, 84%);
+      border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--line));
+      border-radius: 14px 14px 5px 14px;
+      padding: 11px 13px;
+      background: var(--accent-soft);
+    }
+    .message-user p, .message-assistant p {
+      margin: 0 0 9px;
+    }
+    .message-user p:last-child, .message-assistant p:last-child {
+      margin-bottom: 0;
+    }
+    .message-assistant {
+      color: var(--ink);
+      line-height: 1.58;
+    }
+    .message-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 24px;
+      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .assistant-dot {
+      display: grid;
+      width: 21px;
+      height: 21px;
+      place-items: center;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      font-family: ui-serif, Georgia, serif;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .message-assistant ol {
+      display: grid;
+      gap: 5px;
+      margin: 10px 0;
+      padding-left: 21px;
+    }
+    .message-assistant code, .message-user code {
+      border-radius: 4px;
+      padding: 1px 4px;
+      background: var(--surface-raised);
+      color: var(--ink);
+      font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .message-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      margin-top: 7px;
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+    .conversation-entry:hover .message-actions, .message-actions:focus-within {
+      opacity: 1;
+    }
+    .copy-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 25px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 7px;
+      background: var(--surface);
+      color: var(--subtle);
+      font-size: 10px;
+    }
+    .copy-button svg {
+      width: 12px;
+      height: 12px;
+    }
+    .copy-button:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+    .tool-card {
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface-raised);
+      overflow: hidden;
+    }
+    .tool-card summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 35px;
+      padding: 7px 10px;
+      cursor: pointer;
+      color: var(--muted);
+      font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      list-style: none;
+    }
+    .tool-card summary::-webkit-details-marker {
+      display: none;
+    }
+    .tool-card summary::after {
+      margin-left: auto;
+      color: var(--subtle);
+      content: "+";
+      font-size: 15px;
+    }
+    .tool-card[open] summary::after {
+      content: "−";
+    }
+    .tool-card .tool-body {
+      border-top: 1px solid var(--line);
+      padding: 9px 11px;
+      color: var(--muted);
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap;
+    }
+    .conversation mark.match-active {
+      outline: 2px solid color-mix(in srgb, var(--warning) 52%, transparent);
+      outline-offset: 2px;
+      background: color-mix(in srgb, var(--warning) 48%, var(--surface));
+    }
+    .read-only-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 30px;
+      flex: 0 0 auto;
+      border-top: 1px solid var(--line);
+      background: var(--canvas);
+      color: var(--subtle);
+      font-size: 10px;
+    }
+    .read-only-footer svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Responsive drill-down. Container queries let the mock controls preview real layouts. */
+    @container session-library (max-width: 980px) {
+      .library-shell {
+        grid-template-columns: 210px minmax(280px, 330px) minmax(0, 1fr);
+      }
+      .top-context, .last-refresh {
+        display: none;
+      }
+      .reader-meta .path {
+        max-width: 45%;
+      }
+    }
+    @container session-library (max-width: 860px) {
+      .library-shell {
+        display: flex;
+      }
+      .folder-pane {
+        display: none;
+        width: 100%;
+        border-right: 0;
+      }
+      .session-pane {
+        display: flex;
+        width: 100%;
+        border-right: 0;
+      }
+      .reader-pane {
+        display: none;
+        width: 100%;
+      }
+      .library-app.show-folders .folder-pane {
+        display: flex;
+      }
+      .library-app.show-folders .session-pane,
+      .library-app.show-folders .reader-pane,
+      .library-app.reading .folder-pane,
+      .library-app.reading .session-pane {
+        display: none;
+      }
+      .library-app.reading .reader-pane {
+        display: flex;
+      }
+      .mobile-folders, .mobile-back {
+        display: inline-flex;
+      }
+      .key-footer {
+        display: none;
+      }
+      .reader-header {
+        padding-inline: 10px;
+      }
+      .reader-actions .latest-label {
+        display: none;
+      }
+      .latest-button {
+        min-width: 30px;
+        width: 30px;
+        padding: 0;
+      }
+      .conversation {
+        padding-top: 20px;
+      }
+    }
+    @container session-library (max-width: 480px) {
+      .top-bar {
+        padding-inline: 10px;
+      }
+      .top-bar .projects-button span {
+        display: none;
+      }
+      .reader-title-line h2 {
+        max-width: 220px;
+      }
+      .reader-meta .path, .reader-meta .path-dot {
+        display: none;
+      }
+      .message-user {
+        width: 92%;
+      }
+      .session-title-row {
+        padding-top: 10px;
+      }
+      .read-only-badge {
+        display: none;
+      }
+      .match-bar {
+        padding-inline: 10px;
+      }
+      .conversation {
+        padding-inline: 12px;
+      }
+    }
+    @media (max-width: 760px) {
+      .mock-bar .hint, .mock-size-label {
+        display: none;
+      }
+      .mock-bar {
+        gap: 5px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+    </style>
+  </head>
+  <body>
+    <svg class="sr-only" aria-hidden="true">
+      <symbol id="i-arrow-left" viewBox="0 0 24 24">
+        <path
+          d="m15 18-6-6 6-6"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24">
+        <path
+          d="m6 15 6-6 6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-arrow-down" viewBox="0 0 24 24">
+        <path
+          d="m6 9 6 6 6-6"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle
+          cx="10.8"
+          cy="10.8"
+          r="6.8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        />
+        <path
+          d="m16 16 4 4"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path
+          d="M3.5 7.4h6l1.8 2h9.2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.4Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+        <path
+          d="M3.5 9.4v-3a2 2 0 0 1 2-2h3.1l1.8 2h4.1"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+      </symbol>
+      <symbol id="i-folders" viewBox="0 0 24 24">
+        <path
+          d="M3.5 7h6l1.8 2h9.2v9.2a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8V7Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+        <path
+          d="M8 4h5l2 2h5"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path
+          d="M20 7.5V3.8M20 3.8h-3.7M20 7.5A8.5 8.5 0 1 0 20.2 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.7"
+        />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path
+          d="m7 7 10 10M17 7 7 17"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect
+          x="5"
+          y="10"
+          width="14"
+          height="11"
+          rx="2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        />
+        <path
+          d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.7"
+        />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect
+          x="8"
+          y="8"
+          width="11"
+          height="11"
+          rx="2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        />
+        <path
+          d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path
+          d="m9 7-5 5 5 5M15 7l5 5-5 5M14 4l-4 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path
+          d="M4.5 6.8A9 9 0 1 1 3 16.5M4.5 6.8V3.5M4.5 6.8h3.3M12 7v5l3.5 2"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path
+          d="m7 9.5 5 5 5-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        />
+        <path
+          d="M12 10v6M12 7.2h.01"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.8"
+        />
+      </symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24">
+        <path
+          d="m12 2 1.5 6.5L20 10l-6.5 1.5L12 18l-1.5-6.5L4 10l6.5-1.5L12 2ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.35"
+        />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <path
+          d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r="2.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        />
+      </symbol>
+    </svg>
+
+    <div class="mock-bar" aria-label="Mock preview controls">
+      <strong>Session library UX direction</strong>
+      <span class="hint"
+      >Flat rows · explicit search modes · match context · read-only
+        orientation</span>
+      <span class="spacer"></span>
+      <span class="mock-size-label">Preview</span>
+      <div class="mock-group" role="group" aria-label="Preview width">
+        <button
+          class="mock-button selected"
+          data-preview="desktop"
+          type="button"
+        >
+          Desktop
+        </button>
+        <button class="mock-button" data-preview="tablet" type="button">
+          Tablet
+        </button>
+        <button class="mock-button" data-preview="mobile" type="button">
+          Mobile
+        </button>
+      </div>
+      <button class="mock-button" id="theme-toggle" type="button">Dark</button>
+    </div>
+
+    <main class="preview-stage">
+      <section
+        class="app-frame"
+        id="app-frame"
+        data-preview="desktop"
+        aria-label="Interactive session library mockup"
+      >
+        <div class="library-app" id="library-app">
+          <header class="top-bar">
+            <button
+              class="quiet-button projects-button"
+              type="button"
+              title="Back to projects"
+            >
+              <svg><use href="#i-arrow-left" /></svg>
+              <span>Projects</span>
+            </button>
+            <span class="brand-mark" aria-hidden="true">π</span>
+            <span class="brand-name">Session library</span>
+            <span class="top-context" id="top-context"
+            >All folders · 248 sessions</span>
+            <span class="top-spacer"></span>
+            <span class="last-refresh">Scanned just now</span>
+            <button
+              class="icon-button"
+              id="refresh-button"
+              type="button"
+              aria-label="Refresh saved sessions"
+              title="Refresh"
+            >
+              <svg><use href="#i-refresh" /></svg>
+            </button>
+          </header>
+
+          <div class="library-shell">
+            <aside
+              class="pane folder-pane"
+              aria-label="Projects with saved sessions"
+            >
+              <div class="pane-heading">
+                <h2>Folders</h2>
+                <span class="pane-count">11</span>
+                <button
+                  class="icon-button mobile-folders"
+                  id="close-folders"
+                  type="button"
+                  aria-label="Close folders"
+                >
+                  <svg><use href="#i-arrow-left" /></svg>
+                </button>
+              </div>
+              <div class="folder-search-wrap">
+                <label class="folder-search">
+                  <svg><use href="#i-search" /></svg>
+                  <input
+                    id="folder-search"
+                    type="search"
+                    placeholder="Filter folders"
+                    autocomplete="off"
+                    aria-label="Filter folders"
+                  />
+                </label>
+              </div>
+              <nav class="folder-list" id="folder-list" aria-label="Folders">
+              </nav>
+              <div class="folder-footer">
+                <svg><use href="#i-info" /></svg>
+                Saved Pi sessions, independent of registered projects
+              </div>
+            </aside>
+
+            <section class="pane session-pane" aria-label="Saved sessions">
+              <header class="session-list-header">
+                <div class="session-title-row">
+                  <button
+                    class="icon-button mobile-folders"
+                    id="open-folders"
+                    type="button"
+                    aria-label="Choose folder"
+                  >
+                    <svg><use href="#i-folders" /></svg>
+                  </button>
+                  <h2 id="session-pane-title">Sessions</h2>
+                  <span class="pane-count" id="session-pane-count">248</span>
+                </div>
+                <div class="search-mode" role="group" aria-label="Search mode">
+                  <button
+                    class="mode-button"
+                    data-mode="title"
+                    aria-pressed="false"
+                    type="button"
+                  >
+                    Titles
+                  </button>
+                  <button
+                    class="mode-button selected"
+                    data-mode="conversation"
+                    aria-pressed="true"
+                    type="button"
+                  >
+                    Conversations
+                  </button>
+                  <span class="mode-note" id="mode-note"
+                  >Matches message text</span>
+                </div>
+                <div class="search-box-wrap">
+                  <label class="search-box">
+                    <svg><use href="#i-search" /></svg>
+                    <input
+                      id="session-search"
+                      type="search"
+                      value="retry budget"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-label="Search saved conversations"
+                    />
+                    <button
+                      class="clear-search"
+                      id="clear-search"
+                      type="button"
+                      aria-label="Clear search"
+                    >
+                      <svg><use href="#i-x" /></svg>
+                    </button>
+                    <kbd>/</kbd>
+                  </label>
+                </div>
+                <div class="result-line" aria-live="polite">
+                  <span class="scope-label" id="scope-label">All folders</span>
+                  <span class="spacer"></span>
+                  <strong id="result-count">8 matches</strong>
+                  <span class="sort-label">Newest first</span>
+                </div>
+              </header>
+              <div
+                class="session-list"
+                id="session-list"
+                role="listbox"
+                aria-label="Session results"
+              >
+              </div>
+              <footer class="key-footer">
+                <span><kbd>↑</kbd><kbd>↓</kbd> select</span>
+                <span><kbd>Enter</kbd> open</span>
+                <span><kbd>/</kbd> search</span>
+                <span><kbd>Esc</kbd> clear</span>
+              </footer>
+            </section>
+
+            <article
+              class="pane reader-pane"
+              aria-label="Read-only conversation"
+            >
+              <header class="reader-header">
+                <button
+                  class="icon-button mobile-back"
+                  id="back-to-results"
+                  type="button"
+                  aria-label="Back to sessions"
+                >
+                  <svg><use href="#i-arrow-left" /></svg>
+                </button>
+                <div class="reader-copy">
+                  <div class="reader-title-line">
+                    <h2 id="reader-title">Fix retry budget after compaction</h2>
+                    <span class="read-only-badge"><svg>
+                        <use href="#i-lock" />
+                      </svg> Read-only</span>
+                  </div>
+                  <div class="reader-meta">
+                    <span id="reader-project">pi-livecraft</span>
+                    <span class="dot path-dot"></span>
+                    <span class="path" id="reader-path"
+                    >/home/anders/source/agent/pi-livecraft</span>
+                    <span class="dot"></span>
+                    <span id="reader-when">18 minutes ago</span>
+                    <span class="dot"></span>
+                    <span id="reader-message-count">39 messages</span>
+                  </div>
+                </div>
+                <div class="reader-actions">
+                  <button
+                    class="icon-button latest-button"
+                    id="scroll-latest"
+                    type="button"
+                    title="Scroll to latest"
+                  >
+                    <svg><use href="#i-arrow-down" /></svg>
+                    <span class="latest-label">Latest</span>
+                  </button>
+                </div>
+              </header>
+              <div class="match-bar" id="match-bar">
+                <svg><use href="#i-search" /></svg>
+                <span><strong id="match-label">2 matches</strong> for <span
+                    id="match-query"
+                  >“retry budget”</span></span>
+                <span class="spacer"></span>
+                <button
+                  class="match-nav-button"
+                  id="previous-match"
+                  type="button"
+                  aria-label="Previous match"
+                  title="Previous match"
+                >
+                  <svg><use href="#i-arrow-up" /></svg>
+                </button>
+                <span id="match-position">1 / 2</span>
+                <button
+                  class="match-nav-button"
+                  id="next-match"
+                  type="button"
+                  aria-label="Next match"
+                  title="Next match"
+                >
+                  <svg><use href="#i-arrow-down" /></svg>
+                </button>
+              </div>
+              <div class="conversation-scroll" id="conversation-scroll">
+                <div class="conversation" id="conversation"></div>
+              </div>
+              <footer class="read-only-footer">
+                <svg><use href="#i-lock" /></svg>
+                Saved conversation · No Pi process was started
+              </footer>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+    const folders = [
+      {
+        id: 'all',
+        name: 'All folders',
+        path: 'Every saved session',
+        count: 248,
+        updated: 'now',
+      },
+      {
+        id: 'pi-livecraft',
+        name: 'pi-livecraft',
+        path: '/home/anders/source/agent/pi-livecraft',
+        count: 76,
+        updated: '18m',
+      },
+      {
+        id: 'atlas-mobile',
+        name: 'atlas-mobile',
+        path: '/home/anders/source/client/atlas-mobile',
+        count: 42,
+        updated: '2h',
+      },
+      {
+        id: 'infra-ops',
+        name: 'infra-ops',
+        path: '/home/anders/work/infra-ops',
+        count: 31,
+        updated: '1d',
+      },
+      {
+        id: 'design-system',
+        name: 'design-system',
+        path: '/home/anders/work/design-system',
+        count: 24,
+        updated: '3d',
+      },
+      {
+        id: 'edge-gateway',
+        name: 'edge-gateway',
+        path: '/home/anders/source/edge-gateway',
+        count: 16,
+        updated: '4d',
+      },
+      {
+        id: 'session-notes',
+        name: 'session-notes',
+        path: '/home/anders/notes/pi',
+        count: 18,
+        updated: '1w',
+      },
+      {
+        id: 'experiments',
+        name: 'experiments',
+        path: '/home/anders/tmp/experiments',
+        count: 41,
+        updated: '2w',
+      },
+    ]
+
+    const conversationA = [
+      {
+        role: 'user',
+        html:
+          'The first compaction completes, but retries can still overlap the same provider recovery window. Can you make the <mark>retry budget</mark> deterministic?',
+      },
+      {
+        role: 'assistant',
+        html:
+          'I found the split in responsibility: compaction resets the observable request, but the recovery state still lives in two places. I would make one owner for the <mark>retry budget</mark> and keep compaction as an input to it.',
+        list: [
+          'Carry the budget through compaction and model changes.',
+          'Release it only when the provider request reaches a terminal state.',
+          'Keep the rendered reconnect notice derived from the same state.',
+        ],
+      },
+      {
+        role: 'tool',
+        title: 'read  server/provider-retry.ts',
+        body:
+          'export function remainingRetryBudget(state: RetryState) {\n  if (state.terminal) return 0\n  return Math.max(0, state.limit - state.attempts)\n}',
+      },
+      {
+        role: 'assistant',
+        html:
+          'That gives us one number to test and removes the timing-dependent branch. I also moved the elapsed window into the retry state, so the budget no longer resets when a compaction card is mounted.',
+        code: 'retry = { attempts, limit, startedAt, terminal }',
+      },
+      {
+        role: 'user',
+        html:
+          'Good. Add a focused regression around compaction followed by a second provider failure.',
+      },
+      {
+        role: 'assistant',
+        html:
+          'Added the focused case. The test now proves that two different live events cannot allocate from the same <mark>retry budget</mark> twice, and that the final provider error retains the original elapsed duration.',
+      },
+    ]
+
+    const sessions = [
+      {
+        id: 'retry-budget',
+        folder: 'pi-livecraft',
+        title: 'Fix retry budget after compaction',
+        updated: '18m',
+        updatedOrder: 1,
+        path: '/home/anders/source/agent/pi-livecraft',
+        messageCount: 39,
+        snippet:
+          'Carry the retry budget through compaction and keep one owner for provider recovery.',
+        body:
+          'The retry budget should survive compaction and model changes without resetting.',
+        conversation: conversationA,
+      },
+      {
+        id: 'cache-bound',
+        folder: 'pi-livecraft',
+        title: 'Bound the session history cache',
+        updated: '31m',
+        updatedOrder: 2,
+        path: '/home/anders/source/agent/pi-livecraft',
+        messageCount: 24,
+        snippet:
+          'The retry budget can be checked before a cached snapshot read is retained.',
+        body:
+          'A provider retry budget should be separate from the session history memory cache.',
+      },
+      {
+        id: 'retry-policy',
+        folder: 'infra-ops',
+        title: 'Provider retry policy audit',
+        updated: '2h',
+        updatedOrder: 3,
+        path: '/home/anders/work/infra-ops',
+        messageCount: 51,
+        snippet:
+          'Compare the retry budget with queue age and the 429 response horizon.',
+        body: 'We audited retry budget rules and provider queue age.',
+      },
+      {
+        id: 'offline-failure',
+        folder: 'atlas-mobile',
+        title: 'Offline message queue test',
+        updated: '4h',
+        updatedOrder: 4,
+        path: '/home/anders/source/client/atlas-mobile',
+        messageCount: 18,
+        snippet:
+          'A network retry consumes the same retry budget as a provider error.',
+        body: 'Mobile retry budget and offline queue behavior.',
+      },
+      {
+        id: 'compaction-race',
+        folder: 'pi-livecraft',
+        title: 'Compaction race on provider reconnect',
+        updated: 'Yesterday',
+        updatedOrder: 5,
+        path: '/home/anders/source/agent/pi-livecraft',
+        messageCount: 46,
+        snippet:
+          'The second request was rejected after the retry budget had already reached zero.',
+        body: 'Compaction and retry budget race on reconnect.',
+      },
+      {
+        id: 'session-peek',
+        folder: 'experiments',
+        title: 'Compare session search interfaces',
+        updated: 'Yesterday',
+        updatedOrder: 6,
+        path: '/home/anders/tmp/experiments/session-browsers',
+        messageCount: 15,
+        snippet:
+          'Snippet-first results make retry budget matches easier to scan than full titles alone.',
+        body: 'Session browser search, snippets, and retry budget exploration.',
+      },
+      {
+        id: 'gateway-backoff',
+        folder: 'edge-gateway',
+        title: 'Gateway 429 backoff regression',
+        updated: '3d',
+        updatedOrder: 7,
+        path: '/home/anders/source/edge-gateway',
+        messageCount: 63,
+        snippet:
+          'Resetting the retry budget after a 429 can hide a bad upstream connection.',
+        body: 'Retry budget regression from gateway 429 responses.',
+      },
+      {
+        id: 'design-reconnect',
+        folder: 'design-system',
+        title: 'Reconnect notice states',
+        updated: '5d',
+        updatedOrder: 8,
+        path: '/home/anders/work/design-system',
+        messageCount: 12,
+        snippet:
+          'The retry budget state should expose a calm reconnect notice, never a generic spinner.',
+        body: 'Retry budget state and reconnect notice design.',
+      },
+      {
+        id: 'title-only',
+        folder: 'pi-livecraft',
+        title: 'Workspace session titles',
+        updated: '6d',
+        updatedOrder: 9,
+        path: '/home/anders/source/agent/pi-livecraft',
+        messageCount: 9,
+        snippet: '',
+        body:
+          'This session discusses title fallback rules but does not contain the current query.',
+      },
+      {
+        id: 'notes-search',
+        folder: 'session-notes',
+        title: 'History search notes',
+        updated: '1w',
+        updatedOrder: 10,
+        path: '/home/anders/notes/pi',
+        messageCount: 7,
+        snippet: '',
+        body:
+          'A short note about browsing and grouping historical coding-agent sessions.',
+      },
+    ]
+
+    const state = {
+      folder: 'all',
+      mode: 'conversation',
+      query: 'retry budget',
+      folderQuery: '',
+      selectedId: 'retry-budget',
+      keyboardIndex: 0,
+      matchIndex: 0,
+    }
+
+    const byId = id => sessions.find(session => session.id === id)
+    const folderById = id => folders.find(folder => folder.id === id)
+    const escaped = text =>
+      text.replace(
+        /[&<>"']/g,
+        character =>
+          ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            '\'': '&#039;',
+          })[character],
+      )
+    const icon = name =>
+      `<svg aria-hidden="true"><use href="#i-${name}" /></svg>`
+
+    function highlight(text, query, active = false) {
+      if (!query.trim()) return escaped(text)
+      const source = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return escaped(text).replace(
+        new RegExp(source, 'giu'),
+        match =>
+          `<mark class="${active ? 'match-active' : ''}">${match}</mark>`,
+      )
+    }
+
+    function filteredSessions() {
+      const needle = state.query.trim().toLocaleLowerCase()
+      return sessions
+        .filter(session => {
+          if (state.folder !== 'all' && session.folder !== state.folder)
+            return false
+          if (!needle) return true
+          const title = session.title.toLocaleLowerCase()
+          if (state.mode === 'title') return title.includes(needle)
+          return title.includes(needle) || session
+            .body
+            .toLocaleLowerCase()
+            .includes(needle)
+            || session.snippet.toLocaleLowerCase().includes(needle)
+        })
+        .sort((a, b) => a.updatedOrder - b.updatedOrder)
+    }
+
+    function renderFolders() {
+      const list = document.querySelector('#folder-list')
+      const filter = state.folderQuery.toLocaleLowerCase()
+      list.innerHTML = folders
+        .filter(folder =>
+          folder.name.toLocaleLowerCase().includes(filter)
+          || folder.path.toLocaleLowerCase().includes(filter)
+        )
+        .map(folder => `
+          <button class="folder-item ${
+          state.folder === folder.id ? 'selected' : ''
+        }" data-folder="${folder.id}" type="button" aria-pressed="${
+          state.folder === folder.id
+        }">
+            ${icon(folder.id === 'all' ? 'folders' : 'folder')}
+            <span class="folder-copy">
+              <strong>${escaped(folder.name)}</strong>
+              <small>${escaped(folder.path)}</small>
+            </span>
+            <span class="folder-count">${folder.count}</span>
+          </button>
+        `)
+        .join('')
+      list.querySelectorAll('[data-folder]').forEach(button => {
+        button.addEventListener('click', () => {
+          state.folder = button.dataset.folder
+          state.keyboardIndex = 0
+          document.querySelector('#library-app').classList.remove(
+            'show-folders',
+          )
+          render()
+        })
+      })
+    }
+
+    function renderSessions() {
+      const rows = filteredSessions()
+      if (state.keyboardIndex >= rows.length)
+        state.keyboardIndex = Math.max(
+          0,
+          rows.length - 1,
+        )
+      if (!rows.some(row => row.id === state.selectedId) && rows.length)
+        state.selectedId = rows[0].id
+      const list = document.querySelector('#session-list')
+      if (!rows.length) {
+        list.innerHTML = `<div class="empty-state">${
+          icon('search')
+        }<strong>No matching sessions</strong><p>Try another folder or use title-only search.</p></div>`
+      } else {
+        list.innerHTML = rows
+          .map((session, index) => {
+            const folder = folderById(session.folder)
+            const snippet = state.mode === 'conversation' && state.query
+              && session.snippet
+            return `
+              <button class="session-row ${
+              session.id === state.selectedId ? 'selected' : ''
+            } ${index === state.keyboardIndex ? 'keyboard-active' : ''}"
+                type="button" role="option" aria-selected="${
+              session.id === state.selectedId
+            }" data-session="${session.id}" data-index="${index}">
+                <span class="session-row-title">
+                  <strong>${highlight(session.title, state.query)}</strong>
+                  <time>${escaped(session.updated)}</time>
+                </span>
+                <span class="session-meta">
+                  <span class="session-project">${escaped(folder.name)}</span>
+                  <span>·</span><span>${
+              escaped(session.path.split('/').slice(-2).join('/'))
+            }</span>
+                  ${
+              session.folder === 'experiments'
+                ? '<span class="child-badge">subagent</span>'
+                : ''
+            }
+                </span>
+                ${
+              snippet
+                ? `<span class="session-snippet">${
+                  highlight(
+                    session.snippet,
+                    state.query,
+                  )
+                }</span>`
+                : ''
+            }
+              </button>
+            `
+          })
+          .join('')
+        list.querySelectorAll('[data-session]').forEach(row => {
+          row.addEventListener(
+            'click',
+            () => selectSession(row.dataset.session),
+          )
+        })
+      }
+      const folder = folderById(state.folder)
+      const folderCount = state.folder === 'all' ? 248 : folder.count
+      document.querySelector('#session-pane-count').textContent = folderCount
+      document.querySelector('#session-pane-title').textContent =
+        state.folder === 'all' ? 'Sessions' : folder.name
+      document.querySelector('#scope-label').innerHTML = `${
+        escaped(state.folder === 'all' ? 'All folders' : folder.name)
+      }${state.query ? ` · <strong>“${escaped(state.query)}”</strong>` : ''}`
+      document.querySelector('#result-count').textContent = state.query
+        ? `${rows.length} match${rows.length === 1 ? '' : 'es'}`
+        : `${folderCount} sessions`
+      document.querySelector('#top-context').textContent = `${
+        state.folder === 'all' ? 'All folders' : folder.name
+      } · ${folderCount} sessions`
+    }
+
+    function highlightMarkup(html, query, counter) {
+      if (!query.trim()) return html
+      const holder = document.createElement('div')
+      holder.innerHTML = html
+      holder.querySelectorAll('mark').forEach(mark =>
+        mark.replaceWith(document.createTextNode(mark.textContent))
+      )
+      const pattern = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const matcher = new RegExp(pattern, 'giu')
+      const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT)
+      const nodes = []
+      while (walker.nextNode()) nodes.push(walker.currentNode)
+      nodes.forEach(node => {
+        matcher.lastIndex = 0
+        const matches = [...node.data.matchAll(matcher)]
+        if (!matches.length) return
+        const fragment = document.createDocumentFragment()
+        let offset = 0
+        matches.forEach(match => {
+          const index = match.index ?? 0
+          fragment.append(node.data.slice(offset, index))
+          const mark = document.createElement('mark')
+          mark.dataset.hit = String(counter.value++)
+          mark.textContent = match[0]
+          if (Number(mark.dataset.hit) === state.matchIndex)
+            mark.className = 'match-active'
+          fragment.append(mark)
+          offset = index + match[0].length
+        })
+        fragment.append(node.data.slice(offset))
+        node.replaceWith(fragment)
+      })
+      return holder.innerHTML
+    }
+
+    function genericConversation(session) {
+      return [
+        {
+          role: 'user',
+          html: escaped(
+            `Can you investigate “${session.title}” and keep the change focused?`,
+          ),
+        },
+        {
+          role: 'assistant',
+          html: `${
+            escaped(
+              session.snippet
+                || 'I inspected the current behavior and isolated the smallest owning boundary.',
+            )
+          }<p>The result is a narrow change with a focused regression rather than a parallel implementation.</p>`,
+          list: [
+            'Preserve the existing contract at the boundary.',
+            'Verify the changed behavior with a focused test.',
+            'Report any remaining uncertainty explicitly.',
+          ],
+        },
+        {
+          role: 'tool',
+          title: 'read  repository/current-context.ts',
+          body:
+            '// One bounded read at the owning boundary\n// Existing helpers and types reused.',
+        },
+        {
+          role: 'assistant',
+          html:
+            'The focused test passes. The new state uses the same display path, so there is no second renderer or compatibility branch to maintain.',
+        },
+      ]
+    }
+
+    function renderConversation(conversation) {
+      const query = state.mode === 'conversation' ? state.query.trim() : ''
+      const counter = { value: 0 }
+      const rendered = conversation
+        .map(entry => {
+          if (entry.role === 'user') {
+            const body = highlightMarkup(entry.html, query, counter)
+            return `<section class="conversation-entry user"><div class="message-user"><p>${body}</p><div class="message-actions"><button class="copy-button" type="button" aria-label="Copy user message">${
+              icon('copy')
+            } Copy</button></div></div></section>`
+          }
+          if (entry.role === 'tool') {
+            return `<section class="conversation-entry"><details class="tool-card"><summary>${
+              icon('code')
+            }${
+              escaped(entry.title)
+            } <span style="margin-left:auto;color:var(--subtle)">Took 0.8s</span></summary><div class="tool-body">${
+              escaped(entry.body)
+            }</div></details></section>`
+          }
+          const html = highlightMarkup(entry.html, query, counter)
+          const list = entry.list
+            ? `<ol>${
+              entry.list.map(item => `<li>${escaped(item)}</li>`).join('')
+            }</ol>`
+            : ''
+          const code = entry.code
+            ? `<pre class="tool-body" style="border:1px solid var(--line);border-radius:8px;white-space:pre-wrap">${
+              escaped(entry.code)
+            }</pre>`
+            : ''
+          return `<section class="conversation-entry"><div class="message-assistant"><div class="message-heading"><span class="assistant-dot">π</span><span>Pi</span><span style="color:var(--subtle);font-weight:450">· GPT-5.3 Codex</span></div>${html}${list}${code}<div class="message-actions"><button class="copy-button" type="button" aria-label="Copy assistant message">${
+            icon('copy')
+          } Copy</button></div></div></section>`
+        })
+        .join('')
+      return { html: rendered, hitCount: counter.value }
+    }
+
+    function renderReader() {
+      const session = byId(state.selectedId)
+      if (!session) return
+      document.querySelector('#reader-title').textContent = session.title
+      document.querySelector('#reader-project').textContent =
+        folderById(session.folder).name
+      document.querySelector('#reader-path').textContent = session.path
+      document.querySelector('#reader-when').textContent =
+        `${session.updated} ago`
+      document.querySelector('#reader-message-count').textContent =
+        `${session.messageCount} messages`
+      const rendered = renderConversation(
+        session.conversation || genericConversation(session),
+        session,
+      )
+      document.querySelector('#conversation').innerHTML = rendered.html
+      const hasMatches = state.mode === 'conversation' && state.query.trim()
+        && rendered.hitCount > 0
+      document.querySelector('#match-bar').style.display = hasMatches
+        ? 'flex'
+        : 'none'
+      document.querySelector('#match-label').textContent =
+        `${rendered.hitCount} match${rendered.hitCount === 1 ? '' : 'es'}`
+      document.querySelector('#match-query').textContent = `“${state.query}”`
+      document.querySelector('#match-position').textContent = `${
+        Math.min(state.matchIndex + 1, Math.max(1, rendered.hitCount))
+      } / ${rendered.hitCount}`
+      document.querySelector('#previous-match').disabled = rendered.hitCount < 2
+      document.querySelector('#next-match').disabled = rendered.hitCount < 2
+    }
+
+    function render() {
+      renderFolders()
+      renderSessions()
+      renderReader()
+    }
+
+    function selectSession(id) {
+      state.selectedId = id
+      state.matchIndex = 0
+      const app = document.querySelector('#library-app')
+      app.classList.remove('show-folders')
+      app.classList.add('reading')
+      render()
+    }
+
+    function moveMatch(direction) {
+      const markers = [...document.querySelectorAll('#conversation [data-hit]')]
+      if (!markers.length) return
+      state.matchIndex = (state.matchIndex + direction + markers.length)
+        % markers.length
+      markers.forEach((mark, index) =>
+        mark.classList.toggle('match-active', index === state.matchIndex)
+      )
+      document.querySelector('#match-position').textContent = `${
+        state.matchIndex + 1
+      } / ${markers.length}`
+      markers[state.matchIndex].scrollIntoView({
+        block: 'center',
+        behavior: 'smooth',
+      })
+    }
+
+    document.querySelectorAll('[data-mode]').forEach(button => {
+      button.addEventListener('click', () => {
+        state.mode = button.dataset.mode
+        state.keyboardIndex = 0
+        document.querySelectorAll('[data-mode]').forEach(candidate => {
+          const selected = candidate === button
+          candidate.classList.toggle('selected', selected)
+          candidate.setAttribute('aria-pressed', String(selected))
+        })
+        document.querySelector('#mode-note').textContent = state
+            .mode === 'title'
+          ? 'Matches session names'
+          : 'Matches message text'
+        document.querySelector('#session-search').placeholder = state
+            .mode === 'title'
+          ? 'Filter session titles'
+          : 'Search all saved conversations'
+        document.querySelector('#session-search').setAttribute(
+          'aria-label',
+          state.mode === 'title'
+            ? 'Search session titles'
+            : 'Search saved conversations',
+        )
+        render()
+      })
+    })
+    document.querySelector('#session-search').addEventListener(
+      'input',
+      event => {
+        state.query = event.target.value
+        state.keyboardIndex = 0
+        state.matchIndex = 0
+        render()
+      },
+    )
+    document.querySelector('#clear-search').addEventListener('click', () => {
+      state.query = ''
+      document.querySelector('#session-search').value = ''
+      document.querySelector('#session-search').focus()
+      render()
+    })
+    document.querySelector('#folder-search').addEventListener(
+      'input',
+      event => {
+        state.folderQuery = event.target.value
+        renderFolders()
+      },
+    )
+    document.querySelector('#previous-match').addEventListener(
+      'click',
+      () => moveMatch(-1),
+    )
+    document.querySelector('#next-match').addEventListener(
+      'click',
+      () => moveMatch(1),
+    )
+    document.querySelector('#scroll-latest').addEventListener('click', () => {
+      const scroller = document.querySelector('#conversation-scroll')
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
+    })
+    document.querySelector('#back-to-results').addEventListener(
+      'click',
+      () => document.querySelector('#library-app').classList.remove('reading'),
+    )
+    document.querySelector('#open-folders').addEventListener(
+      'click',
+      () =>
+        document.querySelector('#library-app').classList.add('show-folders'),
+    )
+    document.querySelector('#close-folders').addEventListener(
+      'click',
+      () =>
+        document.querySelector('#library-app').classList.remove('show-folders'),
+    )
+    document.querySelector('#refresh-button').addEventListener(
+      'click',
+      event => {
+        const button = event.currentTarget
+        button.disabled = true
+        button.style.transform = 'rotate(90deg)'
+        setTimeout(() => {
+          button.disabled = false
+          button.style.transform = ''
+        }, 650)
+      },
+    )
+
+    document.addEventListener('keydown', event => {
+      const target = event.target
+      const typing = target instanceof HTMLInputElement
+        || target instanceof HTMLTextAreaElement
+      if (event.key === '/' && !typing) {
+        event.preventDefault()
+        document.querySelector('#session-search').focus()
+        return
+      }
+      if (typing) {
+        if (event.key === 'Escape' && state.query) {
+          state.query = ''
+          target.value = ''
+          render()
+        }
+        return
+      }
+      const rows = filteredSessions()
+      if (event.key === 'ArrowDown' && rows.length) {
+        event.preventDefault()
+        state.keyboardIndex = (state.keyboardIndex + 1) % rows.length
+        renderSessions()
+        document
+          .querySelector(`[data-index="${state.keyboardIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' })
+      }
+      if (event.key === 'ArrowUp' && rows.length) {
+        event.preventDefault()
+        state.keyboardIndex = (state.keyboardIndex - 1 + rows.length)
+          % rows.length
+        renderSessions()
+        document
+          .querySelector(`[data-index="${state.keyboardIndex}"]`)
+          ?.scrollIntoView({ block: 'nearest' })
+      }
+      if (event.key === 'Enter' && rows[state.keyboardIndex])
+        selectSession(rows[state.keyboardIndex].id)
+      if (event.key.toLocaleLowerCase() === 'n') moveMatch(1)
+      if (event.key.toLocaleLowerCase() === 'p') moveMatch(-1)
+      if (event.key === 'Escape') {
+        const app = document.querySelector('#library-app')
+        if (app.classList.contains('reading')) app.classList.remove('reading')
+        else if (state.query) {
+          state.query = ''
+          document.querySelector('#session-search').value = ''
+          render()
+        }
+      }
+    })
+
+    document.querySelectorAll('[data-preview]').forEach(button => {
+      if (!button.classList.contains('mock-button')) return
+      button.addEventListener('click', () => {
+        document.querySelector('#app-frame').dataset.preview = button
+          .dataset
+          .preview
+        document.querySelectorAll('.mock-button[data-preview]').forEach(
+          candidate =>
+            candidate.classList.toggle('selected', candidate === button),
+        )
+      })
+    })
+    document.querySelector('#theme-toggle').addEventListener('click', event => {
+      const dark = document.documentElement.dataset.theme !== 'dark'
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      event.currentTarget.textContent = dark ? 'Light' : 'Dark'
+      event.currentTarget.classList.toggle('selected', dark)
+    })
+
+    render()
+    </script>
+  </body>
+</html>
