@@ -55,6 +55,46 @@ function resetCardSummary(
   }
 }
 
+/** ZCode asks its account service for a reset opportunity and re-reads the cards when one is granted. */
+export interface GlmResetOpportunity {
+  granted: boolean
+  /** The server's hint for when to ask again, in milliseconds; absent on a grant. */
+  nextTryAt?: number
+}
+
+/** Business code Z.AI answers instead of `code` 0 when there is no opportunity right now. */
+const glmOpportunityPendingCode = 3301
+/** Mirrors ZCode's coordinator: the shortest wait after a refusal and the default wait otherwise. */
+const glmOpportunityFloorMs = 5 * 60_000
+const glmOpportunityDefaultMs = 10 * 60_000
+
+/** Reads the reset-opportunity response; `undefined` when Z.AI answered anything else. */
+export function parseGlmOpportunity(value: unknown): GlmResetOpportunity | undefined {
+  const data = object(object(value)?.data)
+  const code = numberField(value, 'code')
+  if (code === 0 && data?.granted === true) return { granted: true }
+  if (code === glmOpportunityPendingCode && data?.granted === false) {
+    const nextTryAt = numberField(data, 'next_try_at')
+    return { granted: false, ...(nextTryAt && nextTryAt > 0 ? { nextTryAt } : {}) }
+  }
+  return undefined
+}
+
+/**
+ * When Livecraft may ask again, like ZCode's coordinator: ten minutes after a grant, otherwise
+ * the server's `next_try_at` but never sooner than five minutes, or ten minutes without a hint.
+ * A failed request also waits the default, so a broken endpoint is asked at most six times an hour.
+ */
+export function glmOpportunityRetryAt(
+  outcome: GlmResetOpportunity | 'failed',
+  now: number,
+): number {
+  if (outcome === 'failed' || outcome.granted) return now + glmOpportunityDefaultMs
+  return outcome.nextTryAt && outcome.nextTryAt > 0
+    ? Math.max(outcome.nextTryAt, now + glmOpportunityFloorMs)
+    : now + glmOpportunityDefaultMs
+}
+
 /** Reads the ids and expiries of credits that can still be redeemed. */
 export function parseOpenAiResetCredits(value: unknown): OpenAiResetCredit[] {
   const credits = object(value)?.credits

@@ -839,11 +839,13 @@ export type AnthropicQuotaSnapshot = QuotaProviderSnapshot<AnthropicQuotaWindow>
 
 /** The GLM report additionally carries Z.AI reset cards when ZCode is signed in. */
 export type GlmQuotaReport =
-  | { ok: true; data: GlmQuotaWindow[]; resets?: GlmQuotaResets }
+  | { ok: true; data: GlmQuotaWindow[]; resets?: GlmQuotaResets; resetsError?: string }
   | { ok: false; error: string }
 
 export type GlmQuotaSnapshot = QuotaProviderSnapshot<GlmQuotaWindow> & {
   resets?: GlmQuotaResets
+  /** Why the reset cards could not be read while ZCode is signed in; the windows stay valid. */
+  resetsError?: string
 }
 
 export interface QuotaSnapshot {

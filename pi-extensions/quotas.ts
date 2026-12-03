@@ -1,17 +1,18 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { createDecipheriv, createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { homedir, platform, userInfo } from 'node:os'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isObject } from '../shared/is-object.ts'
 import { QUOTA_SETTINGS } from '../shared/quota-autostart.ts'
 import {
   glmBusinessError,
+  glmOpportunityRetryAt,
   parseAnthropicCredits,
   parseAnthropicResets,
   parseAnthropicUsage,
   parseCopilotUsage,
+  parseGlmOpportunity,
   parseGlmResets,
   parseGlmUsage,
   parseOpenAiResetCredits,
@@ -32,6 +33,7 @@ import type {
   QwenQuotaWindow,
 } from '../shared/types.ts'
 import { publishExtensionSettings } from './extension-settings-store.ts'
+import { readZcodeCredential, type ZcodeCredential } from './zcode-credential-store.ts'
 
 const statusKey = 'pi-livecraft.quotas'
 const timeoutMs = 15_000
@@ -276,10 +278,14 @@ async function fetchGlmQuotas(ctx: ExtensionContext): Promise<GlmQuotaReport> {
     })
     const businessError = glmBusinessError(data)
     if (businessError) return failure(businessError)
-    // Reset cards live in the ZCode account service behind its own credentials;
-    // anything missing (sign-in, file, endpoint) just leaves the card info absent.
-    const resets = await fetchGlmResets().catch(() => undefined)
-    return { ok: true, data: parseGlmUsage(data), ...(resets ? { resets } : {}) }
+    // Reset cards live in the ZCode account service behind its own credentials.
+    const { resets, resetsError } = await readGlmResets()
+    return {
+      ok: true,
+      data: parseGlmUsage(data),
+      ...(resets ? { resets } : {}),
+      ...(resetsError ? { resetsError } : {}),
+    }
   } catch (error) {
     return failure(fetchError(error, 'Unable to fetch GLM quotas.'))
   }
@@ -421,68 +427,52 @@ function qwenBusinessError(value: unknown): string | undefined {
   return `The Qwen console gateway rejected the quota request${code ? `: ${code}` : ''}.`
 }
 
-interface ZcodeCredential {
-  headers: Record<string, string>
-}
-
 /**
- * Reads the ZCode credential store the same way ZCode itself does: values are
- * AES-256-GCM blobs keyed by `ZCODE_CREDENTIAL_SECRET` or a deterministic
- * per-machine fallback. Reset cards require the ZCode sign-in JWT, so the
- * feature stays hidden when the user has not signed in. Tokens are never logged.
+ * Reads the account's reset cards; both are absent when ZCode is not signed in on this machine.
+ * Mirrors ZCode's refresh: after reading the cards, ask for a reset opportunity at most as often
+ * as Z.AI allows and read the cards again when one is granted. An unreadable sign-in or a failed
+ * request reports `resetsError` beside the windows instead of hiding the cards silently.
  */
-async function readZcodeCredential(): Promise<ZcodeCredential | undefined> {
-  const file = join(homedir(), '.zcode', 'v2', 'credentials.json')
-  let stored: unknown
+async function readGlmResets(): Promise<{ resets?: GlmQuotaResets; resetsError?: string }> {
+  let credential: ZcodeCredential | undefined
   try {
-    stored = JSON.parse(await readFile(file, 'utf-8'))
-  } catch {
-    return undefined
+    credential = await readZcodeCredential()
+  } catch (error) {
+    return { resetsError: error instanceof Error ? error.message : String(error) }
   }
-  const jwt = decryptZcodeValue(stringField(stored, 'zcodejwttoken'))
-  const oauth = decryptZcodeValue(stringField(stored, 'oauth:zai:access_token'))
-  if (!jwt || !oauth) return undefined
-  return {
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      'X-Bigmodel-Authorization': oauth,
-      'Bigmodel-Target-Type': 'PERSONAL',
-    },
-  }
-}
-
-function decryptZcodeValue(value: string | undefined): string | undefined {
-  const prefix = 'enc:v1:'
-  if (!value?.startsWith(prefix)) return value || undefined
-  const [ivPart, tagPart, dataPart] = value.slice(prefix.length).split('.')
-  if (!ivPart || !tagPart || !dataPart) return undefined
-  const secret = process.env.ZCODE_CREDENTIAL_SECRET
-    ?? `zcode-credential-fallback:${platform()}:${homedir()}:${userInfo().username}`
-  const key = createHash('sha256').update(secret).digest()
+  if (!credential) return {}
+  const readStatus = async () =>
+    fetchJson(`${zcodeResetBase}/status`, { ...credential.headers, Accept: 'application/json' })
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, base64UrlToBuffer(ivPart))
-    decipher.setAuthTag(base64UrlToBuffer(tagPart))
-    return Buffer
-      .concat([decipher.update(base64UrlToBuffer(dataPart)), decipher.final()])
-      .toString('utf-8')
-  } catch {
-    return undefined
+    let status = await readStatus()
+    if (await requestGlmResetOpportunity(credential)) status = await readStatus()
+    return { resets: parseGlmResets(status) }
+  } catch (error) {
+    return { resetsError: fetchError(error, 'Unable to read Z.AI reset cards.') }
   }
 }
 
-function base64UrlToBuffer(value: string): Buffer {
-  return Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
-}
+let glmOpportunityNextCheckAt = 0
 
-/** Lists the account's reset cards; absent when ZCode is not signed in. */
-async function fetchGlmResets(): Promise<GlmQuotaResets | undefined> {
-  const credential = await readZcodeCredential()
-  if (!credential) return undefined
-  const status = await fetchJson(`${zcodeResetBase}/status`, {
-    ...credential.headers,
-    Accept: 'application/json',
-  })
-  return parseGlmResets(status)
+/** Asks the account service to grant a reset card, as ZCode does on each of its refreshes. */
+async function requestGlmResetOpportunity(credential: ZcodeCredential): Promise<boolean> {
+  const now = Date.now()
+  if (now < glmOpportunityNextCheckAt) return false
+  try {
+    const response = await fetchJson(`${zcodeResetBase}/opportunity`, {
+      ...credential.headers,
+      'Content-Type': 'application/json',
+    }, {
+      method: 'POST',
+      body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
+    })
+    const outcome = parseGlmOpportunity(response)
+    glmOpportunityNextCheckAt = glmOpportunityRetryAt(outcome ?? 'failed', now)
+    return outcome?.granted === true
+  } catch {
+    glmOpportunityNextCheckAt = glmOpportunityRetryAt('failed', now)
+    return false
+  }
 }
 
 /**
@@ -545,6 +535,11 @@ function object(value: unknown): Record<string, unknown> | undefined {
 function stringField(value: unknown, key: string): string | undefined {
   const field = object(value)?.[key]
   return typeof field === 'string' && field ? field : undefined
+}
+
+function numberField(value: unknown, key: string): number | undefined {
+  const field = object(value)?.[key]
+  return typeof field === 'number' && Number.isFinite(field) ? field : undefined
 }
 
 function failure<T>(error: string): QuotaProviderReport<T> {

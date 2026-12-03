@@ -386,6 +386,9 @@ export function QuotaWidget(
                 )
               })}
               {quotas.glm.data.length > 0 && <GlmPeakHoursBar now={now} />}
+              {quotas.glm.resetsError && (
+                <p className='quota-error' role='status'>{quotas.glm.resetsError}</p>
+              )}
             </ProviderSection>
             <ProviderSection
               icon={<QwenIcon />}

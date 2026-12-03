@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   glmBusinessError,
+  glmOpportunityRetryAt,
   parseAnthropicCredits,
   parseAnthropicResets,
   parseAnthropicUsage,
   parseCopilotUsage,
+  parseGlmOpportunity,
   parseGlmResets,
   parseGlmUsage,
   parseOpenAiResetCredits,
@@ -139,6 +141,32 @@ test('reads Z.AI reset cards from the ZCode status response', () => {
   )
   assert.deepEqual(parseGlmResets({ code: 0, data: {} }), undefined)
   assert.deepEqual(parseGlmResets('nope'), undefined)
+})
+
+test('reads the Z.AI reset-opportunity answer', () => {
+  assert.deepEqual(parseGlmOpportunity({ code: 0, data: { granted: true } }), { granted: true })
+  assert.deepEqual(
+    parseGlmOpportunity({ code: 3301, data: { granted: false, next_try_at: 1_800_000_000_000 } }),
+    { granted: false, nextTryAt: 1_800_000_000_000 },
+  )
+  assert.deepEqual(parseGlmOpportunity({ code: 3301, data: { granted: false, next_try_at: 0 } }), {
+    granted: false,
+  })
+  assert.deepEqual(parseGlmOpportunity({ code: 2007, data: { granted: true } }), undefined)
+  assert.deepEqual(parseGlmOpportunity({ code: 0, data: { granted: false } }), undefined)
+  assert.deepEqual(parseGlmOpportunity(undefined), undefined)
+})
+
+test('spaces Z.AI reset-opportunity requests like the ZCode coordinator', () => {
+  const now = 1_700_000_000_000
+  const minutes = (count: number) => now + count * 60_000
+  // A grant, a failure, and a refusal without a hint all wait ten minutes.
+  assert.equal(glmOpportunityRetryAt({ granted: true }, now), minutes(10))
+  assert.equal(glmOpportunityRetryAt('failed', now), minutes(10))
+  assert.equal(glmOpportunityRetryAt({ granted: false }, now), minutes(10))
+  // The server's hint wins, but never shortens the five-minute floor.
+  assert.equal(glmOpportunityRetryAt({ granted: false, nextTryAt: minutes(40) }, now), minutes(40))
+  assert.equal(glmOpportunityRetryAt({ granted: false, nextTryAt: minutes(1) }, now), minutes(5))
 })
 
 test('normalizes Claude subscription quota windows', () => {
@@ -725,6 +753,56 @@ test('carries Z.AI reset cards through the GLM snapshot', () => {
     fiveHour: { availableCount: 0 },
     week: { availableCount: 1 },
   })
+})
+
+test('shows why Z.AI reset cards could not be read beside valid windows', () => {
+  const cache = new QuotaCache()
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 100,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    glm: {
+      ok: true,
+      data: [{ kind: 'weekly', usedPercent: 42 }],
+      resetsError: 'The OS keyring holding the ZCode sign-in key is unavailable to Pi.',
+    },
+  }))
+  assert.equal(cache.snapshot(false).glm.error, undefined)
+  assert.match(cache.snapshot(false).glm.resetsError ?? '', /OS keyring/)
+
+  // A failing GLM refresh keeps the explanation with the stale windows.
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 200,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    glm: { ok: false, error: 'Z.AI indisponible' },
+  }))
+  assert.match(cache.snapshot(false).glm.resetsError ?? '', /OS keyring/)
+
+  // The next reading that succeeds without a complaint clears it.
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 300,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    glm: { ok: true, data: [{ kind: 'weekly', usedPercent: 42 }] },
+  }))
+  assert.equal(cache.snapshot(false).glm.resetsError, undefined)
+  // Non-string noise is dropped rather than shown.
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 400,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    glm: { ok: true, data: [{ kind: 'weekly', usedPercent: 42 }], resetsError: 7 },
+  }))
+  assert.equal(cache.snapshot(false).glm.resetsError, undefined)
 })
 
 test('parses the GLM quota report alongside OpenAI and Copilot', () => {

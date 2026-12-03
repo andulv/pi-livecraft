@@ -123,7 +123,7 @@ function mergeAnthropic(
   return { ...current, stale: current.updatedAt !== undefined, error: report.error }
 }
 
-/** Same retention rules for Z.AI reset cards. */
+/** Same retention rules for Z.AI reset cards and the error that kept them from being read. */
 function mergeGlm(
   current: GlmQuotaSnapshot,
   report: GlmQuotaReport,
@@ -131,7 +131,11 @@ function mergeGlm(
 ): GlmQuotaSnapshot {
   if (report.ok) {
     const base = { data: report.data, updatedAt, stale: false }
-    return report.resets ? { ...base, resets: report.resets } : base
+    return {
+      ...base,
+      ...(report.resets ? { resets: report.resets } : {}),
+      ...(report.resetsError ? { resetsError: report.resetsError } : {}),
+    }
   }
   return { ...current, stale: current.updatedAt !== undefined, error: report.error }
 }
@@ -207,8 +211,16 @@ function parseAnthropicReport(value: unknown): AnthropicQuotaReport | undefined 
 function parseGlmReport(value: unknown): GlmQuotaReport | undefined {
   const provider = parseProvider(value, parseGlmWindow)
   if (!provider || provider.ok === false) return provider
-  const resets = parseGlmResets(object(value)?.resets)
-  return resets ? { ...provider, resets } : provider
+  const source = object(value)
+  const resets = parseGlmResets(source?.resets)
+  const resetsError = source?.resetsError
+  return {
+    ...provider,
+    ...(resets ? { resets } : {}),
+    ...(typeof resetsError === 'string' && resetsError
+      ? { resetsError: resetsError.slice(0, 300) }
+      : {}),
+  }
 }
 
 /** Parses the nested Z.AI reset-card summary already normalized by the extension. */
