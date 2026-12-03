@@ -3,7 +3,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
-import type { ExtensionSettingsSnapshot } from '../../../shared/extension-settings.ts'
 import type {
   BrowserSessionInfo,
   JsonObject,
@@ -24,6 +23,7 @@ import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
+import { PiExtensionsWidget } from '../pi-extensions/PiExtensionsWidget.tsx'
 import { AgentProcessWidget } from '../agent-processes/AgentProcessWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
 import { WidgetLayout } from './WidgetLayout.tsx'
@@ -36,7 +36,6 @@ export function RightSidebar({
   analysisAvailable,
   currentQuotaProvider,
   environment,
-  extensionSettings,
   onConversationNavigate,
   browserSelection,
   browserSessionNames,
@@ -71,7 +70,6 @@ export function RightSidebar({
   analysisAvailable: boolean
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
-  extensionSettings: ExtensionSettingsSnapshot | null
   onConversationNavigate: (target: ConversationNavigationTarget) => void
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
@@ -82,7 +80,7 @@ export function RightSidebar({
   interactiveBrowserPage?: BrowserSelection
   onBrowserPageCreated: (selection: BrowserSelection) => void
   onOpenBrowser: (selection: BrowserSelection) => void
-  onOpenSettings: (extensionGroup?: string) => void
+  onOpenSettings: () => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
   sessionMessages: readonly JsonObject[]
@@ -244,8 +242,6 @@ export function RightSidebar({
               <SessionEnvironmentWidget
                 commands={sessionCommands}
                 environment={environment}
-                extensionSettings={extensionSettings}
-                onOpenSettings={onOpenSettings}
                 onRefresh={onEnvironmentRefresh}
                 onToolActiveChange={onEnvironmentToolActiveChange}
                 sessionId={activeSessionId}
@@ -269,6 +265,7 @@ export function RightSidebar({
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
             {activeWidget === 'agent-processes' && <AgentProcessWidget />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
+            {activeWidget === 'pi-extensions' && <PiExtensionsWidget />}
           </section>
         </div>
       )}
@@ -408,6 +405,20 @@ export function RightSidebar({
               <DiagnosticsIcon />
             </button>
           </Tooltip>
+          <Tooltip label='Pi extensions'>
+            <button
+              aria-controls={activeWidget === 'pi-extensions' ? 'pi-extensions-panel' : undefined}
+              aria-expanded={activeWidget === 'pi-extensions'}
+              aria-label={`${
+                activeWidget === 'pi-extensions' ? 'Collapse' : 'Expand'
+              } Pi extensions`}
+              className='rail-tab'
+              onClick={() => onWidgetSelect('pi-extensions')}
+              type='button'
+            >
+              <PiExtensionsIcon />
+            </button>
+          </Tooltip>
           <Tooltip label='Settings'>
             <button
               aria-label='Open settings'
@@ -480,6 +491,24 @@ function QuotaRailIcon() {
     >
       <path d='M4.6 18.2a9.2 9.2 0 1 1 14.8 0' />
       <path d='M12 12.7 15.8 8.4' />
+    </svg>
+  )
+}
+
+function PiExtensionsIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <path d='M12 4V3a2 2 0 1 1 4 0v1h4v5h-1a2 2 0 1 0 0 4h1v6h-6v-1a2 2 0 1 0-4 0v1H4v-6h1a2 2 0 1 0 0-4H4V4h8Z' />
     </svg>
   )
 }
@@ -621,5 +650,7 @@ function panelLabel(activeWidget: RightWidget | null): string {
     ? 'Agent processes'
     : activeWidget === 'diagnostics'
     ? 'Diagnostics'
+    : activeWidget === 'pi-extensions'
+    ? 'Pi extensions'
     : 'Session environment'
 }

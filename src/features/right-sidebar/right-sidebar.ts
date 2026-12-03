@@ -7,6 +7,7 @@ export const rightWidgetDefinitions = [
   { id: 'agent-processes', label: 'Agent processes' },
   { id: 'browser', label: 'Browser sessions' },
   { id: 'diagnostics', label: 'Diagnostics' },
+  { id: 'pi-extensions', label: 'Pi extensions' },
 ] as const
 
 export type RightWidget = typeof rightWidgetDefinitions[number]['id']

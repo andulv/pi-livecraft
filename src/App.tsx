@@ -21,7 +21,6 @@ import {
   getGitOutgoingFileDiff,
   getGitSnapshot,
   getEnvironment,
-  getExtensionSettings,
   getPiSettings,
   getCompactionInput,
   getPiCompactionPrompts,
@@ -49,17 +48,12 @@ import {
   sendPiCommand,
   setManagerEventFocus,
   subscribeManagerEvents,
-  updateExtensionSetting,
   updatePiSetting,
   savePiSettingsDocument,
 } from './api.ts'
 import type { QuotaResetTarget, RequestCause } from './api.ts'
 import { toolMayChangeGitState } from './features/git/git-refresh.ts'
 import { createSessionRefreshBatcher } from './features/workspace/session-refresh-batch.ts'
-import type {
-  ExtensionSettingsSnapshot,
-  ExtensionSettingValue,
-} from '../shared/extension-settings.ts'
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
@@ -163,7 +157,6 @@ import {
   type CommandId,
 } from './features/commands/command-registry.ts'
 import { SettingsPanel, type SettingsTabId } from './features/settings/SettingsPanel.tsx'
-import { ExtensionSettingsDialog } from './features/settings/ExtensionSettingsDialog.tsx'
 import { ManagerRuntimeNotice } from './features/manager/ManagerRuntimeNotice.tsx'
 import {
   allThemes,
@@ -379,10 +372,6 @@ function LivecraftProjectApp(
   const [workspaceGit, setWorkspaceGit] = useState<Record<string, GitSnapshot>>({})
   const [quotas, setQuotas] = useState<QuotaSnapshot | null>(null)
   const [environment, setEnvironment] = useState<SessionEnvironmentSnapshot | null>(null)
-  const [extensionSettings, setExtensionSettings] = useState<ExtensionSettingsSnapshot | null>(
-    null,
-  )
-  const [extensionSettingsError, setExtensionSettingsError] = useState<string | null>(null)
   const [piSettings, setPiSettings] = useState<PiSettingsSnapshot | null>(null)
   const [piSettingsError, setPiSettingsError] = useState<string | null>(null)
   const [piSettingsLoading, setPiSettingsLoading] = useState(false)
@@ -415,26 +404,11 @@ function LivecraftProjectApp(
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabId>('themes')
-  const [extensionSettingsDialogGroup, setExtensionSettingsDialogGroup] = useState<string | null>(
-    null,
-  )
-  const openSettings = useCallback((extensionGroup?: string) => {
-    if (extensionGroup) {
-      setSettingsOpen(false)
-      setExtensionSettingsDialogGroup(extensionGroup)
-      return
-    }
-    setExtensionSettingsDialogGroup(null)
+  const openSettings = useCallback(() => {
     setSettingsInitialTab('themes')
     setSettingsOpen(true)
   }, [])
-  const openAllExtensionSettings = useCallback(() => {
-    setExtensionSettingsDialogGroup(null)
-    setSettingsInitialTab('extensions')
-    setSettingsOpen(true)
-  }, [])
   const openPiSettings = useCallback(() => {
-    setExtensionSettingsDialogGroup(null)
     setSettingsInitialTab('pi-settings')
     setSettingsOpen(true)
   }, [])
@@ -1122,40 +1096,6 @@ function LivecraftProjectApp(
       undefined
     )
   }, [selectedId])
-
-  // Pi extension settings: published by extensions, then read for inventory actions and the modal.
-  const loadExtensionSettings = useCallback((cause: RequestCause) => {
-    setExtensionSettingsError(null)
-    void getExtensionSettings(cause)
-      .then(setExtensionSettings)
-      .catch((cause) => setExtensionSettingsError(messageOf(cause)))
-  }, [])
-
-  useEffect(() => {
-    loadExtensionSettings('extension-settings:mount')
-  }, [loadExtensionSettings])
-
-  useEffect(() => {
-    if (environment?.updatedAt) loadExtensionSettings('extension-settings:environment')
-  }, [environment?.updatedAt, loadExtensionSettings])
-
-  useEffect(() => {
-    if (extensionSettingsDialogGroup)
-      loadExtensionSettings('extension-settings:dialog')
-    else if (settingsOpen) loadExtensionSettings('extension-settings:modal')
-  }, [extensionSettingsDialogGroup, settingsOpen, loadExtensionSettings])
-
-  const changeExtensionSetting = useCallback(
-    (extension: string, id: string, value: ExtensionSettingValue | null) => {
-      void updateExtensionSetting(extension, id, value)
-        .then(setExtensionSettings)
-        .catch((cause) => {
-          showToast('error', messageOf(cause))
-          setExtensionSettingsError(messageOf(cause))
-        })
-    },
-    [showToast],
-  )
 
   // Pi settings: read from Pi's own files when Settings or an expanded compaction asks for them.
   const loadPiSettings = useCallback((cause: RequestCause = 'pi-settings:manual') => {
@@ -1949,8 +1889,7 @@ function LivecraftProjectApp(
         ?.[0]
       if (!command) return
       if (
-        event.key === 'Escape' && (commandPaletteOpen || settingsOpen
-          || extensionSettingsDialogGroup !== null || visibleDialog || document
+        event.key === 'Escape' && (commandPaletteOpen || settingsOpen || visibleDialog || document
           .querySelector(
             '[aria-modal="true"],.composer-select-content,[data-radix-select-content],.slash-commands',
           ))
@@ -1963,7 +1902,6 @@ function LivecraftProjectApp(
   }, [
     commandPaletteOpen,
     executeCommand,
-    extensionSettingsDialogGroup,
     settingsOpen,
     shortcuts,
     visibleDialog,
@@ -1980,7 +1918,7 @@ function LivecraftProjectApp(
     || activeRightWidget === 'quotas' || activeRightWidget === 'environment'
     || activeRightWidget === 'browser' || activeRightWidget === 'analysis'
     || activeRightWidget === 'pi-processes' || activeRightWidget === 'agent-processes'
-    || activeRightWidget === 'diagnostics'
+    || activeRightWidget === 'diagnostics' || activeRightWidget === 'pi-extensions'
 
   if (projectDiscoveryError) {
     return (
@@ -2442,7 +2380,6 @@ function LivecraftProjectApp(
         sessionRequestDurations={observedRequestDurations}
         quotas={quotas}
         environment={environment}
-        extensionSettings={extensionSettings}
         shubAgentName={selectedShubAgentName}
         sessionCommands={snapshot.commands}
         sessionState={snapshot.state}
@@ -2491,17 +2428,6 @@ function LivecraftProjectApp(
           onClose={() => setCommandPaletteOpen(false)}
         />
       )}
-      {extensionSettingsDialogGroup && (
-        <ExtensionSettingsDialog
-          extensionGroup={extensionSettingsDialogGroup}
-          snapshot={extensionSettings}
-          error={extensionSettingsError}
-          onChange={changeExtensionSetting}
-          onRetry={() => loadExtensionSettings('extension-settings:dialog-manual')}
-          onOpenAll={openAllExtensionSettings}
-          onClose={() => setExtensionSettingsDialogGroup(null)}
-        />
-      )}
       {settingsOpen && (
         <SettingsPanel
           definitions={commandDefinitions}
@@ -2509,13 +2435,9 @@ function LivecraftProjectApp(
           terminalCommand={terminalCommand}
           themes={allThemes(themePreferences)}
           activeThemeId={activeTheme.id}
-          extensionSettings={extensionSettings}
-          extensionSettingsError={extensionSettingsError}
           initialTab={settingsInitialTab}
           piSettings={piSettings}
           piSettingsError={piSettingsError}
-          onExtensionSettingChange={changeExtensionSetting}
-          onExtensionSettingsReload={() => loadExtensionSettings('extension-settings:manual')}
           onPiSettingChange={changePiSetting}
           onPiSettingsSaveDocument={savePiSettings}
           onPiSettingsReload={loadPiSettings}

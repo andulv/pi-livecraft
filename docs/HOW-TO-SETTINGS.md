@@ -10,13 +10,11 @@ SettingsPanel (modal container, tab state)
   │     ├── Tab button: Color themes
   │     ├── Tab button: Shortcuts
   │     ├── Tab button: Pi settings
-  │     ├── Tab button: Pi extensions
   │     └── Tab button: Livecraft
   └── Tab panels (role="tabpanel", one visible at a time)
         ├── ThemeSettings (section component)
         ├── ShortcutsSettings (section component)
         ├── PiSettings (section component)
-        ├── ExtensionSettings (section component)
         └── LivecraftSettings (section component)
 ```
 
@@ -29,17 +27,13 @@ SettingsPanel (modal container, tab state)
 | `themes` | Color themes | `ThemeSettings` | `themes`, `activeThemeId`, `onSelectTheme`, `onDuplicateTheme`, `onRenameTheme`, `onUpdateThemeColor`, `onDeleteTheme`, `onResetTheme` |
 | `shortcuts` | Shortcuts | `ShortcutsSettings` | `definitions`, `shortcuts`, `onChange`, `onReset` |
 | `pi-settings` | Pi settings | `PiSettings` | `piSettings`, `piSettingsError`, `onPiSettingChange`, `onPiSettingsSaveDocument`, `onPiSettingsReload` |
-| `extensions` | Pi extensions | `ExtensionSettings` | `extensionSettings`, `extensionSettingsError`, `onExtensionSettingChange`, `onExtensionSettingsReload` |
 | `livecraft` | Livecraft | `LivecraftSettings` | `terminalCommand`, `onTerminalCommandChange` |
 
-Two tabs are not local preferences. `ExtensionSettings`
-(`src/features/settings/ExtensionSettings.tsx`) renders settings that installed Pi
-extensions published themselves. It accepts an optional group name so the same
-editor can render every group in the Pi extensions tab or one group in the focused
-`ExtensionSettingsDialog` opened from the session-environment inventory. `PiSettings` (`src/features/settings/PiSettings.tsx`)
-views and edits Pi's own `settings.json` files through the [Pi settings
-capability](/server/features/pi-settings/README.md); both surfaces write values that
-also apply to the `pi` command line. The `livecraft` tab owns the terminal command
+`PiSettings` (`src/features/settings/PiSettings.tsx`) views and edits Pi's own
+`settings.json` files through the [Pi settings capability](/server/features/pi-settings/README.md).
+Published extension settings have their own [Pi extensions sidebar widget](/src/features/pi-extensions/README.md),
+not a Settings tab. Both write Pi configuration that also applies to the `pi` command line.
+The `livecraft` tab owns the terminal command
 and resets Pi Livecraft's own browser-stored preferences from a declarative registry
 (`src/features/settings/livecraft-preferences.ts`).
 

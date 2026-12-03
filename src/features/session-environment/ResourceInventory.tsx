@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react'
 import type {
-  ExtensionSettingGroup,
-  ExtensionSettingsSnapshot,
-} from '../../../shared/extension-settings.ts'
-import type {
   JsonObject,
   SessionEnvironmentResourceOwner,
   SessionEnvironmentSnapshot,
@@ -14,7 +10,6 @@ import { buildPromptSections, type PromptSection } from './context-inspector.ts'
 import {
   buildResourceInventory,
   extensionToolPromptPath,
-  findExtensionSettingGroup,
   isDeclaredTool,
   type ResourceInventoryItem,
   type ResourceInventoryKind,
@@ -24,11 +19,9 @@ import { ToolDefinitionFields } from './ToolDefinitionFields.tsx'
 interface ResourceInventoryProps {
   commands: readonly JsonObject[]
   environment: SessionEnvironmentSnapshot | null
-  extensionSettings: ExtensionSettingsSnapshot | null
   toolsLocked: boolean
   toolsLockedReason?: string
   onInspectPrompt: (extensionPath: string) => void
-  onOpenSettings: (extensionGroup: string) => void
   onToolActiveChange: (tool: string, active: boolean) => Promise<void>
 }
 
@@ -55,11 +48,9 @@ export function ResourceInventory(
   {
     commands,
     environment,
-    extensionSettings,
     toolsLocked,
     toolsLockedReason,
     onInspectPrompt,
-    onOpenSettings,
     onToolActiveChange,
   }: ResourceInventoryProps,
 ) {
@@ -188,7 +179,6 @@ export function ResourceInventory(
                 item={item}
                 key={item.key}
                 onInspectPrompt={onInspectPrompt}
-                onOpenSettings={onOpenSettings}
                 onToolActiveChange={changeToolActive}
                 promptContributions={expandedResource === item.key && item.kind === 'extension'
                     && item.path
@@ -202,7 +192,6 @@ export function ResourceInventory(
                 updatingTool={updatingTool}
                 onToggle={() =>
                   setExpandedResource((current) => current === item.key ? null : item.key)}
-                settingsGroup={findExtensionSettingGroup(item, extensionSettings?.groups ?? [])}
               />
             ))}
           </div>
@@ -221,11 +210,9 @@ function InventoryRow(
     expanded,
     item,
     onInspectPrompt,
-    onOpenSettings,
     onToggle,
     onToolActiveChange,
     promptContributions,
-    settingsGroup,
     toolItems,
     toolsLocked,
     toolsLockedReason,
@@ -235,11 +222,9 @@ function InventoryRow(
     expanded: boolean
     item: ResourceInventoryItem
     onInspectPrompt: (extensionPath: string) => void
-    onOpenSettings: (extensionGroup: string) => void
     onToggle: () => void
     onToolActiveChange: (tool: string, active: boolean) => Promise<void>
     promptContributions?: readonly PromptSection[]
-    settingsGroup?: ExtensionSettingGroup
     toolItems: ReadonlyMap<string, ResourceInventoryItem>
     toolsLocked: boolean
     toolsLockedReason?: string
@@ -282,18 +267,6 @@ function InventoryRow(
             onChange={(active) => void onToolActiveChange(item.name, active)}
             updating={updatingTool === item.name}
           />
-        )}
-        {settingsGroup && (
-          <Tooltip label={`Open settings for ${settingsGroup.name}`}>
-            <button
-              aria-label={`Open settings for ${settingsGroup.name}`}
-              className='environment-resource-settings'
-              onClick={() => onOpenSettings(settingsGroup.name)}
-              type='button'
-            >
-              <SettingsIcon />
-            </button>
-          </Tooltip>
         )}
       </div>
       {expanded && (
@@ -510,25 +483,6 @@ function ToolToggle(
         </span>
       </label>
     </Tooltip>
-  )
-}
-
-function SettingsIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='14'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.6'
-      viewBox='0 0 24 24'
-      width='14'
-    >
-      <path d='M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z' />
-      <path d='m19.4 15 .1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.9 1.9 0 0 0-3.2 1.3v.2a2 2 0 1 1-4 0v-.2a1.9 1.9 0 0 0-3.2-1.3l.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.9 1.9 0 0 0 2.2 12a1.9 1.9 0 0 0 1.2-3.2l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.9 1.9 0 0 0 3.2-1.3v-.2a2 2 0 1 1 4 0v.2a1.9 1.9 0 0 0 3.2 1.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.9 1.9 0 0 0 20.8 12a1.9 1.9 0 0 0-1.4 3Z' />
-    </svg>
   )
 }
 

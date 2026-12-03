@@ -1,13 +1,8 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import * as Select from '@radix-ui/react-select'
 import type { CommandDefinition, CommandId } from '../commands/command-registry.ts'
-import { ExtensionSettings } from './ExtensionSettings.tsx'
 import { PiSettings } from './PiSettings.tsx'
 import { LivecraftSettings } from './LivecraftSettings.tsx'
-import type {
-  ExtensionSettingsSnapshot,
-  ExtensionSettingValue,
-} from '../../../shared/extension-settings.ts'
 import type {
   PiSettingsScope,
   PiSettingsSnapshot,
@@ -37,7 +32,7 @@ const themeVariableLabels: Record<ThemeVariable, string> = {
 // ── Tab registry ───────────────────────────────────────────────────
 
 /** Identifies a settings tab. Extend this union when adding a new tab. */
-export type SettingsTabId = 'themes' | 'shortcuts' | 'pi-settings' | 'extensions' | 'livecraft'
+export type SettingsTabId = 'themes' | 'shortcuts' | 'pi-settings' | 'livecraft'
 
 /** Describes one tab in the settings modal. */
 export interface SettingsTabDefinition {
@@ -50,7 +45,6 @@ export const settingsTabs: SettingsTabDefinition[] = [
   { id: 'themes', label: 'Color themes' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'pi-settings', label: 'Pi settings' },
-  { id: 'extensions', label: 'Pi extensions' },
   { id: 'livecraft', label: 'Livecraft' },
 ]
 
@@ -62,19 +56,11 @@ interface SettingsPanelProps {
   terminalCommand: string
   themes: Theme[]
   activeThemeId: string
-  extensionSettings: ExtensionSettingsSnapshot | null
-  extensionSettingsError: string | null
   piSettings: PiSettingsSnapshot | null
   piSettingsError: string | null
   initialTab?: SettingsTabId
   onChange: (id: CommandId, shortcut: string) => void
   onTerminalCommandChange: (value: string) => void
-  onExtensionSettingChange: (
-    extension: string,
-    id: string,
-    value: ExtensionSettingValue | null,
-  ) => void
-  onExtensionSettingsReload: () => void
   onPiSettingChange: (scope: PiSettingsScope, id: string, value: PiSettingValue | null) => void
   onPiSettingsSaveDocument: (scope: PiSettingsScope, text: string) => void
   onPiSettingsReload: () => void
@@ -325,15 +311,11 @@ export function SettingsPanel({
   terminalCommand,
   themes,
   activeThemeId,
-  extensionSettings,
-  extensionSettingsError,
   initialTab,
   piSettings,
   piSettingsError,
   onChange,
   onTerminalCommandChange,
-  onExtensionSettingChange,
-  onExtensionSettingsReload,
   onPiSettingChange,
   onPiSettingsSaveDocument,
   onPiSettingsReload,
@@ -439,20 +421,6 @@ export function SettingsPanel({
                 onRetry={onPiSettingsReload}
                 onSaveDocument={onPiSettingsSaveDocument}
                 snapshot={piSettings}
-              />
-            </TabPanel>
-          )}
-          {activeTab === 'extensions' && (
-            <TabPanel
-              key='extensions'
-              id='settings-tab-extensions'
-              labelledBy='settings-tab-btn-extensions'
-            >
-              <ExtensionSettings
-                error={extensionSettingsError}
-                onChange={onExtensionSettingChange}
-                onRetry={onExtensionSettingsReload}
-                snapshot={extensionSettings}
               />
             </TabPanel>
           )}

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
-import type { ExtensionSettingsSnapshot } from '../../../shared/extension-settings.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import type { JsonObject, SessionEnvironmentSnapshot, SessionStats } from '../../../shared/types.ts'
 import { ContextInspectorDialog } from './ContextInspectorDialog.tsx'
@@ -12,8 +11,6 @@ export function SessionEnvironmentWidget(
   {
     commands,
     environment,
-    extensionSettings,
-    onOpenSettings,
     onRefresh,
     onToolActiveChange,
     sessionId,
@@ -23,8 +20,6 @@ export function SessionEnvironmentWidget(
   }: {
     commands: readonly JsonObject[]
     environment: SessionEnvironmentSnapshot | null
-    extensionSettings: ExtensionSettingsSnapshot | null
-    onOpenSettings: (extensionGroup: string) => void
     onRefresh: () => Promise<void>
     onToolActiveChange: (tool: string, active: boolean) => Promise<void>
     sessionId: string
@@ -107,10 +102,8 @@ export function SessionEnvironmentWidget(
         <ResourceInventory
           commands={commands}
           environment={environment}
-          extensionSettings={extensionSettings}
           key={sessionId}
           onInspectPrompt={(extensionPath) => setContextInspection({ extensionPath })}
-          onOpenSettings={onOpenSettings}
           onToolActiveChange={onToolActiveChange}
           toolsLocked={environment?.sessionRequired === true || !toolControlsAvailable(commands)}
           toolsLockedReason={toolControlsAvailable(commands)

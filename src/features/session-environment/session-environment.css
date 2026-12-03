@@ -894,43 +894,6 @@
   .environment-tool-switch-track {
   transform: scale(0.94);
 }
-.environment-resource-settings {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 0;
-  background: transparent;
-  color: var(--subtle);
-  transition:
-    border-color 180ms ease,
-    background 180ms ease,
-    color 180ms ease,
-    transform 180ms ease;
-}
-.environment-resource-settings svg {
-  display: block;
-}
-.environment-resource-settings:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-}
-.environment-resource-settings:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.environment-resource-settings:active:not(:disabled) {
-  transform: scale(0.94);
-}
-.environment-resource-settings:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-  transform: none;
-}
 .environment-resource-owner {
   display: inline-flex;
   align-items: center;
@@ -1172,7 +1135,6 @@
   .environment-resource-row-toggle,
   .environment-tool-switch-track,
   .environment-tool-switch-thumb,
-  .environment-resource-settings,
   .context-inspector-view-switch button,
   .context-inspector-tool-links button,
   .context-inspector-sections > button {
@@ -1184,8 +1146,7 @@
   .context-inspector-sections > button:active,
   .environment-resource-kind-filter:active,
   .environment-resource-row-toggle:active,
-  .environment-tool-switch:active .environment-tool-switch-track,
-  .environment-resource-settings:active {
+  .environment-tool-switch:active .environment-tool-switch-track {
     transform: none;
   }
 }

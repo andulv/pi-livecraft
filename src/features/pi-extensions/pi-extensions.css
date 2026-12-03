@@ -1,0 +1,184 @@
+.icon-button.pi-extensions-refresh svg {
+  fill: none;
+}
+.pi-extension-settings {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.pi-extension-settings > p,
+.extension-settings-group-content > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.pi-extension-settings > .pi-extension-settings-error {
+  color: var(--danger);
+}
+.extension-settings-group {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.extension-settings-group > summary {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  list-style: none;
+}
+.extension-settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+.extension-settings-group > summary::before {
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  content: "";
+  transform: rotate(-45deg);
+}
+.extension-settings-group[open] > summary {
+  border-bottom: 1px solid var(--line);
+  border-radius: 7px 7px 0 0;
+  background: var(--surface-raised);
+}
+.extension-settings-group[open] > summary::before {
+  transform: rotate(45deg);
+}
+.extension-settings-group > summary strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.extension-settings-group > summary small {
+  color: var(--subtle);
+  font: 10px ui-monospace, monospace;
+}
+.extension-settings-group-content {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+}
+.extension-setting-row {
+  display: grid;
+  gap: 6px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.extension-setting-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.extension-setting-label small {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.extension-setting-label .extension-setting-badge {
+  color: var(--warning);
+}
+.extension-setting-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.extension-setting-control :is(input, select, button) {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 8px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 11px;
+}
+.extension-setting-control :is(input, select) {
+  flex: 1;
+  width: 100%;
+}
+.extension-setting-control input {
+  font-family: ui-monospace, monospace;
+}
+.extension-setting-control button {
+  flex: 0 0 auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.extension-settings-advanced > summary {
+  min-height: 30px;
+  border-radius: 6px;
+  padding: 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.extension-settings-group > summary,
+.extension-settings-advanced > summary,
+.extension-setting-control :is(input, select, button) {
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+.extension-settings-group > summary:hover,
+.extension-settings-advanced > summary:hover,
+.extension-setting-control :is(input, select, button):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.extension-settings-group > summary:focus-visible,
+.extension-settings-advanced > summary:focus-visible,
+.extension-setting-control :is(input, select, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.extension-settings-group > summary:active,
+.extension-settings-advanced > summary:active,
+.extension-setting-control button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.extension-setting-control :is(input, select, button):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.extension-settings-path {
+  color: var(--subtle);
+  font: 10px/1.4 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .extension-settings-group > summary,
+  .extension-settings-advanced > summary,
+  .extension-setting-control :is(input, select, button) {
+    transition: none;
+    transform: none;
+  }
+  .extension-settings-group > summary:active,
+  .extension-settings-advanced > summary:active,
+  .extension-setting-control button:active:not(:disabled) {
+    transform: none;
+  }
+}

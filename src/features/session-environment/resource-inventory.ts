@@ -1,4 +1,3 @@
-import type { ExtensionSettingGroup } from '../../../shared/extension-settings.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import type {
   JsonObject,
@@ -181,86 +180,6 @@ export function extensionToolPromptPath(
   return part.source === 'extension' && (part.kind === 'guidelines' || part.kind === 'snippets')
     ? part.ownerPath
     : undefined
-}
-
-/** Finds the unique published settings group that owns one runtime extension. */
-export function findExtensionSettingGroup(
-  item: ResourceInventoryItem,
-  groups: readonly ExtensionSettingGroup[],
-): ExtensionSettingGroup | undefined {
-  if (item.kind !== 'extension' || groups.length === 0) return undefined
-  if (item.path) {
-    const path = normalizePath(item.path)
-    const byPath = groups.filter((group) =>
-      group.sourcePath && normalizePath(group.sourcePath) === path
-    )
-    if (byPath.length === 1) return byPath[0]
-  }
-  const identities = extensionIdentityAliases(item)
-  const matches = groups.filter((group) =>
-    settingGroupAliases(group.name).some((alias) => identities.has(alias))
-  )
-  return matches.length === 1 ? matches[0] : undefined
-}
-
-function extensionIdentityAliases(item: ResourceInventoryItem): ReadonlySet<string> {
-  const values = new Set<string>()
-  for (
-    const candidate of [
-      item.name,
-      item.path,
-      item.baseDir,
-      item.source,
-      ...(item.commands ?? []),
-    ]
-  ) {
-    if (!candidate) continue
-    const normalizedPath = candidate.replace(/\\/g, '/')
-    const segments = normalizedPath.split('/').filter(Boolean)
-    const file = segments.at(-1)
-    if (file) {
-      const stem = file.replace(/\.(?:c|m)?[jt]s$/i, '')
-      if (stem && !/^index$/i.test(stem)) addIdentity(values, stem)
-    }
-    const last = segments.at(-1)
-    const parent = segments.at(-2)
-    if (/^index\.(?:c|m)?[jt]s$/i.test(last ?? '') && parent) addIdentity(values, parent)
-    if (normalizedPath.startsWith('npm:')) {
-      const spec = normalizedPath.slice('npm:'.length)
-      const versionAt = spec.startsWith('@')
-        ? spec.indexOf('@', spec.indexOf('/') + 1)
-        : spec.indexOf('@')
-      const packageName = versionAt >= 0 ? spec.slice(0, versionAt) : spec
-      const shortName = packageName.split('/').at(-1)
-      if (shortName) addIdentity(values, shortName)
-    }
-    addIdentity(values, candidate)
-  }
-  return values
-}
-
-function settingGroupAliases(name: string): string[] {
-  const aliases = new Set<string>()
-  addIdentity(aliases, name)
-  for (const prefix of ['livecraft', 'pilivecraft', 'pi']) {
-    const normalized = normalizeIdentity(name)
-    if (normalized.startsWith(prefix) && normalized.length > prefix.length)
-      aliases.add(normalized.slice(prefix.length))
-  }
-  return [...aliases]
-}
-
-function addIdentity(values: Set<string>, candidate: string): void {
-  const identity = normalizeIdentity(candidate)
-  if (identity) values.add(identity)
-}
-
-function normalizeIdentity(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '')
-}
-
-function normalizePath(value: string): string {
-  return value.replace(/\\/g, '/').replace(/\/$/, '')
 }
 
 export function inferResourceOwner(

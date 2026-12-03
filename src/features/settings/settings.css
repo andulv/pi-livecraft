@@ -88,31 +88,6 @@
   margin: 0 0 10px;
   font-size: 13px;
 }
-.extension-settings-dialog-backdrop {
-  z-index: 30;
-}
-.extension-settings-dialog {
-  width: min(540px, calc(100vw - 32px));
-  height: auto;
-  max-height: min(620px, calc(100dvh - 32px));
-}
-.extension-settings-dialog header > div,
-.extension-settings-dialog header h2 {
-  min-width: 0;
-}
-.extension-settings-dialog header h2 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.extension-settings-dialog-content {
-  padding: 14px 12px 12px;
-  overflow-y: auto;
-}
-.extension-settings-dialog footer {
-  justify-content: space-between;
-}
-
 /* Tab bar */
 .settings-tab-bar {
   display: flex;
@@ -463,61 +438,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Extension settings */
-.extension-settings > p {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-.extension-settings > p.extension-settings-error {
-  color: var(--danger);
-}
-.extension-settings code {
-  font: 11px ui-monospace, monospace;
-}
-.extension-settings > button {
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  padding: 8px 10px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 180ms ease, background 180ms ease;
-}
-.extension-settings > button:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.extension-settings > button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.extension-settings > button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.extension-settings-group {
-  margin-bottom: 14px;
-  outline: 0;
-  scroll-margin: 16px;
-}
-.extension-settings.single > .extension-settings-path {
-  display: block;
-  margin-top: 12px;
-  padding-top: 9px;
-  border-top: 1px solid var(--line);
-}
-.extension-settings-group.single {
-  margin-bottom: 0;
-}
-.extension-settings-group > p {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.extension-setting-row, .pi-setting-row {
+.pi-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -527,28 +448,17 @@
   color: var(--ink);
   font-size: 13px;
 }
-.extension-setting-label, .pi-setting-label {
+.pi-setting-label {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
-.extension-setting-label small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.extension-setting-label small.extension-setting-badge {
-  color: var(--warning);
-}
-.extension-setting-control, .pi-setting-control {
+.pi-setting-control {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
-.extension-setting-control select,
-.extension-setting-control input,
 .pi-setting-control select,
 .pi-setting-control input {
   min-width: 0;
@@ -559,77 +469,24 @@
   color: var(--ink);
   font-size: 12px;
 }
-.extension-setting-control input,
 .pi-setting-control input {
   width: 210px;
   font: 11px ui-monospace, monospace;
 }
-.extension-setting-control select,
 .pi-setting-control select {
   max-width: 210px;
 }
-.extension-setting-control select:focus,
-.extension-setting-control input:focus,
 .pi-setting-control select:focus,
 .pi-setting-control input:focus {
   border-color: var(--accent);
   outline: 0;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
 }
-.extension-setting-control select:disabled,
-.extension-setting-control input:disabled,
 .pi-setting-control select:disabled,
 .pi-setting-control input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.extension-setting-control button {
-  border: 0;
-  border-radius: 6px;
-  padding: 4px 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: pointer;
-  transition: color 180ms ease, background 180ms ease;
-}
-.extension-setting-control button:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--accent-soft);
-}
-.extension-setting-control button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.extension-setting-control button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.extension-settings-advanced {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-}
-.extension-settings-advanced summary {
-  padding: 8px 0;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-.extension-settings-advanced summary:hover {
-  color: var(--ink);
-}
-.extension-settings-advanced summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.extension-settings-path {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font: 11px ui-monospace, monospace;
-  overflow-wrap: anywhere;
-}
-
 /* Pi settings & Livecraft settings */
 .pi-settings > p,
 .livecraft-settings > p {
@@ -887,10 +744,6 @@
   .settings-panel footer button {
     transition: none;
   }
-  .extension-settings > button,
-  .extension-setting-control button {
-    transition: none;
-  }
   .pi-settings-scope button,
   .pi-settings-mode,
   .pi-setting-reset,
@@ -901,10 +754,6 @@
 @media (max-width: 520px) {
   .settings-panel {
     height: calc(100dvh - 32px);
-  }
-  .extension-settings-dialog {
-    height: auto;
-    max-height: calc(100dvh - 32px);
   }
   .theme-toolbar {
     flex-wrap: wrap;
@@ -926,16 +775,14 @@
   .shortcut-row input {
     width: 100%;
   }
-  .extension-setting-row, .pi-setting-row {
+  .pi-setting-row {
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;
   }
-  .extension-setting-control, .pi-setting-control {
+  .pi-setting-control {
     width: 100%;
   }
-  .extension-setting-control input,
-  .extension-setting-control select,
   .pi-setting-control input,
   .pi-setting-control select {
     flex: 1;

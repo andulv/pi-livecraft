@@ -11,7 +11,6 @@ import {
 import {
   buildResourceInventory,
   extensionToolPromptPath,
-  findExtensionSettingGroup,
   isDeclaredTool,
 } from '../src/features/session-environment/resource-inventory.ts'
 import {
@@ -552,46 +551,6 @@ test('extension footprint combines unique active tool definitions and attributed
   )
   search.active = false
   assert.equal(extensions().find((item) => item.path === path)?.estimatedContextChars, 59)
-})
-
-test('matches extension setting groups by source path or stable extension identity', () => {
-  const inventory = buildResourceInventory(null, [
-    {
-      name: 'livecraft-quotas',
-      source: 'extension',
-      sourceInfo: {
-        path: '/home/anders/source/agent/pi-livecraft/pi-extensions/quotas.ts',
-        source: 'cli',
-        scope: 'temporary',
-        origin: 'top-level',
-      },
-    },
-    {
-      name: 'subagent_repo_explore',
-      source: 'extension',
-      sourceInfo: {
-        path: '/home/anders/source/agent/pi-livecraft/pi-extensions/shub-agents/index.ts',
-        source: 'cli',
-        scope: 'temporary',
-        origin: 'top-level',
-      },
-    },
-  ])
-  const quotas = inventory.find((item) => item.name === 'quotas.ts')
-  const shub = inventory.find((item) => item.name === 'shub-agents/index.ts')
-  assert.ok(quotas)
-  assert.ok(shub)
-  const quotaGroup = {
-    name: 'livecraft-quotas',
-    settings: [{ id: 'enabled', label: 'Enabled', type: 'boolean' as const }],
-  }
-  const shubGroup = {
-    name: 'shub-agents',
-    sourcePath: '/home/anders/source/agent/pi-livecraft/pi-extensions/shub-agents/index.ts',
-    settings: [{ id: 'piExecutable', label: 'Pi executable', type: 'string' as const }],
-  }
-  assert.equal(findExtensionSettingGroup(quotas, [quotaGroup, shubGroup]), quotaGroup)
-  assert.equal(findExtensionSettingGroup(shub, [quotaGroup, shubGroup]), shubGroup)
 })
 
 test('validates and updates one active tool selection', () => {

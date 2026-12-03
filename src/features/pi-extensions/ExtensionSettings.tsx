@@ -6,101 +6,55 @@ import type {
 } from '../../../shared/extension-settings.ts'
 
 interface ExtensionSettingsProps {
-  snapshot: ExtensionSettingsSnapshot | null
-  error: string | null
-  /** When set, renders only this published extension group. */
-  groupName?: string
+  busy: boolean
+  snapshot: ExtensionSettingsSnapshot
   onChange: (extension: string, id: string, value: ExtensionSettingValue | null) => void
-  onRetry: () => void
 }
 
-/**
- * Renders all settings an extension published, or one selected group for a focused
- * dialog. The controls remain shared between both surfaces, and values stay in Pi's
- * own configuration so they also apply to the `pi` command line.
- */
-export function ExtensionSettings(
-  { snapshot, error, groupName, onChange, onRetry }: ExtensionSettingsProps,
-) {
-  if (error) {
-    return (
-      <section className='extension-settings'>
-        <p className='extension-settings-error'>{error}</p>
-        <button onClick={onRetry} type='button'>Try again</button>
-      </section>
-    )
-  }
-  if (!snapshot) {
-    return (
-      <section className='extension-settings'>
-        <p>Reading extension settings…</p>
-      </section>
-    )
-  }
-  const groups = groupName
-    ? snapshot.groups.filter((group) => group.name === groupName)
-    : snapshot.groups
-  if (groups.length === 0) {
-    return (
-      <section className='extension-settings'>
-        <p>
-          {groupName
-            ? `“${groupName}” has not published settings in the current Pi session.`
-            : 'No Pi extension has published settings yet. Open a Pi session so its extensions can publish them, then read the settings again.'}
-        </p>
-        <button onClick={onRetry} type='button'>Read again</button>
-        <small className='extension-settings-path'>{snapshot.path}</small>
-      </section>
-    )
-  }
-  const single = groupName !== undefined
-
+/** One expandable group for each extension that published settings to Pi. */
+export function ExtensionSettings({ busy, snapshot, onChange }: ExtensionSettingsProps) {
   return (
-    <section className={single ? 'extension-settings single' : 'extension-settings'}>
-      {!single && (
-        <p>
-          These values are stored in Pi's own configuration, so they also apply to the{' '}
-          <code>pi</code> command line and to sessions started elsewhere.
-        </p>
+    <>
+      {snapshot.groups.length === 0 && (
+        <p>No extension settings published yet. Open a Pi session, then refresh this panel.</p>
       )}
-      {groups.map((group) => {
+      {snapshot.groups.map((group) => {
         const primary = group.settings.filter((definition) => !definition.advanced)
         const advanced = group.settings.filter((definition) => definition.advanced)
+        const setting = (definition: ExtensionSettingDefinition) => (
+          <SettingRow
+            busy={busy}
+            definition={definition}
+            extension={group.name}
+            key={definition.id}
+            onChange={onChange}
+            snapshot={snapshot}
+          />
+        )
         return (
-          <div
-            className={single ? 'extension-settings-group single' : 'extension-settings-group'}
-            key={group.name}
-          >
-            {!single && <h3>{group.name}</h3>}
-            {group.description && <p>{group.description}</p>}
-            {primary.map((definition) => (
-              <SettingRow
-                definition={definition}
-                extension={group.name}
-                key={definition.id}
-                snapshot={snapshot}
-                onChange={onChange}
-              />
-            ))}
-            {advanced.length > 0 && (
-              <details className='extension-settings-advanced'>
-                <summary>Advanced</summary>
-                {advanced.map((definition) => (
-                  <SettingRow
-                    definition={definition}
-                    extension={group.name}
-                    key={definition.id}
-                    snapshot={snapshot}
-                    onChange={onChange}
-                  />
-                ))}
-              </details>
-            )}
-          </div>
+          <details className='extension-settings-group' key={group.name}>
+            <summary>
+              <strong title={group.name}>{group.name}</strong>
+              <small>{group.settings.length}</small>
+            </summary>
+            <div className='extension-settings-group-content'>
+              {group.description && <p>{group.description}</p>}
+              {group.sourcePath && (
+                <small className='extension-settings-path'>{group.sourcePath}</small>
+              )}
+              {primary.map(setting)}
+              {advanced.length > 0 && (
+                <details className='extension-settings-advanced'>
+                  <summary>Advanced</summary>
+                  {advanced.map(setting)}
+                </details>
+              )}
+            </div>
+          </details>
         )
       })}
       <small className='extension-settings-path'>{snapshot.path}</small>
-    </section>
+    </>
   )
 }
 
@@ -110,6 +64,7 @@ function defaultLabel(value: ExtensionSettingValue): string {
 }
 
 interface SettingRowProps {
+  busy: boolean
   definition: ExtensionSettingDefinition
   extension: string
   snapshot: ExtensionSettingsSnapshot
@@ -117,7 +72,7 @@ interface SettingRowProps {
 }
 
 /** One published setting: an enum or boolean choice commits immediately, text commits on blur. */
-function SettingRow({ definition, extension, snapshot, onChange }: SettingRowProps) {
+function SettingRow({ busy, definition, extension, snapshot, onChange }: SettingRowProps) {
   const stored = snapshot.values[extension]?.[definition.id]
   const override = snapshot.overrides.find((entry) =>
     entry.extension === extension && entry.id === definition.id
@@ -136,6 +91,7 @@ function SettingRow({ definition, extension, snapshot, onChange }: SettingRowPro
 
   const fallback = definition.defaultValue === undefined ? '' : String(definition.defaultValue)
   const editable = !override
+  const disabled = busy || !editable
 
   return (
     <div className='extension-setting-row'>
@@ -153,7 +109,7 @@ function SettingRow({ definition, extension, snapshot, onChange }: SettingRowPro
         {definition.type === 'enum' && (
           <select
             aria-label={definition.label}
-            disabled={!editable}
+            disabled={disabled}
             onChange={(event) => onChange(extension, definition.id, event.target.value)}
             value={stored === undefined ? fallback : String(stored)}
           >
@@ -165,7 +121,7 @@ function SettingRow({ definition, extension, snapshot, onChange }: SettingRowPro
         {definition.type === 'boolean' && (
           <select
             aria-label={definition.label}
-            disabled={!editable}
+            disabled={disabled}
             onChange={(event) => onChange(extension, definition.id, event.target.value === 'true')}
             value={stored === undefined ? fallback : String(stored)}
           >
@@ -176,14 +132,13 @@ function SettingRow({ definition, extension, snapshot, onChange }: SettingRowPro
         {(definition.type === 'string' || definition.type === 'number') && (
           <input
             aria-label={definition.label}
-            disabled={!editable}
+            disabled={disabled}
             inputMode={definition.type === 'number' ? 'numeric' : undefined}
             onBlur={commitDraft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return
               event.preventDefault()
-              commitDraft()
               event.currentTarget.blur()
             }}
             placeholder='Extension default'
@@ -195,6 +150,7 @@ function SettingRow({ definition, extension, snapshot, onChange }: SettingRowPro
         {stored !== undefined && editable && (
           <button
             aria-label={`Reset ${definition.label} to its default`}
+            disabled={busy}
             onClick={() => onChange(extension, definition.id, null)}
             type='button'
           >
