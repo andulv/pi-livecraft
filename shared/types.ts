@@ -512,6 +512,7 @@ export type OperationKind =
   | 'diagram'
   | 'browser-sessions'
   | 'extension-catalog'
+  | 'bailian-cli'
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {

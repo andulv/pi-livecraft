@@ -1,5 +1,6 @@
 import type { ManagerEvent, QuotaAutostartSnapshot, QuotaSnapshot } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { qwenConsoleSessionExpired, qwenSignInRequired } from '../../../shared/quota-parsers.ts'
 import {
   quotaAutostartEnvironment,
   quotaAutostartGroupName,
@@ -12,9 +13,11 @@ import {
   updateExtensionSetting,
 } from '../extension-settings/extension-settings.ts'
 import { QuotaCache } from './quota-cache.ts'
+import { readQwenTokenPlanUsage, type QwenCliUsage } from './qwen-cli.ts'
 
 const resetRefreshGracePeriodMs = 5_000
 const autostartRetryDelayMs = 10 * 60_000
+const qwenCliRetryDelayMs = 5 * 60_000
 
 interface AutostartSetting {
   enabled: boolean
@@ -25,6 +28,7 @@ interface AutostartSetting {
 interface QuotaServiceOptions {
   readAutostartSetting?: () => Promise<AutostartSetting>
   writeAutostartSetting?: (enabled: boolean) => Promise<void>
+  readQwenCliUsage?: () => Promise<QwenCliUsage>
   now?: () => number
 }
 
@@ -40,8 +44,11 @@ export class QuotaService {
   readonly #readAutostartSetting: () => Promise<AutostartSetting>
   readonly #writeAutostartSetting: (enabled: boolean) => Promise<void>
   readonly #now: () => number
+  readonly #readQwenCliUsage: () => Promise<QwenCliUsage>
   #refresh: Promise<QuotaSnapshot> | undefined
   #autostart: Promise<void> | undefined
+  #qwenCli: Promise<void> | undefined
+  #lastQwenCli: { result: QwenCliUsage; at: number } | undefined
   #autostartRunning = false
   #autostartError: string | undefined
   #lastAutostartAt = new Map<AutostartTarget['provider'], number>()
@@ -52,6 +59,7 @@ export class QuotaService {
     this.#writeAutostartSetting = options.writeAutostartSetting
       ?? ((enabled) => writeQuotaAutostartSetting(enabled))
     this.#now = options.now ?? Date.now
+    this.#readQwenCliUsage = options.readQwenCliUsage ?? readQwenTokenPlanUsage
   }
 
   receiveManagerEvent(event: ManagerEvent): void {
@@ -59,6 +67,7 @@ export class QuotaService {
     void this.autostartInactivePeriods().catch((error) => {
       this.#autostartError = errorMessage(error)
     })
+    void this.#renewQwenSession()
   }
 
   /** Reports cached quotas, setting state, and whether a Pi session is required. */
@@ -195,6 +204,46 @@ export class QuotaService {
       ...(this.#autostartError ? { error: this.#autostartError } : {}),
     }
     return { ...snapshot, autostart }
+  }
+
+  /**
+   * When the extension cannot read the Bailian console session, lets the official CLI renew it
+   * (AccessKey or OAuth profiles) and reads Token Plan usage through it. One run at a time and
+   * five minutes apart, because only the user can change whether a session is renewable; an
+   * unrenewable session leaves the sign-in prompt as it is. Until the next run, the card keeps
+   * showing the CLI's last answer instead of flipping back to the extension's error on every
+   * report.
+   */
+  #renewQwenSession(): Promise<void> {
+    const error = this.#cache.snapshot(false).qwen.error
+    if (error !== qwenConsoleSessionExpired && error !== qwenSignInRequired)
+      return Promise.resolve()
+    const last = this.#lastQwenCli
+    if (last && last.result.kind !== 'sign-in') this.#applyQwenCli(last.result, last.at)
+    if (this.#qwenCli) return this.#qwenCli
+    const now = this.#now()
+    if (last && now - last.at < qwenCliRetryDelayMs) return Promise.resolve()
+    this.#qwenCli = this
+      .#readQwenCliUsage()
+      .then((result) => {
+        this.#lastQwenCli = { result, at: now }
+        if (result.kind === 'sign-in') this.#cache.mergeQwen({ ok: false, error }, now)
+        else this.#applyQwenCli(result, now)
+      })
+      .catch((cause: unknown) => {
+        this.#lastQwenCli = undefined
+        this.#cache.mergeQwen({ ok: false, error: errorMessage(cause) }, now)
+      })
+      .finally(() => {
+        this.#qwenCli = undefined
+      })
+    return this.#qwenCli
+  }
+
+  /** A CLI reading or failure replaces the Qwen card's state; `sign-in` keeps the prompt. */
+  #applyQwenCli(result: QwenCliUsage, at: number): void {
+    if (result.kind === 'usage') this.#cache.mergeQwen({ ok: true, data: result.data }, at)
+    else if (result.kind === 'error') this.#cache.mergeQwen({ ok: false, error: result.error }, at)
   }
 
   /**

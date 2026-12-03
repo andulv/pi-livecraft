@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { type spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import {
   glmBusinessError,
@@ -15,10 +17,13 @@ import {
   parseOpenAiResets,
   parseOpenAiUsage,
   parseQwenUsage,
+  qwenConsoleSessionExpired,
+  qwenSignInRequired,
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type { ManagerEvent } from '../shared/types.ts'
 import { parseConsoleLoginUrl, QwenLoginService } from '../server/features/quotas/qwen-login.ts'
+import { readQwenTokenPlanUsage, type QwenCliUsage } from '../server/features/quotas/qwen-cli.ts'
 import { QuotaCache } from '../server/features/quotas/quota-cache.ts'
 import { QuotaService } from '../server/features/quotas/quota-service.ts'
 import type { ManagerClient } from '../server/manager-client.ts'
@@ -891,6 +896,208 @@ test('keeps older reports that omit Anthropic and GLM sections', () => {
   assert.deepEqual(cache.snapshot(false).anthropic, { data: [], stale: false })
   assert.deepEqual(cache.snapshot(false).glm, { data: [], stale: false })
   assert.equal(cache.snapshot(false).openai.data[0].remainingPercent, 80)
+})
+
+/** A `bl` process that answers with fixed output; records the command it was asked to run. */
+function fakeBailianCli(outcome: {
+  stdout?: string
+  stderr?: string
+  code?: number | null
+  error?: NodeJS.ErrnoException
+}): { calls: string[][]; spawnCli: typeof spawn } {
+  const calls: string[][] = []
+  const spawnCli = ((command: string, args: string[]) => {
+    calls.push([command, ...args])
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: () => undefined,
+    })
+    queueMicrotask(() => {
+      if (outcome.error) return void child.emit('error', outcome.error)
+      if (outcome.stdout) child.stdout.emit('data', Buffer.from(outcome.stdout))
+      if (outcome.stderr) child.stderr.emit('data', Buffer.from(outcome.stderr))
+      child.emit('close', outcome.code ?? 0)
+    })
+    return child
+  }) as unknown as typeof spawn
+  return { calls, spawnCli }
+}
+
+test('reads Token Plan usage through the Bailian CLI and classifies its outcome', async () => {
+  const usage = fakeBailianCli({
+    stdout: JSON.stringify({
+      per5HourPercentage: 0.0105,
+      per5HourResetTime: 1_784_479_200_000,
+      hasQuotaData: true,
+    }),
+  })
+  assert.deepEqual(await readQwenTokenPlanUsage(usage.spawnCli), {
+    kind: 'usage',
+    data: [{ period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 }],
+  })
+  assert.deepEqual(usage.calls, [['bl', 'usage', 'token-plan', '--output', 'json']])
+
+  // A session the CLI cannot renew, and a missing CLI, both keep the widget's sign-in prompt.
+  assert.deepEqual(
+    await readQwenTokenPlanUsage(
+      fakeBailianCli({
+        stderr: '{"error":{"code":3,"message":"Console session is not logged in or has expired."}}',
+        code: 3,
+      })
+        .spawnCli,
+    ),
+    { kind: 'sign-in' },
+  )
+  assert.deepEqual(
+    await readQwenTokenPlanUsage(
+      fakeBailianCli({
+        error: Object.assign(new Error('spawn bl ENOENT'), { code: 'ENOENT' }),
+      })
+        .spawnCli,
+    ),
+    { kind: 'sign-in' },
+  )
+
+  // Other failures carry the CLI's own message, and an empty reading is not passed off as usage.
+  assert.deepEqual(
+    await readQwenTokenPlanUsage(
+      fakeBailianCli({
+        stdout: '{"error":{"code":1,"message":"Console CLI gateway failed: HTTP 500"}}',
+        code: 1,
+      })
+        .spawnCli,
+    ),
+    {
+      kind: 'error',
+      error:
+        'The Bailian CLI could not read Token Plan usage: Console CLI gateway failed: HTTP 500',
+    },
+  )
+  assert.deepEqual(
+    await readQwenTokenPlanUsage(fakeBailianCli({ stdout: '{"hasQuotaData":false}' }).spawnCli),
+    { kind: 'error', error: 'The Bailian CLI returned no Token Plan usage.' },
+  )
+})
+
+test('renews an expired Qwen console session through the Bailian CLI', async () => {
+  let now = 1_000_000
+  const answers: QwenCliUsage[] = []
+  let runs = 0
+  const manager = {
+    request: async (request: { action: string }) =>
+      request.action === 'list' ? [] : { success: true },
+  } as unknown as ManagerClient
+  const service = new QuotaService(manager, {
+    readAutostartSetting: async () => ({ enabled: false, available: false, overridden: false }),
+    readQwenCliUsage: async () => {
+      runs += 1
+      return answers.shift() ?? { kind: 'sign-in' }
+    },
+    now: () => now,
+  })
+  const expiredReport = () =>
+    statusEvent({
+      protocol: 'pi-livecraft.quotas',
+      version: 1,
+      refreshedAt: now,
+      openai: { ok: true, data: [] },
+      copilot: { ok: true, data: [] },
+      qwen: { ok: false, error: qwenConsoleSessionExpired },
+    })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  answers.push({
+    kind: 'usage',
+    data: [{ period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 }],
+  })
+  service.receiveManagerEvent(expiredReport())
+  await settle()
+  assert.equal(runs, 1)
+  assert.deepEqual((await service.snapshot()).qwen, {
+    data: [{ period: '5h', usedPercent: 1.05, resetsAt: 1_784_479_200_000 }],
+    updatedAt: now,
+    stale: false,
+  })
+
+  // The extension keeps reporting the lapsed session: the CLI answer stays and no run repeats.
+  now += 30_000
+  service.receiveManagerEvent(expiredReport())
+  await settle()
+  assert.equal(runs, 1)
+  assert.equal((await service.snapshot()).qwen.error, undefined)
+  assert.equal((await service.snapshot()).qwen.updatedAt, 1_000_000)
+
+  // Five minutes later the CLI reads again; a failure replaces the reading with its message.
+  answers.push({
+    kind: 'error',
+    error: 'The Bailian CLI timed out while reading Token Plan usage.',
+  })
+  now += 5 * 60_000
+  service.receiveManagerEvent(expiredReport())
+  await settle()
+  assert.equal(runs, 2)
+  assert.equal(
+    (await service.snapshot()).qwen.error,
+    'The Bailian CLI timed out while reading Token Plan usage.',
+  )
+  now += 30_000
+  service.receiveManagerEvent(expiredReport())
+  await settle()
+  assert.equal(
+    (await service.snapshot()).qwen.error,
+    'The Bailian CLI timed out while reading Token Plan usage.',
+  )
+
+  // Without a renewable profile the CLI cannot help and the extension's prompt stays.
+  answers.push({ kind: 'sign-in' })
+  now += 5 * 60_000
+  service.receiveManagerEvent(expiredReport())
+  await settle()
+  assert.equal(runs, 3)
+  assert.equal((await service.snapshot()).qwen.error, qwenConsoleSessionExpired)
+})
+
+test('leaves the Qwen card alone unless the extension reports a sign-in problem', async () => {
+  let runs = 0
+  const manager = {
+    request: async (request: { action: string }) =>
+      request.action === 'list' ? [] : { success: true },
+  } as unknown as ManagerClient
+  const service = new QuotaService(manager, {
+    readAutostartSetting: async () => ({ enabled: false, available: false, overridden: false }),
+    readQwenCliUsage: async () => {
+      runs += 1
+      return { kind: 'sign-in' }
+    },
+  })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  // A missing session counts as a sign-in problem the CLI may be able to solve.
+  service.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 1,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    qwen: { ok: false, error: qwenSignInRequired },
+  }))
+  await settle()
+  assert.equal(runs, 1)
+  // Any other Qwen failure is the extension's to report.
+  service.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 2,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    qwen: { ok: false, error: 'Unable to fetch Qwen Token Plan quotas. (HTTP 500)' },
+  }))
+  await settle()
+  assert.equal(runs, 1)
+  assert.equal(
+    (await service.snapshot()).qwen.error,
+    'Unable to fetch Qwen Token Plan quotas. (HTTP 500)',
+  )
 })
 
 function statusEvent(report: unknown): ManagerEvent {

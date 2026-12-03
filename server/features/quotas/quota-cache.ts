@@ -91,6 +91,11 @@ export class QuotaCache {
     for (const settle of [...this.#reportWaiters]) settle()
     return true
   }
+
+  /** Applies a Qwen reading the backend produced itself, with the same retention rules. */
+  mergeQwen(report: QuotaProviderReport<QwenQuotaWindow>, updatedAt: number): void {
+    this.#qwen = mergeProvider(this.#qwen, report, updatedAt)
+  }
 }
 
 /** Like `mergeProvider`, but a fresh report also replaces the banked resets. */

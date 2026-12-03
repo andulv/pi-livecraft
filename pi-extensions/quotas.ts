@@ -20,6 +20,8 @@ import {
   parseOpenAiResets,
   parseOpenAiUsage,
   parseQwenUsage,
+  qwenConsoleSessionExpired,
+  qwenSignInRequired,
 } from '../shared/quota-parsers.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
@@ -324,7 +326,7 @@ async function fetchQwenQuotas(): Promise<QuotaProviderReport<QwenQuotaWindow>> 
   try {
     const credential = await readBailianConsoleCredential()
     if (!credential) {
-      return failure('Qwen quota needs a one-time Bailian console sign-in.')
+      return failure(qwenSignInRequired)
     }
     if (!credential.region || !credential.site) {
       return failure('The stored Bailian console session is incomplete. Sign in again.')
@@ -423,7 +425,7 @@ function qwenBusinessError(value: unknown): string | undefined {
   const code = rawCode === undefined || rawCode === null
     ? undefined
     : String(rawCode).trim() || undefined
-  if (code?.includes('NotLogined')) return 'The Bailian console session expired.'
+  if (code?.includes('NotLogined')) return qwenConsoleSessionExpired
   return `The Qwen console gateway rejected the quota request${code ? `: ${code}` : ''}.`
 }
 

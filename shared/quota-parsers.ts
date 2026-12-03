@@ -349,6 +349,11 @@ export function parseCopilotUsage(value: unknown): CopilotQuotaWindow[] {
  * fields actually present so metering changes don't break parsing. Only the
  * periods shown by the subscription (5-hour, weekly, monthly) are kept.
  */
+/** Qwen readings the extension cannot make itself; the backend answers both with the Bailian CLI. */
+export const qwenSignInRequired = 'Qwen quota needs a one-time Bailian console sign-in.'
+export const qwenConsoleSessionExpired = 'The Bailian console session expired.'
+
+/** Reads the Qwen Token Plan windows the console gateway returns under `per<N><Unit><Percentage|ResetTime>`. */
 export function parseQwenUsage(value: unknown): QwenQuotaWindow[] {
   const root = object(value)
   if (!root) return []

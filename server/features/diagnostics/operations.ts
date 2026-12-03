@@ -29,6 +29,7 @@ const operationKinds: readonly OperationKind[] = [
   'diagram',
   'browser-sessions',
   'extension-catalog',
+  'bailian-cli',
 ]
 
 /** Operations at or above this duration are written to the persistent sink. */
@@ -48,6 +49,7 @@ export const operationBurstThresholds: Readonly<Record<OperationKind, number>> =
   'diagram': 20,
   'browser-sessions': 30,
   'extension-catalog': 5,
+  'bailian-cli': 3,
 }
 
 /** Attribution for every operation started while one request is being handled. */
