@@ -12,7 +12,7 @@ import type {
   SessionEnvironmentToolParam,
 } from '../../../shared/types.ts'
 
-export type ResourceInventoryKind = 'extension' | 'tool' | 'skill' | 'prompt'
+export type ResourceInventoryKind = 'extension' | 'tool' | 'skill'
 
 export interface ResourceInventoryItem {
   key: string
@@ -84,7 +84,10 @@ export function buildResourceInventory(
     existing.tools = mergeNames(existing.tools, item.tools)
   }
 
-  for (const resource of environment?.resources ?? []) merge(fromResource(resource))
+  for (const resource of environment?.resources ?? []) {
+    const item = fromResource(resource)
+    if (item) merge(item)
+  }
 
   for (const skill of environment?.skills ?? []) {
     merge({
@@ -119,10 +122,10 @@ export function buildResourceInventory(
         baseDir: command.baseDir,
         commands: [command.name],
       })
-    } else if (command.source === 'skill' || command.source === 'prompt') {
+    } else if (command.source === 'skill') {
       merge({
-        key: `${command.source}:${command.path}`,
-        kind: command.source,
+        key: `skill:${command.path}`,
+        kind: 'skill',
         name: command.name,
         path: command.path,
         owner,
@@ -267,7 +270,9 @@ export function inferResourceOwner(
   return 'external'
 }
 
-function fromResource(resource: SessionEnvironmentResource): ResourceInventoryItem {
+function fromResource(resource: SessionEnvironmentResource): ResourceInventoryItem | undefined {
+  // Templates become user messages only when sent; they are not context resources.
+  if (resource.kind === 'prompt') return undefined
   return {
     key: `${resource.kind}:${resource.path}`,
     kind: resource.kind,

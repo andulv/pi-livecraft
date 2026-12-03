@@ -473,6 +473,28 @@ test('merges one extension from resource, command, and tool provenance', () => {
   assert.equal(inventory.some((item) => item.key.startsWith('toolset:')), false)
 })
 
+test('context inventory omits prompt templates from environment reports and command snapshots', () => {
+  const cache = new EnvironmentCache()
+  cache.receiveManagerEvent(setStatusEvent(fullReport))
+  const snapshot = cache.snapshot('session-1', false)
+  snapshot.resources.push({
+    kind: 'prompt',
+    name: 'draft',
+    path: '/repo/.pi/prompts/draft.md',
+    owner: 'project',
+  })
+  const inventory = buildResourceInventory(snapshot, [{
+    name: 'review',
+    source: 'prompt',
+    sourceInfo: { path: '/repo/.pi/prompts/review.md', scope: 'project' },
+  }])
+  assert.deepEqual(
+    new Set(inventory.map((item) => item.kind)),
+    new Set(['extension', 'tool', 'skill']),
+  )
+  assert.equal(inventory.some((item) => item.name === 'draft' || item.name === 'review'), false)
+})
+
 test('extension footprint combines unique active tool definitions and attributed prompt sizes', () => {
   const cache = new EnvironmentCache()
   cache.receiveManagerEvent(setStatusEvent(fullReport))

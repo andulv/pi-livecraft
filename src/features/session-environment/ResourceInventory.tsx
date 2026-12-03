@@ -34,10 +34,9 @@ const kindLabels: Record<ResourceInventoryKind, { singular: string; plural: stri
   extension: { singular: 'Extension', plural: 'Extensions' },
   tool: { singular: 'Tool', plural: 'Tools' },
   skill: { singular: 'Skill', plural: 'Skills' },
-  prompt: { singular: 'Prompt', plural: 'Prompts' },
 }
 
-const kindOrder: readonly ResourceInventoryKind[] = ['extension', 'tool', 'skill', 'prompt']
+const kindOrder: readonly ResourceInventoryKind[] = ['extension', 'tool', 'skill']
 
 const ownerLabels: Record<SessionEnvironmentResourceOwner, string> = {
   livecraft: 'Livecraft',
@@ -48,8 +47,7 @@ const ownerLabels: Record<SessionEnvironmentResourceOwner, string> = {
 }
 
 /**
- * Fast, flat runtime overview. The extension view is deliberately the default; tools,
- * skills, and prompts are alternate views rather than duplicates underneath it.
+ * Fast, flat runtime overview. Extensions are the default; tools and skills have separate views.
  */
 export function ResourceInventory(
   {
@@ -609,15 +607,12 @@ function resourceStatus(
         : 'environment-resource-status off',
     }
   }
-  if (item.kind === 'skill') {
-    return {
-      label: item.active ? 'in prompt' : 'available',
-      className: item.active
-        ? 'environment-resource-status active'
-        : 'environment-resource-status muted',
-    }
+  return {
+    label: item.active ? 'in prompt' : 'available',
+    className: item.active
+      ? 'environment-resource-status active'
+      : 'environment-resource-status muted',
   }
-  return { label: 'loaded', className: 'environment-resource-status muted' }
 }
 
 function toolExposureHint(exposure: NonNullable<ResourceInventoryItem['exposure']>): string {
