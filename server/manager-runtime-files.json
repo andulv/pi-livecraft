@@ -4,6 +4,7 @@
     "server/manager.ts",
     "server/jsonl.ts",
     "server/pi-process.ts",
+    "server/pi-extension-paths.ts",
     "server/pi-launcher.ts",
     "server/pi-session-directory.ts",
     "server/pi-session-move.ts",

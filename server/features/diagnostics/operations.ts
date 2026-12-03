@@ -28,6 +28,7 @@ const operationKinds: readonly OperationKind[] = [
   'project-map',
   'diagram',
   'browser-sessions',
+  'extension-catalog',
 ]
 
 /** Operations at or above this duration are written to the persistent sink. */
@@ -46,6 +47,7 @@ export const operationBurstThresholds: Readonly<Record<OperationKind, number>> =
   'project-map': 5,
   'diagram': 20,
   'browser-sessions': 30,
+  'extension-catalog': 5,
 }
 
 /** Attribution for every operation started while one request is being handled. */

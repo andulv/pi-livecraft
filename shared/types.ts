@@ -511,6 +511,7 @@ export type OperationKind =
   | 'project-map'
   | 'diagram'
   | 'browser-sessions'
+  | 'extension-catalog'
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {

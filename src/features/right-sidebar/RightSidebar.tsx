@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  useMemo,
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type {
@@ -107,6 +108,20 @@ export function RightSidebar({
 }) {
   // The analysis panel stays open with a loading or empty body while its data is absent.
   const collapsed = activeWidget === null
+  const extensionWorkspaces = useMemo(
+    () =>
+      [
+        ...new Set([
+          workspacePath,
+          ...browserProjects.flatMap((project) => [
+            project.root,
+            ...project.workspaces.map(({ path }) => path),
+          ]),
+        ]),
+      ]
+        .filter(Boolean),
+    [workspacePath, browserProjects],
+  )
   const quotaSummary = railQuota(quotas, currentQuotaProvider)
   const contextStats = formatSessionStats(sessionStats)
   const contextHasUsage = contextStats.contextPercentValue !== null
@@ -272,7 +287,9 @@ export function RightSidebar({
             {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
             {activeWidget === 'agent-processes' && <AgentProcessWidget />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
-            {activeWidget === 'pi-extensions' && <PiExtensionsWidget />}
+            {activeWidget === 'pi-extensions' && (
+              <PiExtensionsWidget workspaces={extensionWorkspaces} />
+            )}
           </section>
         </div>
       )}

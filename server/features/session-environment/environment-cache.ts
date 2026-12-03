@@ -1,4 +1,5 @@
 import { isObject } from '../../../shared/is-object.ts'
+import type { ObservedExtensionDetails } from '../../../shared/pi-extension-catalog.ts'
 import { createToolDefinitionReader } from '../../../shared/session-environment-tool-definition.ts'
 import type {
   JsonObject,
@@ -56,6 +57,30 @@ export class EnvironmentCache {
       refreshing: this.#refreshing.has(sessionId),
       sessionRequired,
     }
+  }
+
+  /** Expose only registered capability metadata, never another session's prompt or selection. */
+  lastObservedExtension(path: string): ObservedExtensionDetails | null {
+    let result: ObservedExtensionDetails | null = null
+    for (const entry of this.#entries.values()) {
+      if (entry.updatedAt === undefined || (result && entry.updatedAt <= result.observedAt))
+        continue
+      const resource = entry.resources.find((item) =>
+        item.kind === 'extension' && item.path === path
+      )
+      const tools = entry.tools.filter((tool) =>
+        tool.sourcePath === path || (!tool.sourcePath && resource?.tools?.includes(tool.name))
+      )
+      if (!resource && tools.length === 0) continue
+      result = {
+        observedAt: entry.updatedAt,
+        commands: resource?.commands ?? [],
+        tools: tools.map((
+          { name, description, exposure, definition, params, estimatedContextChars },
+        ) => ({ name, description, exposure, definition, params, estimatedContextChars })),
+      }
+    }
+    return result
   }
 
   setRefreshing(sessionId: string, refreshing: boolean): void {

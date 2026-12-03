@@ -40,6 +40,10 @@ import { QuotaService } from './features/quotas/quota-service.ts'
 import { QwenLoginService } from './features/quotas/qwen-login.ts'
 import { EnvironmentService } from './features/session-environment/environment-service.ts'
 import {
+  catalogWorkspacePaths,
+  readExtensionCatalog,
+} from './features/pi-extension-catalog/extension-catalog.ts'
+import {
   ExtensionSettingsError,
   readExtensionSettings,
   updateExtensionSetting,
@@ -669,6 +673,21 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       || !tool || tool.length > 120 || typeof body.active !== 'boolean'
     ) throw new HttpError(400, 'A session, tool name, and active state are required.')
     sendJson(response, 200, await environment.setToolActive(body.sessionId, tool, body.active))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/pi-extension-catalog') {
+    const body = await readJsonBody(request)
+    const workspaces = catalogWorkspacePaths(body.workspaces)
+    if (!workspaces) throw new HttpError(400, 'Expected up to 64 absolute workspace paths.')
+    sendJson(response, 200, await readExtensionCatalog(workspaces))
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/pi-extension-catalog/details') {
+    const path = url.searchParams.get('path')
+    if (!path || path.length > 1000) throw new HttpError(400, 'An extension path is required.')
+    sendJson(response, 200, environment.lastObservedExtension(path))
     return
   }
 

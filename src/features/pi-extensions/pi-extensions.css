@@ -1,14 +1,61 @@
 .icon-button.pi-extensions-refresh svg {
   fill: none;
 }
+.pi-extension-header {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pi-extension-modes {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.pi-extension-modes button {
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+.pi-extension-modes button[aria-pressed="true"],
+.pi-extension-modes button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pi-extension-modes button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pi-extension-modes button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.pi-extension-modes button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pi-extension-catalog,
 .pi-extension-settings {
   display: grid;
   align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   padding: 10px;
 }
 .pi-extension-settings > p,
+.pi-extension-catalog > p,
+.pi-extension-catalog-group > p,
 .extension-settings-group-content > p {
   margin: 0;
   color: var(--muted);
@@ -16,8 +63,29 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.pi-extension-settings > .pi-extension-settings-error {
+.pi-extension-settings-error[role="alert"] {
   color: var(--danger);
+}
+.pi-extension-catalog-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.pi-extension-catalog-group h2 {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.pi-extension-commands {
+  margin: 0;
+  padding: 0 0 0 16px;
+  color: var(--muted);
+  font: 11px/1.5 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.pi-extension-catalog-tool > summary {
+  margin-inline-start: 12px;
+  list-style-position: outside;
+  overflow-wrap: anywhere;
 }
 .extension-settings-group {
   min-width: 0;
@@ -170,12 +238,14 @@
   overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
+  .pi-extension-modes button,
   .extension-settings-group > summary,
   .extension-settings-advanced > summary,
   .extension-setting-control :is(input, select, button) {
     transition: none;
     transform: none;
   }
+  .pi-extension-modes button:active:not(:disabled),
   .extension-settings-group > summary:active,
   .extension-settings-advanced > summary:active,
   .extension-setting-control button:active:not(:disabled) {

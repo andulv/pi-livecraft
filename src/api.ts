@@ -1,4 +1,8 @@
 import type {
+  ObservedExtensionDetails,
+  PiExtensionCatalogGroup,
+} from '../shared/pi-extension-catalog.ts'
+import type {
   ExtensionSettingsSnapshot,
   ExtensionSettingValue,
 } from '../shared/extension-settings.ts'
@@ -821,6 +825,27 @@ export async function getEnvironment(
   return request<SessionEnvironmentSnapshot>(
     `/api/environment?sessionId=${encodeURIComponent(sessionId)}`,
     { headers: causeHeaders(cause) },
+  )
+}
+
+/** Lists installed extensions with Pi's offline package resolver. */
+export async function getPiExtensionCatalog(
+  workspaces: readonly string[],
+  cause: RequestCause,
+): Promise<PiExtensionCatalogGroup[]> {
+  return request<PiExtensionCatalogGroup[]>('/api/pi-extension-catalog', {
+    method: 'POST',
+    headers: causeHeaders(cause),
+    body: JSON.stringify({ workspaces }),
+  })
+}
+
+export async function getObservedExtensionDetails(
+  path: string,
+): Promise<ObservedExtensionDetails | null> {
+  return request<ObservedExtensionDetails | null>(
+    `/api/pi-extension-catalog/details?path=${encodeURIComponent(path)}`,
+    { headers: causeHeaders('extension-catalog:details') },
   )
 }
 

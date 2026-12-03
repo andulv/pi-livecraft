@@ -1,3 +1,4 @@
+import type { ObservedExtensionDetails } from '../../../shared/pi-extension-catalog.ts'
 import type { ManagerEvent, SessionEnvironmentSnapshot } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import type { ManagerClient } from '../../manager-client.ts'
@@ -16,6 +17,10 @@ export class EnvironmentService {
 
   receiveManagerEvent(event: ManagerEvent): void {
     this.#cache.receiveManagerEvent(event)
+  }
+
+  lastObservedExtension(path: string): ObservedExtensionDetails | null {
+    return this.#cache.lastObservedExtension(path)
   }
 
   /** Reports the session's cached environment and whether any Pi session exists. */

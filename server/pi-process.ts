@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JsonLineDecoder, MAX_SESSION_RECORD_SIZE, encodeJsonLine } from './jsonl.ts'
 import { resolvePiLauncher } from './pi-launcher.ts'
+import { persistentExtensionPaths } from './pi-extension-paths.ts'
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { measureOperation, safeOperationDetail } from './features/diagnostics/operations.ts'
@@ -112,22 +113,7 @@ export class PiProcess extends EventEmitter {
       : [
         '--mode',
         'rpc',
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/ask-user-question.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/quotas.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/copilot-rate-limits.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/compaction-telemetry.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/shub-agents/index.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/response-controls.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/session-environment.ts', import.meta.url)),
-        '--extension',
-        fileURLToPath(new URL('../pi-extensions/browser-session.ts', import.meta.url)),
+        ...persistentExtensionPaths.flatMap((path) => ['--extension', path]),
         ...persistentSkillPaths.flatMap((path) => ['--skill', path]),
         ...(sessionPath ? ['--session', sessionPath] : ['--session-id', sessionId]),
       ]

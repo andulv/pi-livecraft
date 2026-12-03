@@ -1,7 +1,9 @@
 # Pi extensions widget
 
-The Global group on the right rail exposes settings published by Pi extensions. These are Pi-wide values shared with the `pi` command line, not settings of the selected session. Each extension expands into its own controls, with advanced settings folded separately. Defaults, environment overrides, and reload requirements are shown when reported. The panel does not load or unload extensions.
+The Global group on the right rail lists extensions independently of the selected session. **Inventory** groups Pi built-ins, extensions bundled with Livecraft, personal installations, and each registered workspace's installations. The status is configured for that scope, subject to workspace trust and overrides; it is not a runtime activation toggle. The resolver includes disabled installed entries and skips missing packages without installing them.
 
-`PiExtensionsWidget` owns this view and reads settings through `src/api.ts` only when the panel opens or the user refreshes. Each edit uses the existing [extension settings capability](/server/features/extension-settings/README.md), and the returned snapshot updates the controls. Selects commit immediately; text commits on blur or Enter. Reset clears the stored override and restores the extension default.
+Expand an entry for its source and installation path. If Pi previously reported that exact extension path, the row shows the most recent registration metadata: command names, tool definitions and argument schemas, available snippets and guidelines, and estimated tool-definition sizes. Unknown details are labeled as not observed, not as empty. This view never runs an extension, copies a session prompt, or shows a session's active tools as global state.
 
-The Session environment inventory continues to show loaded extensions and per-session tool controls. It does not read or edit the global extension settings document.
+**Settings** edits extension-published values shared with the `pi` command line. Defaults, environment overrides, advanced fields, and reload requirements are unchanged. The widget reads settings when that view opens and after a manual refresh; writes return the updated snapshot. Selects commit immediately; text commits on blur or Enter. Reset restores the extension default.
+
+The [catalog backend](/server/features/pi-extension-catalog/README.md) handles discovery and observed reads. Runtime inventory stays in Session environment.

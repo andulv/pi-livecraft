@@ -310,7 +310,7 @@ function compareInventoryItems(left: ResourceInventoryItem, right: ResourceInven
     || (left.path ?? '').localeCompare(right.path ?? '')
 }
 
-function resourceNameOf(path: string): string {
+export function resourceNameOf(path: string): string {
   if (path.startsWith('builtin:')) return path.slice('builtin:'.length)
   const parts = path.replace(/\\/g, '/').split('/').filter(Boolean)
   const file = parts.at(-1) ?? path

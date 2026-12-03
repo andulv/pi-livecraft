@@ -1,12 +1,11 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import type {
   PiCompactionPrompt,
   PiCompactionPromptsReport,
 } from '../shared/pi-compaction-prompts.ts'
-import { resolvePiLauncher } from './pi-launcher.ts'
+import { resolvePiInstallation } from './pi-installation.ts'
 
-const piPackage = '@earendil-works/pi-coding-agent'
 /** Bounds the scan; Pi's bundle is about 10 MB across ~80 chunks. */
 const maxScannedBytes = 64 * 1024 * 1024
 
@@ -29,8 +28,7 @@ export function readPiCompactionPrompts(
   let packageRoot: string
   let version: string | undefined
   try {
-    entry = piEntryPath(env)
-    ;({ packageRoot, version } = locatePackage(entry))
+    ;({ entry, packageRoot, version } = resolvePiInstallation(env))
   } catch (error) {
     return { sources: [], prompts: [], error: errorMessage(error) }
   }
@@ -71,43 +69,6 @@ export function readPiCompactionPrompts(
       ? { error: 'None of Pi’s compaction instructions could be read from this installation' }
       : {}),
   }
-}
-
-/** The file Livecraft actually runs as `pi`, resolved through symlinks. */
-function piEntryPath(env: NodeJS.ProcessEnv): string {
-  const launcher = resolvePiLauncher(process.platform, env)
-  const command = launcher.argsPrefix[0] ?? launcher.command
-  if (isAbsolute(command)) return realpathSync(command)
-  const path = Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1] ?? ''
-  for (const directory of path.split(delimiter)) {
-    if (!directory) continue
-    const candidate = join(directory, command)
-    if (existsSync(candidate)) return realpathSync(candidate)
-  }
-  throw new Error(`Cannot find the \`${command}\` command on PATH`)
-}
-
-function locatePackage(entry: string): { packageRoot: string; version?: string } {
-  let directory = dirname(entry)
-  for (let depth = 0; depth < 8; depth += 1) {
-    const manifest = join(directory, 'package.json')
-    if (existsSync(manifest)) {
-      const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as {
-        name?: unknown
-        version?: unknown
-      }
-      if (parsed.name === piPackage) {
-        return {
-          packageRoot: directory,
-          ...(typeof parsed.version === 'string' ? { version: parsed.version } : {}),
-        }
-      }
-    }
-    const parent = dirname(directory)
-    if (parent === directory) break
-    directory = parent
-  }
-  throw new Error(`\`${entry}\` is not inside an installed ${piPackage} package`)
 }
 
 /** The bundle Pi runs first, then its unbundled compaction modules as a fallback. */

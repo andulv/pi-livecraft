@@ -206,6 +206,29 @@ test('accepts the versioned environment payload', () => {
   assert.equal(snapshot.refreshing, false)
 })
 
+test('global extension details expose only the latest observed registration, not session state', () => {
+  const cache = new EnvironmentCache()
+  const path = '/home/user/.pi/agent/extensions/pi-ketch/index.ts'
+  assert.equal(cache.lastObservedExtension(path), null)
+  assert.equal(cache.receiveManagerEvent(setStatusEvent(fullReport)), true)
+  const newer = JSON.parse(fullReport)
+  newer.refreshedAt = 2_000
+  newer.resources[0].commands = ['/latest']
+  newer.tools[1].active = true
+  newer.tools[1].declared = true
+  const event = setStatusEvent(JSON.stringify(newer)) as { sessionId: string }
+  event.sessionId = 'session-2'
+  assert.equal(cache.receiveManagerEvent(event), true)
+  const details = cache.lastObservedExtension(path)
+  assert.ok(details)
+  assert.equal(details.observedAt, 2_000)
+  assert.deepEqual(details.commands, ['/latest'])
+  assert.deepEqual(details.tools.map(({ name }) => name), ['ketch_search'])
+  assert.ok(!('active' in details.tools[0]) && !('declared' in details.tools[0]))
+  assert.ok(!('systemPrompt' in details) && !('sessionId' in details))
+  assert.equal(cache.lastObservedExtension('/elsewhere/index.ts'), null)
+})
+
 test('preserves a complete registered tool definition through the inventory', () => {
   const cache = new EnvironmentCache()
   const definition = {
