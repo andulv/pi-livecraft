@@ -3,6 +3,9 @@ export interface LibrarySession {
   key: string
   cwd: string
   name: string
+  /** Session header time, or the earliest message timestamp observed in metadata fallback. */
+  startedAt: number
+  /** Latest saved message time, falling back to the header or file mtime. */
   updatedAt: number
   child?: string
 }

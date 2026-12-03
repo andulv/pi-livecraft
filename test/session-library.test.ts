@@ -15,10 +15,23 @@ test('offline library discovers uncapped history and filters only the saved conv
     type: 'message',
     id,
     parentId,
+    timestamp: {
+      a: '2026-01-01T00:01:00.000Z',
+      b: '2026-01-01T00:02:00.000Z',
+      c: '2026-01-01T00:03:00.000Z',
+      d: '2026-01-01T00:04:00.000Z',
+      x: '2026-01-02T00:05:00.000Z',
+    }[id] ?? '2026-01-01T00:00:30.000Z',
     message: { role, content },
   })
   const input = [
-    { type: 'session', version: 3, id: 'one', cwd: '/missing/folder' },
+    {
+      type: 'session',
+      version: 3,
+      id: 'one',
+      cwd: '/missing/folder',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    },
     msg('a', null, 'user', 'hello'),
     msg('b', 'a', 'assistant', 'abandoned'),
     msg('c', 'a', 'assistant', 'literal_[hello]'),
@@ -37,6 +50,8 @@ test('offline library discovers uncapped history and filters only the saved conv
   const originalKey = createHash('sha256').update(file).digest('hex')
   const s = sessions.find(session => session.key === originalKey)!
   assert.equal(s.cwd, '/missing/folder')
+  assert.equal(s.startedAt, Date.parse('2026-01-01T00:00:00.000Z'))
+  assert.equal(s.updatedAt, Date.parse('2026-01-01T00:04:00.000Z'))
   const history = await lib.run({ op: 'read', key: s.key })
   assert.deepEqual(history.map(m => m.entryId), ['a', 'c', 'd'])
   assert.equal(await readFile(file, 'utf8'), input)
@@ -56,10 +71,49 @@ test('offline library discovers uncapped history and filters only the saved conv
   await lib.catalog()
   assert.equal((await search('new branch')).matched, 1)
   assert.equal((await search('_[hello]')).matched, 31)
+  assert.equal(
+    (await lib.catalog()).sessions.find(session => session.key === s.key)?.updatedAt,
+    Date.parse('2026-01-02T00:05:00.000Z'),
+  )
   await assert.rejects(
     lib.run({ op: 'read', key: '../outside' }),
     error => error instanceof Error && error.message.includes('no longer exists'),
   )
+})
+
+test('conversation search pages one result per session without overlap', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'library-paging-test-'))
+  const lib = new SessionLibrary(root)
+  t.after(() => lib.close())
+  await Promise.all(Array.from({ length: 51 }, (_, index) =>
+    writeFile(
+      join(root, `${String(index).padStart(2, '0')}.jsonl`),
+      [
+        {
+          type: 'session',
+          version: 3,
+          id: `s-${index}`,
+          timestamp: '2026-01-01T00:00:00Z',
+          cwd: '/paging',
+        },
+        {
+          type: 'message',
+          id: 'u',
+          parentId: null,
+          timestamp: '2026-01-01T00:01:00Z',
+          message: { role: 'user', content: `paging needle ${index}` },
+        },
+      ]
+        .map(entry => JSON.stringify(entry))
+        .join('\n') + '\n',
+    )))
+  await lib.catalog()
+  const first = await lib.run({ op: 'search', text: 'paging needle', folder: null, page: 0 })
+  const second = await lib.run({ op: 'search', text: 'paging needle', folder: null, page: 1 })
+  assert.equal(first.matched, 51)
+  assert.equal(first.hits.length, 50)
+  assert.equal(second.hits.length, 1)
+  assert.equal(new Set([...first.hits, ...second.hits].map(hit => hit.key)).size, 51)
 })
 
 test('catalog keeps the latest rename across a large tail and honors a later clear', async t => {
