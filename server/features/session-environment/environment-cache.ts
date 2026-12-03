@@ -161,6 +161,7 @@ function parseTool(
   }
   if (typeof tool.description === 'string' && tool.description)
     entry.description = tool.description.slice(0, 300)
+  if (typeof tool.declared === 'boolean') entry.declared = tool.declared
   const exposure = parseToolExposure(tool.exposure)
   if (exposure) entry.exposure = exposure
   const owner = parseResourceOwner(tool.owner)

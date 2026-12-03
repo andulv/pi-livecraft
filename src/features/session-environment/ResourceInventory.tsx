@@ -15,9 +15,11 @@ import {
   buildResourceInventory,
   extensionToolPromptPath,
   findExtensionSettingGroup,
+  isDeclaredTool,
   type ResourceInventoryItem,
   type ResourceInventoryKind,
 } from './resource-inventory.ts'
+import { ToolDefinitionFields } from './ToolDefinitionFields.tsx'
 
 interface ResourceInventoryProps {
   commands: readonly JsonObject[]
@@ -389,9 +391,8 @@ function InventoryRow(
 }
 
 function ToolDefinitionDetails({ item }: { item: ResourceInventoryItem }) {
-  const { definition, params } = item
-  const description = definition?.description ?? item.description
-  const active = item.active && item.exposure !== 'hidden'
+  const { definition } = item
+  const declared = isDeclaredTool(item)
   return (
     <>
       <div>
@@ -402,48 +403,12 @@ function ToolDefinitionDetails({ item }: { item: ResourceInventoryItem }) {
         <p className='environment-resource-scope-note'>
           {!definition
             ? 'Full definition not available in this reading. Showing the reported summary.'
-            : active
+            : declared
             ? 'From Pi’s tool registry. Provider payloads may differ.'
             : 'Not directly declared in this reading. Showing the registered definition.'}
         </p>
       </div>
-      {description && (
-        <div>
-          <span className='environment-resource-detail-label'>Description</span>
-          <p className='environment-tool-text'>{description}</p>
-        </div>
-      )}
-      {definition
-        ? (
-          <div>
-            <span className='environment-resource-detail-label'>Arguments · JSON Schema</span>
-            <pre
-              aria-label='Argument schema'
-              className='environment-tool-params environment-tool-schema'
-              role='region'
-              tabIndex={0}
-            >
-              {JSON.stringify(definition.parameters, null, 2)}
-            </pre>
-          </div>
-        )
-        : params && params.length > 0 && (
-          <div>
-            <span className='environment-resource-detail-label'>Argument summary</span>
-            <div className='environment-tool-params'>
-              {params.map((param) => (
-                <div key={param.name}>
-                  <b>{param.name}</b>
-                  {param.type && <span className='environment-param-type'>: {param.type}</span>}
-                  {!param.required && (
-                    <span className='environment-param-optional'>(optional)</span>
-                  )}
-                  {param.description && <span>— {param.description}</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+      <ToolDefinitionFields tool={item} />
       {definition?.promptSnippet && (
         <div>
           <span className='environment-resource-detail-label'>Prompt snippet</span>

@@ -392,6 +392,10 @@
 .context-inspector-composition-legend i.prompt {
   background: var(--accent);
 }
+.context-inspector-composition-bar i.tools,
+.context-inspector-composition-legend i.tools {
+  background: var(--success);
+}
 .context-inspector-composition-bar i.history,
 .context-inspector-composition-legend i.history {
   background: var(--secondary);
@@ -444,10 +448,19 @@
 .context-inspector-metric strong {
   font: 700 13px ui-monospace, monospace;
 }
+.context-inspector-view-switch,
+.context-inspector-tool-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .context-inspector-body {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
   min-height: 0;
+}
+.context-inspector-body[hidden] {
+  display: none;
 }
 .context-inspector-sections {
   min-height: 0;
@@ -503,6 +516,9 @@
   text-align: left;
   transition: background 180ms ease, color 180ms ease, transform 180ms ease;
 }
+.context-inspector-sections.context-inspector-tool-list > button {
+  grid-template-columns: 3px minmax(0, 1fr) auto;
+}
 .context-inspector-sections > button:hover {
   background: color-mix(in srgb, var(--ink) 5%, var(--surface));
 }
@@ -553,6 +569,7 @@
 .context-inspector-section-stats {
   display: grid;
   gap: 1px;
+  white-space: nowrap;
   color: var(--muted);
   text-align: right;
 }
@@ -596,6 +613,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.context-inspector-tool-head span {
+  white-space: normal;
+}
+.context-inspector-view-switch button,
+.context-inspector-tool-links button,
 .context-inspector-reader-head button,
 .context-inspector-footer button {
   height: 30px;
@@ -607,15 +629,31 @@
   font-size: 10px;
   font-weight: 700;
 }
+.context-inspector-view-switch button,
+.context-inspector-tool-links button {
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+.context-inspector-view-switch button[aria-pressed="true"],
+.context-inspector-view-switch button:hover:not(:disabled),
+.context-inspector-tool-links button:hover:not(:disabled),
 .context-inspector-reader-head button:hover:not(:disabled),
 .context-inspector-footer button:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+.context-inspector-view-switch button:focus-visible,
+.context-inspector-tool-links button:focus-visible,
 .context-inspector-reader-head button:focus-visible,
 .context-inspector-footer button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+.context-inspector-view-switch button:active:not(:disabled),
+.context-inspector-tool-links button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .context-inspector-reader-head button:disabled {
   cursor: not-allowed;
@@ -625,6 +663,25 @@
   min-height: 0;
   overflow-y: auto;
   padding: 10px 12px 24px;
+}
+.context-inspector-tool-content {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding-top: 12px;
+}
+.context-inspector-tool-content h3 {
+  margin: 0 0 3px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.context-inspector-tool-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.context-inspector-tool-content .environment-tool-schema {
+  max-block-size: none;
 }
 .context-inspector-text > section {
   scroll-margin-top: 8px;
@@ -1116,10 +1173,14 @@
   .environment-tool-switch-track,
   .environment-tool-switch-thumb,
   .environment-resource-settings,
+  .context-inspector-view-switch button,
+  .context-inspector-tool-links button,
   .context-inspector-sections > button {
     transition: none;
   }
   .environment-inspect-button:active,
+  .context-inspector-view-switch button:active,
+  .context-inspector-tool-links button:active,
   .context-inspector-sections > button:active,
   .environment-resource-kind-filter:active,
   .environment-resource-row-toggle:active,

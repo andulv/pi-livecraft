@@ -118,6 +118,8 @@ function buildTools(
   options: BuildSystemPromptOptions | undefined,
 ): SessionEnvironmentTool[] {
   const readDefinition = createToolDefinitionReader()
+  const selectedTools = options?.selectedTools && new Set(options.selectedTools)
+  const hiddenTools = new Set(options?.hiddenTools)
   return definitions.map((tool) => {
     const source = tool.sourceInfo?.source
     const sourcePath = tool.sourceInfo?.path
@@ -127,6 +129,10 @@ function buildTools(
       exposure: toolExposure(tool.exposure),
       source: source === 'builtin' || source === 'sdk' ? source : 'extension',
       owner: resourceOwner(sourcePath, source, tool.sourceInfo?.scope, cwd),
+    }
+    if (selectedTools) {
+      entry.declared = selectedTools.has(tool.name) && !hiddenTools.has(tool.name)
+        && entry.exposure !== 'hidden'
     }
     if (typeof tool.description === 'string' && tool.description)
       entry.description = clip(tool.description, 200)

@@ -9,6 +9,7 @@ export interface PromptSection {
   kind: SessionEnvironmentPromptPart['kind']
   source: SessionEnvironmentPromptPart['source']
   ownerPath?: string
+  tools?: string[]
   text: string
   chars: number
 }
@@ -73,6 +74,7 @@ export function buildPromptSections(
       && last.ownerPath === ownerPath
     ) {
       last.text += text
+      if (part.tools) last.tools = [...new Set([...(last.tools ?? []), ...part.tools])]
       return
     }
     sections.push({
@@ -80,6 +82,7 @@ export function buildPromptSections(
       kind: part.kind,
       source: part.source,
       ...(ownerPath ? { ownerPath } : {}),
+      ...(part.tools ? { tools: part.tools } : {}),
       text,
     })
   }
@@ -105,6 +108,15 @@ export function buildPromptSections(
   if (tail.trim() || sections.length === 0) pushUnattributed(tail)
   else sections[sections.length - 1].text += tail
   return sections.map((section) => ({ ...section, chars: section.text.length }))
+}
+
+/** Link to reported snippet and guideline spans, not to text that merely names the tool. */
+export function toolPromptSections(sections: readonly PromptSection[], tool: string) {
+  return sections.flatMap((section, index) =>
+    (section.kind === 'snippets' || section.kind === 'guidelines') && section.tools?.includes(tool)
+      ? [{ index, section }]
+      : []
+  )
 }
 
 function extensionSourceLabel(

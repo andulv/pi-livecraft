@@ -1,5 +1,6 @@
 import type { SessionEnvironmentSnapshot, SessionStats } from '../../../shared/types.ts'
 import { formatTokens } from '../composer/composer-utils.ts'
+import { isDeclaredTool } from './resource-inventory.ts'
 
 interface ContextSummaryCardProps {
   environment: SessionEnvironmentSnapshot | null
@@ -16,9 +17,10 @@ export function ContextSummaryCard(
   const usage = readContextUsage(stats)
   const promptChars = environment?.systemPrompt?.totalChars ?? 0
   const tools = environment?.tools ?? []
-  const activeTools = tools.filter((tool) => tool.active).length
-  const toolChars = tools.reduce(
-    (total, tool) => total + (tool.active ? tool.estimatedContextChars ?? 0 : 0),
+  const canInspect = environment?.systemPrompt !== undefined || tools.length > 0
+  const declaredTools = tools.filter(isDeclaredTool)
+  const toolChars = declaredTools.reduce(
+    (total, tool) => total + (tool.estimatedContextChars ?? 0),
     0,
   )
   const skills = environment?.skills ?? []
@@ -61,8 +63,8 @@ export function ContextSummaryCard(
           <strong>{formatPromptEstimate(promptChars)}</strong>
         </div>
         <div>
-          <span>Active tools</span>
-          <strong>{activeTools}/{tools.length}</strong>
+          <span>Declared tools</span>
+          <strong>{declaredTools.length}/{tools.length}</strong>
           <small>{formatPromptEstimate(toolChars)} schema</small>
         </div>
         <div>
@@ -90,16 +92,16 @@ export function ContextSummaryCard(
       </div>
       <button
         className='environment-inspect-button'
-        disabled={!environment?.systemPrompt}
+        disabled={!canInspect}
         onClick={onInspect}
         type='button'
       >
         <span>Inspect current context</span>
         <span aria-hidden='true'>↗</span>
       </button>
-      {!environment?.systemPrompt && (
+      {!canInspect && (
         <p className='context-summary-hint'>
-          Refresh once a Pi session is open to inspect the prompt.
+          Refresh once a Pi session is open to inspect its context.
         </p>
       )}
     </section>

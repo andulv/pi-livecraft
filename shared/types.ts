@@ -929,6 +929,8 @@ export interface SessionEnvironmentTool {
   name: string
   description?: string
   active: boolean
+  /** Whether Pi's current base loadout declares this tool, after loadout hiding. */
+  declared?: boolean
   /** How Pi exposes the tool to the model; absent in older reports. */
   exposure?: SessionEnvironmentToolExposure
   /** 'builtin', 'sdk', or 'extension' for dynamically registered tools. */

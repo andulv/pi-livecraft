@@ -12,8 +12,12 @@ import {
   buildResourceInventory,
   extensionToolPromptPath,
   findExtensionSettingGroup,
+  isDeclaredTool,
 } from '../src/features/session-environment/resource-inventory.ts'
-import { buildPromptSections } from '../src/features/session-environment/context-inspector.ts'
+import {
+  buildPromptSections,
+  toolPromptSections,
+} from '../src/features/session-environment/context-inspector.ts'
 
 function setStatusEvent(statusText: string): unknown {
   return {
@@ -495,6 +499,26 @@ test('context inventory omits prompt templates from environment reports and comm
   assert.equal(inventory.some((item) => item.name === 'draft' || item.name === 'review'), false)
 })
 
+test('tool declaration preview respects Pi loadout hiding with an active-set fallback', () => {
+  const report = JSON.parse(fullReport)
+  const base = report.tools[0]
+  report.tools = [
+    { ...base, name: 'not_declared', active: true, declared: false },
+    { ...base, name: 'declared', declared: true, exposure: 'model-only' },
+    { ...base, name: 'legacy_active' },
+    { ...base, name: 'inactive', active: false },
+    { ...base, name: 'hidden', exposure: 'hidden' },
+  ]
+  const cache = new EnvironmentCache()
+  assert.equal(cache.receiveManagerEvent(setStatusEvent(JSON.stringify(report))), true)
+  const { tools } = cache.snapshot('session-1', false)
+  assert.equal(tools[0].declared, false)
+  assert.deepEqual(tools.filter(isDeclaredTool).map((tool) => tool.name), [
+    'declared',
+    'legacy_active',
+  ])
+})
+
 test('extension footprint combines unique active tool definitions and attributed prompt sizes', () => {
   const cache = new EnvironmentCache()
   cache.receiveManagerEvent(setStatusEvent(fullReport))
@@ -506,6 +530,7 @@ test('extension footprint combines unique active tool definitions and attributed
   snapshot.tools.push(
     { ...search, name: 'off', active: false },
     { ...search, name: 'hidden', exposure: 'hidden' },
+    { ...search, name: 'concealed', declared: false },
     { ...search, name: 'unmeasured', estimatedContextChars: undefined },
   )
   snapshot.resources.find((resource) => resource.path === path)?.tools?.push('ketch_search')
@@ -675,6 +700,48 @@ test('prompt sections preserve the exact assembled text and owner offsets', () =
   assert.equal(sections[1].label, 'External extension · example.ts · Guidelines')
   assert.equal(sections[0].label, 'Source not reported')
   assert.equal(sections[2].label, 'Context file · AGENTS.md')
+})
+
+test('tool links point to reported prompt spans, including snippets grouped under one owner', () => {
+  const first = 'read: Read a file.\n'
+  const second = 'edit: Edit a file.\n'
+  const rule = 'Use edit for targeted changes.\n'
+  const text = first + second + rule + 'Never assume a mention of bash is a tool snippet.'
+  const sections = buildPromptSections({
+    text,
+    totalChars: text.length,
+    parts: [
+      {
+        kind: 'snippets',
+        source: 'pi',
+        tools: ['read'],
+        chars: first.length,
+        start: 0,
+        end: first.length,
+      },
+      {
+        kind: 'snippets',
+        source: 'pi',
+        tools: ['edit'],
+        chars: second.length,
+        start: first.length,
+        end: first.length + second.length,
+      },
+      {
+        kind: 'guidelines',
+        source: 'pi',
+        tools: ['edit'],
+        chars: rule.length,
+        start: first.length + second.length,
+        end: first.length + second.length + rule.length,
+      },
+    ],
+  })
+  assert.ok(sections)
+  assert.equal(sections.map((section) => section.text).join(''), text)
+  assert.deepEqual(toolPromptSections(sections, 'read').map(({ index }) => index), [0])
+  assert.deepEqual(toolPromptSections(sections, 'edit').map(({ index }) => index), [0, 1])
+  assert.deepEqual(toolPromptSections(sections, 'bash'), [])
 })
 
 test('next-run prompt labels known sections without guessing the owner of other text', () => {

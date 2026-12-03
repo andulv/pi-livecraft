@@ -28,6 +28,7 @@ export interface ResourceInventoryItem {
   commands?: string[]
   tools?: string[]
   active?: boolean
+  declared?: boolean
   exposure?: SessionEnvironmentToolExposure
   estimatedContextChars?: number
   params?: SessionEnvironmentToolParam[]
@@ -76,6 +77,7 @@ export function buildResourceInventory(
     existing.origin ??= item.origin
     existing.baseDir ??= item.baseDir
     existing.active ??= item.active
+    existing.declared ??= item.declared
     existing.exposure ??= item.exposure
     existing.estimatedContextChars ??= item.estimatedContextChars
     existing.params ??= item.params
@@ -157,12 +159,19 @@ export function buildResourceInventory(
     let chars = item.estimatedContextChars ?? 0
     for (const name of new Set(item.tools)) {
       const tool = items.get(`tool:${name}`)
-      if (tool?.active && tool.exposure !== 'hidden') chars += tool.estimatedContextChars ?? 0
+      if (tool && isDeclaredTool(tool)) chars += tool.estimatedContextChars ?? 0
     }
     if (chars > 0) item.estimatedContextChars = chars
   }
 
   return [...items.values()].sort(compareInventoryItems)
+}
+
+/** Older or startup reports lack loadout metadata; fall back to the active set. */
+export function isDeclaredTool(
+  tool: Pick<ResourceInventoryItem, 'active' | 'exposure' | 'declared'>,
+): boolean {
+  return tool.exposure !== 'hidden' && (tool.declared ?? tool.active === true)
 }
 
 /** Canonical owner path for attributed tool text, whether or not a preview is available. */
@@ -302,6 +311,7 @@ function toolItem(tool: SessionEnvironmentTool): ResourceInventoryItem {
     origin: tool.sourceOrigin,
     baseDir: tool.sourceBaseDir,
     active: tool.active,
+    declared: tool.declared,
     exposure: tool.exposure,
     estimatedContextChars: tool.estimatedContextChars,
     params: tool.params,

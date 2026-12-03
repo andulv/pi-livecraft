@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SessionEnvironmentSnapshot, SessionStats } from '../../../shared/types.ts'
 import { formatTokens } from '../composer/composer-utils.ts'
+import { ContextToolDeclarations } from './ContextToolDeclarations.tsx'
 import { buildPromptSections, type PromptSection } from './context-inspector.ts'
-import { extensionToolPromptPath } from './resource-inventory.ts'
+import { extensionToolPromptPath, isDeclaredTool } from './resource-inventory.ts'
 
 interface ContextInspectorDialogProps {
   environment: SessionEnvironmentSnapshot
@@ -17,7 +18,11 @@ interface ContextInspectorDialogProps {
 export function ContextInspectorDialog(
   { environment, initialExtensionPath, modelLabel, stats, onClose }: ContextInspectorDialogProps,
 ) {
+  const [view, setView] = useState<'prompt' | 'tools'>(
+    environment.systemPrompt ? 'prompt' : 'tools',
+  )
   const [selectedSection, setSelectedSection] = useState(0)
+  const [pendingPromptJump, setPendingPromptJump] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [search, setSearch] = useState('')
   const systemPrompt = environment.systemPrompt
@@ -36,13 +41,16 @@ export function ContextInspectorDialog(
   }, [promptSections, search])
   const summary = environment.contextSummary
   const usage = readContextUsage(stats)
+  const declaredTools = useMemo(() => environment.tools.filter(isDeclaredTool), [environment.tools])
+  const selectionEstimated = declaredTools.some((tool) => tool.declared === undefined)
   const promptTokens = Math.ceil((systemPrompt?.totalChars ?? 0) / 4)
+  const toolTokens = Math.ceil(
+    declaredTools.reduce((sum, tool) => sum + (tool.estimatedContextChars ?? 0), 0) / 4,
+  )
   const historyTokens = summary?.historyEstimatedTokens ?? 0
-  const remainderTokens = usage && usage.tokens > promptTokens + historyTokens
-    ? usage.tokens - promptTokens - historyTokens
-    : 0
-  const compositionTotal = Math.max(1, promptTokens + historyTokens + remainderTokens)
-  const activeTools = environment.tools.filter((tool) => tool.active)
+  const estimatedTokens = promptTokens + toolTokens + historyTokens
+  const remainderTokens = Math.max(0, (usage?.tokens ?? 0) - estimatedTokens)
+  const compositionTotal = Math.max(1, estimatedTokens + remainderTokens)
   const activeSkills = environment.skills.filter((skill) => skill.active !== false)
 
   useEffect(() => {
@@ -64,6 +72,22 @@ export function ContextInspectorDialog(
     setSelectedSection(Math.max(0, index))
     if (index >= 0) scrollToSection(index, 'auto')
   }, [initialExtensionPath, promptSections])
+
+  useEffect(() => {
+    if (pendingPromptJump === null) return
+    scrollToSection(pendingPromptJump, 'auto')
+    document.getElementById(`context-inspector-section-${pendingPromptJump}`)?.focus({
+      preventScroll: true,
+    })
+    setPendingPromptJump(null)
+  }, [pendingPromptJump])
+
+  function openPromptSection(index: number): void {
+    setView('prompt')
+    setSearch('')
+    setSelectedSection(index)
+    setPendingPromptJump(index)
+  }
 
   function jumpToSection(index: number): void {
     setSelectedSection(index)
@@ -131,6 +155,11 @@ export function ContextInspectorDialog(
                 title={`System prompt ~${formatTokens(promptTokens)} tokens`}
               />
               <i
+                className='tools'
+                style={{ width: `${toolTokens / compositionTotal * 100}%` }}
+                title={`Tool declarations ~${formatTokens(toolTokens)} tokens`}
+              />
+              <i
                 className='history'
                 style={{ width: `${historyTokens / compositionTotal * 100}%` }}
                 title={`Conversation history ~${formatTokens(historyTokens)} tokens`}
@@ -145,6 +174,11 @@ export function ContextInspectorDialog(
               <span>
                 <i className='prompt' />Prompt ~{formatTokens(promptTokens)}
               </span>
+              {toolTokens > 0 && (
+                <span>
+                  <i className='tools' />Tools ~{formatTokens(toolTokens)}
+                </span>
+              )}
               <span>
                 <i className='history' />History ~{formatTokens(historyTokens)}
               </span>
@@ -155,9 +189,11 @@ export function ContextInspectorDialog(
           </div>
           <div className='context-inspector-metrics'>
             <Metric
-              label='Active tools'
-              value={String(activeTools.length)}
-              detail={`${environment.tools.length} available`}
+              label='Declared tools'
+              value={String(declaredTools.length)}
+              detail={selectionEstimated
+                ? 'Estimated selection'
+                : `${environment.tools.length} available`}
             />
             <Metric
               label='Skills'
@@ -193,9 +229,21 @@ export function ContextInspectorDialog(
               detail={`${summary?.compactions ?? 0} compactions`}
             />
           </div>
+          <div aria-label='Context view' className='context-inspector-view-switch' role='group'>
+            <button
+              aria-pressed={view === 'prompt'}
+              onClick={() => setView('prompt')}
+              type='button'
+            >
+              System prompt
+            </button>
+            <button aria-pressed={view === 'tools'} onClick={() => setView('tools')} type='button'>
+              Tool declarations ({declaredTools.length})
+            </button>
+          </div>
         </div>
 
-        <div className='context-inspector-body'>
+        <div className='context-inspector-body' hidden={view !== 'prompt'}>
           <aside className='context-inspector-sections' aria-label='Prompt sections'>
             <div className='context-inspector-section-heading'>
               <strong>Prompt sections</strong>
@@ -249,6 +297,7 @@ export function ContextInspectorDialog(
                       className={selectedSection === index ? 'selected' : undefined}
                       id={`context-inspector-section-${index}`}
                       key={`${index}:${section.label}`}
+                      tabIndex={-1}
                     >
                       <div className='context-inspector-marker'>
                         <span>{section.label}</span>
@@ -267,6 +316,14 @@ export function ContextInspectorDialog(
               )}
           </section>
         </div>
+        {view === 'tools' && (
+          <ContextToolDeclarations
+            onJumpToPrompt={openPromptSection}
+            promptSections={promptSections}
+            selectionEstimated={selectionEstimated}
+            tools={declaredTools}
+          />
+        )}
         <footer className='context-inspector-footer'>
           <span>
             Component token counts are chars/4 estimates unless Pi reports authoritative context
