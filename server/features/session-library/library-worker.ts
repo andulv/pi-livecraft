@@ -152,7 +152,10 @@ function catalog() {
           if (h?.type !== 'session' || typeof h.cwd !== 'string' || typeof h.id !== 'string')
             throw Error('Invalid header')
           let name: string | undefined, prompt: string | undefined, child: string | undefined
-          let updatedAt = 0, hasMessage = false, tailName = false
+          const headerTimestamp = typeof h.timestamp === 'string' ? Date.parse(h.timestamp) : NaN
+          const hasHeaderTimestamp = Number.isFinite(headerTimestamp)
+          let startedAt = hasHeaderTimestamp ? headerTimestamp : 0
+          let updatedAt = startedAt, hasMessage = false, tailName = false
           const inspect = (line: string, tail: boolean) => {
             const e = parse(line)
             if (!e) return
@@ -165,7 +168,11 @@ function catalog() {
               hasMessage = true
               if (typeof e.timestamp === 'string') {
                 const timestamp = Date.parse(e.timestamp)
-                if (Number.isFinite(timestamp)) updatedAt = Math.max(updatedAt, timestamp)
+                if (Number.isFinite(timestamp)) {
+                  if (!hasHeaderTimestamp && (startedAt === 0 || startedAt > timestamp))
+                    startedAt = timestamp
+                  updatedAt = Math.max(updatedAt, timestamp)
+                }
               }
               if (!tail) prompt ??= promptTitle(e)
             }
@@ -197,6 +204,7 @@ function catalog() {
             cwd: h.cwd,
             name: name || prompt || 'New session',
             child,
+            startedAt: startedAt || s.mtimeMs,
             updatedAt: updatedAt || s.mtimeMs,
           }
         })

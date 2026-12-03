@@ -47,7 +47,7 @@ test('saved-session library searches and opens without a live manager', {
     type: 'session',
     version: 3,
     id: 'fixture',
-    timestamp: '2026-01-01',
+    timestamp: '2026-01-01T10:00:00.000Z',
     cwd: '/missing/project',
   }
   const entries = [
@@ -56,12 +56,14 @@ test('saved-session library searches and opens without a live manager', {
       type: 'message',
       id: 'u',
       parentId: null,
+      timestamp: '2026-01-01T10:01:00.000Z',
       message: { role: 'user', content: 'needle in saved body' },
     },
     {
       type: 'message',
       id: 'a',
       parentId: 'u',
+      timestamp: '2026-01-01T10:14:00.000Z',
       message: {
         role: 'assistant',
         content: [
@@ -74,6 +76,7 @@ test('saved-session library searches and opens without a live manager', {
       type: 'message',
       id: 'r',
       parentId: 'a',
+      timestamp: '2026-01-01T10:18:00.000Z',
       message: {
         role: 'toolResult',
         toolCallId: 'read',
@@ -87,6 +90,27 @@ test('saved-session library searches and opens without a live manager', {
   await writeFile(
     join(bucket, 'fixture.jsonl'),
     entries.map(entry => JSON.stringify(entry)).join('\n') + '\n',
+  )
+  await writeFile(
+    join(bucket, 'other.jsonl'),
+    [
+      {
+        type: 'session',
+        version: 3,
+        id: 'other',
+        timestamp: '2026-01-02T08:00:00.000Z',
+        cwd: '/missing/other',
+      },
+      {
+        type: 'message',
+        id: 'other-user',
+        parentId: null,
+        timestamp: '2026-01-02T08:01:00.000Z',
+        message: { role: 'user', content: 'A different conversation' },
+      },
+    ]
+      .map(entry => JSON.stringify(entry))
+      .join('\n') + '\n',
   )
   const backendPort = await availablePort()
   const managerPort = await availablePort()
@@ -136,18 +160,45 @@ test('saved-session library searches and opens without a live manager', {
       'run-code',
       `async page => {
       await page.goto('http://127.0.0.1:${address.port}/sessions');
-      try { await page.locator('.library-row').first().waitFor({ timeout: 10_000 }); }
+      try { await page.locator('.session-library-row').first().waitFor({ timeout: 10_000 }); }
       catch { return { stage: 'catalog', text: await page.locator('body').innerText(),
         title: await page.title(), paths: await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => entry.name).filter(name => name.includes('/api/'))) }; }
-      await page.getByRole('textbox', { name: 'Filter session titles or search text' }).fill('needle in');
-      await page.getByRole('button', { name: 'Search conversations' }).click();
-      try { await page.locator('.library-row').first().waitFor({ timeout: 10_000 }); }
+      const treeToggle = page.getByRole('button', { name: 'Tree', exact: true });
+      const flatToggle = page.getByRole('button', { name: 'Flat', exact: true });
+      const treeActive = await treeToggle.getAttribute('aria-pressed');
+      const rootDisclosure = page.locator('.session-library-folder-chevron').first();
+      await rootDisclosure.click();
+      const treeRootCollapsed = await rootDisclosure.getAttribute('aria-expanded');
+      await rootDisclosure.click();
+      const treeRootReopened = await rootDisclosure.getAttribute('aria-expanded');
+      await flatToggle.click();
+      const flatActive = await flatToggle.getAttribute('aria-pressed');
+      await treeToggle.click();
+      await page.getByRole('button', { name: 'Titles', exact: true }).click();
+      await page.getByRole('searchbox', { name: 'Filter session titles' }).fill('Fixture');
+      const titleMatches = await page.locator('.session-library-row').count();
+      await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+      await page.getByRole('searchbox', { name: 'Search conversations' }).fill('needle in');
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      try {
+        await page.getByText('1 match', { exact: true }).waitFor({ timeout: 10_000 });
+      }
       catch { return { stage: 'search', text: await page.locator('body').innerText(),
         paths: await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => entry.name).filter(name => name.includes('/api/'))) }; }
-      const matches = await page.locator('.library-row').count();
-      await page.locator('.library-row').first().click();
+      const matches = await page.locator('.session-library-row').count();
+      const row = page.locator('.session-library-row').first();
+      const rowHeight = await row.evaluate(element => Math.round(element.getBoundingClientRect().height));
+      const sessionTimes = await row.locator('.session-library-row-times time').evaluateAll(elements =>
+        elements.map(element => ({ dateTime: element.dateTime, text: element.textContent })));
+      await page.locator('.session-library-list-title h2').click();
+      await page.keyboard.press('/');
+      const shortcutFocused = await page.getByRole('searchbox', { name: 'Search conversations' })
+        .evaluate(element => document.activeElement === element);
+      await row.focus();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
       await page.locator('.conversation').waitFor();
       const actionNames = await page.locator('.conversation button').allTextContents();
       const mutationControls = actionNames.filter(text => /fork|delete|retry|open file|session/i.test(text));
@@ -155,15 +206,32 @@ test('saved-session library searches and opens without a live manager', {
         .map(entry => new URL(entry.name).pathname).filter(path => path.startsWith('/api/')))]);
       await page.setViewportSize({ width: 390, height: 844 });
       const overflow = await page.evaluate(() => document.body.scrollWidth > innerWidth);
-      const mobileReader = await page.locator('.library-reader').isVisible();
+      const mobileReader = await page.locator('.session-library-reader').isVisible();
       await page.getByRole('button', { name: 'Back to results' }).click();
-      return { matches, mutationControls, paths, overflow, mobileReader,
-        restored: await page.locator('.library-row').first().isVisible() };
+      const restored = await page.locator('.session-library-row').first().isVisible();
+      await page.getByRole('searchbox', { name: 'Search conversations' }).focus();
+      await page.keyboard.press('Escape');
+      const escapeCleared = await page.getByRole('searchbox', { name: 'Search conversations' }).inputValue() === '';
+      return { matches, mutationControls, paths, overflow, mobileReader, rowHeight, sessionTimes,
+        treeActive, flatActive, treeRootCollapsed, treeRootReopened, titleMatches, shortcutFocused,
+        escapeCleared, restored };
     }`,
     )
     const result = JSON.parse(String(raw))
     assert.equal(result.stage, undefined, JSON.stringify(result))
+    assert.equal(result.treeActive, 'true')
+    assert.equal(result.treeRootCollapsed, 'false')
+    assert.equal(result.treeRootReopened, 'true')
+    assert.equal(result.flatActive, 'true')
+    assert.equal(result.titleMatches, 1)
+    assert.equal(result.shortcutFocused, true)
+    assert.equal(result.escapeCleared, true)
     assert.equal(result.matches, 1)
+    assert.ok(result.rowHeight <= 90, String(result.rowHeight))
+    assert.deepEqual(result.sessionTimes.map((time: { dateTime: string }) => time.dateTime), [
+      '2026-01-01T10:00:00.000Z',
+      '2026-01-01T10:18:00.000Z',
+    ])
     assert.deepEqual(result.mutationControls, [])
     assert.deepEqual(
       result
