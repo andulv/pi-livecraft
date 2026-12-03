@@ -1,8 +1,12 @@
 # Browser sessions
 
-The Browser pane and right-sidebar **Browser sessions** widget show Chromium
-sessions in the current workspace, discovered from Playwright CLI. There is no
-automatically launched shared browser or browser-process diagnostics panel.
+The right-sidebar **Browser sessions** widget lists all discovered, workspace-scoped
+Chromium sessions, grouped by registered project and worktree. Unknown paths appear
+under **Other workspaces**. It shows browser names for other workspaces without
+connecting to them; use **Open workspace** for a registered workspace to reach its
+tab list and controls. The Browser pane and viewer picker remain scoped to the
+current workspace. There is no automatically launched shared browser or browser-process
+diagnostics panel.
 
 - `BrowserSessions.tsx` groups all open tabs under their session, with title, URL,
   selection highlight, and **Read-only** / **Interactive** mode. Both surfaces share
@@ -14,8 +18,9 @@ automatically launched shared browser or browser-process diagnostics panel.
   shell-quoted, workspace-scoped `playwright-cli -s=… tab-list` command, which does
   not launch or replace the browser. There is no CDP HTTP URL for these CLI servers.
 - `use-browser-sessions.ts` reads on mount/manual refresh and every five seconds
-  after the previous request settles, only while the document is visible. Backend
-  discovery is shared across panes and tabs; stale reads cannot replace a switched
+  after the previous request settles, only while the document is visible. The global
+  widget makes one inventory request, not one per project. It groups results with already-loaded
+  project metadata. Backend discovery is shared across panes and tabs; stale reads cannot replace a switched
   workspace's inventory. A browser the UI started itself is listed until discovery
   reports it, so a just-opened page is not dropped by an older inventory sample.
 - `use-browser-lifecycle.ts` runs the create/close calls for both surfaces and reports
@@ -80,3 +85,4 @@ The owning backend contract and focused tests are in
 `test/browser-coordinates.test.ts`. `test/api-dedupe.test.ts` covers shared inventory/
 viewer tab reads and their separate request causes. `test/browser-session-names.test.ts`
 checks workspace-scoped title lookup, resumed sessions, suffixes, and safe command quoting.
+`test/browser-inventory.test.ts` covers global project/worktree grouping and the provisional current browser.

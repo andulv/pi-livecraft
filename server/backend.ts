@@ -1417,6 +1417,15 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     return
   }
 
+  if (method === 'GET' && url.pathname === '/api/browser/workspaces') {
+    try {
+      sendJson(response, 200, await browsers.listWorkspaces())
+    } catch (error) {
+      throw new HttpError(503, errorMessage(error))
+    }
+    return
+  }
+
   if (method === 'GET' && url.pathname === '/api/browser/sessions') {
     const workspacePath = await resolveBrowserWorkspace(url.searchParams.get('workspacePath'))
     try {

@@ -21,6 +21,7 @@ import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
+import type { BrowserInventoryProject } from '../browser/browser-inventory.ts'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
 import { PiExtensionsWidget } from '../pi-extensions/PiExtensionsWidget.tsx'
@@ -37,6 +38,8 @@ export function RightSidebar({
   currentQuotaProvider,
   environment,
   onConversationNavigate,
+  browserProjects,
+  browserProjectId,
   browserSelection,
   browserSessionNames,
   browserSessionId,
@@ -71,6 +74,8 @@ export function RightSidebar({
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
   onConversationNavigate: (target: ConversationNavigationTarget) => void
+  browserProjects: readonly BrowserInventoryProject[]
+  browserProjectId: string
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
   /** The Pi session a new browser is named after; absent when none is selected. */
@@ -252,6 +257,8 @@ export function RightSidebar({
             )}
             {activeWidget === 'browser' && (
               <BrowserSessionsWidget
+                projects={browserProjects}
+                projectId={browserProjectId}
                 workspacePath={workspacePath}
                 sessionId={browserSessionId}
                 selection={browserSelection}

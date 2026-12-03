@@ -134,13 +134,21 @@ test('shares discovery across workspaces and callers, canonicalizes scope, and n
     },
     now: () => now,
   })
-  const [a, b] = await Promise.all([service.list('/workspace/a'), service.list('/workspace/b')])
+  const [a, b, inventory] = await Promise.all([
+    service.list('/workspace/a'),
+    service.list('/workspace/b'),
+    service.listWorkspaces(),
+  ])
   assert.equal(reads, 1)
   assert.equal(connects, 0)
   assert.deepEqual(a.map((entry) => entry.name), ['a'])
   assert.deepEqual(b.map((entry) => entry.name), ['b'])
   assert.deepEqual(Object.keys(a[0]).sort(), ['id', 'name'])
-  await service.list('/workspace/a')
+  assert.deepEqual(inventory, [
+    { workspacePath: '/workspace/a', sessions: a },
+    { workspacePath: '/workspace/b', sessions: b },
+  ])
+  await service.listWorkspaces()
   assert.equal(reads, 1)
   now = 2_001
   await service.list('/workspace/a')

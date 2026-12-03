@@ -19,6 +19,9 @@ export function BrowserSessions(
     lifecycle,
     onSelect,
     onRefresh,
+    heading = 'Browser sessions',
+    refreshRevision = 0,
+    compactEmpty = false,
   }: {
     workspacePath: string
     sessions: BrowserSessionInfo[] | undefined
@@ -30,7 +33,10 @@ export function BrowserSessions(
     /** Create/close actions for these sessions; naming a browser needs a selected session. */
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelect: (selection: BrowserSelection) => void
-    onRefresh: () => void
+    onRefresh?: () => void
+    heading?: string
+    refreshRevision?: number
+    compactEmpty?: boolean
   },
 ) {
   const [revision, setRevision] = useState(0)
@@ -38,18 +44,20 @@ export function BrowserSessions(
   return (
     <div className='browser-sessions'>
       <header className='browser-session-heading'>
-        <strong>Browser sessions {sessions && <span>· {sessions.length}</span>}</strong>
-        <button
-          className='browser-control'
-          onClick={() => {
-            setRevision((value) => value + 1)
-            onRefresh()
-          }}
-          type='button'
-          aria-label='Refresh browser sessions'
-        >
-          ↻
-        </button>
+        <strong>{heading} {sessions && <span>· {sessions.length}</span>}</strong>
+        {onRefresh && (
+          <button
+            className='browser-control'
+            onClick={() => {
+              setRevision((value) => value + 1)
+              onRefresh()
+            }}
+            type='button'
+            aria-label='Refresh browser sessions'
+          >
+            ↻
+          </button>
+        )}
         <button
           className='browser-control browser-icon-control'
           disabled={!lifecycle.sessionId || opening}
@@ -69,21 +77,25 @@ export function BrowserSessions(
       {sessions?.length === 0 && (
         <div className='browser-hint'>
           <p>No browser sessions in this workspace.</p>
-          <p>
-            <button
-              className='browser-control browser-primary-control'
-              disabled={!lifecycle.sessionId || opening}
-              onClick={() => void lifecycle.openSession()}
-              type='button'
-            >
-              {opening ? 'Opening…' : 'Open a browser'}
-            </button>
-          </p>
-          <p>
-            It is named after the selected session, so that agent can take it over with one command.
-            An agent can also open one itself with{' '}
-            <code>playwright-cli open --browser=chrome</code>.
-          </p>
+          {!compactEmpty && (
+            <>
+              <p>
+                <button
+                  className='browser-control browser-primary-control'
+                  disabled={!lifecycle.sessionId || opening}
+                  onClick={() => void lifecycle.openSession()}
+                  type='button'
+                >
+                  {opening ? 'Opening…' : 'Open a browser'}
+                </button>
+              </p>
+              <p>
+                It is named after the selected session, so that agent can take it over with one
+                command. An agent can also open one itself with{' '}
+                <code>playwright-cli open --browser=chrome</code>.
+              </p>
+            </>
+          )}
         </div>
       )}
       <ul className='browser-session-list' aria-label='Workspace browser sessions'>
@@ -97,7 +109,7 @@ export function BrowserSessions(
             interactivePage={interactivePage}
             lifecycle={lifecycle}
             onSelect={onSelect}
-            revision={revision}
+            revision={revision + refreshRevision}
           />
         ))}
       </ul>

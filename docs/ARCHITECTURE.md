@@ -16,7 +16,7 @@ server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.t
 
 `src/App.tsx` remains the cross-cutting orchestrator: it receives the manager event stream, applies effects that span features (dialogs, Git, quotas, notifications, and manager state), and connects the panels. Workspace/session lifecycle belongs to `useWorkspaceSessions`; selected-conversation snapshots, replay, streaming, and tool execution state belong to `useConversationRuntime`. Area-specific logic and rendering live in `src/features/`:
 
-- `browser/` — workspace-scoped Playwright CLI session and tab discovery, with live viewing and input for the selected page;
+- `browser/` — global Playwright CLI browser inventory, with workspace-scoped tabs, viewing, and input;
 - `terminal/` — the viewer pane's workspace-scoped embedded shell: PTY output stream plus input forwarding, distinct from the external-launcher terminal action;
 - `composer/` — input, commands, and image preparation;
 - `session-library/` — independent `/sessions` page for read-only saved transcripts and on-demand search; its backend worker reads the configured session store without manager RPC.

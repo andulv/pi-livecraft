@@ -15,6 +15,7 @@ import type {
   ManagerEventFocusMessage,
   BrowserSessionStatus,
   BrowserSessionInfo,
+  BrowserWorkspaceSessions,
   BrowserTabInfo,
   BrowserCreatedPage,
   DirectoryListing,
@@ -896,6 +897,14 @@ export async function getBrowserSessions(
     `/api/browser/sessions?${browserWorkspaceQuery({ workspacePath })}`,
     { headers: causeHeaders(cause) },
   )
+}
+
+export async function getBrowserWorkspaceSessions(
+  cause: RequestCause,
+): Promise<BrowserWorkspaceSessions[]> {
+  return request<BrowserWorkspaceSessions[]>('/api/browser/workspaces', {
+    headers: causeHeaders(cause),
+  })
 }
 
 export async function getBrowserTabs(

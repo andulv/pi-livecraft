@@ -1077,6 +1077,12 @@ export interface BrowserSessionInfo {
   name: string
 }
 
+/** Public browser inventory for one canonical workspace; does not authorize tab access. */
+export interface BrowserWorkspaceSessions {
+  workspacePath: string
+  sessions: BrowserSessionInfo[]
+}
+
 export interface BrowserTabInfo {
   id: string
   title: string

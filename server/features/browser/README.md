@@ -10,7 +10,8 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   including failures. Only scoped local Chromium server descriptors are accepted.
   Workspace paths are canonicalized before filtering; HTTP clients never provide
   a connection endpoint or a library path. Public lists expose only opaque IDs and
-  names, not launch options, profile paths, or sockets.
+  names, plus canonical workspace paths for the global inventory, not launch options,
+  profile paths, or sockets. Both lists reuse the same discovery sample.
   The same module also runs the `open`, `tab-new`, and `close` commands for UI actions:
   a create forces fresh discovery and refuses a name that is already open, because
   `playwright-cli open` replaces that session and loses its tabs and temporary state.
@@ -73,6 +74,8 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
 
 Routes and request/origin validation remain in `server/backend.ts`:
 
+- `GET /api/browser/workspaces` lists browser IDs and names grouped by canonical workspace path.
+  It does not connect to any browser.
 - `GET /api/browser/sessions?workspacePath=...`
 - `GET /api/browser/sessions/:browserId/tabs?workspacePath=...`
 - `GET /api/browser/sessions/:browserId/tabs/:pageId/socket?workspacePath=...`
@@ -119,7 +122,7 @@ an agent can override it with `-s`. Shub children load the identity extension to
 ## Validation
 
 `test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity,
-closure, observer cleanup, capture lifecycle, and teardown during attachment, dialog
+global grouping from the same discovery sample, closure, observer cleanup, capture lifecycle, and teardown during attachment, dialog
 following and answer matching, main-frame loading, and picker probing (debounce, recheck,
 world recreation, no probe during a dialog), plus the
 UI lifecycle path: CLI-named create with the workspace marker, refusal to replace an

@@ -1,21 +1,13 @@
-import { useEffect, useState } from 'react'
-import { getBrowserSessions } from '../../api.ts'
+import { useCallback, useEffect, useState } from 'react'
+import { getBrowserSessions, getBrowserWorkspaceSessions } from '../../api.ts'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
-/**
- * Mounted surfaces poll only while visible; backend discovery is shared across surfaces/tabs.
- * `provisional` is a browser the UI started itself: it is listed until discovery reports it,
- * so a just-opened page is not dropped by an older inventory sample.
- */
-export function useBrowserSessions(workspacePath: string, provisional?: BrowserSessionInfo) {
+/** Mounted surfaces poll only while visible, after the previous read settles. */
+function useBrowserInventory<T>(read: () => Promise<T>) {
   const visible = useDocumentVisible()
   const [revision, setRevision] = useState(0)
-  const [state, setState] = useState<{
-    workspace: string
-    sessions?: BrowserSessionInfo[]
-    error?: string
-  }>({ workspace: workspacePath })
+  const [state, setState] = useState<{ read: typeof read; data?: T; error?: string }>({ read })
 
   useEffect(() => {
     if (!visible) return
@@ -23,13 +15,13 @@ export function useBrowserSessions(workspacePath: string, provisional?: BrowserS
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = async (): Promise<void> => {
       try {
-        const sessions = await getBrowserSessions(workspacePath, 'browser:list')
-        if (active) setState({ workspace: workspacePath, sessions })
+        const data = await read()
+        if (active) setState({ read, data })
       } catch (error) {
         if (active)
           setState((previous) => ({
-            workspace: workspacePath,
-            sessions: previous.workspace === workspacePath ? previous.sessions : undefined,
+            read,
+            data: previous.read === read ? previous.data : undefined,
             error: error instanceof Error ? error.message : String(error),
           }))
       } finally {
@@ -41,14 +33,31 @@ export function useBrowserSessions(workspacePath: string, provisional?: BrowserS
       active = false
       clearTimeout(timer)
     }
-  }, [workspacePath, visible, revision])
+  }, [read, visible, revision])
 
-  const discovered = state.workspace === workspacePath ? state.sessions : undefined
   return {
-    sessions: provisional && discovered && !discovered.some((entry) => entry.id === provisional.id)
-      ? [...discovered, provisional]
-      : discovered,
-    error: state.workspace === workspacePath ? state.error : undefined,
+    data: state.read === read ? state.data : undefined,
+    error: state.read === read ? state.error : undefined,
+    revision,
     refresh: () => setRevision((value) => value + 1),
   }
+}
+
+/** The viewer stays scoped; keep newly created browsers visible until discovery catches up. */
+export function useBrowserSessions(workspacePath: string, provisional?: BrowserSessionInfo) {
+  const read = useCallback(() => getBrowserSessions(workspacePath, 'browser:list'), [workspacePath])
+  const { data, error, refresh } = useBrowserInventory(read)
+  return {
+    sessions: provisional && data && !data.some((entry) => entry.id === provisional.id)
+      ? [...data, provisional]
+      : data,
+    error,
+    refresh,
+  }
+}
+
+const readBrowserWorkspaceSessions = () => getBrowserWorkspaceSessions('browser:global-list')
+
+export function useBrowserWorkspaceInventory() {
+  return useBrowserInventory(readBrowserWorkspaceSessions)
 }

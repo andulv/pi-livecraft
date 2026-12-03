@@ -116,6 +116,7 @@ import {
   type RightWidget,
 } from './features/right-sidebar/right-sidebar.ts'
 import { RightSidebar } from './features/right-sidebar/RightSidebar.tsx'
+import type { BrowserInventoryProject } from './features/browser/browser-inventory.ts'
 import { quotaProviderForModel } from './features/quotas/quota-display.ts'
 import { SessionLibraryPage } from './features/session-library/SessionLibraryPage.tsx'
 import { ProjectHome } from './features/workspace/ProjectHome.tsx'
@@ -289,6 +290,10 @@ function ProjectsApp() {
     <LivecraftProjectApp
       key={project.id}
       project={project}
+      registeredBrowserProjects={projects.map((entry) => ({
+        ...entry,
+        workspaces: projectDetails[entry.id]?.workspaces ?? [],
+      }))}
       initialWorkspacePath={urlState.workspacePath}
       initialSessionPath={urlState.sessionPath}
       onOpenHome={() => navigate(null)}
@@ -300,11 +305,13 @@ function ProjectsApp() {
 function LivecraftProjectApp(
   {
     project,
+    registeredBrowserProjects,
     initialWorkspacePath,
     initialSessionPath,
     onOpenHome,
   }: {
     project: Project
+    registeredBrowserProjects: readonly BrowserInventoryProject[]
     initialWorkspacePath?: string
     initialSessionPath?: string
     onOpenHome: () => void
@@ -616,6 +623,16 @@ function LivecraftProjectApp(
   for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
 
   const viewerState = useWorkspaceViewerState(workspacePath, browserId, terminalId)
+  const currentProjectWorkspaces = projectWorkspaces[project.root]?.workspaces
+  const browserProjects = useMemo(
+    () =>
+      registeredBrowserProjects.map((entry) =>
+        entry.id === project.id && currentProjectWorkspaces
+          ? { ...entry, workspaces: currentProjectWorkspaces }
+          : entry
+      ),
+    [registeredBrowserProjects, project.id, currentProjectWorkspaces],
+  )
   const browserNames = useMemo(() => browserSessionNames(workspacePath, recentSessions, sessions), [
     workspacePath,
     recentSessions,
@@ -2362,6 +2379,8 @@ function LivecraftProjectApp(
         analysisAvailable={analysisAvailable}
         currentQuotaProvider={currentQuotaProvider}
         onConversationNavigate={navigateToConversationTarget}
+        browserProjects={browserProjects}
+        browserProjectId={project.id}
         browserSelection={browserSelection}
         browserSessionNames={browserNames}
         browserSessionId={selectedBrowserIdentity?.sessionId}

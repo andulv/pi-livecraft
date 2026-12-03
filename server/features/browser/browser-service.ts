@@ -9,6 +9,7 @@ import type {
   BrowserCreatedPage,
   BrowserSessionInfo,
   BrowserTabInfo,
+  BrowserWorkspaceSessions,
 } from '../../../shared/types.ts'
 import { measureOperation } from '../diagnostics/operations.ts'
 import { BrowserSession } from './browser-session.ts'
@@ -267,6 +268,22 @@ export class BrowserService {
       .filter((entry) => entry.workspacePath === workspacePath)
       .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** Global metadata only. Reuse discovery without connecting to any listed browser. */
+  async listWorkspaces(): Promise<BrowserWorkspaceSessions[]> {
+    const groups = new Map<string, BrowserSessionInfo[]>()
+    for (const { workspacePath, id, name } of await this.#descriptors()) {
+      const sessions = groups.get(workspacePath) ?? []
+      sessions.push({ id, name })
+      groups.set(workspacePath, sessions)
+    }
+    return [...groups]
+      .map(([workspacePath, sessions]) => ({
+        workspacePath,
+        sessions: sessions.sort((a, b) => a.name.localeCompare(b.name)),
+      }))
+      .sort((a, b) => a.workspacePath.localeCompare(b.workspacePath))
   }
 
   async tabs(workspacePath: string, browserId: string): Promise<BrowserTabInfo[]> {
