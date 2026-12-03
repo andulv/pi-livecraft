@@ -241,6 +241,27 @@
   font: 10.5px/1.7 ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
+.environment-tool-text {
+  margin: 0;
+  color: var(--ink);
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.environment-tool-guidelines {
+  padding-inline-start: 16px;
+}
+.environment-tool-schema {
+  max-block-size: min(360px, 45dvh);
+  overflow: auto;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.environment-tool-schema:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .environment-tool-params b {
   color: var(--ink);
   font-weight: 600;

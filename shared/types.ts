@@ -917,6 +917,14 @@ export type SessionEnvironmentToolExposure =
   | 'deferred'
   | 'hidden'
 
+/** Pi's registered definition, before request-specific or provider serialization changes. */
+export interface SessionEnvironmentToolDefinition {
+  description: string
+  parameters: JsonObject
+  promptSnippet?: string
+  promptGuidelines?: string[]
+}
+
 export interface SessionEnvironmentTool {
   name: string
   description?: string
@@ -937,6 +945,8 @@ export interface SessionEnvironmentTool {
   /** Estimated characters in this tool's name, description, and JSON parameter schema. */
   estimatedContextChars?: number
   params?: SessionEnvironmentToolParam[]
+  /** Omitted when unavailable or too large for a bounded inventory report. */
+  definition?: SessionEnvironmentToolDefinition
 }
 
 /** One resource Pi exposed to the selected session, with trustworthy runtime provenance. */

@@ -8,6 +8,7 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent'
 import { isObject } from '../shared/is-object.ts'
+import { createToolDefinitionReader } from '../shared/session-environment-tool-definition.ts'
 import {
   nextActiveToolSelection,
   parseToolToggleRequest,
@@ -98,7 +99,7 @@ function publish(
     protocol: 'pi-livecraft.environment',
     version: 1,
     refreshedAt: Date.now(),
-    tools: buildTools(toolDefinitions, activeTools, ctx.cwd),
+    tools: buildTools(toolDefinitions, activeTools, ctx.cwd, options),
     resources: buildResources(pi, toolDefinitions, ctx.cwd, options),
   }
   const skills = buildSkills(pi, ctx.cwd, options)
@@ -114,7 +115,9 @@ function buildTools(
   definitions: ReturnType<ExtensionAPI['getAllTools']>,
   active: ReadonlySet<string>,
   cwd: string,
+  options: BuildSystemPromptOptions | undefined,
 ): SessionEnvironmentTool[] {
+  const readDefinition = createToolDefinitionReader()
   return definitions.map((tool) => {
     const source = tool.sourceInfo?.source
     const sourcePath = tool.sourceInfo?.path
@@ -138,6 +141,13 @@ function buildTools(
     entry.estimatedContextChars = estimateToolContextChars(tool)
     const params = summarizeParams(tool.parameters)
     if (params.length > 0) entry.params = params
+    const definition = readDefinition({
+      description: tool.description ?? '',
+      parameters: tool.parameters ?? {},
+      promptSnippet: options?.toolSnippets?.[tool.name],
+      promptGuidelines: options?.toolGuidelines?.[tool.name] ?? tool.promptGuidelines,
+    })
+    if (definition) entry.definition = definition
     return entry
   })
 }

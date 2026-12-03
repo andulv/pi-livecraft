@@ -298,7 +298,7 @@ function InventoryRow(
       </div>
       {expanded && (
         <div className='environment-resource-details'>
-          {item.description && (
+          {item.kind !== 'tool' && item.description && (
             <p className='environment-resource-description'>{item.description}</p>
           )}
           {item.path && <p className='environment-resource-path' title={item.path}>{item.path}</p>}
@@ -383,15 +383,60 @@ function InventoryRow(
               )}
             </div>
           )}
-          {item.kind === 'tool' && item.params && item.params.length > 0 && (
+          {item.kind === 'tool' && <ToolDefinitionDetails item={item} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ToolDefinitionDetails({ item }: { item: ResourceInventoryItem }) {
+  const { definition, params } = item
+  const description = definition?.description ?? item.description
+  const active = item.active && item.exposure !== 'hidden'
+  return (
+    <>
+      <div>
+        <span className='environment-resource-detail-label'>Registered tool definition</span>
+        <p className='environment-tool-text'>
+          <strong>{item.name}</strong>
+        </p>
+        <p className='environment-resource-scope-note'>
+          {!definition
+            ? 'Full definition not available in this reading. Showing the reported summary.'
+            : active
+            ? 'From Pi’s tool registry. Provider payloads may differ.'
+            : 'Not directly declared in this reading. Showing the registered definition.'}
+        </p>
+      </div>
+      {description && (
+        <div>
+          <span className='environment-resource-detail-label'>Description</span>
+          <p className='environment-tool-text'>{description}</p>
+        </div>
+      )}
+      {definition
+        ? (
+          <div>
+            <span className='environment-resource-detail-label'>Arguments · JSON Schema</span>
+            <pre
+              aria-label='Argument schema'
+              className='environment-tool-params environment-tool-schema'
+              role='region'
+              tabIndex={0}
+            >
+              {JSON.stringify(definition.parameters, null, 2)}
+            </pre>
+          </div>
+        )
+        : params && params.length > 0 && (
+          <div>
+            <span className='environment-resource-detail-label'>Argument summary</span>
             <div className='environment-tool-params'>
-              {item.params.map((param) => (
+              {params.map((param) => (
                 <div key={param.name}>
                   <b>{param.name}</b>
-                  {param
-                    .type && (
-                    <span className='environment-param-type'>: {param.type}</span>
-                  )}
+                  {param.type && <span className='environment-param-type'>: {param.type}</span>}
                   {!param.required && (
                     <span className='environment-param-optional'>(optional)</span>
                   )}
@@ -399,10 +444,25 @@ function InventoryRow(
                 </div>
               ))}
             </div>
-          )}
+          </div>
+        )}
+      {definition?.promptSnippet && (
+        <div>
+          <span className='environment-resource-detail-label'>Prompt snippet</span>
+          <p className='environment-tool-text'>{definition.promptSnippet}</p>
         </div>
       )}
-    </div>
+      {!!definition?.promptGuidelines?.length && (
+        <div>
+          <span className='environment-resource-detail-label'>Prompt guidelines</span>
+          <ul className='environment-tool-text environment-tool-guidelines'>
+            {definition.promptGuidelines.map((guideline, index) => (
+              <li key={index}>{guideline}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   )
 }
 

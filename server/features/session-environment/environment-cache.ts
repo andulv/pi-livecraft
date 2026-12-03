@@ -1,4 +1,5 @@
 import { isObject } from '../../../shared/is-object.ts'
+import { createToolDefinitionReader } from '../../../shared/session-environment-tool-definition.ts'
 import type {
   JsonObject,
   SessionEnvironmentContextFile,
@@ -103,7 +104,10 @@ function parseEnvironmentReport(value: unknown): SessionEnvironmentReport | unde
     report?.protocol !== 'pi-livecraft.environment' || report.version !== 1
     || !finiteNumber(report.refreshedAt)
   ) return undefined
-  const tools = report.tools === undefined ? undefined : parseArray(report.tools, parseTool)
+  const readDefinition = createToolDefinitionReader()
+  const tools = report.tools === undefined
+    ? undefined
+    : parseArray(report.tools, (value) => parseTool(value, readDefinition))
   const skills = report.skills === undefined ? undefined : parseArray(report.skills, parseSkill)
   const resources = report.resources === undefined
     ? undefined
@@ -141,7 +145,10 @@ function parseArray<T>(
   return items.every((item): item is T => item !== undefined) ? items : undefined
 }
 
-function parseTool(value: unknown): SessionEnvironmentTool | undefined {
+function parseTool(
+  value: unknown,
+  readDefinition: ReturnType<typeof createToolDefinitionReader>,
+): SessionEnvironmentTool | undefined {
   const tool = object(value)
   if (
     !nonEmptyString(tool?.name) || typeof tool?.active !== 'boolean'
@@ -175,6 +182,8 @@ function parseTool(value: unknown): SessionEnvironmentTool | undefined {
     if (!params) return undefined
     if (params.length > 0) entry.params = params
   }
+  const definition = readDefinition(tool.definition)
+  if (definition) entry.definition = definition
   return entry
 }
 

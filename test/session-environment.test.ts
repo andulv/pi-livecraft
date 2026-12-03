@@ -203,6 +203,59 @@ test('accepts the versioned environment payload', () => {
   assert.equal(snapshot.refreshing, false)
 })
 
+test('preserves a complete registered tool definition through the inventory', () => {
+  const cache = new EnvironmentCache()
+  const definition = {
+    description: 'Long tool description. '.repeat(30) + '\nFinal instruction.',
+    parameters: {
+      type: 'object',
+      required: ['filters'],
+      additionalProperties: false,
+      properties: {
+        filters: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { mode: { enum: ['all', 'any'], default: 'all' } },
+          },
+        },
+      },
+    },
+    promptSnippet: 'Describe the filters.',
+    promptGuidelines: ['Choose a mode explicitly for nested filters.'],
+  }
+  const report = JSON.parse(fullReport)
+  report.tools[0].definition = definition
+  assert.equal(cache.receiveManagerEvent(setStatusEvent(JSON.stringify(report))), true)
+  const snapshot = cache.snapshot('session-1', false)
+  assert.deepEqual(snapshot.tools[0].definition, definition)
+  const readTool = buildResourceInventory(snapshot, []).find((item) => item.key === 'tool:read')
+  assert.deepEqual(readTool?.definition, definition)
+})
+
+test('keeps tool summaries when registered definitions are invalid or over budget', () => {
+  const cache = new EnvironmentCache()
+  const report = JSON.parse(fullReport)
+  const base = report.tools[0]
+  const fit = { description: 'x'.repeat(60 * 1024), parameters: {} }
+  report.tools = [
+    { ...base, name: 'invalid', definition: { description: 'Bad schema', parameters: [] } },
+    { ...base, name: 'oversize', definition: { ...fit, description: 'x'.repeat(64 * 1024) } },
+    ...Array.from(
+      { length: 9 },
+      (_, index) => ({ ...base, name: `tool-${index}`, definition: fit }),
+    ),
+  ]
+  assert.equal(cache.receiveManagerEvent(setStatusEvent(JSON.stringify(report))), true)
+  const { tools } = cache.snapshot('session-1', false)
+  assert.equal(tools.length, 11)
+  assert.equal(tools.filter((tool) => tool.definition).length, 8)
+  for (const tool of [tools[0], tools[1], tools.at(-1)]) {
+    assert.equal(tool?.definition, undefined)
+    assert.deepEqual(tool?.params, base.params)
+  }
+})
+
 test('ignores payloads with the wrong protocol, version, or shape', () => {
   const cache = new EnvironmentCache()
   const report = JSON.parse(fullReport)

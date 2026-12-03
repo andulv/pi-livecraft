@@ -7,6 +7,7 @@ import type {
   SessionEnvironmentResourceOwner,
   SessionEnvironmentSnapshot,
   SessionEnvironmentTool,
+  SessionEnvironmentToolDefinition,
   SessionEnvironmentToolExposure,
   SessionEnvironmentToolParam,
 } from '../../../shared/types.ts'
@@ -30,6 +31,7 @@ export interface ResourceInventoryItem {
   exposure?: SessionEnvironmentToolExposure
   estimatedContextChars?: number
   params?: SessionEnvironmentToolParam[]
+  definition?: SessionEnvironmentToolDefinition
 }
 
 const ownerRank: readonly SessionEnvironmentResourceOwner[] = [
@@ -77,6 +79,7 @@ export function buildResourceInventory(
     existing.exposure ??= item.exposure
     existing.estimatedContextChars ??= item.estimatedContextChars
     existing.params ??= item.params
+    existing.definition ??= item.definition
     existing.commands = mergeNames(existing.commands, item.commands)
     existing.tools = mergeNames(existing.tools, item.tools)
   }
@@ -297,6 +300,7 @@ function toolItem(tool: SessionEnvironmentTool): ResourceInventoryItem {
     exposure: tool.exposure,
     estimatedContextChars: tool.estimatedContextChars,
     params: tool.params,
+    definition: tool.definition,
   }
 }
 
