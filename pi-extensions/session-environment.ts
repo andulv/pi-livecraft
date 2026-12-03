@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { estimateTokens } from '@earendil-works/pi-coding-agent'
+import { estimateTokens, formatSkillsForPrompt } from '@earendil-works/pi-coding-agent'
 import type {
   BuildSystemPromptOptions,
   ExtensionAPI,
@@ -433,10 +433,8 @@ function resourceNameOf(path: string): string {
 }
 
 /**
- * Measures the assembled system prompt — the string Pi will actually send — together
- * with its structured components, and publishes the inspectable prompt text plus the
- * sections grouped by their owner. The assembled text embeds context-file contents by
- * design: it is the exact text the next provider request carries.
+ * Publishes Pi's current assembled prompt before any next-run hook or provider changes.
+ * Context-file contents are intentionally included in the exact assembled text.
  */
 function buildSystemPrompt(
   pi: ExtensionAPI,
@@ -445,7 +443,8 @@ function buildSystemPrompt(
 ): SessionEnvironmentSystemPrompt {
   const prompt = ctx.getSystemPrompt()
   const entry: SessionEnvironmentSystemPrompt = { totalChars: prompt.length, text: prompt }
-  if (options?.customPrompt) entry.hasCustomPrompt = true
+  if (options?.customPrompt || options?.forceSystemPrompt !== undefined)
+    entry.hasCustomPrompt = true
   const guidelines = [...(options?.promptGuidelines ?? [])]
   if (options?.toolGuidelines) {
     for (const name of pi.getActiveTools()) {
@@ -483,6 +482,7 @@ interface PromptSpan {
   kind: SessionEnvironmentPromptPart['kind']
   owner: PromptOwner
   tools?: string[]
+  sectionName?: string
 }
 
 function ownerOfTool(
@@ -515,13 +515,14 @@ function claimSpan(
   owner: PromptOwner,
   tools: string[] | undefined,
   spans: PromptSpan[],
+  sectionName?: string,
 ): void {
   if (!text) return
   let at = prompt.indexOf(text)
   while (at >= 0) {
     const end = at + text.length
     if (!spans.some((span) => at < span.end && span.start < end)) {
-      spans.push({ start: at, end, kind, owner, ...(tools ? { tools } : {}) })
+      spans.push({ start: at, end, kind, owner, tools, sectionName })
       return
     }
     at = prompt.indexOf(text, at + 1)
@@ -529,11 +530,8 @@ function claimSpan(
 }
 
 /**
- * Locates the system prompt's attributable sections inside the assembled text.
- * Ownership comes from Pi's tool-keyed snippets and guidelines plus the tool registry;
- * additional rules without a matching tool stay under the unattributable 'session' owner.
- * Unmatched spans are absent; remaining text stays in the base prompt. Returns undefined when no
- * command context exposed the system-prompt options (session start).
+ * Locates exact spans from Pi's current prompt options. Only label provenance when the
+ * options or tool registry identify it; remaining text has no reported source.
  */
 function buildPromptParts(
   pi: ExtensionAPI,
@@ -542,10 +540,10 @@ function buildPromptParts(
   cwd: string,
 ): SessionEnvironmentPromptPart[] | undefined {
   if (!options) return undefined
-  // A custom prompt replaces everything Pi would otherwise assemble.
-  if (options.customPrompt) {
+  if (options.forceSystemPrompt === prompt) {
     return [{
       kind: 'custom',
+      sectionName: 'Forced system prompt',
       source: 'session',
       chars: prompt.length,
       start: 0,
@@ -553,6 +551,82 @@ function buildPromptParts(
     }]
   }
   const spans: PromptSpan[] = []
+  // A custom preamble replaces only the prefix, not the other configured sections.
+  const preamble = options.customPrompt?.trim()
+  if (preamble && prompt.startsWith(preamble)) {
+    claimSpan(
+      prompt,
+      preamble,
+      'custom',
+      { source: 'session' },
+      undefined,
+      spans,
+      'Custom preamble',
+    )
+  }
+  for (const [tag, content] of Object.entries(options.sections ?? {})) {
+    if (typeof content !== 'string' || !content.trim()) continue
+    claimSpan(
+      prompt,
+      `<${tag}>\n${content.trim()}\n</${tag}>`,
+      'custom',
+      { source: 'session' },
+      undefined,
+      spans,
+      `<${tag}>`,
+    )
+  }
+  const append = options.appendSystemPrompt?.trim()
+  if (append) {
+    const addendum = `<addendum>\n${append}\n</addendum>`
+    claimSpan(
+      prompt,
+      prompt.includes(addendum) ? addendum : append,
+      'append',
+      { source: 'session' },
+      undefined,
+      spans,
+    )
+  }
+  for (const file of options.contextFiles ?? []) {
+    if (typeof file?.path !== 'string' || !file.path) continue
+    if (typeof file.content !== 'string' || !file.content) continue
+    claimSpan(
+      prompt,
+      file.content,
+      'context',
+      { source: 'project', path: file.path, name: fileNameOf(file.path) },
+      undefined,
+      spans,
+    )
+  }
+  const skillIndex = formatSkillsForPrompt(
+    (options.skills ?? []).filter((skill) => !skill.disableModelInvocation),
+  )
+    .trim()
+  if (skillIndex) {
+    const wrapped = `<skills>\n${skillIndex}\n</skills>`
+    claimSpan(
+      prompt,
+      prompt.includes(wrapped) ? wrapped : skillIndex,
+      'base',
+      { source: 'pi' },
+      undefined,
+      spans,
+      'Skill index',
+    )
+  }
+  if (options.cwd) {
+    claimSpan(
+      prompt,
+      `<cwd>\n${options.cwd}\n</cwd>`,
+      'base',
+      { source: 'pi' },
+      undefined,
+      spans,
+      'Working directory',
+    )
+  }
   const active = new Set(pi.getActiveTools())
   const toolOwners = new Map<string, PromptOwner>()
   const additionalGuidelines = (options.promptGuidelines ?? []).filter((bullet) =>
@@ -585,43 +659,18 @@ function buildPromptParts(
     const owner = toolOwners.get(tool) ?? { source: 'session' }
     claimSpan(prompt, `${tool}: ${snippet}`, 'snippets', owner, [tool], spans)
   }
-  for (const file of options.contextFiles ?? []) {
-    if (typeof file?.path !== 'string' || !file.path) continue
-    if (typeof file.content !== 'string' || !file.content) continue
-    claimSpan(
-      prompt,
-      file.content,
-      'context',
-      {
-        source: 'project',
-        path: file.path,
-        name: fileNameOf(file.path),
-      },
-      undefined,
-      spans,
-    )
-  }
-  if (options.appendSystemPrompt) {
-    claimSpan(
-      prompt,
-      options.appendSystemPrompt,
-      'append',
-      { source: 'session' },
-      undefined,
-      spans,
-    )
-  }
   spans.sort((left, right) => left.start - right.start || left.end - right.end)
   const parts: SessionEnvironmentPromptPart[] = []
   let cursor = 0
-  // Gaps this small are bullet prefixes and newlines of the surrounding sections,
-  // not Pi's own content — they are absorbed into the adjacent owned section.
-  const isSkeleton = (gap: string): boolean => gap.length <= 60 && !/^#/m.test(gap)
+  // Attach formatting to its neighboring section, but never infer ownership from length.
+  const isSkeleton = (gap: string): boolean =>
+    !gap.replace(/^(?:<\/?(?:tools|rules|project_context|skills)>|-)[ \t]*$/gm, '').trim()
   const emit = (part: SessionEnvironmentPromptPart): void => {
     const last = parts[parts.length - 1]
     if (
       last && last.kind === part.kind && last.source === part.source
-      && last.ownerPath === part.ownerPath && last.start !== undefined
+      && last.sectionName === part.sectionName && last.ownerPath === part.ownerPath
+      && last.start !== undefined
       && part.start !== undefined && part.start - (last.end ?? 0) <= 0
     ) {
       last.end = part.end
@@ -638,7 +687,7 @@ function buildPromptParts(
       if (!isSkeleton(gap) && gap.trim()) {
         emit({
           kind: 'base',
-          source: 'pi',
+          source: 'session',
           chars: span.start - cursor,
           start: cursor,
           end: span.start,
@@ -653,6 +702,7 @@ function buildPromptParts(
       ...(span.owner.owner ? { owner: span.owner.owner } : {}),
       ...(span.owner.path ? { ownerPath: span.owner.path } : {}),
       ...(span.owner.name ? { ownerName: span.owner.name } : {}),
+      ...(span.sectionName ? { sectionName: span.sectionName } : {}),
       ...(span.tools ? { tools: span.tools } : {}),
       chars: span.end - span.start,
       start: span.start,
@@ -665,7 +715,7 @@ function buildPromptParts(
     if (!isSkeleton(tail) && tail.trim()) {
       emit({
         kind: 'base',
-        source: 'pi',
+        source: 'session',
         chars: prompt.length - cursor,
         start: cursor,
         end: prompt.length,
@@ -677,7 +727,13 @@ function buildPromptParts(
         last.chars += prompt.length - cursor
       }
     } else {
-      parts.push({ kind: 'base', source: 'pi', chars: prompt.length, start: 0, end: prompt.length })
+      parts.push({
+        kind: 'base',
+        source: 'session',
+        chars: prompt.length,
+        start: 0,
+        end: prompt.length,
+      })
     }
   }
   return parts

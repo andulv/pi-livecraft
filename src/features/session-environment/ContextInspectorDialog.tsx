@@ -21,21 +21,10 @@ export function ContextInspectorDialog(
   const [copied, setCopied] = useState(false)
   const [search, setSearch] = useState('')
   const systemPrompt = environment.systemPrompt
-  const sections = useMemo(
-    () => systemPrompt ? buildPromptSections(systemPrompt) : null,
+  const promptSections = useMemo(
+    () => (systemPrompt ? buildPromptSections(systemPrompt) : null) ?? [],
     [systemPrompt],
   )
-  const promptSections = useMemo(() =>
-    sections
-      ?? (systemPrompt?.text
-        ? [{
-          label: 'Assembled prompt',
-          kind: 'base' as const,
-          source: 'pi' as const,
-          text: systemPrompt.text,
-          chars: systemPrompt.totalChars,
-        }]
-        : []), [sections, systemPrompt])
   const visiblePromptSections = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     return promptSections
@@ -110,7 +99,7 @@ export function ContextInspectorDialog(
       >
         <header className='context-inspector-header'>
           <div>
-            <span>Session environment</span>
+            <span>Session environment · Next run preview</span>
             <h2 id='context-inspector-title'>Current context</h2>
           </div>
           <button aria-label='Close current context' autoFocus onClick={onClose} type='button'>
@@ -237,7 +226,7 @@ export function ContextInspectorDialog(
             <div className='context-inspector-reader-head'>
               <div>
                 <strong>Assembled system prompt</strong>
-                <span>Exact Pi text · provider serialization may add or rewrite content</span>
+                <span>Current Pi prompt · Run hooks and providers may change it</span>
               </div>
               <button
                 disabled={systemPrompt?.text === undefined}

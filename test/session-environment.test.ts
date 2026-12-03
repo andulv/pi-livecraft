@@ -673,7 +673,53 @@ test('prompt sections preserve the exact assembled text and owner offsets', () =
   assert.ok(sections)
   assert.equal(sections.map((section) => section.text).join(''), prompt.text)
   assert.equal(sections[1].label, 'External extension · example.ts · Guidelines')
-  assert.equal(sections[2].label, 'Project · AGENTS.md')
+  assert.equal(sections[0].label, 'Source not reported')
+  assert.equal(sections[2].label, 'Context file · AGENTS.md')
+})
+
+test('next-run prompt labels known sections without guessing the owner of other text', () => {
+  const cache = new EnvironmentCache()
+  const prefix = 'Text of unreported origin.\n\n'
+  const checks = '<checks>\nUse project checks.\n</checks>'
+  const cwd = '<cwd>\n/repo\n</cwd>'
+  const text = `${prefix}${checks}\n\n${cwd}`
+  const report = JSON.parse(fullReport)
+  report.systemPrompt = {
+    text,
+    totalChars: text.length,
+    parts: [
+      {
+        kind: 'custom',
+        sectionName: '<checks>',
+        source: 'session',
+        chars: checks.length,
+        start: prefix.length,
+        end: prefix.length + checks.length,
+      },
+      {
+        kind: 'base',
+        sectionName: 'Working directory',
+        source: 'pi',
+        chars: cwd.length,
+        start: text.length - cwd.length,
+        end: text.length,
+      },
+    ],
+  }
+  assert.equal(cache.receiveManagerEvent(setStatusEvent(JSON.stringify(report))), true)
+  const prompt = cache.snapshot('session-1', false).systemPrompt
+  assert.ok(prompt)
+  const sections = buildPromptSections(prompt)
+  assert.ok(sections)
+  assert.equal(sections.map((section) => section.text).join(''), text)
+  assert.deepEqual(sections.map((section) => section.label), [
+    'Source not reported',
+    '<checks> · Source not reported',
+    'Pi · Working directory',
+  ])
+  const withoutParts = buildPromptSections({ text, totalChars: text.length })
+  assert.equal(withoutParts?.[0]?.label, 'Source not reported')
+  assert.equal(withoutParts?.[0]?.text, text)
 })
 
 test('extension prompt contributions match only attributed tool text by canonical path', () => {

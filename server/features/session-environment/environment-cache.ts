@@ -355,6 +355,7 @@ function parsePromptPart(value: unknown): SessionEnvironmentPromptPart | undefin
   if (owner) entry.owner = owner
   if (nonEmptyString(part.ownerPath)) entry.ownerPath = part.ownerPath.slice(0, 1000)
   if (nonEmptyString(part.ownerName)) entry.ownerName = part.ownerName.slice(0, 200)
+  if (nonEmptyString(part.sectionName)) entry.sectionName = part.sectionName.slice(0, 120)
   if (part.tools !== undefined) {
     const tools = parseArray(
       part.tools,

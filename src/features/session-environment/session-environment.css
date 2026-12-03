@@ -645,6 +645,9 @@
   font-size: 10px;
   font-weight: 700;
 }
+.context-inspector-marker span:first-child {
+  overflow-wrap: anywhere;
+}
 .context-inspector-marker span:last-child {
   color: var(--muted);
   font: 8.5px ui-monospace, monospace;

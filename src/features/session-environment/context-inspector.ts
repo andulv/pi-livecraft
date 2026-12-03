@@ -26,6 +26,7 @@ function promptOwnerLabel(part: SessionEnvironmentPromptPart): string {
   if (part.source === 'pi') return 'Pi'
   if (part.source === 'sdk') return 'Pi · SDK tools'
   if (part.source === 'extension') {
+    if (!part.ownerPath && !part.ownerName) return 'Extension · Source not reported'
     const owner = part.owner ?? inferResourceOwner(part.ownerPath, undefined)
     const label = owner === 'livecraft'
       ? 'Livecraft'
@@ -38,25 +39,28 @@ function promptOwnerLabel(part: SessionEnvironmentPromptPart): string {
       : 'External extension'
     return `${label} · ${extensionSourceLabel(part.ownerPath, part.ownerName)}`
   }
-  if (part.source === 'project') return 'Project'
-  return 'Session'
+  if (part.source === 'project') return 'Context file'
+  return part.kind === 'append' ? 'Session configuration' : 'Source not reported'
 }
 
 function promptMarkerLabel(part: SessionEnvironmentPromptPart): string {
-  if (part.kind === 'base') return 'Pi'
-  if (part.kind === 'context' && part.ownerName) return `Project · ${part.ownerName}`
-  return `${promptOwnerLabel(part)} · ${promptKindLabels[part.kind]}`
+  // Older reports label every unclassified gap as Pi's base prompt.
+  if (part.kind === 'base' && !part.sectionName) return 'Source not reported'
+  if (part.kind === 'context' && part.ownerName) return `Context file · ${part.ownerName}`
+  const name = part.sectionName ?? promptKindLabels[part.kind]
+  const owner = promptOwnerLabel(part)
+  return part.source === 'session' ? `${name} · ${owner}` : `${owner} · ${name}`
 }
 
 /** Splits the exact prompt at owned spans and preserves all text between markers. */
 export function buildPromptSections(
   prompt: SessionEnvironmentSystemPrompt,
 ): PromptSection[] | null {
-  if (typeof prompt.text !== 'string') return null
+  const text = prompt.text
+  if (typeof text !== 'string') return null
   const ranged = (prompt.parts ?? [])
     .filter((part) => part.start !== undefined && part.end !== undefined)
     .sort((left, right) => (left.start ?? 0) - (right.start ?? 0))
-  if (ranged.length === 0) return null
   const sections: Array<Omit<PromptSection, 'chars'>> = []
   let pending = ''
   let cursor = 0
@@ -79,26 +83,27 @@ export function buildPromptSections(
       text,
     })
   }
-  const pushPi = (text: string): void => {
-    push({ kind: 'base', source: 'pi', chars: text.length }, text)
+  const pushUnattributed = (gap: string): void => {
+    push({ kind: 'base', source: 'session', chars: gap.length }, gap)
   }
   for (const part of ranged) {
     const start = part.start ?? 0
-    const end = part.end ?? 0
+    const end = Math.min(part.end ?? 0, text.length)
+    if (start < cursor || end <= start) continue
     if (start > cursor) {
-      const gap = prompt.text.slice(cursor, start)
-      if (gap.trim()) pushPi(pending + gap)
-      else pending += gap
-      cursor = start
+      const gap = text.slice(cursor, start)
+      if (gap.trim()) {
+        pushUnattributed(pending + gap)
+        pending = ''
+      } else pending += gap
     }
-    push(part, pending + prompt.text.slice(start, end), part.ownerPath)
+    push(part, pending + text.slice(start, end), part.ownerPath)
     pending = ''
     cursor = end
   }
-  const tail = prompt.text.slice(cursor)
-  if (tail.trim()) pushPi(pending + tail)
-  else pending += tail
-  if (pending && sections.length > 0) sections[sections.length - 1].text += pending
+  const tail = pending + text.slice(cursor)
+  if (tail.trim() || sections.length === 0) pushUnattributed(tail)
+  else sections[sections.length - 1].text += tail
   return sections.map((section) => ({ ...section, chars: section.text.length }))
 }
 
