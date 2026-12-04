@@ -1,4 +1,4 @@
-import { createParser, defineComponent, Renderer } from '@openuidev/react-lang'
+import { createParser, defineComponent, Renderer, type OpenUIError } from '@openuidev/react-lang'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CopyablePre } from './CodeBlock.tsx'
@@ -53,6 +53,10 @@ function OpenUiCard(
   const [sent, setSent] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [showSource, setShowSource] = useState(false)
+  // OpenUI reports dropped statements here (e.g. a SelectItem missing its label); show them instead
+  // of silently rendering a broken form. Called with [] once everything resolves.
+  const [errors, setErrors] = useState<OpenUIError[]>([])
+  const [dismissed, setDismissed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const canSubmit = submitEnabled && !!actions?.send && !sent
   useEffect(() => {
@@ -95,6 +99,54 @@ function OpenUiCard(
           </svg>
         </button>
       </Tooltip>
+      {errors.length > 0 && !dismissed && (
+        <div className='message-notice openui-render-notice' role='status'>
+          <div className='message-notice-copy'>
+            <strong>Some of this UI could not be rendered</strong>
+            <span>
+              {errors
+                  .length === 1
+                ? 'One statement'
+                : `${errors.length} statements`} were dropped: {errors
+                .slice(0, 3)
+                .map((error) =>
+                  `${
+                    error.component ?? error
+                      .statementId
+                      ?? 'statement'
+                  }${
+                    error.statementId
+                      ? ` “${error.statementId}”`
+                      : ''
+                  }: ${error.message}`
+                )
+                .join(' · ')}
+              {errors
+                  .length > 3
+                ? ` · and ${
+                  errors.length - 3
+                } more`
+                : ''}
+            </span>
+          </div>
+          <button
+            aria-label='Dismiss rendering notice'
+            className='conversation-action-button'
+            onClick={() =>
+              setDismissed(true)}
+            type='button'
+          >
+            <svg aria-hidden='true' viewBox='0 0 16 16'>
+              <path
+                d='m4 4 8 8M12 4l-8 8'
+                fill='none'
+                stroke='currentColor'
+                strokeLinecap='round'
+              />
+            </svg>
+          </button>
+        </div>
+      )}
       {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
       <div hidden={showSource}>
         <Renderer
@@ -102,6 +154,7 @@ function OpenUiCard(
           library={renderLibrary}
           isStreaming={false}
           publishObservability={false}
+          onError={setErrors}
           // The only output channel a generated card has. A form's button row submits (it sends its
           // label and the chosen values as the user's next message, after confirmation); any other
           // button only stages an editable draft.

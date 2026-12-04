@@ -1,6 +1,6 @@
 ---
 name: livecraft-openui
-description: Compose an inline UI in chat based on OpenUI standard. Use when user asks for answer as user interface, interactive presentation, friendly view or similar. Also use when you want to present structured information or gather input interactively.
+description: Compose an inline UI in chat based on OpenUI standard. Use when user asks for create a form, present in friendly overview, answer as user interface, interactive presentation, drill-down view or similar. Also use when you want to present structured information or gather input interactively. Also use if user mentions response as openui, response as ui, use openui, etc.
 ---
 
 Use normal Markdown unless UI helps. To render UI, put one complete OpenUI Lang program in an `openui` fence in your final answer. Nothing to install; no tool call, Gateway or API key.
@@ -21,6 +21,12 @@ Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage
 - A `Button` **outside** a form only stages its label in the composer for the reader to edit; it never sends. Use it for optional follow-ups.
 - For a follow-up you want the reader to review first, use Livecraft's `DraftPrompt(label, prompt)` instead: it stages your full `prompt` text without sending.
 - Put only real submit buttons in a form's `buttons`; a "Cancel" there would send the word Cancel as the user's message.
+
+**Signature mistakes that silently break a form.** OpenUI drops any statement with a missing or wrongly typed argument, so a wrong call does not fail loudly; the control just renders empty or loses its rule. Check these before you send:
+
+- Option items always take a value *and* a label, in that order: `SelectItem("pop", "Pop")`, `ChipItem("pop", "Pop")`. `RadioItem(label, description, value)` takes three strings. `SelectItem("Pop")` is invalid and leaves the dropdown empty.
+- Arguments are positional. To skip an optional slot, pass `null`, never the next value in its place. `TextArea(name, placeholder, rows, rules)`: write `TextArea("topic", "", null, { required: true })`, not `TextArea("topic", "", { required: true })`, which puts the rules object where a row count belongs and silently drops the rule.
+- Livecraft shows a notice on the card when statements were dropped, so the reader can see a form is incomplete.
 
 Forms are the primary way to collect input: `Form(name, buttons, fields)` with `FormControl(label, input, hint?)` wrapping any of `Input`, `TextArea`, `Select`/`SelectItem`, `CheckBoxGroup`/`CheckBoxItem`, `RadioGroup`/`RadioItem(label, description, value)`, `Chips`/`ChipItem`, `Slider` or `DatePicker`. Always wrap input groups in a `Form`; a loose `RadioGroup` or `Select` keeps its value locally and a later submit will not include it.
 

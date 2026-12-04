@@ -451,3 +451,13 @@
 .openui-summary[data-submit="disabled"] .conversation-code-block {
   opacity: 1;
 }
+
+/* Render notice: the thread's message-notice in its warning tone, compacted for a card. */
+.openui-summary .openui-render-notice {
+  margin: 0 0 10px;
+  padding: 7px 8px 7px 10px;
+  font-size: 12px;
+}
+.openui-summary .openui-render-notice .message-notice-copy span {
+  overflow-wrap: anywhere;
+}
