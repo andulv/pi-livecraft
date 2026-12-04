@@ -19,7 +19,31 @@ const SKILL_NAME = 'livecraft-openui-components'
 const SKILL_DESCRIPTION =
   'Reference of every OpenUI component the Livecraft chat can render, with exact positional signatures. Load when composing an openui fence and unsure of an argument order, or when a previous program dropped statements.'
 
+/** Components whose Zod schema requires fields the generated prompt lists as optional, with those fields. */
+export function hiddenRequiredFields(): { name: string; fields: string[] }[] {
+  const prompt = openuiLibrary.prompt(openuiPromptOptions)
+  const result: { name: string; fields: string[] }[] = []
+  for (const [name, component] of Object.entries(openuiLibrary.components)) {
+    const shape = component.props?.shape
+    if (!shape) continue
+    const line = prompt.split('\n').find((candidate) => candidate.startsWith(`${name}(`))
+    if (!line) continue
+    const signature = line.slice(0, line.indexOf(')'))
+    const required = Object
+      .entries(shape)
+      .filter(([, schema]) => (schema._zod?.def ?? schema._def).type !== 'optional')
+      .map(([key]) => key)
+      // Only report fields the prompt shows as optional (`key?:`); genuinely required ones are already taught.
+      .filter((key) => new RegExp(`${key}\\?:`).test(signature))
+    if (required.length) result.push({ name, fields: required })
+  }
+  return result.sort((a, b) => a.name.localeCompare(b.name))
+}
+
 function reference(): string {
+  const hidden = hiddenRequiredFields()
+    .map((entry) => `- \`${entry.name}\`: ${entry.fields.join(', ')}`)
+    .join('\n')
   const livecraft = livecraftComponentDefinitions
     .map((component) => {
       const fields = Object.entries(component.props.shape).map(
@@ -31,6 +55,11 @@ function reference(): string {
   return `# OpenUI components available in Livecraft
 
 This reference is generated from the installed OpenUI library, so it matches what the chat renders. Arguments are positional; omit trailing optional ones and pass \`null\` to skip an optional slot in the middle.
+
+## Supply every position for these components
+The library's schema requires the fields below even though its own signature lists them as optional, and a missing one drops the whole statement. Write every argument for these components and pass \`null\` for any you do not need, e.g. \`BoldText("text", "Shipped", null, "text", "md")\`.
+
+${hidden}
 
 ## Livecraft components
 ${livecraft}

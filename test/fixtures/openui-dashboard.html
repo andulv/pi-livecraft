@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Livecraft · OpenUI dashboard survey</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  const dashboard =
+    `root = Stack([kpis, charts, visual, options, toggles, table], "column", "l")
+  kpis = OverviewCardBlock([k1, k2, k3], "grid")
+  k1 = OverviewCardItem("k1", it1, m1)
+  it1 = IconText(Icon("hammer"), "info", "m", "Builds", null, null, "horizontal")
+  m1 = MetricIndicatorInline("1,284", "last 30 days", { direction: "up", value: 12 })
+  k2 = OverviewCardItem("k2", it2, m2)
+  it2 = IconText(Icon("triangle-alert"), "warning", "m", "Flaky tests", null, null, "horizontal")
+  m2 = MetricIndicatorInline("17", "needs triage", { direction: "down", value: 4 })
+  k3 = OverviewCardItem("k3", it3, m3)
+  it3 = IconText(Icon("activity"), "success", "m", "Uptime", null, null, "horizontal")
+  m3 = MetricIndicatorInline("99.95%", "this week")
+  charts = Stack([bar, pie], "row", "m", "stretch", null, true)
+  bar = BarChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [s1, s2], "grouped", null, "deploys")
+  s1 = Series("Passing", [42, 51, 38, 60, 55])
+  s2 = Series("Failing", [3, 1, 6, 0, 2])
+  pie = PieChart(["Pass", "Skip", "Fail"], [118, 9, 4], "donut")
+  visual = Stack([vc, gallery, imgblock, imgrow, list], "column", "m")
+  vc = VisualCardBlock([v1, v2], "grid")
+  gallery = ImageGallery([{ src: "https://placecats.com/400/300", alt: "A cat" }, { src: "https://placedog.net/400/300", alt: "A dog", details: "Uploaded today" }])
+  imgblock = ImageBlock("https://placecats.com/640/200", "A wide cat")
+  imgrow = ImageText("https://placecats.com/80/80", "Cat", "ImageText with avatar", "Loaded from an external URL", null, "horizontal")
+  list = ListBlock([li1, li2], "image", "small")
+  li1 = ListItem("First item", "With an image", { src: "https://placecats.com/48/48", alt: "a" })
+  li2 = ListItem("Second item", "Numbered", null)
+  v1 = VisualCardItem(vt1, "v1", "https://placecats.com/400/240", tag1, "A cat")
+  vt1 = BoldText("text", "Release 1.2 shipped", null, "text", "md")
+  tag1 = Tag("Shipped", null, "sm", "success")
+  v2 = VisualCardItem(vt2, "v2", "https://placedog.net/400/240", tag2, "A dog")
+  vt2 = BoldText("text", "Migration pending", null, "text", "md")
+  tag2 = Tag("Blocked", null, "sm", "warning")
+  options = OptionCards("plan", "single", [oc1, oc2, oc3], null, "fast")
+  oc1 = OptionCard("fast", "Fast", "Retry once, then fail")
+  oc2 = OptionCard("safe", "Safe", "Backoff with jitter", ic1)
+  ic1 = Icon("shield-check")
+  oc3 = OptionCard("off", "Off", "Never retry")
+  toggles = SwitchGroup("prefs", [sw1, sw2], "card")
+  sw1 = SwitchItem("Auto-deploy", "Deploy on green main", "auto", true)
+  sw2 = SwitchItem("Notify", "Ping on failure", "notify", false)
+  table = EditableTable("backlog", [c1, c2, c3], [r1, r2])
+  c1 = { type: "text", key: "title", header: "Item" }
+  c2 = { type: "number", key: "pts", header: "Points" }
+  c3 = { type: "select", key: "state", header: "State", options: [{ value: "todo", label: "Todo" }, { value: "done", label: "Done" }] }
+  r1 = { id: "a", values: ["Keyboard nav in forms", 3, "todo"] }
+  r2 = { id: "b", values: ["Dark-mode chart audit", 5, "done"] }`
+  const text = `Dashboard survey.\n\n\`\`\`openui\n${dashboard}\n\`\`\``
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(
+      OpenUiDraftContext.Provider,
+      { value: { append: () => {}, send: () => {} } },
+      React.createElement(MessageCard, {
+        latest: true,
+        onError: console.error,
+        message: {
+          role: 'assistant',
+          stopReason: 'stop',
+          content: [{ type: 'text', text }],
+        },
+      }),
+    ),
+  )
+  </script>
+</html>
