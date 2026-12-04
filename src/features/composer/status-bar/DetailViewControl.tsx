@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import type {
@@ -18,16 +17,43 @@ import type {
 } from '../../conversation/message-display.ts'
 import { detailPresetFromViews, detailPresetViews } from '../../conversation/message-display.ts'
 
-const POPOVER_ESTIMATED_HEIGHT = 132
-const POPOVER_WIDTH = 264
+const PANEL_ESTIMATED_HEIGHT = 210
+const PANEL_WIDTH = 264
 
-const presetDescriptions: Record<Exclude<DetailViewPreset, 'custom'>, string> = {
-  full: 'Full: tools shown, reasoning expanded, turn footers shown',
-  medium: 'Medium: tools shown, reasoning collapsed, response-only turn footers',
-  minimal: 'Minimal: tools, reasoning, and turn footers hidden',
-}
+/** Rows shown at the top of the panel; `custom` selects itself and changes no values. */
+const detailPresets: {
+  key: DetailViewPreset
+  label: string
+  hint: string
+  title: string
+}[] = [
+  {
+    key: 'full',
+    label: 'Full',
+    hint: 'Everything visible',
+    title: 'Full: tools shown, reasoning expanded, turn footers shown',
+  },
+  {
+    key: 'medium',
+    label: 'Medium',
+    hint: 'Tools, reasoning on demand',
+    title: 'Medium: tools shown, reasoning collapsed, response-only turn footers',
+  },
+  {
+    key: 'minimal',
+    label: 'Minimal',
+    hint: 'Assistant text only',
+    title: 'Minimal: tools, reasoning, and turn footers hidden',
+  },
+  {
+    key: 'custom',
+    label: 'Custom',
+    hint: 'Fine-tune below',
+    title: 'Custom: adjust tools, reasoning, and turns below',
+  },
+]
 
-/** One fine-grained display row inside the custom popover. */
+/** One fine-grained display row inside the panel. */
 function DetailRow<V extends string>({ label, value, options, onChange }: {
   label: string
   value: V
@@ -55,8 +81,8 @@ function DetailRow<V extends string>({ label, value, options, onChange }: {
   )
 }
 
-/** Sliders pictogram for the custom segment, consistent with the composer select icons. */
-function CustomIcon() {
+/** Sliders pictogram for the trigger, consistent with the composer select icons. */
+function DetailIcon() {
   return (
     <svg aria-hidden='true' className='chat-detail-icon' viewBox='0 0 16 16'>
       <path
@@ -95,9 +121,9 @@ function CustomIcon() {
 }
 
 /**
- * Compact chat detail control: preset segments apply the tool, reasoning, and turn display
- * policies in one click; the custom segment opens a popover with the individual policies and
- * lights up whenever the current combination matches no preset.
+ * Chat detail dropdown: the trigger shows the active preset (or custom), and one panel lists the
+ * presets above the individual tool, reasoning, and turn policies. Picking a preset updates the
+ * rows below; editing a row lights the custom row, because the combination matches no preset.
  */
 export const DetailViewControl = memo(function DetailViewControl(
   {
@@ -119,19 +145,31 @@ export const DetailViewControl = memo(function DetailViewControl(
   const preset = detailPresetFromViews(conversationView, reasoningView, turnView)
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const popoverRef = useRef<HTMLDivElement>(null)
-  const popoverId = useId()
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuId = useId()
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
 
   const applyPreset = useCallback((target: Exclude<DetailViewPreset, 'custom'>) => {
     const views = detailPresetViews[target]
-    setOpen(false)
     onConversationViewChange(views.conversationView)
     onReasoningViewChange(views.reasoningView)
     onTurnViewChange(views.turnView)
   }, [onConversationViewChange, onReasoningViewChange, onTurnViewChange])
 
-  // Anchor the popover to the custom segment, flipping above when space below is tight.
+  const close = useCallback(() => {
+    setOpen(false)
+    triggerRef.current?.focus()
+  }, [])
+
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
+    if (open && event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+  }, [close, open])
+
+  // Anchor the panel to the trigger, flipping above when space below is tight.
   useLayoutEffect(() => {
     if (!open) return
     const trigger = triggerRef.current
@@ -139,13 +177,13 @@ export const DetailViewControl = memo(function DetailViewControl(
     const place = () => {
       const rect = trigger.getBoundingClientRect()
       const below = rect.bottom + 6
-      const openBelow = below + POPOVER_ESTIMATED_HEIGHT <= window.innerHeight
-        || rect.top < POPOVER_ESTIMATED_HEIGHT
+      const openBelow = below + PANEL_ESTIMATED_HEIGHT <= window.innerHeight
+        || rect.top < PANEL_ESTIMATED_HEIGHT
       setPosition({
-        top: openBelow ? below : Math.max(8, rect.top - 6 - POPOVER_ESTIMATED_HEIGHT),
+        top: openBelow ? below : Math.max(8, rect.top - 6 - PANEL_ESTIMATED_HEIGHT),
         left: Math.min(
-          Math.max(12, rect.right - POPOVER_WIDTH),
-          window.innerWidth - POPOVER_WIDTH - 12,
+          Math.max(12, rect.left),
+          window.innerWidth - PANEL_WIDTH - 12,
         ),
       })
     }
@@ -163,13 +201,13 @@ export const DetailViewControl = memo(function DetailViewControl(
     setPosition(null)
   }, [open])
 
-  // Close when a pointer or focus moves outside the trigger and popover.
+  // Close when a pointer or focus moves outside the trigger and panel.
   useEffect(() => {
     if (!open) return
     const isInside = (target: EventTarget | null) =>
       target instanceof Node
       && (triggerRef.current?.contains(target) === true
-        || popoverRef.current?.contains(target) === true)
+        || menuRef.current?.contains(target) === true)
     const onPointerDown = (event: PointerEvent) => {
       if (!isInside(event.target)) setOpen(false)
     }
@@ -184,109 +222,92 @@ export const DetailViewControl = memo(function DetailViewControl(
     }
   }, [open])
 
-  const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
-    if (open && event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      setOpen(false)
-      triggerRef.current?.focus()
-    }
-  }, [open])
-
-  const segments: { key: DetailViewPreset; label?: string; title: string; onPress: () => void }[] =
-    [
-      {
-        key: 'full',
-        label: 'Full',
-        title: presetDescriptions.full,
-        onPress: () => applyPreset('full'),
-      },
-      {
-        key: 'medium',
-        label: 'Medium',
-        title: presetDescriptions.medium,
-        onPress: () => applyPreset('medium'),
-      },
-      {
-        key: 'minimal',
-        label: 'Minimal',
-        title: presetDescriptions.minimal,
-        onPress: () => applyPreset('minimal'),
-      },
-      {
-        key: 'custom',
-        title: 'Custom: adjust tools, reasoning, and turns individually',
-        onPress: () => setOpen((current) => !current),
-      },
-    ]
-
-  let popover: ReactNode = null
-  if (open && position) {
-    popover = createPortal(
-      <div
-        aria-label='Custom chat detail'
-        className='chat-detail-popover'
-        id={popoverId}
-        onKeyDown={onKeyDown}
-        ref={popoverRef}
-        role='dialog'
-        style={{ top: `${position.top}px`, left: `${position.left}px` }}
-      >
-        <DetailRow
-          label='Tools'
-          onChange={onConversationViewChange}
-          options={[
-            { label: 'Show', value: 'show' },
-            { label: 'Hide', value: 'hide' },
-          ]}
-          value={conversationView}
-        />
-        <DetailRow
-          label='Reasoning'
-          onChange={onReasoningViewChange}
-          options={[
-            { label: 'Expanded', value: 'expanded' },
-            { label: 'Live', value: 'live' },
-            { label: 'Collapsed', value: 'collapsed' },
-            { label: 'Hidden', value: 'hidden' },
-          ]}
-          value={reasoningView}
-        />
-        <DetailRow
-          label='Turns'
-          onChange={onTurnViewChange}
-          options={[
-            { label: 'Show', value: 'show' },
-            { label: 'Responses', value: 'responses' },
-            { label: 'Hide', value: 'hide' },
-          ]}
-          value={turnView}
-        />
-      </div>,
-      document.body,
-    )
-  }
-
   return (
     <div className='chat-detail'>
-      {segments.map((segment) => (
-        <button
-          aria-controls={segment.key === 'custom' && open ? popoverId : undefined}
-          aria-expanded={segment.key === 'custom' ? open : undefined}
-          aria-haspopup={segment.key === 'custom' ? 'dialog' : undefined}
-          aria-pressed={preset === segment.key}
-          className='chat-detail-segment'
-          key={segment.key}
-          onClick={segment.onPress}
-          ref={segment.key === 'custom' ? triggerRef : undefined}
-          title={segment.title}
-          type='button'
+      <button
+        aria-controls={open ? menuId : undefined}
+        aria-expanded={open}
+        aria-haspopup='dialog'
+        aria-label='Chat detail level'
+        className='chat-detail-trigger'
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={onKeyDown}
+        ref={triggerRef}
+        title='Chat detail: choose a preset or fine-tune tools, reasoning, and turns'
+        type='button'
+      >
+        <DetailIcon />
+        {detailPresets.find(({ key }) => key === preset)?.label}
+      </button>
+      {open && position && createPortal(
+        <div
+          aria-label='Chat detail'
+          className='chat-detail-menu'
+          id={menuId}
+          onKeyDown={onKeyDown}
+          ref={menuRef}
+          role='dialog'
+          style={{
+            top: `${position.top}px`,
+            left: `${position.left}px`,
+            width: `${PANEL_WIDTH}px`,
+          }}
         >
-          {segment.label}
-          {segment.key === 'custom' && <CustomIcon />}
-        </button>
-      ))}
-      {popover}
+          <div aria-label='Presets' className='chat-detail-presets' role='group'>
+            {detailPresets.map(({ key, label, hint, title }) => (
+              <button
+                aria-pressed={preset === key}
+                className='chat-detail-preset'
+                key={key}
+                onClick={() => {
+                  if (key !== 'custom') applyPreset(key)
+                }}
+                title={title}
+                type='button'
+              >
+                <span className='chat-detail-preset-label'>{label}</span>
+                <span className='chat-detail-preset-hint'>{hint}</span>
+                {preset === key && (
+                  <span aria-hidden='true' className='chat-detail-preset-check'>✓</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className='chat-detail-rows'>
+            <DetailRow
+              label='Tools'
+              onChange={onConversationViewChange}
+              options={[
+                { label: 'Show', value: 'show' },
+                { label: 'Hide', value: 'hide' },
+              ]}
+              value={conversationView}
+            />
+            <DetailRow
+              label='Reasoning'
+              onChange={onReasoningViewChange}
+              options={[
+                { label: 'Expanded', value: 'expanded' },
+                { label: 'Live', value: 'live' },
+                { label: 'Collapsed', value: 'collapsed' },
+                { label: 'Hidden', value: 'hidden' },
+              ]}
+              value={reasoningView}
+            />
+            <DetailRow
+              label='Turns'
+              onChange={onTurnViewChange}
+              options={[
+                { label: 'Show', value: 'show' },
+                { label: 'Responses', value: 'responses' },
+                { label: 'Hide', value: 'hide' },
+              ]}
+              value={turnView}
+            />
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   )
 })
