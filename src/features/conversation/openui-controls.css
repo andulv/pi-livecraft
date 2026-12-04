@@ -1,0 +1,250 @@
+/*
+ * Livecraft skin for OpenUI's stock controls, scoped to generated cards.
+ * messages.css maps the --openui-* colour, radius and type tokens; this file compacts the sizes the
+ * stock stylesheet hardcodes, and gives forms a tinted panel so they read as interactive.
+ */
+
+/* Panel: a form sits on the canvas tone with a hairline, clearly a card yet in-palette. */
+.openui-summary [role="form"] {
+  /* The stock renderer sets gap inline; compact spacing is a host decision, so override it. */
+  gap: 10px !important;
+  margin: 6px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+}
+
+/* Inputs and select triggers: Livecraft's 30px compact control. */
+.openui-summary .openui-input,
+.openui-summary .openui-select-trigger {
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  box-shadow: none;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease;
+}
+.openui-summary .openui-input::placeholder,
+.openui-summary .openui-textarea::placeholder {
+  color: var(--subtle);
+}
+.openui-summary .openui-input:hover,
+.openui-summary .openui-select-trigger:hover {
+  border-color: var(--line-strong);
+  background-color: var(--surface);
+}
+.openui-summary .openui-input:focus,
+.openui-summary .openui-select-trigger:focus,
+.openui-summary .openui-textarea:focus,
+.openui-summary .openui-input:focus-visible,
+.openui-summary .openui-select-trigger:focus-visible,
+.openui-summary .openui-textarea:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.openui-summary .openui-textarea {
+  min-height: 58px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+}
+.openui-summary .openui-select-trigger[data-state="open"] {
+  background-color: var(--surface);
+  border-color: var(--accent);
+}
+
+/* Field labels and hints: compact, muted, the composer's rhythm. */
+.openui-summary .openui-form-control {
+  gap: 3px;
+}
+.openui-summary .openui-label {
+  font: 600 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+}
+.openui-summary .openui-hint {
+  font: 11px/1.4 ui-sans-serif, system-ui, sans-serif;
+  color: var(--muted);
+}
+
+/* Buttons: Livecraft's prompt-save button language at compact height. */
+.openui-summary .openui-button-base {
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font: 700 12px/1 ui-sans-serif, system-ui, sans-serif;
+  box-shadow: none;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+.openui-summary .openui-button-base-small {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+.openui-summary .openui-button-base-large {
+  min-height: 34px;
+  padding: 0 13px;
+}
+.openui-summary .openui-button-base-primary {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+.openui-summary .openui-button-base-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+.openui-summary .openui-button-base-secondary {
+  border-color: var(--line-strong);
+  background-color: var(--surface);
+  color: var(--ink);
+}
+.openui-summary .openui-button-base-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.openui-summary .openui-button-base-tertiary {
+  color: var(--ink);
+}
+.openui-summary .openui-button-base-tertiary:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+}
+.openui-summary .openui-button-base:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.openui-summary .openui-button-base:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.openui-summary .openui-button-base:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.openui-summary .openui-button-group,
+.openui-summary [class*="openui-buttons"] {
+  gap: 6px;
+}
+
+/* Chips: pill-shaped, hairline, accent-tinted when chosen. */
+.openui-summary .openui-chip-item {
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface);
+  color: var(--ink);
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+  box-shadow: none;
+}
+.openui-summary .openui-chip-item:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.openui-summary .openui-chip-item--selected,
+.openui-summary .openui-chip-item--selected:hover:not(:disabled) {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+.openui-summary .openui-chips {
+  gap: 5px;
+}
+
+/* Checkbox and radio: 15px, hairline, accent fill when chosen. */
+.openui-summary .openui-checkbox-item-root,
+.openui-summary .openui-radio-item-root {
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface);
+  box-shadow: none;
+}
+.openui-summary .openui-radio-item-root {
+  border-radius: 50%;
+}
+.openui-summary .openui-checkbox-item-root[data-state="checked"],
+.openui-summary .openui-radio-item-root[data-state="checked"] {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+.openui-summary .openui-checkbox-item-indicator,
+.openui-summary .openui-radio-item-indicator {
+  color: var(--on-accent);
+}
+.openui-summary .openui-checkbox-item-container,
+.openui-summary .openui-radio-item-container {
+  gap: 8px;
+  padding: 2px 0;
+}
+.openui-summary .openui-checkbox-item-label,
+.openui-summary .openui-radio-item-label {
+  font: 13px/1.35 ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+}
+.openui-summary .openui-checkbox-item-description,
+.openui-summary .openui-radio-item-description {
+  font: 11.5px/1.4 ui-sans-serif, system-ui, sans-serif;
+  color: var(--muted);
+}
+.openui-summary .openui-checkbox-item-root:focus-visible,
+.openui-summary .openui-radio-item-root:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Slider: hairline track, accent range and thumb. */
+.openui-summary .openui-slider-container {
+  height: 4px;
+  background-color: var(--line);
+}
+.openui-summary .openui-slider-range {
+  background-color: var(--accent);
+}
+.openui-summary .openui-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  background-color: var(--surface);
+  box-shadow: none;
+}
+.openui-summary .openui-slider-block__label {
+  font: 600 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+}
+
+/* Validation: Livecraft danger for the message and the invalid border. */
+.openui-summary [aria-invalid="true"],
+.openui-summary [data-invalid="true"],
+.openui-summary .openui-input[data-invalid="true"],
+.openui-summary .openui-textarea[data-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+.openui-summary [role="alert"],
+.openui-summary [class*="form-control-error"],
+.openui-summary [class*="error-message"] {
+  font: 11px/1.4 ui-sans-serif, system-ui, sans-serif;
+  color: var(--danger);
+}
+
+/* Select popover: portaled to <body>, so it needs its own surface rule (tokens come from messages.css). */
+.openui-select-content {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.openui-select-content .openui-select-item {
+  min-height: 26px;
+  font: 12.5px/1.3 ui-sans-serif, system-ui, sans-serif;
+}
+.openui-select-content .openui-select-item[data-state="checked"] {
+  color: var(--accent);
+  font-weight: 600;
+}

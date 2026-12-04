@@ -7,6 +7,7 @@ import { messageFromAction } from './openui-action.ts'
 import { OpenUiDraftContext } from './openui-draft.ts'
 import '@openuidev/react-ui/styles/index.css'
 import './openui-scrolling-text.css'
+import './openui-controls.css'
 
 /** The renderable library: the schema-only library with Livecraft's React implementations swapped in. */
 const renderLibrary = library.extend({
