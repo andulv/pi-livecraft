@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Livecraft · OpenUI summary examples</title>
+  <title>Livecraft · OpenUI examples</title>
   <main id="demo"></main>
   <script type="module">
   import React from 'react'
@@ -11,20 +11,26 @@
   import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
   import '/src/App.css'
 
-  const review =
-    `root = Stack([warning, badge, results, findings, follow], "column", "s")
-  warning = TextCallout("warning", "Release held", "One migration check needs review.")
-  badge = Tag("Review needed", null, "sm", "warning")
-  results = Table([suite, passed, failed])
-  suite = Col("Suite", ["Unit", "Migration"])
-  passed = Col("Passed", [12, 2], "number")
-  failed = Col("Failed", [0, 1], "number")
-  findings = Accordion([migration])
-  migration = AccordionItem("migration", "Why is the release held?", [finding])
-  finding = TextContent("The upgrade fixture did not preserve the previous index.")
-  follow = DraftPrompt("Investigate migration", "Investigate the migration failure and propose a fix.")`
-  const scrolling = `root = Stack([intro])
-  intro = ScrollingTextView("Episode I · The last build", "Beyond the quiet terminal, a lone test awaits its verdict. The release crew prepares one final patch.")`
+  // Exercises nesting, every Livecraft component and the fence fallback.
+  const showcase =
+    `root = Stack([verdict, tags, views, findings, follow, outro], "column", "l")
+  verdict = TextCallout("success", "All controls are live", "Nothing here sends a message or runs a tool.")
+  tags = Stack([t1, t2, t3], "row", "s", "start", "start", true)
+  t1 = Tag("Nested Stack", null, "sm", "info")
+  t2 = Tag("Uncurated", null, "sm", "neutral")
+  t3 = Tag("Stock components", null, "sm", "success")
+  views = Tabs([overview, checks])
+  overview = TabItem("overview", "Overview", [overviewText])
+  checks = TabItem("checks", "Checks", [checkTable])
+  overviewText = TextContent("OpenUI's parser decides what renders; Livecraft curates nothing.")
+  checkTable = Table([check, result])
+  check = Col("Check", ["Nested Stack", "Tabs", "Accordion", "DraftPrompt", "ScrollingTextView"])
+  result = Col("Result", ["Pass", "Pass", "Pass", "Pass", "Pass"])
+  findings = Accordion([f1])
+  f1 = AccordionItem("f1", "Why is this simpler?", [f1Text])
+  f1Text = TextContent("One library, one parser, no catalog to keep in sync.")
+  follow = DraftPrompt("Plan the next step", "Review the Livecraft OpenUI integration and propose the next improvement.")
+  outro = ScrollingTextView("Episode II · The Catalog Expands", "With the vocabulary in place, the crew turns to the next question: which controls earn a place, and which merely add weight.")`
   function reply(label, source) {
     const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
     return React.createElement(MessageCard, {
@@ -37,16 +43,18 @@
       },
     })
   }
-  const draft = React.createElement(OpenUiDraftContext.Provider, {
-    value: (prompt) => {
-      const out = document.getElementById('draft')
-      out.value = out.value ? `${out.value}\n\n${prompt}` : prompt
-      out.focus()
+  const draft = React.createElement(
+    OpenUiDraftContext.Provider,
+    {
+      value: (prompt) => {
+        const out = document.getElementById('draft')
+        out.value = out.value ? `${out.value}\n\n${prompt}` : prompt
+        out.focus()
+      },
     },
-  }, [
-    reply('Interactive release review', review),
-    reply('Scrolling text', scrolling),
-  ])
+    reply('Showcase', showcase),
+    reply('No root → source', 'root = Fancy("x")'),
+  )
   createRoot(document.getElementById('demo')).render(
     React.createElement(
       React.Fragment,

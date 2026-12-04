@@ -1,13 +1,24 @@
 ---
 name: livecraft-openui
-description: Compose an optional inline OpenUI release review, status report, interactive comparison, follow-up draft or scrolling text view in a Livecraft assistant reply.
+description: Compose an inline UI in chat based on OpenUI standard. Use when user asks for answer as user interface, interactive presentation, friendly view or similar. Also use when you want to present structured information or gather input interactively.
 ---
 
-Use normal Markdown unless UI helps. To render UI, put one complete program in an `openui` fence in your final answer. No file, tool call, Gateway or install needed. Use original text for demos.
+Use normal Markdown unless UI helps. To render UI, put one complete OpenUI Lang program in an `openui` fence in your final answer. Nothing to install; no tool call, Gateway or API key.
 
-Read [catalog.json](catalog.json) for the exact supported components, positional arguments and allowed children. This is also the frontend validator's catalog. `?` means trailing optional; `refs:` means a non-empty array of named children; `a|b` means a quoted choice; `plain` means non-empty plain text without links, embedded media or math, and `plain?` allows it to be empty; `cells` means an array of strings or numbers. Use `null` for the unused icon in a coloured Tag. Use short, descriptive labels, never colour alone.
+Start with `root = Stack([...])` so the page shape arrives first, then one named assignment per line. Everything OpenUI Lang supports is available: lists, operators, `@Filter`/`@Sort`, `$state`, and any nesting. The stock library's exact component signatures come from the library itself, so they always match the renderer:
 
-Write `root = Stack([...])` first, then one named assignment per line. Use each child once. Use quoted literals without backslash escapes; no nested calls, URLs in rich text, expressions, arbitrary CSS, or actions. Max 4096 characters, 32 non-root statements. Tables: at most 8 equally long columns, 32 rows. Tabs/Accordion items need unique values within their group. Put draft buttons, badges and scrolling text directly under Stack. A draft button appends editable text on click; it never sends. `ScrollingTextView` opens as a normal scrollable text box; the reader can switch it to a perspective crawl that scrolls on its own (click the crawl to pause or resume). Use it for any titled passage worth reading on its own, such as a summary, a scene, a log excerpt or an announcement.
+```bash
+node --input-type=module -e 'import {openuiLibrary, openuiPromptOptions} from "@openuidev/react-ui/genui-lib"; console.log(openuiLibrary.prompt(openuiPromptOptions))'
+```
+
+Read that prompt once when you need charts, forms, cards or tables. Prefer `TextCallout` and `Tag` variants (`info`, `success`, `warning`, `danger`) over describing colour; Livecraft's theme supplies the shade.
+
+Livecraft adds two components:
+
+- `ScrollingTextView(title, text)` — a titled passage. Opens as flat, scrollable text; the reader can toggle a perspective crawl and click it to pause. Use for a summary, scene, log excerpt or announcement.
+- `DraftPrompt(label, prompt)` — a button that appends `prompt` to the reader's composer. It never sends, so the reader stays in charge. Use for a natural next step.
+
+Generated UI is display-only in Livecraft: buttons and forms render, but no handler is wired, so they do nothing. Do not rely on `Button`, `@ToAssistant`, `@OpenUrl`, `Query` or `Mutation` to produce an effect; use `DraftPrompt` when the reader should continue the conversation.
 
 ```openui
 root = Stack([warning, badge, results, findings, follow], "column", "s")
