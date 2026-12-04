@@ -108,8 +108,38 @@
   color: var(--ink);
 }
 .openui-summary .openui-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font: 11px/1.4 ui-sans-serif, system-ui, sans-serif;
   color: var(--muted);
+}
+/* Validation: the stock FormControl swaps the hint for an error; keep it red and mark the field. */
+.openui-summary .openui-hint.openui-hint-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+.openui-summary .openui-hint.openui-hint-error svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+.openui-summary .openui-form-control:has(.openui-hint-error) .openui-input,
+.openui-summary .openui-form-control:has(.openui-hint-error) .openui-textarea,
+.openui-summary
+  .openui-form-control:has(.openui-hint-error)
+  .openui-select-trigger {
+  border-color: var(--danger);
+  background-color: var(--danger-soft);
+}
+.openui-summary
+  .openui-form-control:has(.openui-hint-error)
+  .openui-input:focus,
+.openui-summary
+  .openui-form-control:has(.openui-hint-error)
+  .openui-textarea:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 /* Buttons: Livecraft's prompt-save button language at compact height. */
