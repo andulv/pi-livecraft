@@ -10,6 +10,29 @@ test('accepts a static summary using the installed stock component signatures', 
   assert.ok(isOpenUiSummary(summary))
 })
 
+const report = `root = Stack([heading, views])
+heading = TextContent("Release review", "large-heavy")
+views = Tabs([overview, details])
+overview = TabItem("overview", "Overview", [status])
+details = TabItem("details", "Details", [detail])
+status = TextContent("Ready for review")
+detail = TextContent("One check needs attention")`
+
+test('accepts stock tabs and rejects active content, invalid trees, and ambiguous tabs', () => {
+  assert.ok(isOpenUiSummary(report))
+  for (
+    const source of [
+      report.replace('"details"', '"overview"'),
+      report.replace('"Details"', '" "'),
+      report.replace('[status]', '[views]'),
+      report.replace('[detail]', '[status]'),
+      report.replace('overview, details', 'overview, heading'),
+      report.replace('"Details"', '@ToAssistant("details")'),
+      report.replace('TextContent("Ready for review")', 'Button("Run")'),
+    ]
+  ) assert.equal(isOpenUiSummary(source), false, source)
+})
+
 test('unsupported, malformed and active programs stay source', () => {
   for (
     const source of [

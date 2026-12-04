@@ -49,9 +49,19 @@
 }
 .openui-summary {
   --openui-text-neutral-primary: var(--ink);
+  --openui-text-neutral-secondary: var(--muted);
+  --openui-border-interactive-selected: var(--accent);
+  --openui-border-default: var(--line);
+  --openui-elevated: var(--surface-raised);
+  --openui-foreground: var(--surface);
+  --openui-sunk: var(--accent-soft);
   border-inline-start: 2px solid var(--accent);
   padding-inline-start: 12px;
   overflow-x: auto;
+}
+.openui-summary [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .custom-message {
   max-width: 944px;

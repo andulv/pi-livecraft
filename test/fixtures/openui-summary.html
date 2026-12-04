@@ -23,6 +23,18 @@
     })
   }
   createRoot(document.getElementById('demo')).render([
+    reply(
+      'assistant',
+      'Interactive release review',
+      `root = Stack([views])
+views = Tabs([overview, checks, next])
+overview = TabItem("overview", "Overview", [status])
+checks = TabItem("checks", "Checks", [counts])
+next = TabItem("next", "Next step", [todo])
+status = TextContent("Ready for review", "large-heavy")
+counts = TextContent("12 passed · 1 failed · 3 skipped")
+todo = TextContent("Inspect the failed check before merging.")`,
+    ),
     reply('assistant', 'Completed reply', program),
     reply(
       'assistant',
