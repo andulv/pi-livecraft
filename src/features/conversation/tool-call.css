@@ -144,6 +144,21 @@
   background: color-mix(in srgb, var(--warning) 8%, var(--surface));
   color: var(--warning-strong);
 }
+/* Live elapsed time: same chip geometry as the settled duration, muted until the call settles. */
+.tool-call-elapsed-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 19px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font: 650 10px/1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 @media (max-width: 480px) {
   .tool-call-size-label {
     display: none;

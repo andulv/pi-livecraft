@@ -778,6 +778,7 @@ export const Conversation = memo(function Conversation(
                       workingDirectory={workingDirectory}
                       resultDetails={result?.details}
                       resultError={result?.isError}
+                      startedAtMs={execution?.startedAt}
                       streaming={execution?.status === 'generating'}
                       streamingArguments={execution?.rawArguments}
                       targeted={highlightedTarget === `tool:${call.id}`}
@@ -874,6 +875,7 @@ export const Conversation = memo(function Conversation(
                     workingDirectory={workingDirectory}
                     resultDetails={result?.details}
                     resultError={result?.isError}
+                    startedAtMs={execution?.startedAt}
                     streaming={execution?.status === 'generating'}
                     streamingArguments={execution?.rawArguments}
                     targeted={highlightedTarget === `tool:${part.call.id}`}
@@ -904,6 +906,7 @@ export const Conversation = memo(function Conversation(
             workingDirectory={workingDirectory}
             resultDetails={execution.result?.details}
             resultError={execution.result?.isError}
+            startedAtMs={execution.startedAt}
             streaming={execution.status === 'generating'}
             streamingArguments={execution.rawArguments}
             targeted={highlightedTarget === `tool:${execution.id}`}

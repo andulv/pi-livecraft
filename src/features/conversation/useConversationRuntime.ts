@@ -404,10 +404,17 @@ export function useConversationRuntime(
       const startedTool = toolExecutionInStartEvent(event)
       if (startedTool) {
         toolStartedAtRef.current.set(startedTool.id, performance.now())
-        queueToolExecutions((current) => [
-          ...current.filter((execution) => execution.id !== startedTool.id),
-          startedTool,
-        ])
+        queueToolExecutions((current) => {
+          const generating = current.find((execution) => execution.id === startedTool.id)
+          return [
+            ...current.filter((execution) => execution.id !== startedTool.id),
+            {
+              ...startedTool,
+              // Argument generation started before the run did, so keep the earlier origin.
+              startedAt: generating?.startedAt ?? startedTool.startedAt,
+            },
+          ]
+        })
       }
       if (event.type === 'compaction_end')
         scheduleSnapshot(sessionId, 'snapshot:compaction-end')

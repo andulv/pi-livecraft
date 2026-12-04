@@ -41,6 +41,8 @@ export interface ToolExecution extends ToolCall {
   partialResult?: ToolResult
   result?: ToolResult
   status: 'generating' | 'running' | 'interrupted'
+  /** Client clock time of the first event that revealed this call; never sent by Pi. */
+  startedAt?: number
 }
 
 /**
@@ -111,6 +113,7 @@ export function applyToolCallUpdate(
       contentIndex: update.contentIndex,
       id: update.call.id || draftId,
       status: 'generating',
+      startedAt: Date.now(),
     }]
   }
 
@@ -147,6 +150,7 @@ export function applyToolCallUpdate(
     id: update.call.id || draftId,
     rawArguments,
     status: update.phase === 'end' ? 'running' : 'generating',
+    startedAt: Date.now(),
   }]
 }
 
@@ -159,7 +163,7 @@ export function interruptToolCallGeneration(executions: ToolExecution[]): ToolEx
   )
 }
 
-/** Reads the execution identity and its parent from Pi's start event. */
+/** Reads the execution identity and its parent from Pi's start event, stamping when it arrived. */
 export function toolExecutionInStartEvent(event: JsonObject): ToolExecution | null {
   if (
     event.type !== 'tool_execution_start' || typeof event.toolCallId !== 'string'
@@ -170,6 +174,7 @@ export function toolExecutionInStartEvent(event: JsonObject): ToolExecution | nu
     name: event.toolName,
     args: event.args,
     status: 'running',
+    startedAt: Date.now(),
     ...(typeof event.parentToolCallId === 'string'
       ? { parentToolCallId: event.parentToolCallId }
       : {}),

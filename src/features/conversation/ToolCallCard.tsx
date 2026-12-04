@@ -9,6 +9,11 @@ import { formatDuration } from './message-usage.ts'
 import { OpenFileButton } from './OpenFileButton.tsx'
 import { OpenShubAgentSessionButton } from './OpenShubAgentSessionButton.tsx'
 import {
+  RUNNING_TIME_TICK_MS,
+  RUNNING_TIME_VISIBLE_AFTER_MS,
+  runningDurationLabel,
+} from './running-duration.ts'
+import {
   formatCodemodeCost,
   formatToolCallTooltip,
   formatToolData,
@@ -66,6 +71,7 @@ interface ToolCallCardProps {
   resultContent?: unknown
   resultDetails?: unknown
   resultError?: boolean
+  startedAtMs?: number
   streaming?: boolean
   streamingArguments?: string
   targeted?: boolean
@@ -74,6 +80,31 @@ interface ToolCallCardProps {
 
 /** Nested cards shown before the rest fold behind a button; the newest stay visible. */
 const NESTED_CALLS_VISIBLE = 20
+
+/**
+ * Ticks the elapsed time of a call that is still running, starting only once it passes the
+ * visible delay so quick calls never flash a counter.
+ */
+function useRunningDuration(startedAt: number | undefined, active: boolean): string | undefined {
+  const [label, setLabel] = useState<string>()
+  useEffect(() => {
+    if (!active || startedAt === undefined) return
+    const tick = () => setLabel(runningDurationLabel(startedAt, Date.now()))
+    let interval: number | undefined
+    const start = () => {
+      tick()
+      interval = window.setInterval(tick, RUNNING_TIME_TICK_MS)
+    }
+    const wait = startedAt + RUNNING_TIME_VISIBLE_AFTER_MS - Date.now()
+    const timeout = wait <= 0 ? undefined : window.setTimeout(start, wait)
+    if (timeout === undefined) start()
+    return () => {
+      if (timeout !== undefined) window.clearTimeout(timeout)
+      if (interval !== undefined) window.clearInterval(interval)
+    }
+  }, [active, startedAt])
+  return label
+}
 
 /** Shows a tool call header with the full result available on demand. */
 export const ToolCallCard = memo(function ToolCallCardImpl({
@@ -96,6 +127,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
   resultContent,
   resultDetails,
   resultError,
+  startedAtMs,
   streaming = false,
   streamingArguments,
   targeted = false,
@@ -109,6 +141,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
   const cancelled = nestedRecord?.status === 'cancelled'
   const contentError = resultError || nestedRecord?.status === 'error'
   const active = !settled && !interrupted
+  const runningLabel = useRunningDuration(startedAtMs, active)
   const filePath = toolName === 'read' || toolName === 'write' || toolName === 'edit'
     ? toolFilePath(args)
     : null
@@ -300,6 +333,14 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
             {nestedRecord?.cost !== undefined && (
               <span title='Model call cost'>{formatCodemodeCost(nestedRecord.cost)}</span>
             )}
+            {active && runningLabel && (
+              <span
+                aria-label={`Running for ${runningLabel}`}
+                className='tool-call-elapsed-label'
+              >
+                {runningLabel} elapsed
+              </span>
+            )}
             {settled && durationLabel && (
               <span aria-hidden='true' className='tool-call-duration-label'>
                 Took {durationLabel}
@@ -407,6 +448,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
                       resultContent={call.execution?.result?.content}
                       resultDetails={call.execution?.result?.details}
                       resultError={call.execution?.result?.isError}
+                      startedAtMs={call.execution?.startedAt}
                       workingDirectory={workingDirectory}
                     />
                   </li>

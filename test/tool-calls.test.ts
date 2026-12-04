@@ -168,14 +168,19 @@ test('accumulates arguments and preserves interrupted generations', () => {
   }
   const executions = applyToolCallUpdate(applyToolCallUpdate([], start, 'draft_1'), delta, 'unused')
 
-  assert.deepEqual(executions, [{
-    id: 'call_1',
-    name: 'write',
-    args: { path: 'note' },
-    contentIndex: 0,
-    rawArguments: '{"path":"note',
-    status: 'generating',
-  }])
+  assert.deepEqual(
+    executions.map((execution) => ({ ...execution, startedAt: 0 })),
+    [{
+      id: 'call_1',
+      name: 'write',
+      args: { path: 'note' },
+      contentIndex: 0,
+      rawArguments: '{"path":"note',
+      status: 'generating',
+      startedAt: 0,
+    }],
+  )
+  assert.ok(executions[0]?.startedAt)
   assert.equal(interruptToolCallGeneration(executions)[0]?.status, 'interrupted')
 
   const completed = applyToolCallUpdate(executions, {
@@ -417,6 +422,7 @@ test('keeps live Codemode children out of standalone cards before result details
     parentToolCallId: 'script',
   })
   assert.ok(child)
+  assert.ok(child.startedAt)
   assert.equal(child.parentToolCallId, parent.id)
 
   const standalone: ToolExecution = { id: 'script/2', name: 'read', args: {}, status: 'running' }
