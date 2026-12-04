@@ -1,0 +1,103 @@
+.openui-local-control {
+  align-self: start;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background 180ms ease;
+}
+.openui-local-control:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.openui-local-control:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.openui-local-control:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.openui-local-control:focus-visible,
+.scrolling-text-stage:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.scrolling-text {
+  min-width: 0;
+}
+.scrolling-text-stage {
+  height: clamp(160px, 23vw, 225px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.scrolling-text-copy {
+  max-width: 52ch;
+  margin: auto;
+  padding: 1.4em;
+  text-align: center;
+  line-height: 1.55;
+}
+.scrolling-text-copy strong {
+  display: block;
+  margin-bottom: 0.65em;
+  font-size: 1.3em;
+  letter-spacing: 0.07em;
+}
+.scrolling-text-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+/* The crawl is a fictional night sky: it stays dark even inside a light conversation theme. */
+.scrolling-text[data-view="crawl"] .scrolling-text-stage {
+  color-scheme: dark;
+  perspective: 240px;
+  perspective-origin: 50% 20%;
+  border-color: transparent;
+  background-color: Canvas;
+  background-image:
+    radial-gradient(1px 1px at 9px 12px, GrayText 85%, transparent),
+    radial-gradient(1px 1px at 24px 5px, GrayText 85%, transparent);
+  background-size: 47px 61px, 89px 83px;
+  color: color-mix(in srgb, var(--warning) 60%, CanvasText);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scrolling-text[data-view="crawl"]:is([data-crawl="playing"], [data-crawl="paused"])
+    .scrolling-text-stage {
+    overflow: hidden;
+  }
+  .scrolling-text[data-view="crawl"]:is([data-crawl="playing"], [data-crawl="paused"])
+    .scrolling-text-copy {
+    animation: scrolling-text-crawl 18s linear both;
+    transform-origin: center bottom;
+  }
+  .scrolling-text[data-view="crawl"][data-crawl="paused"] .scrolling-text-copy {
+    animation-play-state: paused;
+  }
+}
+@keyframes scrolling-text-crawl {
+  from {
+    transform: rotateX(28deg) translateY(110px);
+  }
+  to {
+    transform: rotateX(28deg) translateY(-115%) translateZ(-100px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Reading and keyboard scrolling still work; only the cinematic motion is withheld. */
+  .scrolling-text-play {
+    display: none;
+  }
+  .openui-local-control {
+    transition: none;
+  }
+}

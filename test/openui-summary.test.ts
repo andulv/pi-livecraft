@@ -57,8 +57,15 @@ test('tables, containers and draft controls cannot smuggle expressions or active
       review.replace('Accordion([migration])', 'Accordion([findings])'),
       review.replace('"Review needed"', '"![img](https://example.org)"'),
       review.replace('"Release held"', '"Release held") @Run(query) ("x"'),
+      'root = Stack([a])\na = ScrollingTextView("Title", "Text", "extra")',
+      'root = Stack([a])\na = ScrollingTextView("Title", "[link](https://example.org)")',
     ]
   ) assert.equal(isOpenUiSummary(source), false, source)
+})
+
+test('scrolling text takes a title and plain text only', () => {
+  assert.ok(isOpenUiSummary('root = Stack([a])\na = ScrollingTextView("Title", "A passage.")'))
+  assert.ok(isOpenUiSummary('root = Stack([a])\na = ScrollingTextView("", "Untitled passage.")'))
 })
 
 test('unsupported, malformed and active programs stay source', () => {

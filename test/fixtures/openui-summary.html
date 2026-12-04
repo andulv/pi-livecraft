@@ -23,8 +23,8 @@
   migration = AccordionItem("migration", "Why is the release held?", [finding])
   finding = TextContent("The upgrade fixture did not preserve the previous index.")
   follow = DraftPrompt("Investigate migration", "Investigate the migration failure and propose a fix.")`
-  const crawl = `root = Stack([intro])
-  intro = StarWarsCrawl("EPISODE I · THE LAST BUILD", "Beyond the quiet terminal, a lone test awaits its verdict. The release crew prepares one final patch.")`
+  const scrolling = `root = Stack([intro])
+  intro = ScrollingTextView("Episode I · The last build", "Beyond the quiet terminal, a lone test awaits its verdict. The release crew prepares one final patch.")`
   function reply(label, source) {
     const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
     return React.createElement(MessageCard, {
@@ -45,7 +45,7 @@
     },
   }, [
     reply('Interactive release review', review),
-    reply('Opening crawl', crawl),
+    reply('Scrolling text', scrolling),
   ])
   createRoot(document.getElementById('demo')).render(
     React.createElement(

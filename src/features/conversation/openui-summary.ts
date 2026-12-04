@@ -39,6 +39,7 @@ function accepts(kind: string, raw: string): boolean {
   if (kind === 'string') return !!value.trim()
   // Some stock text components interpret Markdown: keep links, images, HTML and math out.
   if (kind === 'plain') return !!value.trim() && !/[[<>&$@]|(?:https?:\/\/|www\.)/i.test(value)
+  if (kind === 'plain?') return !value || !/[[<>&$@]|(?:https?:\/\/|www\.)/i.test(value)
   return kind.split('|').includes(value)
 }
 

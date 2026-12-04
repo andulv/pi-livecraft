@@ -1,6 +1,6 @@
 {
   "Stack": {
-    "children": "refs:TextContent|Tag|TextCallout|Table|Tabs|Accordion|DraftPrompt|StarWarsCrawl",
+    "children": "refs:TextContent|Tag|TextCallout|Table|Tabs|Accordion|DraftPrompt|ScrollingTextView",
     "direction?": "row|column",
     "gap?": "none|xs|s|m|l|xl|2xl",
     "align?": "start|center|end|stretch|baseline",
@@ -17,5 +17,5 @@
   "Table": { "columns": "refs:Col" },
   "Col": { "label": "string", "data": "cells", "type?": "string|number" },
   "DraftPrompt": { "label": "string", "prompt": "string" },
-  "StarWarsCrawl": { "title": "string", "story": "string" }
+  "ScrollingTextView": { "title": "plain?", "text": "plain" }
 }
