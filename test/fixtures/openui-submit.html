@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Livecraft · OpenUI submit semantics</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  const form = (name, allow) =>
+    `root = Stack([form], "column", "m")
+  form = Form("${name}", submit, [q])
+  q = FormControl("Answer", a)
+  a = Input("answer", "Type here", "text", { required: true })
+  submit = Buttons([Button("Send${
+      allow ? ' again' : ''
+    }", null, "primary", null, "medium", ${allow})])`
+  function reply(label, source, latest) {
+    const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
+    return React.createElement(MessageCard, {
+      key: label,
+      latest,
+      onError: console.error,
+      message: {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [{ type: 'text', text }],
+      },
+    })
+  }
+  const sent = []
+  const ctx = React.createElement(OpenUiDraftContext.Provider, {
+    value: { append: () => {}, send: (m) => sent.push(m) },
+  }, [
+    reply('Resubmit allowed (latest)', form('r', true), true),
+    reply('No resubmit (latest)', form('n', false), true),
+    reply('Superseded card', form('s', true), false),
+  ])
+  window.__sent = sent
+  createRoot(document.getElementById('demo')).render(ctx)
+  </script>
+</html>

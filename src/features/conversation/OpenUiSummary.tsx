@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { CopyablePre } from './CodeBlock.tsx'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
+import { SubmitButton } from './OpenUiSubmitButton.tsx'
+import { OpenUiSubmitContext } from './openui-submit.ts'
 import { library } from './openui-library.ts'
 import { messageFromAction, retryMessage } from './openui-action.ts'
 import { OpenUiDraftContext } from './openui-draft.ts'
@@ -29,6 +31,12 @@ const renderLibrary = library.extend({
         props: z.object({ title: z.string(), text: z.string() }),
         component: ScrollingText,
       }),
+      defineComponent({
+        name: 'Button',
+        description: 'Clickable button with Livecraft submit semantics.',
+        props: library.components.Button.props,
+        component: SubmitButton,
+      }),
     ],
   },
 })
@@ -51,16 +59,23 @@ function OpenUiCard(
   { source, submitEnabled }: { source: string; submitEnabled: boolean },
 ) {
   const actions = useContext(OpenUiDraftContext)
-  // Once confirmed and sent, the message is in the thread; the submit button stays disabled.
-  const [sent, setSent] = useState(false)
-  const [pending, setPending] = useState<string | null>(null)
+  // Submit semantics. count drives the badge; cooling is the 1s lock after a send; exhausted keeps a
+  // no-resubmit button disabled after its first send. Not-latest only tones the button down.
+  const [count, setCount] = useState(0)
+  const [cooling, setCooling] = useState(false)
+  const [pending, setPending] = useState<{ message: string; superseded: boolean } | null>(null)
   const [showSource, setShowSource] = useState(false)
   // OpenUI reports dropped statements here (e.g. a SelectItem missing its label); show them instead
   // of silently rendering a broken form. Called with [] once everything resolves.
   const [errors, setErrors] = useState<OpenUIError[]>([])
   const [detailsOpen, setDetailsOpen] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const canSubmit = submitEnabled && !!actions?.send && !sent
+  const canSubmit = !!actions?.send
+  const submitState = {
+    count,
+    cooling,
+    exhausted: (allowResubmit: boolean) => !allowResubmit && count > 0,
+  }
   useEffect(() => {
     if (pending) dialogRef.current?.showModal()
   }, [pending])
@@ -69,7 +84,7 @@ function OpenUiCard(
     <div
       className='openui-summary'
       data-source={showSource ? 'shown' : 'hidden'}
-      data-submit={canSubmit ? 'enabled' : 'disabled'}
+      data-submit={submitEnabled ? 'enabled' : 'superseded'}
     >
       <div className='openui-corner'>
         {errors.length > 0 && (
@@ -113,25 +128,27 @@ function OpenUiCard(
         </Tooltip>
       </div>
       {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
-      <div hidden={showSource}>
-        <Renderer
-          response={source}
-          library={renderLibrary}
-          isStreaming={false}
-          publishObservability={false}
-          onError={setErrors}
-          // The only output channel a generated card has. A form's button row submits (it sends its
-          // label and the chosen values as the user's next message, after confirmation); any other
-          // button only stages an editable draft.
-          onAction={actions
-            ? (event) => {
-              const message = messageFromAction(event)
-              if (!event.formName) actions.append(message)
-              else if (canSubmit) setPending(message)
-            }
-            : undefined}
-        />
-      </div>
+      <OpenUiSubmitContext.Provider value={submitState}>
+        <div hidden={showSource}>
+          <Renderer
+            response={source}
+            library={renderLibrary}
+            isStreaming={false}
+            publishObservability={false}
+            onError={setErrors}
+            // The only output channel a generated card has. A form's button row submits (it sends its
+            // label and the chosen values as the user's next message, after confirmation); any other
+            // button only stages an editable draft.
+            onAction={actions
+              ? (event) => {
+                const message = messageFromAction(event)
+                if (!event.formName) actions.append(message)
+                else if (canSubmit) setPending({ message, superseded: !submitEnabled })
+              }
+              : undefined}
+          />
+        </div>
+      </OpenUiSubmitContext.Provider>
       {showSource && <CopyablePre>{source}</CopyablePre>}
       {pending && (
         <dialog
@@ -144,16 +161,38 @@ function OpenUiCard(
           <header>
             <h2 id='openui-submit-title'>Send this response?</h2>
             <p>It goes to Pi as your next message, exactly as if you typed it.</p>
+            {pending.superseded && (
+              <p className='openui-submit-warning' role='alert'>
+                <svg aria-hidden='true' viewBox='0 0 16 16'>
+                  <path
+                    d='M8 1.8 15 14H1Z'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinejoin='round'
+                  />
+                  <path
+                    d='M8 6v3.6M8 11.6v.2'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                  />
+                </svg>
+                The conversation has moved on since this card was shown. Pi will see this as a new
+                request, not an answer to the card that asked.
+              </p>
+            )}
           </header>
-          <pre>{pending}</pre>
+          <pre>{pending.message}</pre>
           <div className='prompt-save-actions'>
             <button autoFocus onClick={() => setPending(null)} type='button'>Edit</button>
             <button
               className='primary'
               onClick={() => {
-                actions?.send(pending)
+                actions?.send(pending.message)
                 setPending(null)
-                setSent(true)
+                setCount((current) => current + 1)
+                setCooling(true)
+                window.setTimeout(() => setCooling(false), 1000)
               }}
               type='button'
             >

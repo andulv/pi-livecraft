@@ -9,6 +9,18 @@ import { z } from 'zod'
  */
 export const library = openuiLibrary.extend({
   components: {
+    override: [
+      // The stock Button plus one Livecraft prop: whether a form may be submitted more than once.
+      defineComponent({
+        name: 'Button',
+        description:
+          'Clickable button. allowResubmit: inside a Form, the button may be submitted repeatedly (default false locks it after the first send).',
+        props: openuiLibrary.components.Button.props.extend({
+          allowResubmit: z.boolean().optional(),
+        }),
+        component: () => null,
+      }),
+    ],
     add: [
       defineComponent({
         name: 'DraftPrompt',

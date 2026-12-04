@@ -21,6 +21,8 @@ Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage
 - A `Button` **outside** a form only stages its label in the composer for the reader to edit; it never sends. Use it for optional follow-ups.
 - For a follow-up you want the reader to review first, use Livecraft's `DraftPrompt(label, prompt)` instead: it stages your full `prompt` text without sending.
 - Put only real submit buttons in a form's `buttons`; a "Cancel" there would send the word Cancel as the user's message.
+- A form submits once by default: after the first send its button locks and shows a `1` badge. For a form the reader may answer repeatedly (what-if choices, filters), set the last `Button` argument `allowResubmit` to `true`: `Button("Apply", null, "primary", null, "medium", true)`. The button then re-enables one second after each send and its badge counts the sends.
+- A card that is no longer the newest turn stays usable: its submit button is toned down, and the confirmation dialog warns that the conversation has moved on before sending. Use this when the reader may want to ask a question first.
 
 **Signature mistakes that silently break a form.** OpenUI drops any statement with a missing or wrongly typed argument, so a wrong call does not fail loudly; the control just renders empty or loses its rule. Check these before you send:
 
