@@ -5,12 +5,12 @@ import { OpenUiDraftContext } from './openui-draft.ts'
 export function DraftButton(
   { props: { label, prompt } }: { props: { label: string; prompt: string } },
 ) {
-  const append = useContext(OpenUiDraftContext)
+  const actions = useContext(OpenUiDraftContext)
   return (
     <button
       className='openui-local-control'
-      disabled={!append}
-      onClick={() => append?.(prompt)}
+      disabled={!actions}
+      onClick={() => actions?.append(prompt)}
       title={prompt}
       type='button'
     >

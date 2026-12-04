@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Livecraft · OpenUI stock form examples</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  const issueForm = `root = Stack([intro, form], "column", "m")
+  intro = TextContent("File a new issue. Nothing is sent until you submit the draft in the composer.", "small")
+  form = Form("issue", buttons, [titleField, descField, prioField, labelField, assignField, effortField])
+  titleField = FormControl("Title", titleInput, "Short summary of the problem")
+  titleInput = Input("title", "Login fails on Safari", "text", { required: true, minLength: 3 })
+  descField = FormControl("Description", descInput)
+  descInput = TextArea("description", "Steps to reproduce…", 3, { required: true })
+  prioField = FormControl("Priority", prioSelect)
+  prioSelect = Select("priority", [p1, p2, p3], "Choose…", null, null, "medium")
+  p1 = SelectItem("low", "Low")
+  p2 = SelectItem("medium", "Medium")
+  p3 = SelectItem("high", "High")
+  labelField = FormControl("Labels", labelChips)
+  labelChips = Chips("labels", "multiple", [c1, c2, c3], null, null)
+  c1 = ChipItem("auth", "Auth")
+  c2 = ChipItem("ui", "UI")
+  c3 = ChipItem("regression", "Regression")
+  assignField = FormControl("Assign to me", assignCheck)
+  assignCheck = CheckBoxGroup("assign", [assignItem], null, null)
+  assignItem = CheckBoxItem("Assign to me", "Put it in my queue", "me", false)
+  effortField = FormControl("Effort estimate", effortSlider)
+  effortSlider = Slider("effort", "discrete", 1, 5, 1, null, "story points")
+  buttons = Buttons([submitBtn, cancelBtn])
+  submitBtn = Button("Create issue", null, "primary")
+  cancelBtn = Button("Cancel", null, "secondary")`
+
+  const quickPick = `root = Stack([q, radio, done], "column", "s")
+  q = TextContent("Which approach should I take for the retry logic?", "default")
+  radio = RadioGroup("approach", [r1, r2, r3], "backoff", null, null)
+  r1 = RadioItem("Exponential backoff", "Wait longer after each failure. Recommended.", "backoff")
+  r2 = RadioItem("Fixed interval", "Same pause between attempts.", "fixed")
+  r3 = RadioItem("Fail fast", "No retry; surface the error immediately.", "none")
+  done = Button("Use this approach", null, "primary")`
+
+  const actions = `root = Stack([n, row], "column", "s")
+  n = TextContent("Migration finished with one warning. What next?", "default")
+  row = Buttons([rerun, show, draft])
+  rerun = Button("Re-run the suite")
+  show = Button("Show the warning")
+  draft = DraftPrompt("Open a follow-up", "Summarise the migration warning and propose a fix.")`
+
+  function reply(label, source) {
+    const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
+    return React.createElement(MessageCard, {
+      key: label,
+      onError: console.error,
+      message: {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [{ type: 'text', text }],
+      },
+    })
+  }
+  const draft = React.createElement(OpenUiDraftContext.Provider, {
+    value: {
+      append: (prompt) => {
+        const out = document.getElementById('draft')
+        out.value = 'STAGED:\n' + prompt
+      },
+      send: (prompt) => {
+        const out = document.getElementById('draft')
+        out.value = 'SENT:\n' + prompt
+      },
+    },
+  }, [
+    reply('Full form', issueForm),
+    reply('Quick pick', quickPick),
+    reply('Action buttons', actions),
+  ])
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(
+      React.Fragment,
+      null,
+      draft,
+      React.createElement(
+        'label',
+        { style: { display: 'block', marginTop: '24px' } },
+        'Composer draft (stand-in)',
+        React.createElement('textarea', {
+          id: 'draft',
+          style: { display: 'block', width: '90%', height: '90px' },
+        }),
+      ),
+    ),
+  )
+  </script>
+</html>

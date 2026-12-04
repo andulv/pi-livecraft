@@ -13,12 +13,16 @@ node --input-type=module -e 'import {openuiLibrary, openuiPromptOptions} from "@
 
 Read that prompt once when you need charts, forms, cards or tables. Prefer `TextCallout` and `Tag` variants (`info`, `success`, `warning`, `danger`) over describing colour; Livecraft's theme supplies the shade.
 
-Livecraft adds two components:
+Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage that opens as flat, scrollable text; the reader can toggle a perspective crawl and click it to pause. Use it for a summary, scene, log excerpt or announcement.
 
-- `ScrollingTextView(title, text)` — a titled passage. Opens as flat, scrollable text; the reader can toggle a perspective crawl and click it to pause. Use for a summary, scene, log excerpt or announcement.
-- `DraftPrompt(label, prompt)` — a button that appends `prompt` to the reader's composer. It never sends, so the reader stays in charge. Use for a natural next step.
+**How buttons behave in Livecraft.** This decides whether the reader's click reaches you:
 
-Generated UI is display-only in Livecraft: buttons and forms render, but no handler is wired, so they do nothing. Do not rely on `Button`, `@ToAssistant`, `@OpenUrl`, `Query` or `Mutation` to produce an effect; use `DraftPrompt` when the reader should continue the conversation.
+- A `Button` inside a `Form` (its `buttons` row) **sends its message as the user's next turn**, exactly as if they typed it. The message is the button label followed by one `name: value` line per field the reader set. Give the button a label that reads as a user message, e.g. `Button("Create the issue")` or `Button("Apply these settings")`. Label validation errors surface inline, so the user cannot send an incomplete form.
+- A `Button` **outside** a form only stages its label in the composer for the reader to edit; it never sends. Use it for optional follow-ups.
+- For a follow-up you want the reader to review first, use Livecraft's `DraftPrompt(label, prompt)` instead: it stages your full `prompt` text without sending.
+- Put only real submit buttons in a form's `buttons`; a "Cancel" there would send the word Cancel as the user's message.
+
+Forms are the primary way to collect input: `Form(name, buttons, fields)` with `FormControl(label, input, hint?)` wrapping any of `Input`, `TextArea`, `Select`/`SelectItem`, `CheckBoxGroup`/`CheckBoxItem`, `RadioGroup`/`RadioItem(label, description, value)`, `Chips`/`ChipItem`, `Slider` or `DatePicker`. Always wrap input groups in a `Form`; a loose `RadioGroup` or `Select` keeps its value locally and a later submit will not include it.
 
 ```openui
 root = Stack([warning, badge, results, findings, follow], "column", "s")
@@ -37,4 +41,20 @@ follow = DraftPrompt("Investigate migration", "Investigate the migration failure
 ```openui
 root = Stack([intro])
 intro = ScrollingTextView("Episode I · The last build", "Beyond the quiet terminal, a lone test awaits its verdict. The release crew prepares one final patch.")
+```
+
+```openui
+root = Stack([ask, form], "column", "m")
+ask = TextContent("Which scope should I refactor first?", "small")
+form = Form("scope", submit, [titleField, prioField, labelField])
+titleField = FormControl("Module", titleInput, "Path under src/")
+titleInput = Input("module", "src/features/conversation", "text", { required: true })
+prioField = FormControl("Priority", prioSelect)
+prioSelect = Select("priority", [p1, p2], "Choose…", null, null, "medium")
+p1 = SelectItem("low", "Low")
+p2 = SelectItem("high", "High")
+labelField = FormControl("Also update tests", testCheck)
+testCheck = CheckBoxGroup("tests", [testItem], null, null)
+testItem = CheckBoxItem("Update tests", "Refactor the matching test files too", "tests", true)
+submit = Buttons([Button("Refactor this module", null, "primary")])
 ```

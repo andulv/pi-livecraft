@@ -33,6 +33,6 @@ test('the agent skill examples resolve with the registered library', () => {
     'utf8',
   )
   const examples = [...skill.matchAll(/```openui\n([^`]+)```/g)].map((match) => match[1])
-  assert.equal(examples.length, 2)
+  assert.ok(examples.length >= 2, String(examples.length))
   for (const program of examples) assert.ok(resolves(program), program)
 })

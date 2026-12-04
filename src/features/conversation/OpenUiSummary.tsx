@@ -1,8 +1,10 @@
 import { createParser, defineComponent, Renderer } from '@openuidev/react-lang'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { z } from 'zod'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
 import { library } from './openui-library.ts'
+import { messageFromAction } from './openui-action.ts'
+import { OpenUiDraftContext } from './openui-draft.ts'
 import '@openuidev/react-ui/styles/index.css'
 import './openui-scrolling-text.css'
 
@@ -32,6 +34,11 @@ export default function OpenUiSummary(
   { source, fallback }: { source: string; fallback: ReactNode },
 ) {
   if (!parser.parse(source).root) return fallback
+  return <OpenUiCard source={source} />
+}
+
+function OpenUiCard({ source }: { source: string }) {
+  const actions = useContext(OpenUiDraftContext)
   return (
     <div className='openui-summary'>
       <Renderer
@@ -39,6 +46,15 @@ export default function OpenUiSummary(
         library={renderLibrary}
         isStreaming={false}
         publishObservability={false}
+        // The only output channel a generated card has. A form's button row submits (sends its label and
+        // the chosen values as the user's next message); any other button only stages an editable draft.
+        onAction={actions
+          ? (event) => {
+            const message = messageFromAction(event)
+            if (event.formName) actions.send(message)
+            else actions.append(message)
+          }
+          : undefined}
       />
     </div>
   )

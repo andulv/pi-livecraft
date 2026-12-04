@@ -1391,15 +1391,6 @@ function LivecraftProjectApp(
     : undefined
   const selectedSessionIsShubAgent = selectedRecentSession !== undefined
   selectedShubAgentRef.current = selectedSessionIsShubAgent
-  const appendOpenUiDraft = useCallback((message: string) => {
-    if (!selectedId || selectedId !== selectedIdRef.current || selectedShubAgentRef.current) return
-    setComposerDraftRequest({
-      id: crypto.randomUUID(),
-      sessionId: selectedId,
-      message,
-      append: true,
-    })
-  }, [selectedId])
   // The identity extension names a session's CLI browser after this id, so opening a
   // browser for the selected session gives that agent the browser on its next command.
   const selectedBrowserIdentity = selectedSession
@@ -1617,6 +1608,27 @@ function LivecraftProjectApp(
       selectedSessionStatus,
     ],
   )
+
+  // The two ways a generated OpenUI control can act. Both refuse read-only and non-selected sessions.
+  const openUiActions = useMemo(() => ({
+    append: (message: string) => {
+      if (!selectedId || selectedId !== selectedIdRef.current || selectedShubAgentRef.current)
+        return
+      setComposerDraftRequest({
+        id: crypto.randomUUID(),
+        sessionId: selectedId,
+        message,
+        append: true,
+      })
+    },
+    send: (message: string) => {
+      if (!selectedId || selectedId !== selectedIdRef.current || selectedShubAgentRef.current)
+        return
+      void handleComposerSend(message, [], 'steer', false).catch((cause) =>
+        showToast('error', messageOf(cause))
+      )
+    },
+  }), [selectedId, handleComposerSend, showToast])
   /** Retracts one queued steering message while preserving the rest of Pi's queues. */
   const handleRetractSteering = useCallback(
     async (index: number, message: string): Promise<void> => {
@@ -2140,7 +2152,7 @@ function LivecraftProjectApp(
                     <OpenUiDraftContext.Provider
                       value={selectedSessionIsShubAgent || snapshotSessionId !== selectedSession.id
                         ? null
-                        : appendOpenUiDraft}
+                        : openUiActions}
                     >
                       <Conversation
                         activity={displayedActivity}
