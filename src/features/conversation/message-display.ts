@@ -11,6 +11,41 @@ export type ConversationView = 'hide' | 'show'
 export type ReasoningView = 'expanded' | 'live' | 'collapsed' | 'hidden'
 export type TurnView = 'show' | 'responses' | 'hide'
 
+/** Named display policies; `custom` is only derived from a non-preset combination. */
+export type DetailViewPreset = 'full' | 'medium' | 'minimal' | 'custom'
+
+/** The three display policies a preset controls in one decision. */
+export type DetailViews = {
+  conversationView: ConversationView
+  reasoningView: ReasoningView
+  turnView: TurnView
+}
+
+/** Preset display policies. `custom` has no mapping because it is never applied. */
+export const detailPresetViews: Record<Exclude<DetailViewPreset, 'custom'>, DetailViews> = {
+  full: { conversationView: 'show', reasoningView: 'expanded', turnView: 'show' },
+  medium: { conversationView: 'show', reasoningView: 'collapsed', turnView: 'responses' },
+  minimal: { conversationView: 'hide', reasoningView: 'hidden', turnView: 'hide' },
+}
+
+/** Resolves which preset matches the current display policies, if any. */
+export function detailPresetFromViews(
+  conversationView: ConversationView,
+  reasoningView: ReasoningView,
+  turnView: TurnView,
+): DetailViewPreset {
+  for (const preset of ['full', 'medium', 'minimal'] as const) {
+    const views = detailPresetViews[preset]
+    if (
+      views.conversationView === conversationView
+      && views.reasoningView === reasoningView
+      && views.turnView === turnView
+    )
+      return preset
+  }
+  return 'custom'
+}
+
 /** Places live descendants of Codemode under the outermost Codemode card. */
 export function groupToolExecutions(
   executions: ReadonlyMap<string, ToolExecution>,

@@ -3,6 +3,8 @@ import test from 'node:test'
 import {
   assistantResponseNotices,
   conversationViewFromStorage,
+  detailPresetFromViews,
+  detailPresetViews,
   hasVisibleContent,
   isAssistantResponseMessage,
   isVisibleConversationMessage,
@@ -312,4 +314,30 @@ test('treats a referenced session image as visible without requiring its inline 
     hasVisibleContent([{ type: 'image', mimeType: 'image/png', imageRef: '../not-a-hash' }]),
     false,
   )
+})
+
+test('maps each display preset to its documented tool, reasoning, and turn policy', () => {
+  assert.deepEqual(detailPresetViews.full, {
+    conversationView: 'show',
+    reasoningView: 'expanded',
+    turnView: 'show',
+  })
+  assert.deepEqual(detailPresetViews.medium, {
+    conversationView: 'show',
+    reasoningView: 'collapsed',
+    turnView: 'responses',
+  })
+  assert.deepEqual(detailPresetViews.minimal, {
+    conversationView: 'hide',
+    reasoningView: 'hidden',
+    turnView: 'hide',
+  })
+})
+
+test('derives the matching preset from the display policies and custom otherwise', () => {
+  assert.equal(detailPresetFromViews('show', 'expanded', 'show'), 'full')
+  assert.equal(detailPresetFromViews('show', 'collapsed', 'responses'), 'medium')
+  assert.equal(detailPresetFromViews('hide', 'hidden', 'hide'), 'minimal')
+  assert.equal(detailPresetFromViews('show', 'live', 'show'), 'custom')
+  assert.equal(detailPresetFromViews('hide', 'expanded', 'hide'), 'custom')
 })

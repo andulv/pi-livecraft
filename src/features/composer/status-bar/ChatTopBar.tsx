@@ -6,6 +6,7 @@ import type {
   TurnView,
 } from '../../conversation/message-display.ts'
 import { formatSessionStats, formatTokens } from '../composer-utils.ts'
+import { DetailViewControl } from './DetailViewControl.tsx'
 import { SessionInfo } from './SessionInfo.tsx'
 import { SessionStats as SessionStatsBar } from './SessionStats.tsx'
 
@@ -50,56 +51,14 @@ export const ChatTopBar = memo(function ChatTopBar(
             </div>
           )
           : <SessionInfo name={session.name} active={running} />}
-        <div className='chat-view-controls'>
-          <label className='chat-view-control'>
-            <span aria-hidden='true' className='chat-view-label'>
-              <span className='chat-view-label-full'>Tool view</span>
-              <span className='chat-view-label-short'>T</span>
-            </span>
-            <select
-              aria-label='Tool call display'
-              className='chat-view-select'
-              onChange={(event) => onConversationViewChange(event.target.value as ConversationView)}
-              value={conversationView}
-            >
-              <option value='show'>Show</option>
-              <option value='hide'>Hide</option>
-            </select>
-          </label>
-          <label className='chat-view-control'>
-            <span aria-hidden='true' className='chat-view-label'>
-              <span className='chat-view-label-full'>Reasoning</span>
-              <span className='chat-view-label-short'>R</span>
-            </span>
-            <select
-              aria-label='Reasoning display'
-              className='chat-view-select'
-              onChange={(event) => onReasoningViewChange(event.target.value as ReasoningView)}
-              value={reasoningView}
-            >
-              <option value='expanded'>Expanded</option>
-              <option value='live'>Live only</option>
-              <option value='collapsed'>Collapsed</option>
-              <option value='hidden'>Hidden</option>
-            </select>
-          </label>
-          <label className='chat-view-control'>
-            <span aria-hidden='true' className='chat-view-label'>
-              <span className='chat-view-label-full'>Turn</span>
-              <span className='chat-view-label-short'>#</span>
-            </span>
-            <select
-              aria-label='Turn summary display'
-              className='chat-view-select'
-              onChange={(event) => onTurnViewChange(event.target.value as TurnView)}
-              value={turnView}
-            >
-              <option value='show'>Show</option>
-              <option value='responses'>Responses</option>
-              <option value='hide'>Hide</option>
-            </select>
-          </label>
-        </div>
+        <DetailViewControl
+          conversationView={conversationView}
+          onConversationViewChange={onConversationViewChange}
+          onReasoningViewChange={onReasoningViewChange}
+          onTurnViewChange={onTurnViewChange}
+          reasoningView={reasoningView}
+          turnView={turnView}
+        />
       </div>
       <div className='chat-topbar-stats'>
         <SessionStatsBar
