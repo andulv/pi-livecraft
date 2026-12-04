@@ -413,15 +413,16 @@
   margin: 0;
 }
 
-/* Source toggle: the thread's message-action button, parked in the card's top-right corner. */
-.openui-summary {
-  position: relative;
-}
-.openui-summary .openui-source-toggle {
+/* Corner toolbar: persistent indicators first, then the source toggle. Thread message-action buttons. */
+.openui-summary .openui-corner {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: 7px;
   right: 7px;
+  display: flex;
+  gap: 4px;
+}
+.openui-summary .openui-corner .conversation-action-button {
   opacity: 0.55;
   transition:
     opacity 140ms ease-out,
@@ -429,14 +430,105 @@
     color 140ms ease-out,
     transform 100ms ease-out;
 }
-.openui-summary:hover .openui-source-toggle,
-.openui-summary .openui-source-toggle:focus-visible,
-.openui-summary .openui-source-toggle[aria-pressed="true"] {
+.openui-summary:hover .openui-corner .conversation-action-button,
+.openui-summary .openui-corner .conversation-action-button:focus-visible,
+.openui-summary .openui-corner .conversation-action-button[aria-pressed="true"],
+.openui-summary
+  .openui-corner
+  .conversation-action-button[aria-expanded="true"] {
   opacity: 1;
 }
-.openui-summary .openui-source-toggle[aria-pressed="true"] {
+.openui-summary
+  .openui-corner
+  .conversation-action-button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
+}
+/* The error indicator is never dismissed and never fades away with the card. */
+.openui-summary .openui-error-indicator,
+.openui-summary .openui-error-indicator:hover {
+  opacity: 1;
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.openui-summary[data-submit="disabled"] .openui-error-indicator {
+  opacity: 1;
+}
+
+/* Details popover: the dialog surface, anchored under the corner. */
+.openui-summary .openui-error-popover {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(440px, calc(100vw - 32px));
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+.openui-summary .openui-error-popover header {
+  display: grid;
+  gap: 2px;
+}
+.openui-summary .openui-error-popover header strong {
+  font-size: 13px;
+}
+.openui-summary .openui-error-popover header span {
+  color: var(--muted);
+}
+.openui-summary .openui-error-popover ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.openui-summary .openui-error-popover li {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--danger);
+  border-radius: 4px;
+  background: var(--danger-soft);
+  overflow-wrap: anywhere;
+}
+.openui-summary .openui-error-popover li code {
+  font: 600 11px/1.4 ui-monospace, monospace;
+  color: var(--danger);
+}
+.openui-summary .openui-error-popover .openui-error-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+}
+.openui-summary .openui-text-button {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 26px;
+  padding: 0 9px;
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+  gap: 5px;
+}
+.openui-summary .openui-text-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.openui-summary .openui-text-button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.openui-summary .openui-text-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .openui-summary[data-source="shown"] {
   background: var(--canvas);

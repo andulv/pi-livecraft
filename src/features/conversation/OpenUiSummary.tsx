@@ -5,7 +5,7 @@ import { CopyablePre } from './CodeBlock.tsx'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
 import { library } from './openui-library.ts'
-import { messageFromAction } from './openui-action.ts'
+import { messageFromAction, retryMessage } from './openui-action.ts'
 import { OpenUiDraftContext } from './openui-draft.ts'
 import '@openuidev/react-ui/styles/index.css'
 import './openui-scrolling-text.css'
@@ -56,7 +56,7 @@ function OpenUiCard(
   // OpenUI reports dropped statements here (e.g. a SelectItem missing its label); show them instead
   // of silently rendering a broken form. Called with [] once everything resolves.
   const [errors, setErrors] = useState<OpenUIError[]>([])
-  const [dismissed, setDismissed] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const canSubmit = submitEnabled && !!actions?.send && !sent
   useEffect(() => {
@@ -69,84 +69,48 @@ function OpenUiCard(
       data-source={showSource ? 'shown' : 'hidden'}
       data-submit={canSubmit ? 'enabled' : 'disabled'}
     >
-      <Tooltip label={showSource ? 'Show UI' : 'Show source'}>
-        <button
-          aria-label={showSource ? 'Show the rendered UI' : 'Show the OpenUI source'}
-          aria-pressed={showSource}
-          className='conversation-action-button openui-source-toggle'
-          onClick={() => setShowSource(!showSource)}
-          type='button'
-        >
-          <svg aria-hidden='true' viewBox='0 0 16 16'>
-            {showSource
-              ? (
-                <path
-                  d='M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z'
-                  fill='none'
-                  stroke='currentColor'
-                />
-              )
-              : (
-                <path
-                  d='m5.5 4.5-3.5 3.5 3.5 3.5m5-7 3.5 3.5-3.5 3.5'
-                  fill='none'
-                  stroke='currentColor'
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
-                />
-              )}
-            <circle cx='8' cy='8' fill='currentColor' r='1.6' />
-          </svg>
-        </button>
-      </Tooltip>
-      {errors.length > 0 && !dismissed && (
-        <div className='message-notice openui-render-notice' role='status'>
-          <div className='message-notice-copy'>
-            <strong>Some of this UI could not be rendered</strong>
-            <span>
-              {errors
-                  .length === 1
-                ? 'One statement'
-                : `${errors.length} statements`} were dropped: {errors
-                .slice(0, 3)
-                .map((error) =>
-                  `${
-                    error.component ?? error
-                      .statementId
-                      ?? 'statement'
-                  }${
-                    error.statementId
-                      ? ` “${error.statementId}”`
-                      : ''
-                  }: ${error.message}`
-                )
-                .join(' · ')}
-              {errors
-                  .length > 3
-                ? ` · and ${
-                  errors.length - 3
-                } more`
-                : ''}
-            </span>
-          </div>
+      <div className='openui-corner'>
+        {errors.length > 0 && (
+          <OpenUiErrorIndicator
+            errors={errors}
+            onCopy={actions?.append}
+            onRetry={actions?.append}
+            open={detailsOpen}
+            source={source}
+            onToggle={() => setDetailsOpen(!detailsOpen)}
+          />
+        )}
+        <Tooltip label={showSource ? 'Show UI' : 'Show source'}>
           <button
-            aria-label='Dismiss rendering notice'
-            className='conversation-action-button'
-            onClick={() =>
-              setDismissed(true)}
+            aria-label={showSource ? 'Show the rendered UI' : 'Show the OpenUI source'}
+            aria-pressed={showSource}
+            className='conversation-action-button openui-source-toggle'
+            onClick={() => setShowSource(!showSource)}
             type='button'
           >
             <svg aria-hidden='true' viewBox='0 0 16 16'>
-              <path
-                d='m4 4 8 8M12 4l-8 8'
-                fill='none'
-                stroke='currentColor'
-                strokeLinecap='round'
-              />
+              {showSource
+                ? (
+                  <path
+                    d='M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z'
+                    fill='none'
+                    stroke='currentColor'
+                  />
+                )
+                : (
+                  <path
+                    d='m5.5 4.5-3.5 3.5 3.5 3.5m5-7 3.5 3.5-3.5 3.5'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                  />
+                )}
+              <circle cx='8' cy='8' fill='currentColor' r='1.6' />
             </svg>
           </button>
-        </div>
-      )}
+        </Tooltip>
+      </div>
       {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
       <div hidden={showSource}>
         <Renderer
@@ -198,5 +162,93 @@ function OpenUiCard(
         </dialog>
       )}
     </div>
+  )
+}
+
+/** Persistent warning indicator with a click-to-open details popover: copy the errors or stage a fix request. */
+function OpenUiErrorIndicator(
+  { errors, source, open, onToggle, onCopy, onRetry }: {
+    errors: OpenUIError[]
+    source: string
+    open: boolean
+    onToggle: () => void
+    onCopy?: (message: string) => void
+    onRetry?: (message: string) => void
+  },
+) {
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const summary = errors.length === 1 ? '1 rendering issue' : `${errors.length} rendering issues`
+  return (
+    <>
+      <Tooltip label={summary}>
+        <button
+          aria-expanded={open}
+          aria-label={`${summary}; show details`}
+          className='conversation-action-button openui-error-indicator'
+          onClick={onToggle}
+          type='button'
+        >
+          <svg aria-hidden='true' viewBox='0 0 16 16'>
+            <path d='M8 1.8 15 14H1Z' fill='none' stroke='currentColor' strokeLinejoin='round' />
+            <path d='M8 6v3.6M8 11.6v.2' fill='none' stroke='currentColor' strokeLinecap='round' />
+          </svg>
+        </button>
+      </Tooltip>
+      {open && (
+        <div
+          className='openui-error-popover'
+          ref={popoverRef}
+          role='dialog'
+          aria-label='Rendering issues'
+        >
+          <header>
+            <strong>{summary}</strong>
+            <span>OpenUI dropped these statements, so the UI above is incomplete.</span>
+          </header>
+          <ul>
+            {errors.map((error, index) => (
+              <li key={index}>
+                <code>
+                  {error.component ?? 'statement'}
+                  {error.statementId
+                    ? ` "${error.statementId}"`
+                    : ''}
+                </code>
+                <span>{error.message}</span>
+              </li>
+            ))}
+          </ul>
+          <div className='openui-error-actions'>
+            <button
+              className='conversation-action-button openui-text-button'
+              disabled={!onCopy}
+              onClick={() =>
+                onCopy?.(
+                  errors
+                    .map((error) =>
+                      `${error.component ?? 'statement'}${
+                        error.statementId
+                          ? ` "${error.statementId}"`
+                          : ''
+                      }: ${error.message}`
+                    )
+                    .join('\n'),
+                )}
+              type='button'
+            >
+              Copy errors
+            </button>
+            <button
+              className='conversation-action-button openui-text-button primary'
+              disabled={!onRetry}
+              onClick={() => onRetry?.(retryMessage(errors, source))}
+              type='button'
+            >
+              Retry: ask Pi to fix
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

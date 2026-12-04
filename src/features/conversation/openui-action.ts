@@ -1,4 +1,4 @@
-import type { ActionEvent } from '@openuidev/react-lang'
+import type { ActionEvent, OpenUIError } from '@openuidev/react-lang'
 
 /** A stored field value: the renderer wraps inputs as `{ value, componentType }`; some controls store bare values. */
 function fieldValue(raw: unknown): string {
@@ -22,4 +22,25 @@ export function messageFromAction(event: ActionEvent): string {
   if (!fields || typeof fields !== 'object') return label
   const lines = Object.entries(fields).map(([name, raw]) => `${name}: ${fieldValue(raw)}`)
   return [label, ...lines].join('\n')
+}
+
+/** Builds the correction request the reader can send back: the exact errors plus the program to fix. */
+export function retryMessage(errors: OpenUIError[], source: string): string {
+  const lines = errors.map((error) =>
+    `- ${error.component ?? 'statement'}${
+      error.statementId ? ` "${error.statementId}"` : ''
+    }: ${error.message}`
+  )
+  return [
+    'The generated UI dropped some statements. Fix every error below, keep everything else unchanged, and return the corrected program in an openui fence.',
+    '',
+    'Errors:',
+    ...lines,
+    '',
+    'Original program:',
+    '```openui',
+    source,
+    '```',
+  ]
+    .join('\n')
 }

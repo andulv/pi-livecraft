@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ActionEvent } from '@openuidev/react-lang'
-import { messageFromAction } from '../src/features/conversation/openui-action.ts'
+import { messageFromAction, retryMessage } from '../src/features/conversation/openui-action.ts'
 
 const action = (event: Partial<ActionEvent>): ActionEvent => ({
   type: 'continue_conversation',
@@ -52,4 +52,30 @@ test('malformed form state never throws', () => {
     messageFromAction(action({ formName: 'f', formState: { f: 'not-an-object' as never } })),
     'Continue',
   )
+})
+
+test('retry stages a correction request with every error and the original program', () => {
+  const message = retryMessage(
+    [
+      {
+        source: 'parser',
+        code: 'missing-required',
+        message: 'missing "/label"',
+        component: 'SelectItem',
+        statementId: 'pop',
+      },
+      {
+        source: 'parser',
+        code: 'type-mismatch',
+        message: 'expects number',
+        component: 'TextArea',
+        statementId: 'topicInput',
+      },
+    ],
+    'root = Stack([pop])\npop = SelectItem("Pop")',
+  )
+  assert.match(message, /^The generated UI dropped some statements\./)
+  assert.match(message, /- SelectItem "pop": missing "\/label"/)
+  assert.match(message, /- TextArea "topicInput": expects number/)
+  assert.ok(message.endsWith('```openui\nroot = Stack([pop])\npop = SelectItem("Pop")\n```'))
 })
