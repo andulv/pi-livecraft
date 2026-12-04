@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { isOpenUiSummary } from '../src/features/conversation/openui-summary.ts'
 
 const summary = `root = Stack([title, result], "column", "s")
@@ -29,6 +30,33 @@ test('accepts stock tabs and rejects active content, invalid trees, and ambiguou
       report.replace('overview, details', 'overview, heading'),
       report.replace('"Details"', '@ToAssistant("details")'),
       report.replace('TextContent("Ready for review")', 'Button("Run")'),
+    ]
+  ) assert.equal(isOpenUiSummary(source), false, source)
+})
+
+const skill = readFileSync(
+  new URL('../pi-skills/livecraft-openui/SKILL.md', import.meta.url),
+  'utf8',
+)
+const examples = [...skill.matchAll(/```openui\n([^`]+)```/g)].map(match => match[1])
+
+test('all agent-facing examples satisfy the bounded component catalog', () => {
+  assert.equal(examples.length, 2)
+  for (const program of examples) assert.ok(isOpenUiSummary(program))
+})
+
+test('tables, containers and draft controls cannot smuggle expressions or active components', () => {
+  const review = examples[0]
+  for (
+    const source of [
+      review.replace('[12, 2]', '[12]'),
+      review.replace('[0, 1]', '[0, Mutation("write", {})]'),
+      review.replace('[0, 1]', `[${Array(33).fill(1).join(',')}]`),
+      review.replace('"number"', '"action"'),
+      review.replace('"Investigate migration"', '@ToAssistant("send")'),
+      review.replace('Accordion([migration])', 'Accordion([findings])'),
+      review.replace('"Review needed"', '"![img](https://example.org)"'),
+      review.replace('"Release held"', '"Release held") @Run(query) ("x"'),
     ]
   ) assert.equal(isOpenUiSummary(source), false, source)
 })

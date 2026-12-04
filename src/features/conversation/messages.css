@@ -55,6 +55,26 @@
   --openui-elevated: var(--surface-raised);
   --openui-foreground: var(--surface);
   --openui-sunk: var(--accent-soft);
+  --openui-text-info-primary: var(--accent);
+  --openui-text-success-primary: var(--success);
+  --openui-text-alert-primary: color-mix(
+    in srgb,
+    var(--warning) 45%,
+    var(--ink)
+  );
+  --openui-text-danger-primary: var(--danger);
+  --openui-info-background: var(--accent-soft);
+  --openui-success-background: var(--success-soft);
+  --openui-alert-background: color-mix(
+    in srgb,
+    var(--warning) 12%,
+    var(--surface)
+  );
+  --openui-danger-background: var(--danger-soft);
+  --openui-border-info-emphasis: var(--accent);
+  --openui-border-success-emphasis: var(--success);
+  --openui-border-alert-emphasis: var(--warning);
+  --openui-border-danger-emphasis: var(--danger);
   border-inline-start: 2px solid var(--accent);
   padding-inline-start: 12px;
   overflow-x: auto;

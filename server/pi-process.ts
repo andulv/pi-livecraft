@@ -51,6 +51,7 @@ const isolatedBuiltinExtensions = ['builtin:llama.cpp'] as const
 /** Skill files every persistent session loads; keep in sync with pi-skills/. */
 const persistentSkillPaths = [
   fileURLToPath(new URL('../pi-skills/livecraft-browser/SKILL.md', import.meta.url)),
+  fileURLToPath(new URL('../pi-skills/livecraft-openui/SKILL.md', import.meta.url)),
   fileURLToPath(new URL('../pi-skills/reladraw/SKILL.md', import.meta.url)),
 ] as const
 

@@ -2,47 +2,66 @@
 <html lang="en">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Livecraft · OpenUI summary example</title>
+  <title>Livecraft · OpenUI summary examples</title>
   <main id="demo"></main>
   <script type="module">
   import React from 'react'
   import { createRoot } from 'react-dom/client'
   import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
   import '/src/App.css'
 
-  const program = `root = Stack([title, result], "column", "s")
-  title = TextContent("Test run", "large-heavy")
-  result = TextContent("12 passed · 1 failed · 3 skipped")`
-  function reply(role, label, source, live = false) {
+  const review =
+    `root = Stack([warning, badge, results, findings, follow], "column", "s")
+  warning = TextCallout("warning", "Release held", "One migration check needs review.")
+  badge = Tag("Review needed", null, "sm", "warning")
+  results = Table([suite, passed, failed])
+  suite = Col("Suite", ["Unit", "Migration"])
+  passed = Col("Passed", [12, 2], "number")
+  failed = Col("Failed", [0, 1], "number")
+  findings = Accordion([migration])
+  migration = AccordionItem("migration", "Why is the release held?", [finding])
+  finding = TextContent("The upgrade fixture did not preserve the previous index.")
+  follow = DraftPrompt("Investigate migration", "Investigate the migration failure and propose a fix.")`
+  const crawl = `root = Stack([intro])
+  intro = StarWarsCrawl("EPISODE I · THE LAST BUILD", "Beyond the quiet terminal, a lone test awaits its verdict. The release crew prepares one final patch.")`
+  function reply(label, source) {
     const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
     return React.createElement(MessageCard, {
       key: label,
-      live,
       onError: console.error,
-      message: { role, stopReason: 'stop', content: [{ type: 'text', text }] },
+      message: {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [{ type: 'text', text }],
+      },
     })
   }
-  createRoot(document.getElementById('demo')).render([
-    reply(
-      'assistant',
-      'Interactive release review',
-      `root = Stack([views])
-views = Tabs([overview, checks, next])
-overview = TabItem("overview", "Overview", [status])
-checks = TabItem("checks", "Checks", [counts])
-next = TabItem("next", "Next step", [todo])
-status = TextContent("Ready for review", "large-heavy")
-counts = TextContent("12 passed · 1 failed · 3 skipped")
-todo = TextContent("Inspect the failed check before merging.")`,
-    ),
-    reply('assistant', 'Completed reply', program),
-    reply(
-      'assistant',
-      'Unsupported component',
-      program.replace('TextContent', 'Unknown'),
-    ),
-    reply('user', 'User input', program),
-    reply('assistant', 'Streaming reply', program, true),
+  const draft = React.createElement(OpenUiDraftContext.Provider, {
+    value: (prompt) => {
+      const out = document.getElementById('draft')
+      out.value = out.value ? `${out.value}\n\n${prompt}` : prompt
+      out.focus()
+    },
+  }, [
+    reply('Interactive release review', review),
+    reply('Opening crawl', crawl),
   ])
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(
+      React.Fragment,
+      null,
+      draft,
+      React.createElement(
+        'label',
+        { style: { display: 'block', marginTop: '24px' } },
+        'Composer draft (stand-in)',
+        React.createElement('textarea', {
+          id: 'draft',
+          style: { display: 'block', width: '90%', height: '70px' },
+        }),
+      ),
+    ),
+  )
   </script>
 </html>

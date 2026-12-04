@@ -81,6 +81,7 @@ import {
   type PiConnection,
 } from './features/conversation/activity.ts'
 import { Conversation } from './features/conversation/Conversation.tsx'
+import { OpenUiDraftContext } from './features/conversation/openui-draft.ts'
 import {
   CompactionDialog,
   type ManualCompactionOptions,
@@ -429,7 +430,7 @@ function LivecraftProjectApp(
   const [submitRequest, setSubmitRequest] = useState(0)
   const [focusComposerRequest, setFocusComposerRequest] = useState(0)
   const [composerDraftRequest, setComposerDraftRequest] = useState<
-    { id: string; message: string; sessionId: string; selectAll?: boolean }
+    { id: string; message: string; sessionId: string; selectAll?: boolean; append?: boolean }
   >()
   const [scrollToBottomRequest, setScrollToBottomRequest] = useState(0)
   const [conversationNavigation, setConversationNavigation] = useState<
@@ -1390,6 +1391,15 @@ function LivecraftProjectApp(
     : undefined
   const selectedSessionIsShubAgent = selectedRecentSession !== undefined
   selectedShubAgentRef.current = selectedSessionIsShubAgent
+  const appendOpenUiDraft = useCallback((message: string) => {
+    if (!selectedId || selectedId !== selectedIdRef.current || selectedShubAgentRef.current) return
+    setComposerDraftRequest({
+      id: crypto.randomUUID(),
+      sessionId: selectedId,
+      message,
+      append: true,
+    })
+  }, [selectedId])
   // The identity extension names a session's CLI browser after this id, so opening a
   // browser for the selected session gives that agent the browser on its next command.
   const selectedBrowserIdentity = selectedSession
@@ -2127,44 +2137,50 @@ function LivecraftProjectApp(
                 || loadingPhase === 'exiting') && (
                 <>
                   <div className='conversation-panel'>
-                    <Conversation
-                      activity={displayedActivity}
-                      agentName={selectedSession.activeAgent}
-                      autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
-                          === 'boolean'
-                        ? snapshot.state.autoCompactionEnabled
-                        : undefined}
-                      compaction={compaction}
-                      compactionModel={isObject(snapshot.state?.model)
-                        ? snapshot.state.model
-                        : undefined}
-                      conversationView={conversationView}
-                      reasoningView={reasoningView}
-                      turnView={turnView}
-                      key={selectedSession.id}
-                      liveMessages={deferredLiveMessages}
-                      messages={deferredMessages}
-                      navigationRequest={conversationNavigation}
-                      onError={handleConversationError}
-                      onFork={handleForkConversation}
-                      onDelete={handleDeleteConversation}
-                      onOpenShubAgentSession={handleOpenShubAgentSession}
-                      onOpenPiSettings={openPiSettings}
-                      onRequestPiSettings={requestCompactionPiSettings}
-                      onLoadCompactionInput={loadCompactionInput}
-                      onRetry={retryConversationPrompt}
-                      onRetractSteering={handleRetractSteering}
-                      pendingSteering={pendingSteering}
-                      piSettings={piSettings}
-                      piSettingsError={piSettingsError}
-                      piSettingsLoading={piSettingsLoading}
-                      repositoryRoot={workspaceGit[workspacePath]?.root}
-                      requestDurations={observedRequestDurations}
-                      scrollToBottomRequest={scrollToBottomRequest}
-                      workingDirectory={selectedSession.cwd}
-                      toolDurations={observedToolDurations}
-                      toolExecutions={deferredToolExecutions}
-                    />
+                    <OpenUiDraftContext.Provider
+                      value={selectedSessionIsShubAgent || snapshotSessionId !== selectedSession.id
+                        ? null
+                        : appendOpenUiDraft}
+                    >
+                      <Conversation
+                        activity={displayedActivity}
+                        agentName={selectedSession.activeAgent}
+                        autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
+                            === 'boolean'
+                          ? snapshot.state.autoCompactionEnabled
+                          : undefined}
+                        compaction={compaction}
+                        compactionModel={isObject(snapshot.state?.model)
+                          ? snapshot.state.model
+                          : undefined}
+                        conversationView={conversationView}
+                        reasoningView={reasoningView}
+                        turnView={turnView}
+                        key={selectedSession.id}
+                        liveMessages={deferredLiveMessages}
+                        messages={deferredMessages}
+                        navigationRequest={conversationNavigation}
+                        onError={handleConversationError}
+                        onFork={handleForkConversation}
+                        onDelete={handleDeleteConversation}
+                        onOpenShubAgentSession={handleOpenShubAgentSession}
+                        onOpenPiSettings={openPiSettings}
+                        onRequestPiSettings={requestCompactionPiSettings}
+                        onLoadCompactionInput={loadCompactionInput}
+                        onRetry={retryConversationPrompt}
+                        onRetractSteering={handleRetractSteering}
+                        pendingSteering={pendingSteering}
+                        piSettings={piSettings}
+                        piSettingsError={piSettingsError}
+                        piSettingsLoading={piSettingsLoading}
+                        repositoryRoot={workspaceGit[workspacePath]?.root}
+                        requestDurations={observedRequestDurations}
+                        scrollToBottomRequest={scrollToBottomRequest}
+                        workingDirectory={selectedSession.cwd}
+                        toolDurations={observedToolDurations}
+                        toolExecutions={deferredToolExecutions}
+                      />
+                    </OpenUiDraftContext.Provider>
                   </div>
                   <div className='composer-area'>
                     {questionnaire && questionnaireInComposer && (

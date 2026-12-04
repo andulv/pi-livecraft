@@ -114,7 +114,7 @@ export const Composer = memo(function Composer({
   onSelectOpened?: () => void
   submitRequest?: number
   focusRequest?: number
-  draftRequest?: { id: string; message: string; selectAll?: boolean }
+  draftRequest?: { id: string; message: string; selectAll?: boolean; append?: boolean }
   onDraftApplied?: (id: string) => void
   onDraftChange?: (sessionId: string, message: string) => void
   persistDrafts?: boolean
@@ -178,6 +178,7 @@ export const Composer = memo(function Composer({
   // Keep a ref to the latest draft so stable callbacks can read it without re-creating on every keystroke.
   const messageRef = useRef(message)
   const selectAllNextRenderRef = useRef(false)
+  const appliedDraftRequest = useRef<string>(undefined)
   messageRef.current = message
   /** Snapshot commands augmented with local commands Pi does not expose. */
   const allCommands = ensureLocalCommands(commands)
@@ -243,16 +244,23 @@ export const Composer = memo(function Composer({
   }, [onSelectOpened, requestedSelect, agentOptions.length, onRequestAgentOptions])
 
   useEffect(() => {
-    if (!draftRequest) return
+    if (!draftRequest || appliedDraftRequest.current === draftRequest.id) return
+    if (draftRequest.append && (submitting || readOnly)) return
+    appliedDraftRequest.current = draftRequest.id
+    const current = promptPreviewOriginal.current ?? messageRef.current
+    const next = draftRequest.append && current
+      ? `${current}\n\n${draftRequest.message}`
+      : draftRequest.message
+    promptPreviewOriginal.current = undefined
     const selectAll = draftRequest.selectAll === true
-    const textChanged = messageRef.current !== draftRequest.message
+    const textChanged = messageRef.current !== next
     // A select-all must wait for the requested text to be committed before the DOM can select it.
     if (selectAll && textChanged) selectAllNextRenderRef.current = true
-    setDraftMessage(draftRequest.message)
+    setDraftMessage(next)
     textareaRef.current?.focus()
     if (selectAll && !textChanged) textareaRef.current?.select()
     onDraftApplied?.(draftRequest.id)
-  }, [draftRequest, onDraftApplied])
+  }, [draftRequest, onDraftApplied, readOnly, submitting])
 
   // Consumes a pending select-all once the requested draft text is committed to the textarea.
   useLayoutEffect(() => {
