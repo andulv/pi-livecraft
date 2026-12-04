@@ -1,4 +1,6 @@
 import { createParser, defineComponent, Renderer, type OpenUIError } from '@openuidev/react-lang'
+import { useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CopyablePre } from './CodeBlock.tsx'
@@ -73,7 +75,6 @@ function OpenUiCard(
         {errors.length > 0 && (
           <OpenUiErrorIndicator
             errors={errors}
-            onCopy={actions?.append}
             onRetry={actions?.append}
             open={detailsOpen}
             source={source}
@@ -165,19 +166,45 @@ function OpenUiCard(
   )
 }
 
-/** Persistent warning indicator with a click-to-open details popover: copy the errors or stage a fix request. */
+/**
+ * Persistent warning indicator plus a Retry button in the card's corner toolbar. Neither can be
+ * dismissed. Clicking the indicator opens a portaled, scrollable list of what OpenUI dropped; the
+ * portal puts it above the conversation scroll so it is never clipped.
+ */
 function OpenUiErrorIndicator(
-  { errors, source, open, onToggle, onCopy, onRetry }: {
+  { errors, source, open, onToggle, onRetry }: {
     errors: OpenUIError[]
     source: string
     open: boolean
     onToggle: () => void
-    onCopy?: (message: string) => void
     onRetry?: (message: string) => void
   },
 ) {
-  const popoverRef = useRef<HTMLDivElement>(null)
+  const anchorRef = useRef<HTMLButtonElement>(null)
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const update = () => {
+      const rect = anchorRef.current?.getBoundingClientRect()
+      if (rect)
+        setPosition({
+          top: rect.bottom + 6,
+          right: Math.max(8, window.innerWidth - rect.right),
+        })
+    }
+    update()
+    window.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
+    }
+  }, [open])
   const summary = errors.length === 1 ? '1 rendering issue' : `${errors.length} rendering issues`
+  const describe = (error: OpenUIError) =>
+    `${error.component ?? 'statement'}${
+      error.statementId ? ` "${error.statementId}"` : ''
+    }: ${error.message}`
   return (
     <>
       <Tooltip label={summary}>
@@ -186,6 +213,7 @@ function OpenUiErrorIndicator(
           aria-label={`${summary}; show details`}
           className='conversation-action-button openui-error-indicator'
           onClick={onToggle}
+          ref={anchorRef}
           type='button'
         >
           <svg aria-hidden='true' viewBox='0 0 16 16'>
@@ -194,16 +222,37 @@ function OpenUiErrorIndicator(
           </svg>
         </button>
       </Tooltip>
-      {open && (
+      <Tooltip label='Retry: ask Pi to fix these and regenerate'>
+        <button
+          aria-label='Retry: ask Pi to fix these errors and regenerate the UI'
+          className='conversation-action-button openui-retry-button'
+          disabled={!onRetry}
+          onClick={() => onRetry?.(retryMessage(errors, source))}
+          type='button'
+        >
+          <svg aria-hidden='true' viewBox='0 0 16 16'>
+            <path
+              d='M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.8v3.4h-3.4'
+              fill='none'
+              stroke='currentColor'
+              strokeLinecap='round'
+              strokeLinejoin='round'
+            />
+          </svg>
+        </button>
+      </Tooltip>
+      {open && position && createPortal(
         <div
-          className='openui-error-popover'
-          ref={popoverRef}
-          role='dialog'
           aria-label='Rendering issues'
+          className='openui-error-popover'
+          role='dialog'
+          style={{ top: position.top, right: position.right }}
         >
           <header>
             <strong>{summary}</strong>
-            <span>OpenUI dropped these statements, so the UI above is incomplete.</span>
+            <span>
+              OpenUI dropped these statements, so the card is incomplete. Retry asks Pi to fix them.
+            </span>
           </header>
           <ul>
             {errors.map((error, index) => (
@@ -221,33 +270,14 @@ function OpenUiErrorIndicator(
           <div className='openui-error-actions'>
             <button
               className='conversation-action-button openui-text-button'
-              disabled={!onCopy}
-              onClick={() =>
-                onCopy?.(
-                  errors
-                    .map((error) =>
-                      `${error.component ?? 'statement'}${
-                        error.statementId
-                          ? ` "${error.statementId}"`
-                          : ''
-                      }: ${error.message}`
-                    )
-                    .join('\n'),
-                )}
+              onClick={() => void navigator.clipboard.writeText(errors.map(describe).join('\n'))}
               type='button'
             >
               Copy errors
             </button>
-            <button
-              className='conversation-action-button openui-text-button primary'
-              disabled={!onRetry}
-              onClick={() => onRetry?.(retryMessage(errors, source))}
-              type='button'
-            >
-              Retry: ask Pi to fix
-            </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

@@ -456,15 +456,30 @@
   opacity: 1;
 }
 
-/* Details popover: the dialog surface, anchored under the corner. */
-.openui-summary .openui-error-popover {
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + 6px);
-  right: 0;
-  width: min(440px, calc(100vw - 32px));
+/* Retry: an accent action beside the danger indicator; always visible, never dismissed. */
+.openui-summary .openui-retry-button,
+.openui-summary .openui-retry-button:hover {
+  opacity: 1;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.openui-summary .openui-retry-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.openui-summary[data-submit="disabled"] .openui-retry-button {
+  opacity: 1;
+}
+
+/* Details popover is portaled to <body>, above the conversation scroll (tooltips sit at 50). */
+.openui-error-popover {
+  position: fixed;
+  z-index: 49;
   display: grid;
   gap: 8px;
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
   padding: 12px 14px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -472,25 +487,34 @@
   color: var(--ink);
   box-shadow: var(--shadow);
   font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+  animation: openui-popover-in 120ms ease-out;
 }
-.openui-summary .openui-error-popover header {
+@keyframes openui-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.openui-error-popover header {
   display: grid;
   gap: 2px;
 }
-.openui-summary .openui-error-popover header strong {
+.openui-error-popover header strong {
   font-size: 13px;
 }
-.openui-summary .openui-error-popover header span {
+.openui-error-popover header span {
   color: var(--muted);
 }
-.openui-summary .openui-error-popover ul {
+.openui-error-popover ul {
   display: grid;
   gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 0 2px 0 0;
   list-style: none;
+  overflow-y: auto;
+  min-height: 0;
 }
-.openui-summary .openui-error-popover li {
+.openui-error-popover li {
   display: grid;
   gap: 1px;
   padding: 6px 8px;
@@ -499,17 +523,17 @@
   background: var(--danger-soft);
   overflow-wrap: anywhere;
 }
-.openui-summary .openui-error-popover li code {
+.openui-error-popover li code {
   font: 600 11px/1.4 ui-monospace, monospace;
   color: var(--danger);
 }
-.openui-summary .openui-error-popover .openui-error-actions {
+.openui-error-popover .openui-error-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
   padding-top: 4px;
 }
-.openui-summary .openui-text-button {
+.openui-summary .openui-text-button,
+.openui-error-popover .openui-text-button {
   display: inline-flex;
   align-items: center;
   width: auto;
