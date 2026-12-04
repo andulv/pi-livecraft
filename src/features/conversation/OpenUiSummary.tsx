@@ -1,6 +1,8 @@
 import { createParser, defineComponent, Renderer } from '@openuidev/react-lang'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
+import { CopyablePre } from './CodeBlock.tsx'
+import { Tooltip } from '../../components/Tooltip.tsx'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
 import { library } from './openui-library.ts'
 import { messageFromAction } from './openui-action.ts'
@@ -43,11 +45,14 @@ export default function OpenUiSummary(
   return <OpenUiCard source={source} submitEnabled={submitEnabled} />
 }
 
-function OpenUiCard({ source, submitEnabled }: { source: string; submitEnabled: boolean }) {
+function OpenUiCard(
+  { source, submitEnabled }: { source: string; submitEnabled: boolean },
+) {
   const actions = useContext(OpenUiDraftContext)
   // Once confirmed and sent, the message is in the thread; the submit button stays disabled.
   const [sent, setSent] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
+  const [showSource, setShowSource] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const canSubmit = submitEnabled && !!actions?.send && !sent
   useEffect(() => {
@@ -55,23 +60,61 @@ function OpenUiCard({ source, submitEnabled }: { source: string; submitEnabled: 
   }, [pending])
 
   return (
-    <div className='openui-summary' data-submit={canSubmit ? 'enabled' : 'disabled'}>
-      <Renderer
-        response={source}
-        library={renderLibrary}
-        isStreaming={false}
-        publishObservability={false}
-        // The only output channel a generated card has. A form's button row submits (it sends its label
-        // and the chosen values as the user's next message, after confirmation); any other button only
-        // stages an editable draft.
-        onAction={actions
-          ? (event) => {
-            const message = messageFromAction(event)
-            if (!event.formName) actions.append(message)
-            else if (canSubmit) setPending(message)
-          }
-          : undefined}
-      />
+    <div
+      className='openui-summary'
+      data-source={showSource ? 'shown' : 'hidden'}
+      data-submit={canSubmit ? 'enabled' : 'disabled'}
+    >
+      <Tooltip label={showSource ? 'Show UI' : 'Show source'}>
+        <button
+          aria-label={showSource ? 'Show the rendered UI' : 'Show the OpenUI source'}
+          aria-pressed={showSource}
+          className='conversation-action-button openui-source-toggle'
+          onClick={() => setShowSource(!showSource)}
+          type='button'
+        >
+          <svg aria-hidden='true' viewBox='0 0 16 16'>
+            {showSource
+              ? (
+                <path
+                  d='M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z'
+                  fill='none'
+                  stroke='currentColor'
+                />
+              )
+              : (
+                <path
+                  d='m5.5 4.5-3.5 3.5 3.5 3.5m5-7 3.5 3.5-3.5 3.5'
+                  fill='none'
+                  stroke='currentColor'
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                />
+              )}
+            <circle cx='8' cy='8' fill='currentColor' r='1.6' />
+          </svg>
+        </button>
+      </Tooltip>
+      {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
+      <div hidden={showSource}>
+        <Renderer
+          response={source}
+          library={renderLibrary}
+          isStreaming={false}
+          publishObservability={false}
+          // The only output channel a generated card has. A form's button row submits (it sends its
+          // label and the chosen values as the user's next message, after confirmation); any other
+          // button only stages an editable draft.
+          onAction={actions
+            ? (event) => {
+              const message = messageFromAction(event)
+              if (!event.formName) actions.append(message)
+              else if (canSubmit) setPending(message)
+            }
+            : undefined}
+        />
+      </div>
+      {showSource && <CopyablePre>{source}</CopyablePre>}
       {pending && (
         <dialog
           aria-labelledby='openui-submit-title'
