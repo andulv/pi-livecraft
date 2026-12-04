@@ -180,7 +180,10 @@ const DefaultMessageCard = memo(
         )}
         <div className='content'>
           {renderContent(message.content ?? message.output, message.role, {
-            renderOpenUi: role === 'assistant' && !live && message.stopReason === 'stop',
+            // Render while streaming too (OpenUI's streaming parser tolerates partial programs) and once
+            // settled normally; a reply that stopped on error or abort keeps its source.
+            renderOpenUi: role === 'assistant' && (live || message.stopReason === 'stop'),
+            streamOpenUi: live,
             submitOpenUi: latest,
             live,
             mergeReasoning,
@@ -348,6 +351,7 @@ function renderContent(
   {
     live = false,
     renderOpenUi = false,
+    streamOpenUi = false,
     submitOpenUi = false,
     mergeReasoning = false,
     onError,
@@ -355,6 +359,7 @@ function renderContent(
   }: {
     live?: boolean
     renderOpenUi?: boolean
+    streamOpenUi?: boolean
     submitOpenUi?: boolean
     mergeReasoning?: boolean
     onError?: (cause: unknown) => void
@@ -414,6 +419,7 @@ function renderContent(
               key={`text-${contentIndex}`}
               onError={onError}
               renderOpenUi={renderOpenUi}
+              streamOpenUi={streamOpenUi}
               submitOpenUi={submitOpenUi}
             >
               {part.text}

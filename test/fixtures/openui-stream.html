@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Livecraft · OpenUI streaming</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React, { useState, useEffect } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  const program = `root = Stack([intro, form], "column", "m")
+  intro = TextContent("File an issue.", "small")
+  form = Form("issue", submit, [titleField, prioField])
+  titleField = FormControl("Title", titleInput, "Short summary")
+  titleInput = Input("title", "", "text", { required: true })
+  prioField = FormControl("Priority", prioSelect)
+  $prio = "low"
+prioSelect = Select("priority", [p1, p2], "Choose…", null, $prio)
+  p1 = SelectItem("low", "Low")
+  p2 = SelectItem("high", "High")
+  submit = Buttons([Button("Create the issue", null, "primary")])`
+  const full = 'Here is a form.\n\n```openui\n' + program + '\n```\n'
+
+  function Harness() {
+    const [length, setLength] = useState(20)
+    useEffect(() => {
+      const id = setInterval(
+        () =>
+          setLength((
+            n,
+          ) => (n >= full.length ? (clearInterval(id), n) : n + 37)),
+        160,
+      )
+      return () => clearInterval(id)
+    }, [])
+    const live = length < full.length
+    return React.createElement(MessageCard, {
+      latest: true,
+      live,
+      onError: console.error,
+      message: {
+        role: 'assistant',
+        stopReason: live ? undefined : 'stop',
+        content: [{ type: 'text', text: full.slice(0, length) }],
+      },
+    })
+  }
+  window.__full = full
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(OpenUiDraftContext.Provider, {
+      value: {
+        append: () => {},
+        send: (m) => {
+          window.__sent = m
+        },
+      },
+    }, React.createElement(Harness)),
+  )
+  </script>
+</html>

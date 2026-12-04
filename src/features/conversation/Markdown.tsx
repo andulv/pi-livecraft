@@ -79,6 +79,7 @@ export const Markdown = memo(function Markdown(
     onError,
     renderFrontmatter = false,
     renderOpenUi = false,
+    streamOpenUi = false,
     submitOpenUi = false,
   }: {
     children: string
@@ -86,6 +87,7 @@ export const Markdown = memo(function Markdown(
     onError?: (cause: unknown) => void
     renderFrontmatter?: boolean
     renderOpenUi?: boolean
+    streamOpenUi?: boolean
     submitOpenUi?: boolean
   },
 ) {
@@ -129,14 +131,15 @@ export const Markdown = memo(function Markdown(
             const classes = block.properties.className
             if (!Array.isArray(classes) || !classes.includes('language-openui')) return fallback
             const text = block.children[0]
-            if (text?.type !== 'text' || text.value.length > 4096) return fallback
+            if (text?.type !== 'text') return fallback
             return (
               <OpenUiBoundary key={text.value} fallback={fallback}>
                 <Suspense fallback={fallback}>
                   <LazyOpenUiSummary
-                    source={text.value}
-                    submitEnabled={submitOpenUi}
                     fallback={fallback}
+                    source={text.value}
+                    streamEnabled={streamOpenUi}
+                    submitEnabled={submitOpenUi}
                   />
                 </Suspense>
               </OpenUiBoundary>

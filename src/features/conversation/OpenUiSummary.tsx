@@ -44,19 +44,26 @@ const parser = createParser(renderLibrary.toJSONSchema(), renderLibrary.root)
 
 /** Render what OpenUI's parser resolves; show the source only when there is nothing to render. */
 export default function OpenUiSummary(
-  { source, fallback, submitEnabled = false }: {
+  { source, fallback, streamEnabled = false, submitEnabled = false }: {
     source: string
     fallback: ReactNode
+    /** True while the reply is still streaming: OpenUI renders the partial program and blocks actions. */
+    streamEnabled?: boolean
     /** True only while this reply is the newest assistant turn; a form may submit from no other. */
     submitEnabled?: boolean
   },
 ) {
+  // While streaming a partial program may not have a root yet; show the source until it does.
   if (!parser.parse(source).root) return fallback
-  return <OpenUiCard source={source} submitEnabled={submitEnabled} />
+  return <OpenUiCard source={source} streamEnabled={streamEnabled} submitEnabled={submitEnabled} />
 }
 
 function OpenUiCard(
-  { source, submitEnabled }: { source: string; submitEnabled: boolean },
+  { source, streamEnabled, submitEnabled }: {
+    source: string
+    streamEnabled: boolean
+    submitEnabled: boolean
+  },
 ) {
   const actions = useContext(OpenUiDraftContext)
   // Submit semantics. count drives the badge; cooling is the 1s lock after a send; exhausted keeps a
@@ -133,7 +140,7 @@ function OpenUiCard(
           <Renderer
             response={source}
             library={renderLibrary}
-            isStreaming={false}
+            isStreaming={streamEnabled}
             publishObservability={false}
             onError={setErrors}
             // The only output channel a generated card has. A form's button row submits (it sends its
