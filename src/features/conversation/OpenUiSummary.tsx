@@ -2,10 +2,10 @@ import { createParser, defineComponent, Renderer, type OpenUIError } from '@open
 import { useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { z } from 'zod'
 import { CopyablePre } from './CodeBlock.tsx'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
+import { livecraftComponentDefinitions } from '../../../shared/openui-components.ts'
 import { SubmitButton } from './OpenUiSubmitButton.tsx'
 import { OpenUiSubmitContext } from './openui-submit.ts'
 import { library } from './openui-library.ts'
@@ -19,16 +19,18 @@ import './openui-controls.css'
 const renderLibrary = library.extend({
   components: {
     override: [
+      // Schemas come from the shared definitions (the same ones the Pi extension documents);
+      // each entry names its React implementation so TypeScript sees one concrete prop type.
       defineComponent({
         name: 'DraftPrompt',
-        description: 'Append to the local composer without sending.',
-        props: z.object({ label: z.string(), prompt: z.string() }),
+        description: livecraftComponentDefinitions[0].description,
+        props: livecraftComponentDefinitions[0].props,
         component: DraftButton,
       }),
       defineComponent({
         name: 'ScrollingTextView',
-        description: 'Titled scrolling text with a flat reading mode and a perspective crawl mode.',
-        props: z.object({ title: z.string(), text: z.string() }),
+        description: livecraftComponentDefinitions[1].description,
+        props: livecraftComponentDefinitions[1].props,
         component: ScrollingText,
       }),
       defineComponent({

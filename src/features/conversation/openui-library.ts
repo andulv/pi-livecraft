@@ -1,6 +1,7 @@
 import { defineComponent } from '@openuidev/react-lang'
-import { openuiLibrary } from '@openuidev/react-ui/genui-lib'
 import { z } from 'zod'
+import { openuiLibrary } from '@openuidev/react-ui/genui-lib'
+import { livecraftComponentDefinitions } from '../../../shared/openui-components.ts'
 
 /**
  * Stock OpenUI plus Livecraft's own components, schema only (no-op renderers).
@@ -22,18 +23,14 @@ export const library = openuiLibrary.extend({
       }),
     ],
     add: [
-      defineComponent({
-        name: 'DraftPrompt',
-        description: 'Append to the local composer without sending.',
-        props: z.object({ label: z.string(), prompt: z.string() }),
-        component: () => null,
-      }),
-      defineComponent({
-        name: 'ScrollingTextView',
-        description: 'Titled scrolling text with a flat reading mode and a perspective crawl mode.',
-        props: z.object({ title: z.string(), text: z.string() }),
-        component: () => null,
-      }),
+      ...livecraftComponentDefinitions.map((definition) =>
+        defineComponent({
+          name: definition.name,
+          description: definition.description,
+          props: definition.props,
+          component: () => null,
+        })
+      ),
     ],
   },
 })
