@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Livecraft · OpenUI drilldown</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  // In-card drilldown: an accordion reveals detail; a Modal opens through $state + @Set.
+  const inCard = `$detailOpen = false
+  root = Stack([summary, findings, openBtn, modal], "column", "m")
+  summary = TextContent("Three regions report errors. Expand a finding or open the incident summary.", "small")
+  findings = Accordion([f1, f2])
+  f1 = AccordionItem("eu", "eu-west-1: 14 failed", [f1Text])
+  f1Text = TextContent("Rate limiting on the auth service; 14 of 220 requests failed between 14:02 and 14:19.")
+  f2 = AccordionItem("us", "us-east-1: 2 failed", [f2Text])
+  f2Text = TextContent("Two timeouts on the migration job; both retried successfully.")
+  openBtn = Button("Show incident summary", @Set($detailOpen, true))
+  modal = Modal("Incident summary", $detailOpen, [modalBody, closeBtn])
+  modalBody = TextContent("Deploys are paused for eu-west-1 until the auth service recovers. No data loss.")
+  closeBtn = Button("Close", @Set($detailOpen, false), "secondary")`
+
+  // Conversational drilldown: a summary whose rows stage the next-level request for Pi.
+  const conversational = `root = Stack([intro, rows, drill], "column", "m")
+  intro = TextContent("Error rate by region. Pick a region to drill into its services.", "small")
+  rows = OverviewCardBlock([r1, r2, r3], "grid", true)
+  r1 = OverviewCardItem("r1", IconText(Icon("globe"), "danger", "m", "eu-west-1", null, null, "horizontal"), MetricIndicatorInline("14 errors", "auth service", { direction: "up", value: 9 }))
+  r2 = OverviewCardItem("r2", IconText(Icon("globe"), "warning", "m", "us-east-1", null, null, "horizontal"), MetricIndicatorInline("2 errors", "migration job"))
+  r3 = OverviewCardItem("r3", IconText(Icon("globe"), "success", "m", "ap-south-1", null, null, "horizontal"), MetricIndicatorInline("0 errors"))
+  drill = DraftPrompt("Drill into eu-west-1", "Drill into eu-west-1: break the 14 errors down by service and endpoint.")`
+  function reply(label, source) {
+    const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
+    return React.createElement(MessageCard, {
+      key: label,
+      latest: true,
+      onError: console.error,
+      message: {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [{ type: 'text', text }],
+      },
+    })
+  }
+  const staged = []
+  window.__staged = staged
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(OpenUiDraftContext.Provider, {
+      value: {
+        append: (m) => staged.push(m),
+        send: (m) => staged.push('SENT:' + m),
+      },
+    }, [reply('In-card', inCard), reply('Conversational', conversational)]),
+  )
+  </script>
+</html>

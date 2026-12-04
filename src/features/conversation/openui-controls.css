@@ -325,7 +325,7 @@
   color: var(--danger);
 }
 
-/* Select popover: portaled to <body>, so it needs its own surface rule (tokens come from messages.css). */
+/* Select popover: portaled to <body>; theme vars arrive via the ThemeProvider's portal class. */
 .openui-select-content {
   border: 1px solid var(--line-strong);
   border-radius: 8px;

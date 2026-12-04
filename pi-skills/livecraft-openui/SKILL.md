@@ -31,6 +31,38 @@ Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage
 
 Forms are the primary way to collect input: `Form(name, buttons, fields)` with `FormControl(label, input, hint?)` wrapping any of `Input`, `TextArea`, `Select`/`SelectItem`, `CheckBoxGroup`/`CheckBoxItem`, `RadioGroup`/`RadioItem(label, description, value)`, `Chips`/`ChipItem`, `Slider` or `DatePicker`. Always wrap input groups in a `Form`; a loose `RadioGroup` or `Select` keeps its value locally and a later submit will not include it.
 
+## Drilldown
+
+The library cannot swap content on click: no component renders a different child based on state. Use one of two patterns.
+
+**In-card detail** works for a fixed set of known detail. Use `Accordion`/`AccordionItem` to reveal it, `Tabs`/`TabItem` for alternate views, and `Modal` for a focused panel opened from a button. A `Modal` opens through a state binding: declare `$open = false`, pass `$open` as its second argument, and toggle it with `@Set`. Both the modal's own close control and `@Set($open, false)` dismiss it.
+
+```openui
+$detailOpen = false
+root = Stack([summary, findings, openBtn, modal], "column", "m")
+summary = TextContent("Three regions report errors. Expand a finding or open the incident summary.", "small")
+findings = Accordion([f1, f2])
+f1 = AccordionItem("eu", "eu-west-1: 14 failed", [f1Text])
+f1Text = TextContent("Rate limiting on the auth service; 14 of 220 requests failed.")
+f2 = AccordionItem("us", "us-east-1: 2 failed", [f2Text])
+f2Text = TextContent("Two timeouts on the migration job; both retried successfully.")
+openBtn = Button("Show incident summary", @Set($detailOpen, true))
+modal = Modal("Incident summary", $detailOpen, [modalBody, closeBtn])
+modalBody = TextContent("Deploys are paused for eu-west-1 until the auth service recovers.")
+closeBtn = Button("Close", @Set($detailOpen, false), "secondary")
+```
+
+**Conversational drilldown** is how to go deeper than the card knows. Render the summary level, and give each row a `DraftPrompt` that asks for the next level; the reader sends it and you answer with the next card. A card cannot fetch data, so this is also the pattern for anything live or large.
+
+```openui
+root = Stack([intro, rows, drill], "column", "m")
+intro = TextContent("Error rate by region. Pick a region to drill into its services.", "small")
+rows = OverviewCardBlock([r1, r2], "grid", true)
+r1 = OverviewCardItem("r1", IconText(Icon("globe"), "danger", "m", "eu-west-1", null, null, "horizontal"), MetricIndicatorInline("14 errors", "auth service", { direction: "up", value: 9 }))
+r2 = OverviewCardItem("r2", IconText(Icon("globe"), "success", "m", "ap-south-1", null, null, "horizontal"), MetricIndicatorInline("0 errors"))
+drill = DraftPrompt("Drill into eu-west-1", "Drill into eu-west-1: break the 14 errors down by service and endpoint.")
+```
+
 ```openui
 root = Stack([warning, badge, results, findings, follow], "column", "s")
 warning = TextCallout("warning", "Release held", "One migration check needs review.")

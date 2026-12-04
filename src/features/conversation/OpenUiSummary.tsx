@@ -1,4 +1,5 @@
 import { createParser, defineComponent, Renderer, type OpenUIError } from '@openuidev/react-lang'
+import { ThemeProvider } from '@openuidev/react-ui'
 import { useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -8,6 +9,7 @@ import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
 import { livecraftComponentDefinitions } from '../../../shared/openui-components.ts'
 import { SubmitButton } from './OpenUiSubmitButton.tsx'
 import { OpenUiSubmitContext } from './openui-submit.ts'
+import { livecraftDarkTheme, livecraftLightTheme } from './openui-theme.ts'
 import { library } from './openui-library.ts'
 import { messageFromAction, retryMessage } from './openui-action.ts'
 import { OpenUiDraftContext } from './openui-draft.ts'
@@ -90,127 +92,133 @@ function OpenUiCard(
   }, [pending])
 
   return (
-    <div
-      className='openui-summary'
-      data-source={showSource ? 'shown' : 'hidden'}
-      data-submit={submitEnabled ? 'enabled' : 'superseded'}
+    <ThemeProvider
+      cssSelector='.openui-summary'
+      darkTheme={livecraftDarkTheme}
+      lightTheme={livecraftLightTheme}
     >
-      <div className='openui-corner'>
-        {errors.length > 0 && (
-          <OpenUiErrorIndicator
-            errors={errors}
-            onRetry={actions?.append}
-            open={detailsOpen}
-            source={source}
-            onToggle={() => setDetailsOpen(!detailsOpen)}
-          />
-        )}
-        <Tooltip label={showSource ? 'Show UI' : 'Show source'}>
-          <button
-            aria-label={showSource ? 'Show the rendered UI' : 'Show the OpenUI source'}
-            aria-pressed={showSource}
-            className='conversation-action-button openui-source-toggle'
-            onClick={() => setShowSource(!showSource)}
-            type='button'
-          >
-            <svg aria-hidden='true' viewBox='0 0 16 16'>
-              {showSource
-                ? (
-                  <path
-                    d='M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z'
-                    fill='none'
-                    stroke='currentColor'
-                  />
-                )
-                : (
-                  <path
-                    d='m5.5 4.5-3.5 3.5 3.5 3.5m5-7 3.5 3.5-3.5 3.5'
-                    fill='none'
-                    stroke='currentColor'
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                  />
-                )}
-              <circle cx='8' cy='8' fill='currentColor' r='1.6' />
-            </svg>
-          </button>
-        </Tooltip>
-      </div>
-      {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
-      <OpenUiSubmitContext.Provider value={submitState}>
-        <div hidden={showSource}>
-          <Renderer
-            response={source}
-            library={renderLibrary}
-            isStreaming={streamEnabled}
-            publishObservability={false}
-            onError={setErrors}
-            // The only output channel a generated card has. A form's button row submits (it sends its
-            // label and the chosen values as the user's next message, after confirmation); any other
-            // button only stages an editable draft.
-            onAction={actions
-              ? (event) => {
-                const message = messageFromAction(event)
-                if (!event.formName) actions.append(message)
-                else if (canSubmit) setPending({ message, superseded: !submitEnabled })
-              }
-              : undefined}
-          />
-        </div>
-      </OpenUiSubmitContext.Provider>
-      {showSource && <CopyablePre>{source}</CopyablePre>}
-      {pending && (
-        <dialog
-          aria-labelledby='openui-submit-title'
-          className='openui-submit-dialog'
-          onCancel={() => setPending(null)}
-          onClose={() => setPending(null)}
-          ref={dialogRef}
-        >
-          <header>
-            <h2 id='openui-submit-title'>Send this response?</h2>
-            <p>It goes to Pi as your next message, exactly as if you typed it.</p>
-            {pending.superseded && (
-              <p className='openui-submit-warning' role='alert'>
-                <svg aria-hidden='true' viewBox='0 0 16 16'>
-                  <path
-                    d='M8 1.8 15 14H1Z'
-                    fill='none'
-                    stroke='currentColor'
-                    strokeLinejoin='round'
-                  />
-                  <path
-                    d='M8 6v3.6M8 11.6v.2'
-                    fill='none'
-                    stroke='currentColor'
-                    strokeLinecap='round'
-                  />
-                </svg>
-                The conversation has moved on since this card was shown. Pi will see this as a new
-                request, not an answer to the card that asked.
-              </p>
-            )}
-          </header>
-          <pre>{pending.message}</pre>
-          <div className='prompt-save-actions'>
-            <button autoFocus onClick={() => setPending(null)} type='button'>Edit</button>
+      <div
+        className='openui-summary'
+        data-source={showSource ? 'shown' : 'hidden'}
+        data-submit={submitEnabled ? 'enabled' : 'superseded'}
+      >
+        <div className='openui-corner'>
+          {errors.length > 0 && (
+            <OpenUiErrorIndicator
+              errors={errors}
+              onRetry={actions?.append}
+              open={detailsOpen}
+              source={source}
+              onToggle={() => setDetailsOpen(!detailsOpen)}
+            />
+          )}
+          <Tooltip label={showSource ? 'Show UI' : 'Show source'}>
             <button
-              className='primary'
-              onClick={() => {
-                actions?.send(pending.message)
-                setPending(null)
-                setCount((current) => current + 1)
-                setCooling(true)
-                window.setTimeout(() => setCooling(false), 1000)
-              }}
+              aria-label={showSource ? 'Show the rendered UI' : 'Show the OpenUI source'}
+              aria-pressed={showSource}
+              className='conversation-action-button openui-source-toggle'
+              onClick={() => setShowSource(!showSource)}
               type='button'
             >
-              Send
+              <svg aria-hidden='true' viewBox='0 0 16 16'>
+                {showSource
+                  ? (
+                    <path
+                      d='M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z'
+                      fill='none'
+                      stroke='currentColor'
+                    />
+                  )
+                  : (
+                    <path
+                      d='m5.5 4.5-3.5 3.5 3.5 3.5m5-7 3.5 3.5-3.5 3.5'
+                      fill='none'
+                      stroke='currentColor'
+                      strokeLinecap='round'
+                      strokeLinejoin='round'
+                    />
+                  )}
+                <circle cx='8' cy='8' fill='currentColor' r='1.6' />
+              </svg>
             </button>
+          </Tooltip>
+        </div>
+        {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
+        <OpenUiSubmitContext.Provider value={submitState}>
+          <div hidden={showSource}>
+            <Renderer
+              response={source}
+              library={renderLibrary}
+              isStreaming={streamEnabled}
+              publishObservability={false}
+              onError={setErrors}
+              // The only output channel a generated card has. A form's button row submits (it sends its
+              // label and the chosen values as the user's next message, after confirmation); any other
+              // button only stages an editable draft.
+              onAction={actions
+                ? (event) => {
+                  const message = messageFromAction(event)
+                  if (!event.formName) actions.append(message)
+                  else if (canSubmit) setPending({ message, superseded: !submitEnabled })
+                }
+                : undefined}
+            />
           </div>
-        </dialog>
-      )}
-    </div>
+        </OpenUiSubmitContext.Provider>
+        {showSource && <CopyablePre>{source}</CopyablePre>}
+        {pending && (
+          <dialog
+            aria-labelledby='openui-submit-title'
+            className='openui-submit-dialog'
+            onCancel={() => setPending(null)}
+            onClose={() => setPending(null)}
+            ref={dialogRef}
+          >
+            <header>
+              <h2 id='openui-submit-title'>Send this response?</h2>
+              <p>It goes to Pi as your next message, exactly as if you typed it.</p>
+              {pending.superseded && (
+                <p className='openui-submit-warning' role='alert'>
+                  <svg aria-hidden='true' viewBox='0 0 16 16'>
+                    <path
+                      d='M8 1.8 15 14H1Z'
+                      fill='none'
+                      stroke='currentColor'
+                      strokeLinejoin='round'
+                    />
+                    <path
+                      d='M8 6v3.6M8 11.6v.2'
+                      fill='none'
+                      stroke='currentColor'
+                      strokeLinecap='round'
+                    />
+                  </svg>
+                  The conversation has moved on since this card was shown. Pi will see this as a new
+                  request, not an answer to the card that asked.
+                </p>
+              )}
+            </header>
+            <pre>{pending.message}</pre>
+            <div className='prompt-save-actions'>
+              <button autoFocus onClick={() => setPending(null)} type='button'>Edit</button>
+              <button
+                className='primary'
+                onClick={() => {
+                  actions?.send(pending.message)
+                  setPending(null)
+                  setCount((current) => current + 1)
+                  setCooling(true)
+                  window.setTimeout(() => setCooling(false), 1000)
+                }}
+                type='button'
+              >
+                Send
+              </button>
+            </div>
+          </dialog>
+        )}
+      </div>
+    </ThemeProvider>
   )
 }
 
