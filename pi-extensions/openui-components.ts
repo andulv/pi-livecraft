@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { openuiLibrary, openuiPromptOptions } from '@openuidev/react-ui/genui-lib'
@@ -87,12 +87,21 @@ export default function registerOpenUiComponents(pi: ExtensionAPI): void {
   })
 }
 
+/**
+ * A fixed, predictable location rather than a temp dir: the content is identical for every session,
+ * so there is nothing to collide over, and a stable path is easier to inspect and reason about.
+ * Rewritten on each session start, so it can never go stale against the installed library.
+ */
+export function skillDirectory(): string {
+  return join(homedir(), '.pi', 'livecraft', 'skills', SKILL_NAME)
+}
+
 async function write(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'livecraft-openui-skill-'))
-  await mkdir(join(dir, SKILL_NAME), { recursive: true })
+  const dir = skillDirectory()
+  await mkdir(dir, { recursive: true })
   await writeFile(
-    join(dir, SKILL_NAME, 'SKILL.md'),
+    join(dir, 'SKILL.md'),
     `---\nname: ${SKILL_NAME}\ndescription: ${SKILL_DESCRIPTION}\n---\n\n${reference()}`,
   )
-  return dir
+  return join(dir, '..')
 }
