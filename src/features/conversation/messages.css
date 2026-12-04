@@ -118,8 +118,6 @@
   --openui-text-label-sm: 500 11px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
 .openui-summary {
-  border-inline-start: 2px solid var(--accent);
-  padding-inline-start: 12px;
   overflow-x: auto;
 }
 .openui-summary [role="tab"]:focus-visible {

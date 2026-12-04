@@ -17,7 +17,7 @@ Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage
 
 **How buttons behave in Livecraft.** This decides whether the reader's click reaches you:
 
-- A `Button` inside a `Form` (its `buttons` row) **sends its message as the user's next turn**, exactly as if they typed it. The message is the button label followed by one `name: value` line per field the reader set. Give the button a label that reads as a user message, e.g. `Button("Create the issue")` or `Button("Apply these settings")`. Label validation errors surface inline, so the user cannot send an incomplete form.
+- A `Button` inside a `Form` (its `buttons` row) **sends its message as the user's next turn**, exactly as if they typed it. The reader first sees a confirmation with the exact message and can edit or send. A form can only be submitted while its reply is the newest assistant turn; after sending, its card stays locked. The message is the button label followed by one `name: value` line per field the reader set. Give the button a label that reads as a user message, e.g. `Button("Create the issue")` or `Button("Apply these settings")`. Label validation errors surface inline, so the user cannot send an incomplete form.
 - A `Button` **outside** a form only stages its label in the composer for the reader to edit; it never sends. Use it for optional follow-ups.
 - For a follow-up you want the reader to review first, use Livecraft's `DraftPrompt(label, prompt)` instead: it stages your full `prompt` text without sending.
 - Put only real submit buttons in a form's `buttons`; a "Cancel" there would send the word Cancel as the user's message.

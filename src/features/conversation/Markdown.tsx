@@ -79,12 +79,14 @@ export const Markdown = memo(function Markdown(
     onError,
     renderFrontmatter = false,
     renderOpenUi = false,
+    submitOpenUi = false,
   }: {
     children: string
     copyablePre?: boolean
     onError?: (cause: unknown) => void
     renderFrontmatter?: boolean
     renderOpenUi?: boolean
+    submitOpenUi?: boolean
   },
 ) {
   const frontmatter = renderFrontmatter ? parseMarkdownFrontmatter(children) : null
@@ -131,7 +133,11 @@ export const Markdown = memo(function Markdown(
             return (
               <OpenUiBoundary key={text.value} fallback={fallback}>
                 <Suspense fallback={fallback}>
-                  <LazyOpenUiSummary source={text.value} fallback={fallback} />
+                  <LazyOpenUiSummary
+                    source={text.value}
+                    submitEnabled={submitOpenUi}
+                    fallback={fallback}
+                  />
                 </Suspense>
               </OpenUiBoundary>
             )

@@ -338,6 +338,17 @@ export const Conversation = memo(function Conversation(
   )
   const [historyStart, setHistoryStart] = useState(initialHistoryStart)
   const renderedHistoryStart = Math.min(historyStart, initialHistoryStart)
+  // The newest assistant reply is the only one a generated form can still submit from; earlier
+  // replies have had the conversation move on, so their submit buttons stay disabled.
+  const latestAssistantKey = useMemo(() => {
+    for (let index = allMessages.length - 1; index >= 0; index--) {
+      if (allMessages[index]?.role === 'assistant') {
+        const entry = messageEntries.find((candidate) => candidate.message === allMessages[index])
+        return entry?.key
+      }
+    }
+    return undefined
+  }, [allMessages, messageEntries])
   const renderedMessageEntries = useMemo(
     () =>
       messageEntries.filter((entry) =>
@@ -722,6 +733,7 @@ export const Conversation = memo(function Conversation(
               >
                 {messageVisible && (
                   <MessageCard
+                    latest={entry.key === latestAssistantKey}
                     readOnly={readOnly}
                     autoCompactionEnabled={autoCompactionEnabled}
                     compactionModel={compactionModel}
@@ -817,6 +829,7 @@ export const Conversation = memo(function Conversation(
                         compactionModel={compactionModel}
                         compactionOperation={operationForMessage(part.message)}
                         key='message'
+                        latest={part.message.role === 'assistant'}
                         message={part.message}
                         onError={onError}
                         onFork={onFork}

@@ -52,10 +52,11 @@
   show = Button("Show the warning")
   draft = DraftPrompt("Open a follow-up", "Summarise the migration warning and propose a fix.")`
 
-  function reply(label, source) {
+  function reply(label, source, latest = false) {
     const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
     return React.createElement(MessageCard, {
       key: label,
+      latest,
       onError: console.error,
       message: {
         role: 'assistant',
@@ -76,8 +77,8 @@
       },
     },
   }, [
-    reply('Full form', issueForm),
-    reply('Quick pick', quickPick),
+    reply('Full form (latest turn: can submit)', issueForm, true),
+    reply('Quick pick (earlier turn: submit disabled)', quickPick),
     reply('Action buttons', actions),
   ])
   createRoot(document.getElementById('demo')).render(

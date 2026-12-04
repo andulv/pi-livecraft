@@ -4,15 +4,57 @@
  * stock stylesheet hardcodes, and gives forms a tinted panel so they read as interactive.
  */
 
-/* Panel: a form sits on the canvas tone with a hairline, clearly a card yet in-palette. */
+/*
+ * Card states. The newest assistant turn is the only one a generated form can submit from, so it
+ * is the one that looks active: accent edge, tinted panel. Earlier turns are history: calm surface,
+ * softened edge, slightly muted text. Both stay fully readable.
+ */
+.openui-summary {
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+.openui-summary[data-submit="enabled"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--canvas) 72%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.openui-summary[data-submit="disabled"] {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, var(--canvas));
+  color: color-mix(in srgb, var(--ink) 82%, var(--canvas));
+}
+.openui-summary[data-submit="disabled"] .openui-text-content,
+.openui-summary[data-submit="disabled"] .openui-label,
+.openui-summary[data-submit="disabled"] .openui-hint,
+.openui-summary[data-submit="disabled"] td,
+.openui-summary[data-submit="disabled"] th {
+  opacity: 0.78;
+}
+.openui-summary[data-submit="disabled"] .openui-button-base,
+.openui-summary[data-submit="disabled"] .openui-chip-item,
+.openui-summary[data-submit="disabled"] .openui-input,
+.openui-summary[data-submit="disabled"] .openui-select-trigger,
+.openui-summary[data-submit="disabled"] .openui-textarea {
+  opacity: 0.72;
+}
+
+/* A form inside the active card: same panel logic, slightly stronger, so it reads as the interactive zone. */
 .openui-summary [role="form"] {
   /* The stock renderer sets gap inline; compact spacing is a host decision, so override it. */
-  gap: 10px !important;
-  margin: 6px 0 2px;
-  padding: 12px 14px;
+  gap: 12px !important;
+  margin: 4px 0 0;
+  padding: 14px 16px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+  border-radius: 10px;
+  background: var(--surface);
+}
+.openui-summary[data-submit="enabled"] [role="form"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
 }
 
 /* Inputs and select triggers: Livecraft's 30px compact control. */
@@ -59,7 +101,7 @@
 
 /* Field labels and hints: compact, muted, the composer's rhythm. */
 .openui-summary .openui-form-control {
-  gap: 3px;
+  gap: 4px;
 }
 .openui-summary .openui-label {
   font: 600 12px/1.3 ui-sans-serif, system-ui, sans-serif;
@@ -180,8 +222,12 @@
 }
 .openui-summary .openui-checkbox-item-container,
 .openui-summary .openui-radio-item-container {
-  gap: 8px;
-  padding: 2px 0;
+  gap: 9px;
+  padding: 1px 0;
+}
+.openui-summary .openui-checkbox-group,
+.openui-summary .openui-radio-group {
+  gap: 4px;
 }
 .openui-summary .openui-checkbox-item-label,
 .openui-summary .openui-radio-item-label {
@@ -199,7 +245,7 @@
   outline-offset: 2px;
 }
 
-/* Slider: hairline track, accent range and thumb. */
+/* Slider: hairline track, accent range; the round handle carries the border, not the tall hit strip. */
 .openui-summary .openui-slider-container {
   height: 4px;
   background-color: var(--line);
@@ -208,15 +254,30 @@
   background-color: var(--accent);
 }
 .openui-summary .openui-slider-thumb {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.openui-summary .openui-slider-thumb-handle {
   width: 14px;
   height: 14px;
   border: 2px solid var(--accent);
   background-color: var(--surface);
+  outline: none;
   box-shadow: none;
 }
-.openui-summary .openui-slider-block__label {
+.openui-summary .openui-slider-thumb-handle-inner {
+  width: 14px;
+  height: 14px;
+}
+.openui-summary .openui-slider-thumb:focus-visible .openui-slider-thumb-handle {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.openui-summary .openui-slider-block__label,
+.openui-summary .openui-slider-labels {
   font: 600 12px/1.3 ui-sans-serif, system-ui, sans-serif;
-  color: var(--ink);
+  color: var(--muted);
 }
 
 /* Validation: Livecraft danger for the message and the invalid border. */
@@ -247,4 +308,77 @@
 .openui-select-content .openui-select-item[data-state="checked"] {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Submit row: right-aligned like a dialog footer; the primary button carries the composer's Send glyph. */
+.openui-summary [role="form"] .openui-buttons {
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.openui-summary [role="form"] .openui-button-base-primary::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m2.5 2.5 11 5.5-11 5.5 1.8-5.1L9 8 4.3 7.6z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m2.5 2.5 11 5.5-11 5.5 1.8-5.1L9 8 4.3 7.6z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.openui-summary[data-submit="disabled"]
+  [role="form"]
+  .openui-button-base-primary {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.openui-summary[data-submit="disabled"]
+  [role="form"]
+  .openui-button-base-primary:hover {
+  background-color: var(--accent);
+}
+
+/* Confirmation dialog: reuses the composer's prompt-save dialog language. */
+.openui-submit-dialog {
+  width: min(440px, calc(100% - 32px));
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.openui-submit-dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.openui-submit-dialog > header {
+  display: grid;
+  gap: 4px;
+  padding: 15px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.openui-submit-dialog h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.openui-submit-dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.openui-submit-dialog > pre {
+  margin: 0;
+  padding: 12px 16px;
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--canvas);
+  font: 12px/1.5 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.openui-submit-dialog > .prompt-save-actions {
+  padding: 12px 16px 14px;
+  margin: 0;
 }

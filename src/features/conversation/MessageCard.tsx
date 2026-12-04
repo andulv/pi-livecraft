@@ -42,6 +42,7 @@ export const MessageCard = memo(
       onRetry,
       readOnly = false,
       live = false,
+      latest = false,
       mergeReasoning = false,
       reasoningView = 'live',
       responseNotice,
@@ -71,6 +72,8 @@ export const MessageCard = memo(
       onRetry?: () => Promise<void>
       readOnly?: boolean
       live?: boolean
+      /** Whether this is the newest assistant turn; generated forms may submit only from it. */
+      latest?: boolean
       mergeReasoning?: boolean
       reasoningView?: ReasoningView
       responseNotice?: AssistantResponseNotice
@@ -109,6 +112,7 @@ export const MessageCard = memo(
     return (
       <DefaultMessageCard
         live={live}
+        latest={latest}
         mergeReasoning={mergeReasoning}
         message={message}
         onError={onError}
@@ -131,6 +135,7 @@ const DefaultMessageCard = memo(
       onDelete,
       onRetry,
       live,
+      latest = false,
       mergeReasoning,
       reasoningView,
       responseNotice,
@@ -141,6 +146,7 @@ const DefaultMessageCard = memo(
       onDelete?: (entryId: string) => Promise<boolean>
       onRetry?: () => Promise<void>
       live: boolean
+      latest?: boolean
       mergeReasoning: boolean
       reasoningView: ReasoningView
       responseNotice?: AssistantResponseNotice
@@ -175,6 +181,7 @@ const DefaultMessageCard = memo(
         <div className='content'>
           {renderContent(message.content ?? message.output, message.role, {
             renderOpenUi: role === 'assistant' && !live && message.stopReason === 'stop',
+            submitOpenUi: latest,
             live,
             mergeReasoning,
             onError,
@@ -341,12 +348,14 @@ function renderContent(
   {
     live = false,
     renderOpenUi = false,
+    submitOpenUi = false,
     mergeReasoning = false,
     onError,
     reasoningView = 'live',
   }: {
     live?: boolean
     renderOpenUi?: boolean
+    submitOpenUi?: boolean
     mergeReasoning?: boolean
     onError?: (cause: unknown) => void
     reasoningView?: ReasoningView
@@ -354,7 +363,12 @@ function renderContent(
 ): ReactNode {
   if (typeof content === 'string')
     return (
-      <Markdown copyablePre={role === 'assistant'} onError={onError} renderOpenUi={renderOpenUi}>
+      <Markdown
+        copyablePre={role === 'assistant'}
+        onError={onError}
+        renderOpenUi={renderOpenUi}
+        submitOpenUi={submitOpenUi}
+      >
         {content}
       </Markdown>
     )
@@ -400,6 +414,7 @@ function renderContent(
               key={`text-${contentIndex}`}
               onError={onError}
               renderOpenUi={renderOpenUi}
+              submitOpenUi={submitOpenUi}
             >
               {part.text}
             </Markdown>
