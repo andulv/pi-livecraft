@@ -3,6 +3,7 @@ import { openuiLibrary } from '@openuidev/react-ui/genui-lib'
 import '@openuidev/react-ui/styles/index.css'
 import { useContext, useState, type ReactNode } from 'react'
 import { z } from 'zod'
+import { Tooltip } from '../../components/Tooltip.tsx'
 import { OpenUiDraftContext } from './openui-draft.ts'
 import { isOpenUiSummary } from './openui-summary.ts'
 import './openui-scrolling-text.css'
@@ -23,49 +24,58 @@ function DraftButton({ label, prompt }: { label: string; prompt: string }) {
 }
 
 function ScrollingText({ title, text }: { title: string; text: string }) {
-  const [view, setView] = useState<'scroll' | 'crawl'>('scroll')
-  const [crawl, setCrawl] = useState<'ready' | 'playing' | 'paused' | 'finished'>('ready')
-  const animated = crawl === 'playing' || crawl === 'paused'
+  const [crawl, setCrawl] = useState(false)
+  const [paused, setPaused] = useState(false)
   return (
     <section
       aria-label='Scrolling text'
       className='scrolling-text'
-      data-view={view}
-      data-crawl={crawl}
+      data-view={crawl ? 'crawl' : 'flat'}
+      data-paused={crawl && paused ? 'true' : 'false'}
     >
-      <div className='scrolling-text-stage' tabIndex={0}>
-        <div className='scrolling-text-copy' onAnimationEnd={() => setCrawl('finished')}>
+      <div
+        className='scrolling-text-stage'
+        onClick={crawl ? () => setPaused(!paused) : undefined}
+        tabIndex={0}
+      >
+        <div className='scrolling-text-copy'>
           {title && <strong>{title}</strong>}
           <p>{text}</p>
         </div>
       </div>
-      <div className='scrolling-text-controls'>
+      <Tooltip label={crawl ? 'Flat view' : 'Crawl view'}>
         <button
-          type='button'
-          className='openui-local-control'
-          aria-pressed={view === 'crawl'}
+          aria-label={crawl ? 'Show as flat text' : 'Show as crawling text'}
+          aria-pressed={crawl}
+          className='conversation-action-button scrolling-text-toggle'
           onClick={() => {
-            const next = view === 'scroll' ? 'crawl' : 'scroll'
-            setView(next)
-            setCrawl('ready')
+            setCrawl(!crawl)
+            setPaused(false)
           }}
+          type='button'
         >
-          {view === 'scroll' ? 'Crawl view' : 'Scroll view'}
+          <svg aria-hidden='true' viewBox='0 0 16 16'>
+            {crawl
+              ? (
+                <path
+                  d='M3 4h10M3 8h10M3 12h10'
+                  fill='none'
+                  stroke='currentColor'
+                  strokeLinecap='round'
+                />
+              )
+              : (
+                <path
+                  d='M2.5 5.5 8 3l5.5 2.5L8 8zm0 3L8 11l5.5-2.5M2.5 11.5 8 14l5.5-2.5'
+                  fill='none'
+                  stroke='currentColor'
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                />
+              )}
+          </svg>
         </button>
-        {view === 'crawl' && (
-          <button
-            type='button'
-            className='openui-local-control scrolling-text-play'
-            onClick={() => setCrawl(crawl === 'playing' ? 'paused' : 'playing')}
-          >
-            {animated
-              ? (crawl === 'paused' ? 'Resume crawl' : 'Pause crawl')
-              : crawl === 'finished'
-              ? 'Replay crawl'
-              : 'Play crawl'}
-          </button>
-        )}
-      </div>
+      </Tooltip>
     </section>
   )
 }
