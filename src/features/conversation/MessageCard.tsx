@@ -174,6 +174,7 @@ const DefaultMessageCard = memo(
         )}
         <div className='content'>
           {renderContent(message.content ?? message.output, message.role, {
+            renderOpenUi: role === 'assistant' && !live && message.stopReason === 'stop',
             live,
             mergeReasoning,
             onError,
@@ -339,18 +340,24 @@ function renderContent(
   role: unknown,
   {
     live = false,
+    renderOpenUi = false,
     mergeReasoning = false,
     onError,
     reasoningView = 'live',
   }: {
     live?: boolean
+    renderOpenUi?: boolean
     mergeReasoning?: boolean
     onError?: (cause: unknown) => void
     reasoningView?: ReasoningView
   } = {},
 ): ReactNode {
   if (typeof content === 'string')
-    return <Markdown copyablePre={role === 'assistant'} onError={onError}>{content}</Markdown>
+    return (
+      <Markdown copyablePre={role === 'assistant'} onError={onError} renderOpenUi={renderOpenUi}>
+        {content}
+      </Markdown>
+    )
   if (!Array.isArray(content)) return null
   const displayContent = mergeReasoning ? mergeConsecutiveReasoningContent(content) : content
   if (!Array.isArray(displayContent)) return null
@@ -392,6 +399,7 @@ function renderContent(
               copyablePre={role === 'assistant'}
               key={`text-${contentIndex}`}
               onError={onError}
+              renderOpenUi={renderOpenUi}
             >
               {part.text}
             </Markdown>

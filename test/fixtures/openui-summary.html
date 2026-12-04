@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Livecraft · OpenUI summary example</title>
+  <main id="demo"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import '/src/App.css'
+
+  const program = `root = Stack([title, result], "column", "s")
+  title = TextContent("Test run", "large-heavy")
+  result = TextContent("12 passed · 1 failed · 3 skipped")`
+  function reply(role, label, source, live = false) {
+    const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
+    return React.createElement(MessageCard, {
+      key: label,
+      live,
+      onError: console.error,
+      message: { role, stopReason: 'stop', content: [{ type: 'text', text }] },
+    })
+  }
+  createRoot(document.getElementById('demo')).render([
+    reply('assistant', 'Completed reply', program),
+    reply(
+      'assistant',
+      'Unsupported component',
+      program.replace('TextContent', 'Unknown'),
+    ),
+    reply('user', 'User input', program),
+    reply('assistant', 'Streaming reply', program, true),
+  ])
+  </script>
+</html>

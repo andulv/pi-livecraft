@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { codeLanguageForName } from '../../../shared/file-preview.ts'
@@ -6,6 +6,18 @@ import { CopyablePre } from './CodeBlock.tsx'
 import { parseMarkdownFrontmatter } from './markdown-frontmatter.ts'
 
 const LazyCodeHighlighter = lazy(() => import('./CodeHighlighter'))
+const LazyOpenUiSummary = lazy(() => import('./OpenUiSummary'))
+
+/** Keep the original code block usable if the optional renderer cannot load or render. */
+class OpenUiBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
 
 /** Defers syntax highlighting until a fenced block approaches the viewport. */
 function MarkdownCode({
@@ -66,11 +78,13 @@ export const Markdown = memo(function Markdown(
     copyablePre = false,
     onError,
     renderFrontmatter = false,
+    renderOpenUi = false,
   }: {
     children: string
     copyablePre?: boolean
     onError?: (cause: unknown) => void
     renderFrontmatter?: boolean
+    renderOpenUi?: boolean
   },
 ) {
   const frontmatter = renderFrontmatter ? parseMarkdownFrontmatter(children) : null
@@ -103,10 +117,25 @@ export const Markdown = memo(function Markdown(
           code: ({ children: code, className }) => (
             <MarkdownCode className={className}>{code}</MarkdownCode>
           ),
-          pre: ({ children: code }) =>
-            copyablePre
+          pre: ({ children: code, node }) => {
+            const fallback = copyablePre
               ? <CopyablePre onError={onError}>{code}</CopyablePre>
-              : <pre>{code}</pre>,
+              : <pre>{code}</pre>
+            const block = node?.children[0]
+            if (!renderOpenUi || block?.type !== 'element' || block.tagName !== 'code')
+              return fallback
+            const classes = block.properties.className
+            if (!Array.isArray(classes) || !classes.includes('language-openui')) return fallback
+            const text = block.children[0]
+            if (text?.type !== 'text' || text.value.length > 4096) return fallback
+            return (
+              <OpenUiBoundary key={text.value} fallback={fallback}>
+                <Suspense fallback={fallback}>
+                  <LazyOpenUiSummary source={text.value} fallback={fallback} />
+                </Suspense>
+              </OpenUiBoundary>
+            )
+          },
         }}
         remarkPlugins={[remarkGfm]}
       >
