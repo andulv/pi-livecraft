@@ -5,9 +5,11 @@ description: Compose an inline UI in chat based on OpenUI standard. Use when use
 
 Use normal Markdown unless UI helps. To render UI, put one complete OpenUI Lang program in an `openui` fence in your final answer. Nothing to install; no tool call, Gateway or API key.
 
-Start with `root = Stack([...])` so the page shape arrives first, then one named assignment per line. Everything OpenUI Lang supports is available: lists, operators, `@Filter`/`@Sort`, `$state`, and any nesting.
+Start with `root = Stack([...])` so the page shape arrives first, then one named assignment per line. Everything OpenUI Lang supports is available: lists, operators, `@Filter`/`@Sort`, `$state`, and any nesting. The stock library's exact component signatures come from the library itself, so they always match the renderer:
 
-For exact positional signatures of charts, forms, cards, tables, images or any other stock component, load the `livecraft-openui-components` skill. It is generated from the installed library, so it always matches what the chat renders. Load it whenever you are unsure of an argument order, or after a program dropped statements.
+```bash
+node --input-type=module -e 'import {openuiLibrary, openuiPromptOptions} from "@openuidev/react-ui/genui-lib"; console.log(openuiLibrary.prompt(openuiPromptOptions))'
+```
 
 Read that prompt once when you need charts, forms, cards or tables. Prefer `TextCallout` and `Tag` variants (`info`, `success`, `warning`, `danger`) over describing colour; Livecraft's theme supplies the shade.
 
