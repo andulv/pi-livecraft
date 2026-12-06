@@ -2,6 +2,7 @@ import { memo, useState, type ReactNode } from 'react'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import { isSessionImagePart, type SessionImagePart } from '../../../shared/session-image.ts'
+import { basaltSamplingPreset } from '../../../shared/basalt-sampling.ts'
 import type { JsonObject } from '../../../shared/types.ts'
 import { sessionImageUrl } from '../../api.ts'
 import { isObject } from '../../../shared/is-object.ts'
@@ -293,15 +294,17 @@ const turnTimeFormat = new Intl.DateTimeFormat(navigator.language, {
 
 /** Displays counters billed by Pi for a completed assistant response. */
 export const TurnUsage = memo(function TurnUsage(
-  { model, thinkingLevel, timestamp, turnDurationMs, turnNumber, usage }: {
+  { model, thinkingLevel, basaltSampling, timestamp, turnDurationMs, turnNumber, usage }: {
     model?: string
     thinkingLevel?: string
+    basaltSampling?: unknown
     timestamp?: number
     turnDurationMs?: number
     turnNumber?: number
     usage: MessageUsage
   },
 ) {
+  const sampling = basaltSamplingPreset(basaltSampling)
   const time = timestamp === undefined ? null : new Date(timestamp)
   const validTime = time && !Number.isNaN(time.getTime()) ? time : null
   return (
@@ -320,6 +323,11 @@ export const TurnUsage = memo(function TurnUsage(
         </span>
       )}
       {!model && thinkingLevel && <span>Thinking: {thinkingLevel}</span>}
+      {sampling && (
+        <span title={`Basalt sampling preset: ${sampling.label} (not confirmed by the server)`}>
+          {`(t: ${sampling.temperature}, p:${sampling.top_p}, k:${sampling.top_k})`}
+        </span>
+      )}
       <span>In {formatInputTokens(usage)} ({formatCachePercent(usage)} cached)</span>
       <span>Out {formatTokens(usage.output)}</span>
       <span>Cost: {formatTurnCost(usage.cost)}</span>

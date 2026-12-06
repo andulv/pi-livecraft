@@ -29,7 +29,7 @@ export const basaltSamplingPresets: readonly BasaltSamplingPreset[] = [
 ]
 
 export function basaltSamplingPreset(
-  id: BasaltSamplingPresetId | undefined,
+  id: unknown,
 ): BasaltSamplingPreset | undefined {
   return basaltSamplingPresets.find((preset) => preset.id === id)
 }

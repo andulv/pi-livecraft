@@ -8,7 +8,11 @@ import type {
   JsonObject,
   ResponseControlsState,
 } from '../shared/types.ts'
-import { basaltSamplingProtocol, parseBasaltSampling } from '../shared/basalt-sampling.ts'
+import {
+  basaltSamplingProtocol,
+  parseBasaltSampling,
+  supportsBasaltSampling,
+} from '../shared/basalt-sampling.ts'
 import { isObject } from '../shared/is-object.ts'
 import {
   type CompactionRun,
@@ -154,7 +158,7 @@ export function sessionHistoryFromEntries(
     messages: derived.messages,
     thinkingLevel: derived.thinkingLevel,
     controls: derived.controls ?? {},
-    ...historySampling(derived.sampling?.preset),
+    ...historySampling(derived.sampling),
     bytes: derived.bytes,
   }
 }
@@ -191,7 +195,12 @@ export function extendSessionHistory(
     id = typeof entry.parentId === 'string' ? entry.parentId : null
   }
   if (!anchored) return null
-  const derived = messagesFromChain(appended.reverse(), forkEntryIds, history.thinkingLevel)
+  const derived = messagesFromChain(
+    appended.reverse(),
+    forkEntryIds,
+    history.thinkingLevel,
+    history.basaltSampling,
+  )
   const previous = derived.detachedRuns.length
     ? attachCompactionRuns(history.messages, derived.detachedRuns)
     : history.messages
@@ -200,7 +209,7 @@ export function extendSessionHistory(
     messages: appended.length ? [...previous, ...derived.messages] : history.messages,
     thinkingLevel: derived.thinkingLevel,
     controls: derived.controls ?? history.controls,
-    ...historySampling(derived.sampling ? derived.sampling.preset : history.basaltSampling),
+    ...historySampling(derived.sampling),
     bytes: history.bytes + derived.bytes,
   }
 }
@@ -209,12 +218,6 @@ function historySampling(
   preset: BasaltSamplingPresetId | undefined,
 ): Pick<SessionHistory, 'basaltSampling'> {
   return preset ? { basaltSampling: preset } : {}
-}
-
-function withPreset(
-  preset: BasaltSamplingPresetId | undefined,
-): { preset?: BasaltSamplingPresetId } {
-  return preset ? { preset } : {}
 }
 
 /** Walks the entry tree from the leaf to its root, oldest entry first. */
@@ -238,26 +241,26 @@ function activeChainEntries(entries: JsonObject[], leafId: unknown): JsonObject[
 
 /**
  * Derives the visible messages of one active chain, oldest entry first, starting from the
- * thinking level the caller carries in. `controls` stays undefined until the chain records a
- * response-controls entry, so an extension can tell "no entry" from "entry cleared the state".
+ * thinking level and sampling preset the caller carries in. `controls` stays undefined until a
+ * response-controls entry is found, distinguishing "no entry" from "entry cleared the state".
  */
 function messagesFromChain(
   chain: JsonObject[],
   forkEntryIds: ReadonlySet<string>,
   thinkingLevelIn: string,
+  samplingIn?: BasaltSamplingPresetId,
 ): {
   messages: ConversationMessage[]
   thinkingLevel: string
   controls?: ResponseControlsState
-  /** Present once the chain records a sampling entry; its preset is absent when it cleared one. */
-  sampling?: { preset?: BasaltSamplingPresetId }
+  sampling: BasaltSamplingPresetId | undefined
   bytes: number
   /** Successful runs whose compaction entry was derived by an earlier read. */
   detachedRuns: CompactionRun[]
 } {
   let thinkingLevel = thinkingLevelIn
   let controls: ResponseControlsState | undefined
-  let sampling: { preset?: BasaltSamplingPresetId } | undefined
+  let sampling = samplingIn
   let bytes = 0
   const compactions = new Map<string, ConversationMessage>()
   const detachedRuns: CompactionRun[] = []
@@ -274,7 +277,7 @@ function messagesFromChain(
         return []
       }
       if (entry.type === 'custom' && entry.customType === basaltSamplingProtocol) {
-        sampling = withPreset(parseBasaltSampling(entry.data))
+        sampling = parseBasaltSampling(entry.data)
         return []
       }
       if (entry.type === 'custom' && entry.customType === compactionRunCustomType) {
@@ -305,10 +308,12 @@ function messagesFromChain(
         }
         if (entry.type === 'compaction' && typeof entry.id === 'string')
           compactions.set(entry.id, stamped)
-        return message.role === 'assistant' && thinkingLevel !== ''
-            && message.thinkingLevel === undefined
-          ? { ...stamped, thinkingLevel }
-          : stamped
+        if (message.role === 'assistant') {
+          if (thinkingLevel !== '' && message.thinkingLevel === undefined)
+            stamped.thinkingLevel = thinkingLevel
+          if (sampling && supportsBasaltSampling(message)) stamped.basaltSampling = sampling
+        }
+        return stamped
       })
     }),
   )

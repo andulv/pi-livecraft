@@ -347,6 +347,8 @@ export interface ConversationMessage extends JsonObject {
   /** Reasoning effort in effect when Pi generated an assistant response, stamped from
    * thinking_level_change entries during snapshot assembly; undefined when never switched. */
   thinkingLevel?: string
+  /** Basalt preset reconstructed from branch history, not acknowledged by the provider. */
+  basaltSampling?: BasaltSamplingPresetId
 }
 
 /** Responses-API answer-length override for models that support it. */

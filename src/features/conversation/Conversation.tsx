@@ -793,6 +793,7 @@ export const Conversation = memo(function Conversation(
                     thinkingLevel={typeof message.thinkingLevel === 'string'
                       ? message.thinkingLevel
                       : undefined}
+                    basaltSampling={message.basaltSampling}
                     timestamp={typeof message.timestamp === 'number'
                       ? message.timestamp
                       : undefined}

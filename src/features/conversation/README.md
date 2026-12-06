@@ -27,7 +27,7 @@ Pi image parts arrive from session history and live events as a content-addresse
 Presentation follows the same ownership boundaries:
 
 - `Conversation.tsx` assembles the thread and owns scrolling and navigation;
-- `MessageCard.tsx` renders protocol messages, optional reasoning, and turn usage (including the model and reasoning effort behind each response);
+- `MessageCard.tsx` renders protocol messages, optional reasoning, and turn usage (including the model, reasoning effort, and Basalt preset values behind each response; sampling is reconstructed from the active branch’s preset entries, not confirmed by Basalt, and omitted when no preset was selected);
 - `ActivityIndicator.tsx` renders the current Pi activity, with the session's `livecraft.activity` extension status (`shared/extension-status.ts`) as a detail line, such as a server loading the model;
 - `CompactionCard.tsx`, `CompactionDetails.tsx`, and `compaction.ts` own durable compaction cards, their telemetry sections, and the live start/retry/end lifecycle;
 - `Markdown.tsx` owns Markdown and front matter rendering;

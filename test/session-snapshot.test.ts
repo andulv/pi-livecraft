@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { basaltSamplingProtocol } from '../shared/basalt-sampling.ts'
 import {
   activeSessionMessages,
   extendSessionHistory,
@@ -415,6 +416,47 @@ test('stamps each visible message with its snapshot entry id', () => {
 
   assert.deepEqual(messages.map(({ entryId }) => entryId), ['e1', 'e3'])
   assert.equal(snapshotCursor(messages), '2:e3')
+})
+
+test('stamps only Basalt turns with their branch preset, including across incremental reads', () => {
+  const preset = (id: string, parentId: string | null, value?: string) => ({
+    type: 'custom',
+    id,
+    parentId,
+    customType: basaltSamplingProtocol,
+    data: { preset: value },
+  })
+  const assistant = (id: string, parentId: string, provider = 'basalt') => ({
+    type: 'message',
+    id,
+    parentId,
+    message: { role: 'assistant', provider, content: [] },
+  })
+  const start = [preset('focus', null, 'focused'), assistant('first', 'focus')]
+  const tail = [
+    assistant('second', 'first'),
+    assistant('other-provider', 'second', 'openai'),
+    preset('creative', 'other-provider', 'creative'),
+    assistant('third', 'creative'),
+    preset('reset', 'third'),
+    assistant('fourth', 'reset'),
+  ]
+  const full = sessionHistoryFromEntries([...start, ...tail], 'fourth')
+  const delta = extendSessionHistory(sessionHistoryFromEntries(start, 'first'), tail, 'fourth')
+  assert.deepEqual(delta, full)
+  assert.deepEqual(full.messages.map((message) => message.basaltSampling), [
+    'focused',
+    'focused',
+    undefined,
+    'creative',
+    undefined,
+  ])
+  assert.equal(full.basaltSampling, undefined)
+  assert.deepEqual(
+    activeSessionMessages([...start, ...tail, assistant('fork', 'first')], 'fork')
+      .map((message) => message.basaltSampling),
+    ['focused', 'focused'],
+  )
 })
 
 test('appends only messages newer than a valid cursor', () => {
