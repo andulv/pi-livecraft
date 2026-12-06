@@ -6,6 +6,8 @@ export interface SessionSummary {
   name: string
   sessionPath?: string
   activeAgent?: string
+  /** Displayable extension statuses by key, as `shared/extension-status.ts` bounds them. */
+  extensionStatuses?: Record<string, string>
   status: 'starting' | 'idle' | 'running' | 'exited'
   pendingUi: JsonObject[]
 }

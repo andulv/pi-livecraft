@@ -3,7 +3,12 @@ import { activityActionText, activityAgentName, type Activity } from './activity
 
 /** Displays Pi's current work state in the conversation thread. */
 export function ActivityIndicator(
-  { activity, agentName }: { activity: Activity; agentName?: string },
+  { activity, agentName, detail }: {
+    activity: Activity
+    agentName?: string
+    /** Extension-supplied progress, such as a server loading the model, shown under the state. */
+    detail?: string
+  },
 ) {
   return (
     <div className={`pi-activity is-${activity.kind}`} role='status'>
@@ -28,6 +33,7 @@ export function ActivityIndicator(
       <span className='activity-text'>
         <span>{activityAgentName(agentName)}</span>{' '}
         <span className='activity-action' key={activity.kind}>{activityActionText(activity)}</span>
+        {detail && <span className='activity-detail'>{detail}</span>}
       </span>
     </div>
   )

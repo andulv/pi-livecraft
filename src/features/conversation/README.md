@@ -28,7 +28,7 @@ Presentation follows the same ownership boundaries:
 
 - `Conversation.tsx` assembles the thread and owns scrolling and navigation;
 - `MessageCard.tsx` renders protocol messages, optional reasoning, and turn usage (including the model and reasoning effort behind each response);
-- `ActivityIndicator.tsx` renders the current Pi activity;
+- `ActivityIndicator.tsx` renders the current Pi activity, with the session's `livecraft.activity` extension status (`shared/extension-status.ts`) as a detail line, such as a server loading the model;
 - `CompactionCard.tsx`, `CompactionDetails.tsx`, and `compaction.ts` own durable compaction cards, their telemetry sections, and the live start/retry/end lifecycle;
 - `Markdown.tsx` owns Markdown and front matter rendering;
 - `ToolCallCard.tsx` owns tool state, actions, and expansion;

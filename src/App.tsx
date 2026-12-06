@@ -67,6 +67,7 @@ import type {
   SessionSummary,
 } from '../shared/types.ts'
 import { compactionContinuesRun } from '../shared/compaction.ts'
+import { ACTIVITY_DETAIL_STATUS_KEY } from '../shared/extension-status.ts'
 import { isObject } from '../shared/is-object.ts'
 import { placeholderSessionTitle } from '../shared/session-title.ts'
 import { countCompactions, countMediaAttachments } from './features/composer/composer-utils.ts'
@@ -1232,6 +1233,19 @@ function LivecraftProjectApp(
           activeAgent: typeof event.activeAgent === 'string' ? event.activeAgent : undefined,
         })
       }
+      // The manager attaches the session's bounded statuses after applying this one.
+      if (
+        event.type === 'extension_ui_request' && event.method === 'setStatus'
+        && isObject(event.extensionStatuses)
+      ) {
+        updateSession(sessionId, {
+          extensionStatuses: Object.fromEntries(
+            Object.entries(event.extensionStatuses).filter((entry): entry is [string, string] =>
+              typeof entry[1] === 'string'
+            ),
+          ),
+        })
+      }
       if (
         event.type === 'extension_ui_request' && event.method === 'setStatus'
         && event.statusKey === 'pi-livecraft.quotas'
@@ -2157,6 +2171,9 @@ function LivecraftProjectApp(
                       <Conversation
                         activity={displayedActivity}
                         agentName={selectedSession.activeAgent}
+                        activityDetail={selectedSession.extensionStatuses?.[
+                          ACTIVITY_DETAIL_STATUS_KEY
+                        ]}
                         autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
                             === 'boolean'
                           ? snapshot.state.autoCompactionEnabled

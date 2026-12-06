@@ -19,6 +19,7 @@ import {
 import { runIsolatedPrompt } from './run-isolated-prompt.ts'
 import { operationLedger, parseOperationOrigin } from './features/diagnostics/operations.ts'
 import { compactionContinuesRun } from '../shared/compaction.ts'
+import { applyExtensionStatus, isDisplayableStatusKey } from '../shared/extension-status.ts'
 import { isObject } from '../shared/is-object.ts'
 import { fallbackSessionTitle, placeholderSessionTitle } from '../shared/session-title.ts'
 import type {
@@ -995,6 +996,18 @@ function handlePiEvent(session: ManagedSession, event: JsonObject): void {
   ) {
     session.summary.activeAgent = activeAgentFromStatus(event.statusText)
     event.activeAgent = session.summary.activeAgent
+  }
+  if (
+    event.type === 'extension_ui_request' && event.method === 'setStatus'
+    && typeof event.statusKey === 'string' && isDisplayableStatusKey(event.statusKey)
+  ) {
+    // Kept on the summary so a reloaded browser sees statuses set before it connected.
+    session.summary.extensionStatuses = applyExtensionStatus(
+      session.summary.extensionStatuses,
+      event.statusKey,
+      event.statusText,
+    )
+    event.extensionStatuses = session.summary.extensionStatuses
   }
   if (
     event.type === 'extension_ui_request' && isBlockingUiRequest(event)

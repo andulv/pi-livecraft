@@ -131,6 +131,7 @@ export const Conversation = memo(function Conversation(
   {
     activity,
     agentName,
+    activityDetail,
     compaction,
     compactionModel,
     autoCompactionEnabled,
@@ -164,6 +165,7 @@ export const Conversation = memo(function Conversation(
     & {
       activity: Activity | null
       agentName?: string
+      activityDetail?: string
       compaction?: CompactionOperation | null
       compactionModel?: JsonObject
       autoCompactionEnabled?: boolean
@@ -964,7 +966,7 @@ export const Conversation = memo(function Conversation(
         )}
         {activity && !(compaction && isCompactionActive(compaction)) && (
           <div className='conversation-activity'>
-            <ActivityIndicator activity={activity} agentName={agentName} />
+            <ActivityIndicator activity={activity} agentName={agentName} detail={activityDetail} />
           </div>
         )}
       </HistoryContent>

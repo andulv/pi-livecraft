@@ -652,7 +652,9 @@ export function useWorkspaceSessions(
   const updateSession = useCallback(
     (
       sessionId: string,
-      update: Partial<Pick<SessionSummary, 'activeAgent' | 'name' | 'status'>>,
+      update: Partial<
+        Pick<SessionSummary, 'activeAgent' | 'extensionStatuses' | 'name' | 'status'>
+      >,
     ): void => {
       setSessions((current) =>
         current.map((session) => session.id === sessionId ? { ...session, ...update } : session)

@@ -363,6 +363,33 @@
 .chat-topbar-stats::-webkit-scrollbar {
   display: none;
 }
+/* Extension statuses read like Pi's terminal footer: one quiet line, scrolled rather than wrapped. */
+.chat-topbar-extensions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 0 8px 4px;
+  scrollbar-width: none;
+  color: var(--muted);
+  font: 11px/16px ui-monospace, monospace;
+}
+.chat-topbar-extensions::-webkit-scrollbar {
+  display: none;
+}
+.chat-extension-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-extension-status + .chat-extension-status {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
 .chat-detail {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1670,7 +1697,7 @@
   }
 }
 @media (max-width: 480px) {
-  .chat-topbar-name, .chat-topbar-stats {
+  .chat-topbar-name, .chat-topbar-stats, .chat-topbar-extensions {
     padding-inline: 6px;
   }
   .composer-context-tokens,

@@ -26,6 +26,13 @@
 .pi-activity:not(.is-exited):not(.is-disconnected) .activity-text {
   animation: activity-text-breathe 1.8s ease-in-out infinite;
 }
+.activity-detail {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
 .activity-action {
   display: inline-block;
   animation: activity-action-in 220ms cubic-bezier(0.25, 1, 0.5, 1);

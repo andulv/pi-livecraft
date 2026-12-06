@@ -13,6 +13,7 @@ import {
   parseServerStatus,
 } from './client.ts'
 import { isSelectable, toPiModel } from './models.ts'
+import { registerBasaltProgress } from './progress.ts'
 
 /**
  * Registers the `basalt` provider, whose models and context sizes come from the server's
@@ -20,6 +21,7 @@ import { isSelectable, toPiModel } from './models.ts'
  */
 export default function registerBasalt(pi: ExtensionAPI): void {
   pi.registerProvider(createBasaltProvider())
+  registerBasaltProgress(pi)
   pi.registerCommand('basalt', {
     description: 'Basalt server: status, load or unload a model, sleep, wake, answer now',
     getArgumentCompletions: (prefix: string) =>

@@ -197,3 +197,57 @@ function statusEvent(report: unknown): ManagerEvent {
     },
   }
 }
+
+const progress = await import(
+  new URL('../pi-extensions/basalt/progress.ts', import.meta.url).href
+) as {
+  promptProgress(data: unknown): { total: number; cache: number; processed: number } | undefined
+  startsReply(data: unknown): boolean
+  readingText(progress: { total: number; cache: number; processed: number }): string
+  waitingText(status: BasaltServerStatus, model: string): string | undefined
+}
+
+test('reads prompt progress and the first reply chunk from Basalt stream chunks', () => {
+  const chunk = (delta: object, extra: object = {}) => ({
+    choices: [{ index: 0, delta }],
+    ...extra,
+  })
+  const reading = chunk({ role: 'assistant', content: null }, {
+    prompt_progress: { total: 60_000, cache: 30_000, processed: 43_210, time_ms: 900 },
+  })
+  assert.deepEqual(progress.promptProgress(reading), {
+    total: 60_000,
+    cache: 30_000,
+    processed: 43_210,
+  })
+  assert.equal(progress.startsReply(reading), false)
+  assert.equal(progress.startsReply(chunk({ role: 'assistant', content: '' })), false)
+  assert.equal(progress.startsReply(chunk({ reasoning_content: 'Hm' })), true)
+  assert.equal(progress.startsReply(chunk({ tool_calls: [{ index: 0 }] })), true)
+  assert.equal(
+    progress.readingText({ total: 60_000, cache: 30_000, processed: 43_210 }),
+    'Basalt: reading prompt 72% (43k/60k, 30k cached)',
+  )
+  assert.equal(
+    progress.readingText({ total: 169_420, cache: 0, processed: 169_400 }),
+    'Basalt: reading prompt 99% (169k/169k)',
+  )
+})
+
+test('explains what keeps a Basalt request from starting', () => {
+  const status = client.parseServerStatus(swappingStatus)!
+  assert.equal(
+    progress.waitingText(status, 'qwen3.8-flash-next-iq3_s'),
+    'Basalt: loading qwen3.8-flash-next-iq3_s 88% (unloading qwen4-35b-a3b-nvfp4)',
+  )
+  assert.equal(
+    progress.waitingText(status, 'qwen4-35b-a3b-nvfp4'),
+    'Basalt: waiting for qwen3.8-flash-next-iq3_s to load',
+  )
+  const ready = { ...status, state: 'ready' as const, swap: undefined, queued: 0 }
+  assert.equal(progress.waitingText(ready, 'qwen3.8-flash-next-iq3_s'), undefined)
+  assert.equal(
+    progress.waitingText({ ...ready, queued: 2, running: 1 }, 'qwen3.8-flash-next-iq3_s'),
+    'Basalt: queued (2 waiting, 1 running)',
+  )
+})

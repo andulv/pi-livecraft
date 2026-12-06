@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { ACTIVITY_DETAIL_STATUS_KEY } from '../../../../shared/extension-status.ts'
 import type { SessionStats, SessionSummary } from '../../../../shared/types.ts'
 import type {
   ConversationView,
@@ -68,6 +69,26 @@ export const ChatTopBar = memo(function ChatTopBar(
           turns={formattedStats.userMessages}
         />
       </div>
+      <ExtensionStatuses statuses={session.extensionStatuses} />
     </div>
   )
 })
+
+/**
+ * Extension footer statuses, as Pi's terminal shows them under its editor. The activity detail
+ * appears under the working indicator instead, so it is left out here.
+ */
+function ExtensionStatuses({ statuses }: { statuses?: Record<string, string> }) {
+  const entries = Object
+    .entries(statuses ?? {})
+    .filter(([key]) => key !== ACTIVITY_DETAIL_STATUS_KEY)
+    .sort(([left], [right]) => left.localeCompare(right))
+  if (entries.length === 0) return null
+  return (
+    <div aria-label='Extension statuses' className='chat-topbar-extensions'>
+      {entries.map(([key, text]) => (
+        <span className='chat-extension-status' key={key} title={`${key}: ${text}`}>{text}</span>
+      ))}
+    </div>
+  )
+}
