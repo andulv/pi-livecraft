@@ -1260,8 +1260,8 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const sessionId = decodeURIComponent(snapshotMatch[1])
     const since = url.searchParams.get('since') ?? ''
     const snapshotStartedAt = performance.now()
-    // State, entries, and stats must stay fresh; models, commands, thinking levels, fork
-    // messages, and templates go through the metadata cache (see its README policy table).
+    // State, entries, stats, and fork messages must stay fresh; models, commands, thinking
+    // levels, and templates are retained by the metadata cache (see its README policy table).
     const sameSessionInFlight = (activeSnapshotLoads.get(sessionId) ?? 0) + 1
     activeSnapshotLoads.set(sessionId, sameSessionInFlight)
     const totalInFlight = ++totalSnapshotLoads

@@ -11,7 +11,7 @@ here; the policy table is the contract — code changes to the policy update thi
 | Models | `models:<sessionId>` | `get_available_models` RPC | loaded model set | state model change (deps mismatch); manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot for that session | 20 sessions (LRU) | cache LRU + lifecycle hooks in `server/backend.ts` |
 | Commands | `commands:<sessionId>` | `get_commands` RPC | none observable | manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + lifecycle hooks |
 | Thinking levels | `thinking:<sessionId>` | `get_available_thinking_levels` RPC | model (deps string) | model change; manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + lifecycle hooks |
-| Fork messages | `fork:<sessionId>` | `get_fork_messages` RPC | none observable | manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + lifecycle hooks |
+| Fork messages | `fork:<sessionId>` | `get_fork_messages` RPC | current active conversation | no persistent result; concurrent reads share one in-flight call | none | none | 20 session in-flight keys (LRU) | `MetadataCache.loadFresh` |
 | Prompt templates | `templates:<sessionId>` | `loadPromptTemplates` disk read | template files | `savePromptTemplate` invalidates the `templates:` prefix; manager disconnect/reconnect; session exit/reassignment | 60 s | until the next snapshot | 20 sessions (LRU) | cache LRU + save route + lifecycle hooks |
 
 ## Conversation history cache
@@ -30,8 +30,9 @@ the rebuilt conversation, so a warm snapshot does not ask Pi for the whole sessi
 - A rejected cursor, an unresolvable chain, or a missing cursor is not an error: the loader reads the
   full entry list again and replaces the history.
 
-Not cached: `get_state`, `get_entries`, `get_session_stats` — they must stay fresh
-(plan B4.1). Nothing here reduces Pi-side `get_entries` reads.
+Not persistently cached: `get_state`, `get_entries`, `get_session_stats`, and
+`get_fork_messages` — they must stay fresh (plan B4.1). Concurrent fork-message reads still share
+one in-flight execution. Nothing here reduces Pi-side `get_entries` reads.
 
 ## Mechanics
 

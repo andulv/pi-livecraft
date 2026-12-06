@@ -82,6 +82,48 @@ test('loads independent snapshot RPCs, then history and model-dependent thinking
   assert.ok(Object.values(measurement.waitsMs).every((duration) => duration >= 0))
 })
 
+test('refreshes forkable messages when a new user turn is appended', async () => {
+  const metadata = new MetadataCache()
+  const histories = new SessionHistoryCache()
+  const entry = (id: string, parentId: string | null): JsonObject => ({
+    type: 'message',
+    id,
+    parentId,
+    message: { role: 'user', content: id },
+  })
+  let forkReads = 0
+  const respond = async (_sessionId: string, command: JsonObject) => {
+    const data: Record<string, JsonObject> = {
+      get_state: { model: { provider: 'test', id: 'model' } },
+      get_session_stats: {},
+      get_available_models: { models: [] },
+      get_commands: { commands: [] },
+      get_available_thinking_levels: { levels: ['off'] },
+    }
+    if (command.type === 'get_fork_messages') {
+      forkReads += 1
+      data.get_fork_messages = forkReads === 1
+        ? { messages: [{ entryId: 'one' }] }
+        : { messages: [{ entryId: 'one' }, { entryId: 'two' }] }
+    }
+    if (command.type === 'get_entries') {
+      data.get_entries = command.since === 'one'
+        ? { entries: [entry('two', 'one')], leafId: 'two' }
+        : { entries: [entry('one', null)], leafId: 'one' }
+    }
+    return { data: data[String(command.type)] ?? {} }
+  }
+
+  await loadSnapshotRequests('session-a', respond, metadata, histories)
+  const second = await loadSnapshotRequests('session-a', respond, metadata, histories)
+
+  assert.equal(forkReads, 2)
+  assert.deepEqual(second.history.messages, [
+    { entryId: 'one', role: 'user', content: 'one', forkEntryId: 'one' },
+    { entryId: 'two', role: 'user', content: 'two', forkEntryId: 'two' },
+  ])
+})
+
 test('reads history for a cached session through the Pi entry cursor', async () => {
   const histories = new SessionHistoryCache()
   const entry = (id: string, parentId: string | null): JsonObject => ({

@@ -90,6 +90,21 @@ export class MetadataCache {
     }
   }
 
+  /** Shares one in-flight read without retaining the result after it completes. */
+  async loadFresh<T>(key: string, load: () => Promise<T>): Promise<MetadataLoadResult<T>> {
+    this.#touch(key)
+    this.#evict()
+    const inflight = this.#inflight.get(key) as Promise<T> | undefined
+    if (inflight) return { value: await inflight, cached: true }
+    const promise = load()
+    this.#inflight.set(key, promise as Promise<unknown>)
+    try {
+      return { value: await promise, cached: false }
+    } finally {
+      if (this.#inflight.get(key) === promise) this.#inflight.delete(key)
+    }
+  }
+
   /** Drops every entry whose key starts with the prefix and blocks in-flight repopulation. */
   invalidatePrefix(prefix: string): void {
     this.#prefixGenerations.set(prefix, (this.#prefixGenerations.get(prefix) ?? 0) + 1)

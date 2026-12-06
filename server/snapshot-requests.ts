@@ -41,10 +41,11 @@ export async function loadSnapshotRequests(
         `commands:${sessionId}`,
         async () => arrayData(await command(sessionId, { type: 'get_commands' }), 'commands'),
       )),
-    // Forkable-message ids name the entry ids the conversation is rebuilt from, so the history
-    // read waits for them; the metadata cache serves this RPC on every warm snapshot.
+    // Forkable-message ids change whenever the conversation gains a user turn or is forked. They
+    // name the entries marked in the rebuilt history, so this read stays current while concurrent
+    // snapshot requests still share one in-flight Pi call.
     measure('fork', () =>
-      metadata.load(
+      metadata.loadFresh(
         `fork:${sessionId}`,
         async () => arrayData(await command(sessionId, { type: 'get_fork_messages' }), 'messages'),
       )),

@@ -64,6 +64,34 @@ test('expires entries after the TTL', async () => {
   assert.equal(calls, 2)
 })
 
+test('fresh loads share in-flight work without retaining the result', async () => {
+  let calls = 0
+  let release: (value: string[]) => void = () => {}
+  const cache = new MetadataCache({ ttlMs: 60_000 })
+  const load = () => {
+    calls += 1
+    return new Promise<string[]>((resolve) => {
+      release = resolve
+    })
+  }
+
+  const first = cache.loadFresh('fork:s1', load)
+  const concurrent = cache.loadFresh('fork:s1', load)
+  release(['one'])
+  const [firstResult, concurrentResult] = await Promise.all([first, concurrent])
+  assert.equal(calls, 1)
+  assert.equal(firstResult.cached, false)
+  assert.equal(concurrentResult.cached, true)
+
+  const next = await cache.loadFresh('fork:s1', async () => {
+    calls += 1
+    return ['one', 'two']
+  })
+  assert.equal(calls, 2)
+  assert.equal(next.cached, false)
+  assert.deepEqual(next.value, ['one', 'two'])
+})
+
 test('combines concurrent loads into one fetch', async () => {
   let calls = 0
   const cache = new MetadataCache({ ttlMs: 60_000 })
