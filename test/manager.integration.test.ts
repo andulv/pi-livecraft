@@ -953,6 +953,7 @@ test(
         name: 'Reportable',
         sessionPath: join(directory, 'reportable.jsonl'),
       })
+      assert.equal(opened.ok, true, JSON.stringify(opened))
       const inventory = await client.request('pi_processes', {})
       assert.equal(inventory.ok, true)
       if (!isObject(inventory.data) || !Array.isArray(inventory.data.processes)) {
@@ -994,11 +995,10 @@ test(
       if (!isObject(afterClose.data) || !Array.isArray(afterClose.data.processes)) {
         throw new Error('Invalid process inventory')
       }
-      const closedProcess = afterClose.data.processes[0]
-      assert.ok(isObject(closedProcess))
-      assert.equal(closedProcess.status, 'exited')
+      // Exited session records stay resumable in the manager, but there is no process left to
+      // inventory, so neither a normal row nor an unattached child is reported.
+      assert.deepEqual(afterClose.data.processes, [])
       assert.equal(afterClose.data.closed, 1)
-      // The exited child leaves the process registry, so it is not an unattached leak either.
       assert.deepEqual(afterClose.data.children, [])
     } finally {
       client.close()
@@ -1334,6 +1334,7 @@ const expectedExtensions = ${
     JSON.stringify([
       join(process.cwd(), 'pi-extensions/ask-user-question.ts'),
       join(process.cwd(), 'pi-extensions/quotas.ts'),
+      join(process.cwd(), 'pi-extensions/basalt/index.ts'),
       join(process.cwd(), 'pi-extensions/copilot-rate-limits.ts'),
       join(process.cwd(), 'pi-extensions/compaction-telemetry.ts'),
       join(process.cwd(), 'pi-extensions/shub-agents/index.ts'),

@@ -791,32 +791,35 @@ function recordRpcTotal(session: ManagedSession, command: string, durationMs: nu
 }
 
 /**
- * Every Pi process this manager owns, described by the session it currently serves, plus the Pi
- * children it spawned that no session claims. Memory and CPU are added by the backend, which
- * reads the OS process table.
+ * Every live Pi process this manager owns, described by the session it currently serves, plus
+ * the Pi children it spawned that no session claims. Exited session records remain in the session
+ * map for resume/history but are intentionally absent: there is no process to inventory. Memory
+ * and CPU are added by the backend, which reads the OS process table.
  */
 function piProcessInventory(): PiProcessInventory {
   const claimed = new Set<number>()
-  const processes: PiProcessRecord[] = [...sessions.values()].map((session) => {
-    const pid = session.pi.child.pid
-    if (pid !== undefined) claimed.add(pid)
-    return {
-      pid: pid ?? 0,
-      startedAt: session.pi.startedAt,
-      sessionId: session.summary.id,
-      sessionName: session.summary.name,
-      cwd: session.summary.cwd,
-      sessionPath: session.summary.sessionPath,
-      status: session.summary.status,
-      switching: session.switching,
-      inFlightRequests: session.inFlightRequests,
-      pendingUiRequests: session.pendingUi.size,
-      bufferedEvents: session.bufferedEvents.length,
-      idleSince: session.idleSince,
-      switches: session.switches,
-      rpcTotals: rpcTotalsFor(session),
-    }
-  })
+  const processes: PiProcessRecord[] = [...sessions.values()]
+    .filter((session) => session.summary.status !== 'exited')
+    .map((session) => {
+      const pid = session.pi.child.pid
+      if (pid !== undefined) claimed.add(pid)
+      return {
+        pid: pid ?? 0,
+        startedAt: session.pi.startedAt,
+        sessionId: session.summary.id,
+        sessionName: session.summary.name,
+        cwd: session.summary.cwd,
+        sessionPath: session.summary.sessionPath,
+        status: session.summary.status,
+        switching: session.switching,
+        inFlightRequests: session.inFlightRequests,
+        pendingUiRequests: session.pendingUi.size,
+        bufferedEvents: session.bufferedEvents.length,
+        idleSince: session.idleSince,
+        switches: session.switches,
+        rpcTotals: rpcTotalsFor(session),
+      }
+    })
   const children: PiChildRecord[] = trackedPiChildren()
     .filter((child) => !claimed.has(child.pid))
     .map((child) => ({

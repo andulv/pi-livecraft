@@ -38,6 +38,9 @@ update notice, and closing a process is only possible after the guarded restart.
 - `Close process` calls `POST /api/sessions/:id/close`, which asks the manager to terminate that Pi
   process. The frontend never signals a process directly, and closing a session that shares a
   process with others leaves the process owned by the remaining session.
+- The manager inventory contains only live processes. An exited session record remains in the
+  manager's session map for history and automatic resume, but it is removed from process inventory
+  immediately after exit, so the panel never presents a stopped pid as a process it still owns.
 - Livecraft rows are read only. The panel has no action for them: the backend that answers the
   request is one of the rows, and the manager owns its own guarded restart through the update
   notice. The manager row carries the published runtime state, so a stale revision shows as a
