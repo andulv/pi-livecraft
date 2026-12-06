@@ -27,6 +27,7 @@ import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
   AnthropicQuotaReport,
   BasaltQuotaReport,
+  BasaltSamplingDefaults,
   CopilotQuotaWindow,
   GlmQuotaReport,
   GlmQuotaResets,
@@ -35,7 +36,12 @@ import type {
   QuotaReport,
   QwenQuotaWindow,
 } from '../shared/types.ts'
-import { basaltRequest, connectionFromContext, parseServerStatus } from './basalt/client.ts'
+import {
+  basaltRequest,
+  connectionFromContext,
+  parseSamplingDefaults,
+  parseServerStatus,
+} from './basalt/client.ts'
 import { publishExtensionSettings } from './extension-settings-store.ts'
 import { readZcodeCredential, type ZcodeCredential } from './zcode-credential-store.ts'
 
@@ -138,14 +144,31 @@ async function fetchOpenAiQuotas(ctx: ExtensionContext): Promise<OpenAiQuotaRepo
   }
 }
 
+/** Last sampling defaults per Basalt model: `/props` refuses the read while that model loads. */
+const basaltSamplingDefaults = new Map<string, BasaltSamplingDefaults>()
+
 /** Reads the self-hosted Basalt server's state; undefined when no Basalt provider is configured. */
 async function fetchBasaltStatus(ctx: ExtensionContext): Promise<BasaltQuotaReport | undefined> {
   const server = await connectionFromContext(ctx)
   if (!server) return undefined
   try {
     const status = parseServerStatus(await basaltRequest(server, '/v1/status'))
+    const model = status?.swap?.to ?? status?.model
+    const samplingDefaults = model
+      ? await basaltRequest(server, `/props?model=${encodeURIComponent(model)}`)
+        .then((props) => {
+          const defaults = parseSamplingDefaults(props)
+          if (defaults) basaltSamplingDefaults.set(model, defaults)
+          return defaults
+        })
+        .catch(() => undefined) ?? basaltSamplingDefaults.get(model)
+      : undefined
     return status
-      ? { ok: true, data: [status], statusUrl: server.statusUrl }
+      ? {
+        ok: true,
+        data: [{ ...status, ...(samplingDefaults ? { samplingDefaults } : {}) }],
+        statusUrl: server.statusUrl,
+      }
       : { ok: false, error: 'The server did not answer as Basalt.', statusUrl: server.statusUrl }
   } catch (error) {
     const message = error instanceof Error && error.name === 'TimeoutError'

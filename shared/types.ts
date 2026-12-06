@@ -819,6 +819,14 @@ export interface BasaltServerModel {
   asleep: boolean
 }
 
+/** Basalt's per-model sampling defaults from `GET /props`; a field the server omits is absent. */
+export interface BasaltSamplingDefaults {
+  temperature?: number
+  top_p?: number
+  top_k?: number
+  min_p?: number
+}
+
 /**
  * Live state of a self-hosted Basalt inference server, normalized from `GET /v1/status`.
  * It is a status, not a quota: a local server has no usage limits.
@@ -839,6 +847,8 @@ export interface BasaltServerStatus {
   decodeTokensPerSecond?: number
   promptTokensPerSecond?: number
   uptimeSeconds?: number
+  /** Sampling the server applies to fields a request leaves out, for the displayed model. */
+  samplingDefaults?: BasaltSamplingDefaults
   gpu?: {
     name: string
     usedMib: number

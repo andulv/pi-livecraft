@@ -8,6 +8,7 @@ const client = await import(new URL('../pi-extensions/basalt/client.ts', import.
   normalizeServerUrl(value: string): string
   parseModelList(value: unknown): unknown[]
   parseServerStatus(value: unknown): BasaltServerStatus | undefined
+  parseSamplingDefaults(value: unknown): Record<string, number> | undefined
 }
 const models = await import(new URL('../pi-extensions/basalt/models.ts', import.meta.url).href) as {
   thinkingLevelMap(modelId: string): Record<string, string | null>
@@ -250,4 +251,40 @@ test('explains what keeps a Basalt request from starting', () => {
     progress.waitingText({ ...ready, queued: 2, running: 1 }, 'qwen3.8-flash-next-iq3_s'),
     'Basalt: queued (2 waiting, 1 running)',
   )
+})
+
+test('reads Basalt sampling defaults from /props and carries them through the quota cache', () => {
+  assert.deepEqual(
+    client.parseSamplingDefaults({
+      default_generation_settings: {
+        n_ctx: 262144,
+        params: { temperature: 1.0, top_p: 0.95, top_k: 20, n_predict: -1 },
+      },
+    }),
+    { temperature: 1, top_p: 0.95, top_k: 20 },
+  )
+  assert.equal(
+    client.parseSamplingDefaults({ error: { message: 'the engine is not running' } }),
+    undefined,
+  )
+
+  const cache = new QuotaCache()
+  const status = {
+    ...client.parseServerStatus(swappingStatus),
+    samplingDefaults: { temperature: 0.3, top_p: 0.9, top_k: 20, min_p: 0, seed: 'x' },
+  }
+  cache.receiveManagerEvent(statusEvent({
+    protocol: 'pi-livecraft.quotas',
+    version: 1,
+    refreshedAt: 100,
+    openai: { ok: true, data: [] },
+    copilot: { ok: true, data: [] },
+    basalt: { ok: true, data: [status], statusUrl: 'https://basalt.example/' },
+  }))
+  assert.deepEqual(cache.snapshot(false).basalt?.data[0].samplingDefaults, {
+    temperature: 0.3,
+    top_p: 0.9,
+    top_k: 20,
+    min_p: 0,
+  })
 })

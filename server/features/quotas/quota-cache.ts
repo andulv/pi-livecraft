@@ -250,6 +250,7 @@ function parseBasaltStatus(value: unknown): BasaltServerStatus | undefined {
         },
       }
       : {}),
+    ...parseSamplingDefaults(status.samplingDefaults),
     models: models as BasaltServerModel[],
   }
 }
@@ -267,6 +268,18 @@ const basaltModelStates = new Set<BasaltServerModel['status']>([
   'failed',
   'unknown',
 ])
+
+function parseSamplingDefaults(value: unknown): Pick<BasaltServerStatus, 'samplingDefaults'> {
+  const defaults = object(value)
+  if (!defaults) return {}
+  const samplingDefaults = {
+    ...optionalNumber('temperature', defaults.temperature),
+    ...optionalNumber('top_p', defaults.top_p),
+    ...optionalNumber('top_k', defaults.top_k),
+    ...optionalNumber('min_p', defaults.min_p),
+  }
+  return Object.keys(samplingDefaults).length ? { samplingDefaults } : {}
+}
 
 function parseBasaltModel(value: unknown): BasaltServerModel | undefined {
   const model = object(value)

@@ -26,6 +26,7 @@ import {
 import type {
   AnthropicQuotaCredits,
   BasaltQuotaSnapshot,
+  BasaltSamplingDefaults,
   BasaltServerStatus,
   QuotaProviderSnapshot,
   QuotaSnapshot,
@@ -676,6 +677,14 @@ function BasaltSection({ provider }: { provider: BasaltQuotaSnapshot }) {
               <strong title={status.model}>{status.swap?.to ?? status.model ?? 'No model'}</strong>
               <b className={basaltStateClass(status.state)}>{basaltStateLabel(status)}</b>
             </div>
+            {status.samplingDefaults && (
+              <small
+                className='quota-row-note'
+                title='Sampling defaults for requests that set none'
+              >
+                {formatSamplingDefaults(status.samplingDefaults)}
+              </small>
+            )}
             {status.state === 'loading' && status.loadPercent !== undefined && (
               <QuotaBar
                 label={`${formatPercent(status.loadPercent)} loaded`}
@@ -768,6 +777,16 @@ function basaltStateClass(state: BasaltServerStatus['state']): string | undefine
 
 function basaltModelLabel(status: BasaltServerStatus['models'][number]['status']): string {
   return status === 'unknown' ? 'status unknown' : status
+}
+
+function formatSamplingDefaults(defaults: BasaltSamplingDefaults): string {
+  return (['temperature', 'top_p', 'top_k', 'min_p'] as const)
+    .flatMap((name) =>
+      defaults[name] === undefined
+        ? []
+        : [`${name === 'temperature' ? 'temp' : name} ${defaults[name]}`]
+    )
+    .join(' · ')
 }
 
 function formatGib(mib: number): string {

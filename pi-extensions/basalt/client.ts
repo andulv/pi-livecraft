@@ -1,6 +1,6 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { isObject } from '../../shared/is-object.ts'
-import type { BasaltServerStatus } from '../../shared/types.ts'
+import type { BasaltSamplingDefaults, BasaltServerStatus } from '../../shared/types.ts'
 
 /** Provider ID under which Basalt models, credentials, and quota cards appear. */
 export const BASALT_PROVIDER_ID = 'basalt'
@@ -170,6 +170,26 @@ export function parseServerStatus(value: unknown): BasaltServerStatus | undefine
       : {}),
     models: parseModelList(value.models).map(({ id, status, asleep }) => ({ id, status, asleep })),
   }
+}
+
+/**
+ * The sampling defaults in a `GET /props` body (llama.cpp's `default_generation_settings.params`).
+ * Basalt reads them from the model and server configuration and refuses the read while the model
+ * loads, so callers keep the last known values.
+ */
+export function parseSamplingDefaults(value: unknown): BasaltSamplingDefaults | undefined {
+  const settings = isObject(value) && isObject(value.default_generation_settings)
+    ? value.default_generation_settings
+    : undefined
+  const params = settings && isObject(settings.params) ? settings.params : undefined
+  if (!params) return undefined
+  const defaults: BasaltSamplingDefaults = {
+    ...optional('temperature', finite(params.temperature)),
+    ...optional('top_p', finite(params.top_p)),
+    ...optional('top_k', finite(params.top_k)),
+    ...optional('min_p', finite(params.min_p)),
+  }
+  return Object.keys(defaults).length ? defaults : undefined
 }
 
 function finite(value: unknown): number | undefined {
