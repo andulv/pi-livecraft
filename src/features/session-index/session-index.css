@@ -6,8 +6,8 @@
 }
 .session-index-trigger {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 2px;
+  right: 2px;
   display: grid;
   place-items: center;
   width: 30px;
@@ -50,8 +50,8 @@
 }
 .session-index-panel {
   position: absolute;
-  top: 44px;
-  right: 10px;
+  top: 38px;
+  right: 2px;
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100% - 20px));
@@ -228,12 +228,12 @@
 }
 @media (max-width: 480px) {
   .session-index-trigger {
-    top: 6px;
-    right: 6px;
+    top: 2px;
+    right: 2px;
   }
   .session-index-panel {
-    top: 42px;
-    right: 6px;
+    top: 38px;
+    right: 2px;
     width: calc(100% - 12px);
     max-height: calc(100dvh - 48px);
   }
