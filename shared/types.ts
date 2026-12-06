@@ -799,6 +799,48 @@ export interface QwenQuotaWindow {
   started?: boolean
 }
 
+/** One model the Basalt server is configured to serve, as its model list reports it. */
+export interface BasaltServerModel {
+  id: string
+  status: 'loading' | 'loaded' | 'unloaded' | 'failed' | 'unknown'
+  asleep: boolean
+}
+
+/**
+ * Live state of a self-hosted Basalt inference server, normalized from `GET /v1/status`.
+ * It is a status, not a quota: a local server has no usage limits.
+ */
+export interface BasaltServerStatus {
+  /** `unloaded` is idle without weights in memory; the next request loads the model. */
+  state: 'ready' | 'loading' | 'asleep' | 'unloaded'
+  /** The model the server currently shows: loaded, loading, or next to load. */
+  model?: string
+  loadPercent?: number
+  /** An in-progress model swap and the requests waiting for it. */
+  swap?: { from?: string; to: string; waiting: number }
+  running: number
+  queued: number
+  requests: number
+  lastRequestAt?: number
+  /** Decode and prompt speed of the last finished request. */
+  decodeTokensPerSecond?: number
+  promptTokensPerSecond?: number
+  uptimeSeconds?: number
+  gpu?: {
+    name: string
+    usedMib: number
+    totalMib: number
+    utilPercent?: number
+    temperatureC?: number
+  }
+  models: BasaltServerModel[]
+}
+
+/** Every Basalt reading carries the status page link, so it stays reachable while offline. */
+export type BasaltQuotaReport =
+  & ({ ok: true; data: BasaltServerStatus[] } | { ok: false; error: string })
+  & { statusUrl: string }
+
 export interface QuotaAutostartSnapshot {
   enabled: boolean
   available: boolean
@@ -849,12 +891,18 @@ export type GlmQuotaSnapshot = QuotaProviderSnapshot<GlmQuotaWindow> & {
   resetsError?: string
 }
 
+export type BasaltQuotaSnapshot = QuotaProviderSnapshot<BasaltServerStatus> & {
+  statusUrl: string
+}
+
 export interface QuotaSnapshot {
   openai: OpenAiQuotaSnapshot
   anthropic: AnthropicQuotaSnapshot
   copilot: QuotaProviderSnapshot<CopilotQuotaWindow>
   glm: GlmQuotaSnapshot
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
+  /** Absent until a session with a configured Basalt provider reports it. */
+  basalt?: BasaltQuotaSnapshot
   refreshing: boolean
   sessionRequired: boolean
   autostart?: QuotaAutostartSnapshot
@@ -874,6 +922,8 @@ export interface QuotaReport {
   anthropic?: AnthropicQuotaReport
   glm?: GlmQuotaReport
   qwen?: QuotaProviderReport<QwenQuotaWindow>
+  /** Omitted when the Basalt provider is not configured. */
+  basalt?: BasaltQuotaReport
 }
 
 /**

@@ -25,6 +25,8 @@ import {
 } from './quota-display.ts'
 import type {
   AnthropicQuotaCredits,
+  BasaltQuotaSnapshot,
+  BasaltServerStatus,
   QuotaProviderSnapshot,
   QuotaSnapshot,
 } from '../../../shared/types.ts'
@@ -54,6 +56,7 @@ export function QuotaWidget(
     quotas?.copilot.updatedAt ?? 0,
     quotas?.glm.updatedAt ?? 0,
     quotas?.qwen.updatedAt ?? 0,
+    quotas?.basalt?.updatedAt ?? 0,
   )
 
   async function changeAutostart(enabled: boolean): Promise<void> {
@@ -435,6 +438,7 @@ export function QuotaWidget(
                 />
               )}
             </ProviderSection>
+            {quotas.basalt && <BasaltSection provider={quotas.basalt} />}
             <p className='quota-now'>Now {formatNowDate(now)} · {formatNow(now)}</p>
           </>
         )}
@@ -483,7 +487,7 @@ function ProviderSection(
     icon: React.ReactNode
     name: string
     provider: QuotaProviderSnapshot<unknown>
-    tone: 'anthropic' | 'copilot' | 'glm' | 'openai' | 'qwen'
+    tone: 'anthropic' | 'basalt' | 'copilot' | 'glm' | 'openai' | 'qwen'
   },
 ) {
   return (
@@ -652,6 +656,129 @@ function ZaiIcon() {
   return (
     <svg aria-hidden='true' fill='currentColor' height='13' viewBox='0 0 24 24' width='13'>
       <path d='M12.606 1.806l-1.677 2.388c-0.258 0.374-0.697 0.606-1.161 0.606h-9.162V1.794C0.594 1.806 12.606 1.806 12.606 1.806zM24 1.806L9.6 22.206 0 22.206 14.4 1.806zM11.394 22.206l1.69-2.4c0.258-0.374 0.697-0.606 1.161-0.606h9.149v3.006H11.394z' />
+    </svg>
+  )
+}
+
+/**
+ * Self-hosted Basalt server: its state and model, GPU memory, and request load. It has no
+ * usage limits, so the bars show load progress and memory rather than quota use.
+ */
+function BasaltSection({ provider }: { provider: BasaltQuotaSnapshot }) {
+  const status = provider.data[0]
+  const others = status?.models.filter((model) => model.id !== status.model) ?? []
+  return (
+    <ProviderSection icon={<BasaltIcon />} name='Basalt' provider={provider} tone='basalt'>
+      {status && (
+        <>
+          <div className='quota-row'>
+            <div className='quota-row-copy'>
+              <strong title={status.model}>{status.swap?.to ?? status.model ?? 'No model'}</strong>
+              <b className={basaltStateClass(status.state)}>{basaltStateLabel(status)}</b>
+            </div>
+            {status.state === 'loading' && status.loadPercent !== undefined && (
+              <QuotaBar
+                label={`${formatPercent(status.loadPercent)} loaded`}
+                value={status.loadPercent}
+              />
+            )}
+            {status.swap && (
+              <small className='quota-row-note'>
+                {status.swap.from ? `Swapping from ${status.swap.from}` : 'Loading'}
+                {status.swap.waiting > 0 && ` · ${status.swap.waiting} waiting`}
+              </small>
+            )}
+          </div>
+          {status.gpu && status.gpu.totalMib > 0 && (
+            <div className='quota-row'>
+              <div className='quota-row-copy'>
+                <strong>GPU memory</strong>
+                <b>{formatGib(status.gpu.usedMib)} / {formatGib(status.gpu.totalMib)} GiB</b>
+              </div>
+              <QuotaBar
+                label={`${formatGib(status.gpu.usedMib)} of ${
+                  formatGib(status.gpu.totalMib)
+                } GiB used`}
+                value={(status.gpu.usedMib / status.gpu.totalMib) * 100}
+              />
+              <small className='quota-row-note'>
+                {[
+                  status.gpu.name,
+                  status.gpu.utilPercent === undefined
+                    ? undefined
+                    : `${status.gpu.utilPercent} % busy`,
+                  status.gpu.temperatureC === undefined
+                    ? undefined
+                    : `${status.gpu.temperatureC} °C`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+          )}
+          <div className='quota-row'>
+            <div className='quota-row-copy'>
+              <strong>Requests</strong>
+              <b>{status.running} running · {status.queued} queued</b>
+            </div>
+            <small className='quota-row-note'>
+              {[
+                `${status.requests} served`,
+                status.decodeTokensPerSecond === undefined
+                  ? undefined
+                  : `last ${Math.round(status.decodeTokensPerSecond)} tok/s`,
+                status.lastRequestAt === undefined
+                  ? undefined
+                  : `at ${formatNow(status.lastRequestAt)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </div>
+          {others.length > 0 && (
+            <p className='quota-basalt-models'>
+              {others.map((model) => `${model.id} (${basaltModelLabel(model.status)})`).join(', ')}
+            </p>
+          )}
+        </>
+      )}
+      <a className='quota-status-link' href={provider.statusUrl} rel='noopener' target='_blank'>
+        Open status page
+      </a>
+    </ProviderSection>
+  )
+}
+
+function basaltStateLabel(status: BasaltServerStatus): string {
+  if (status.state === 'loading') {
+    return status.loadPercent === undefined
+      ? 'Loading'
+      : `Loading ${formatPercent(status.loadPercent)}`
+  }
+  if (status.state === 'ready') return 'Ready'
+  if (status.state === 'asleep') return 'Asleep'
+  return 'Unloaded'
+}
+
+function basaltStateClass(state: BasaltServerStatus['state']): string | undefined {
+  if (state === 'ready') return 'quota-value-on-track'
+  if (state === 'loading') return 'quota-value-caution'
+  return undefined
+}
+
+function basaltModelLabel(status: BasaltServerStatus['models'][number]['status']): string {
+  return status === 'unknown' ? 'status unknown' : status
+}
+
+function formatGib(mib: number): string {
+  return new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 1 })
+    .format(mib / 1024)
+}
+
+function BasaltIcon() {
+  return (
+    <svg aria-hidden='true' fill='currentColor' height='13' viewBox='0 0 24 24' width='13'>
+      <path d='M4 4h16v6H4zm2 2v2h2V6zM4 14h16v6H4zm2 2v2h2v-2z' />
     </svg>
   )
 }

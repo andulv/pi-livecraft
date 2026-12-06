@@ -26,6 +26,7 @@ import {
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
 import type {
   AnthropicQuotaReport,
+  BasaltQuotaReport,
   CopilotQuotaWindow,
   GlmQuotaReport,
   GlmQuotaResets,
@@ -34,6 +35,7 @@ import type {
   QuotaReport,
   QwenQuotaWindow,
 } from '../shared/types.ts'
+import { basaltRequest, connectionFromContext, parseServerStatus } from './basalt/client.ts'
 import { publishExtensionSettings } from './extension-settings-store.ts'
 import { readZcodeCredential, type ZcodeCredential } from './zcode-credential-store.ts'
 
@@ -89,12 +91,13 @@ export default function registerQuotas(pi: ExtensionAPI): void {
 }
 
 async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
-  const [openai, anthropic, copilot, glm, qwen] = await Promise.all([
+  const [openai, anthropic, copilot, glm, qwen, basalt] = await Promise.all([
     fetchOpenAiQuotas(ctx),
     fetchAnthropicQuotas(ctx),
     fetchCopilotQuotas(ctx),
     fetchGlmQuotas(ctx),
     fetchQwenQuotas(),
+    fetchBasaltStatus(ctx),
   ])
   const report: QuotaReport = {
     protocol: 'pi-livecraft.quotas',
@@ -105,6 +108,7 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
     copilot,
     glm,
     qwen,
+    ...(basalt ? { basalt } : {}),
   }
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
   return report
@@ -131,6 +135,23 @@ async function fetchOpenAiQuotas(ctx: ExtensionContext): Promise<OpenAiQuotaRepo
     }
   } catch (error) {
     return failure(fetchError(error, 'Unable to fetch OpenAI quotas.'))
+  }
+}
+
+/** Reads the self-hosted Basalt server's state; undefined when no Basalt provider is configured. */
+async function fetchBasaltStatus(ctx: ExtensionContext): Promise<BasaltQuotaReport | undefined> {
+  const server = await connectionFromContext(ctx)
+  if (!server) return undefined
+  try {
+    const status = parseServerStatus(await basaltRequest(server, '/v1/status'))
+    return status
+      ? { ok: true, data: [status], statusUrl: server.statusUrl }
+      : { ok: false, error: 'The server did not answer as Basalt.', statusUrl: server.statusUrl }
+  } catch (error) {
+    const message = error instanceof Error && error.name === 'TimeoutError'
+      ? 'The Basalt server did not answer in time.'
+      : `The Basalt server is unreachable${error instanceof Error ? ` (${error.message})` : ''}.`
+    return { ok: false, error: message.slice(0, 300), statusUrl: server.statusUrl }
   }
 }
 

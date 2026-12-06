@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 export const persistentExtensionPaths = [
   'ask-user-question.ts',
   'quotas.ts',
+  'basalt/index.ts',
   'copilot-rate-limits.ts',
   'compaction-telemetry.ts',
   'shub-agents/index.ts',

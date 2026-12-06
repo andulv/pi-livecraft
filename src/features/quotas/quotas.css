@@ -406,6 +406,32 @@
 .quota-signin-link:hover {
   color: var(--accent-hover);
 }
+/* Basalt: models other than the shown one, then the server's own status page. */
+.quota-basalt-models {
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.quota-status-link {
+  display: block;
+  width: fit-content;
+  margin: 7px 0 0 auto;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.quota-status-link:hover {
+  color: var(--accent-hover);
+}
+.quota-status-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .quota-empty, .quota-provider-empty {
   color: var(--muted);
   font-size: 11px;
