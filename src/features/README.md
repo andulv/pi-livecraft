@@ -23,7 +23,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 
 ## Workspace widgets
 
-- `git/` renders the workspace sidebar's Git tab; `quotas/`, `session-environment/`, `session-index/`, `session-analysis/`, and `terminal/` each keep their rendering and local state within their directory.
+- `git/` renders the workspace sidebar's Git tab; `quotas/`, `session-environment/`, `session-analysis/`, and `terminal/` each keep their rendering and local state within their directory. `session-index/` owns the conversation's floating outline overlay.
 - Their README files name the data owner, invariants, backend counterpart when one exists, and focused tests.
 
 ## Runtime diagnostics

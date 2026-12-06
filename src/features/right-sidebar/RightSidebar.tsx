@@ -17,7 +17,6 @@ import { railQuota, type QuotaProvider } from '../quotas/quota-display.ts'
 import type { QuotaResetTarget } from '../../api.ts'
 import { formatSessionStats } from '../composer/composer-utils.ts'
 import type { ConversationNavigationTarget } from '../conversation/conversation-navigation.ts'
-import { SessionIndexWidget } from '../session-index/SessionIndexWidget.tsx'
 import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget.tsx'
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
@@ -51,9 +50,6 @@ export function RightSidebar({
   onOpenSettings,
   onResize,
   sessionCommands,
-  sessionMessages,
-  sessionMessagesAvailable,
-  sessionRequestDurations,
   sessionState,
   sessionStats,
   sessionToolFailures,
@@ -89,9 +85,6 @@ export function RightSidebar({
   onOpenSettings: () => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
-  sessionMessages: readonly JsonObject[]
-  sessionMessagesAvailable: boolean
-  sessionRequestDurations: ReadonlyMap<number, number>
   sessionState: JsonObject | null
   sessionStats: SessionStats | null
   sessionToolFailures: number
@@ -202,15 +195,6 @@ export function RightSidebar({
             id={`${activeWidget}-panel`}
             key={activeWidget ?? 'empty'}
           >
-            {activeWidget === 'index' && (
-              <SessionIndexWidget
-                activeSessionId={activeSessionId}
-                messages={sessionMessages}
-                onNavigate={onConversationNavigate}
-                requestDurations={sessionRequestDurations}
-                sessionMessagesAvailable={sessionMessagesAvailable}
-              />
-            )}
             {activeWidget === 'analysis' && (analysis
               ? (
                 <WidgetLayout
@@ -295,20 +279,6 @@ export function RightSidebar({
       )}
       <div className='right-sidebar-rail'>
         <div aria-label='Current session' className='right-sidebar-rail-group' role='group'>
-          <Tooltip label='Conversation outline'>
-            <button
-              aria-controls={activeWidget === 'index' ? 'index-panel' : undefined}
-              aria-expanded={activeWidget === 'index'}
-              aria-label={activeWidget === 'index'
-                ? 'Collapse conversation outline'
-                : 'Expand conversation outline'}
-              className='rail-tab'
-              onClick={() => onWidgetSelect('index')}
-              type='button'
-            >
-              <OutlineIcon />
-            </button>
-          </Tooltip>
           {analysisAvailable && (
             <Tooltip label={analysisTooltip}>
               <button
@@ -456,26 +426,6 @@ export function RightSidebar({
         </div>
       </div>
     </aside>
-  )
-}
-
-/** Stacked lines: the session's navigable conversation outline. */
-function OutlineIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='17'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.7'
-      viewBox='0 0 24 24'
-      width='17'
-    >
-      <path d='M7 6.5h14M7 12h14M7 17.5h9' />
-      <path d='M3.4 6.5h.01M3.4 12h.01M3.4 17.5h.01' />
-    </svg>
   )
 }
 
@@ -660,9 +610,7 @@ function AgentProcessesIcon() {
 }
 
 function panelLabel(activeWidget: RightWidget | null): string {
-  return activeWidget === 'index'
-    ? 'Conversation outline'
-    : activeWidget === 'analysis'
+  return activeWidget === 'analysis'
     ? 'Session analysis'
     : activeWidget === 'quotas'
     ? 'Provider quotas'

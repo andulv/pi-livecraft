@@ -1,15 +1,100 @@
-import { useMemo } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JsonObject } from '../../../shared/types.ts'
 import { CompactingIcon } from '../../components/CompactingIcon.tsx'
+import { Tooltip } from '../../components/Tooltip.tsx'
 import type { ConversationNavigationTarget } from '../conversation/conversation-navigation.ts'
 import { formatTokens } from '../conversation/message-usage.ts'
-import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
 import {
   sessionIndexEntries,
   type SessionIndexEntry,
   type SessionIndexItem,
   type SessionIndexMetrics,
 } from './session-index.ts'
+
+interface SessionIndexProps {
+  activeSessionId: string
+  messages: readonly JsonObject[]
+  onNavigate: (target: ConversationNavigationTarget) => void
+  requestDurations: ReadonlyMap<number, number>
+  sessionMessagesAvailable: boolean
+}
+
+/** Opens the current conversation's outline without consuming sidebar space. */
+export function SessionIndexOverlay(props: SessionIndexProps) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
+  const [panelMaxHeight, setPanelMaxHeight] = useState<number>()
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const updatePanelHeight = (): void => {
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const panelTop = trigger.getBoundingClientRect().bottom + 6
+      setPanelMaxHeight(Math.max(96, window.innerHeight - panelTop - 10))
+    }
+    updatePanelHeight()
+    window.addEventListener('resize', updatePanelHeight)
+    return () => window.removeEventListener('resize', updatePanelHeight)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutsidePointer = (event: PointerEvent): void => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  return (
+    <div className='session-index-overlay' ref={rootRef}>
+      <Tooltip label={`${open ? 'Close' : 'Open'} conversation outline`}>
+        <button
+          aria-controls={open ? panelId : undefined}
+          aria-expanded={open}
+          aria-haspopup='dialog'
+          aria-label={`${open ? 'Close' : 'Open'} conversation outline`}
+          className='session-index-trigger'
+          onClick={() => setOpen((current) => !current)}
+          ref={triggerRef}
+          type='button'
+        >
+          <OutlineIcon />
+        </button>
+      </Tooltip>
+      {open && (
+        <section
+          aria-label='Conversation outline'
+          className='session-index-panel'
+          id={panelId}
+          role='dialog'
+          style={{ maxHeight: panelMaxHeight }}
+        >
+          <SessionIndexWidget
+            {...props}
+            onNavigate={(target) => {
+              setOpen(false)
+              props.onNavigate(target)
+            }}
+          />
+        </section>
+      )}
+    </div>
+  )
+}
 
 /** Lists the current session's turns and checkpoints as navigable outline anchors. */
 export function SessionIndexWidget(
@@ -19,13 +104,7 @@ export function SessionIndexWidget(
     onNavigate,
     requestDurations,
     sessionMessagesAvailable,
-  }: {
-    activeSessionId: string
-    messages: readonly JsonObject[]
-    onNavigate: (target: ConversationNavigationTarget) => void
-    requestDurations: ReadonlyMap<number, number>
-    sessionMessagesAvailable: boolean
-  },
+  }: SessionIndexProps,
 ) {
   const entries = useMemo(
     () => sessionIndexEntries(messages, { requestDurations }),
@@ -44,34 +123,35 @@ export function SessionIndexWidget(
     }`
 
   return (
-    <WidgetLayout
-      header={
+    <>
+      <header className='session-index-header'>
         <div>
           <strong>Outline</strong>
           <span>{subtitle}</span>
         </div>
-      }
-    >
-      <div className='session-index'>
-        {!activeSessionId
-          ? <p className='session-index-empty'>Choose a session to see its outline.</p>
-          : !sessionMessagesAvailable
-          ? <p className='session-index-empty' role='status'>Loading conversation outline…</p>
-          : entries.length === 0
-          ? <p className='session-index-empty'>No conversation entries in this session yet.</p>
-          : (
-            <ol aria-label='Conversation outline' className='session-index-list'>
-              {entries.map((entry) => (
-                <SessionOutlineItem
-                  entry={entry}
-                  key={`${entry.kind}:${entry.messageIndex}`}
-                  onNavigate={onNavigate}
-                />
-              ))}
-            </ol>
-          )}
+      </header>
+      <div className='session-index-content'>
+        <div className='session-index'>
+          {!activeSessionId
+            ? <p className='session-index-empty'>Choose a session to see its outline.</p>
+            : !sessionMessagesAvailable
+            ? <p className='session-index-empty' role='status'>Loading conversation outline…</p>
+            : entries.length === 0
+            ? <p className='session-index-empty'>No conversation entries in this session yet.</p>
+            : (
+              <ol aria-label='Conversation outline' className='session-index-list'>
+                {entries.map((entry) => (
+                  <SessionOutlineItem
+                    entry={entry}
+                    key={`${entry.kind}:${entry.messageIndex}`}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </ol>
+            )}
+        </div>
       </div>
-    </WidgetLayout>
+    </>
   )
 }
 
@@ -213,6 +293,25 @@ function formatDurationLabel(durationMs: number): string {
   if (minutes < 60) return `${minutes}m ${String(seconds).padStart(2, '0')}s`
   const hours = Math.floor(minutes / 60)
   return `${hours}h ${String(minutes % 60).padStart(2, '0')}m`
+}
+
+function OutlineIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <path d='M7 6.5h14M7 12h14M7 17.5h9' />
+      <path d='M3.4 6.5h.01M3.4 12h.01M3.4 17.5h.01' />
+    </svg>
+  )
 }
 
 function timeForDisplay(

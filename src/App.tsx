@@ -121,6 +121,7 @@ import { RightSidebar } from './features/right-sidebar/RightSidebar.tsx'
 import type { BrowserInventoryProject } from './features/browser/browser-inventory.ts'
 import { quotaProviderForModel } from './features/quotas/quota-display.ts'
 import { SessionLibraryPage } from './features/session-library/SessionLibraryPage.tsx'
+import { SessionIndexOverlay } from './features/session-index/SessionIndexWidget.tsx'
 import { ProjectHome } from './features/workspace/ProjectHome.tsx'
 import {
   projectIdFromLocation,
@@ -1967,8 +1968,7 @@ function LivecraftProjectApp(
   }, [changeConversationView])
 
   // Application layout
-  const rightPanelVisible = activeRightWidget === 'index'
-    || activeRightWidget === 'quotas' || activeRightWidget === 'environment'
+  const rightPanelVisible = activeRightWidget === 'quotas' || activeRightWidget === 'environment'
     || activeRightWidget === 'browser' || activeRightWidget === 'analysis'
     || activeRightWidget === 'pi-processes' || activeRightWidget === 'agent-processes'
     || activeRightWidget === 'diagnostics' || activeRightWidget === 'pi-extensions'
@@ -2163,6 +2163,14 @@ function LivecraftProjectApp(
                 || loadingPhase === 'exiting') && (
                 <>
                   <div className='conversation-panel'>
+                    <SessionIndexOverlay
+                      activeSessionId={selectedSession.id}
+                      key={selectedSession.id}
+                      messages={snapshot.messages}
+                      onNavigate={navigateToConversationTarget}
+                      requestDurations={observedRequestDurations}
+                      sessionMessagesAvailable={snapshotSessionId === selectedSession.id}
+                    />
                     <OpenUiDraftContext.Provider
                       value={selectedSessionIsShubAgent || snapshotSessionId !== selectedSession.id
                         ? null
@@ -2438,10 +2446,6 @@ function LivecraftProjectApp(
         }}
         onOpenSettings={openSettings}
         onResize={updateRightSidebarWidth}
-        sessionMessages={snapshot.messages}
-        sessionMessagesAvailable={selectedSession !== undefined
-          && snapshotSessionId === selectedSession.id}
-        sessionRequestDurations={observedRequestDurations}
         quotas={quotas}
         environment={environment}
         shubAgentName={selectedShubAgentName}

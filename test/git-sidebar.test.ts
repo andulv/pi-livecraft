@@ -18,19 +18,20 @@ test('borne et restaure la largeur de la sidebar droite', () => {
   assert.equal(clampRightSidebarWidth(320.6), 321)
   assert.equal(readRightSidebarWidth(null), defaultRightSidebarWidth)
   assert.equal(readRightSidebarWidth('invalid'), defaultRightSidebarWidth)
-  assert.equal(isRightWidget('index'), true)
+  assert.equal(isRightWidget('index'), false)
   assert.equal(isRightWidget('browser'), true)
   assert.equal(isRightWidget('git'), false)
   assert.equal(isRightWidget('unknown'), false)
 })
 
-test('restores the session index by default while preserving an explicit collapse', () => {
-  assert.equal(readActiveRightWidget(null, null), 'index')
-  assert.equal(readActiveRightWidget(null, 'true'), null)
+test('restores saved sidebar tools while keeping the moved outline collapsed', () => {
+  assert.equal(readActiveRightWidget(null, null), null)
+  assert.equal(readActiveRightWidget(null, 'false'), null)
   assert.equal(readActiveRightWidget('analysis', null), 'analysis')
   assert.equal(readActiveRightWidget('browser', null), 'browser')
   assert.equal(readActiveRightWidget('none', null), null)
-  assert.equal(readActiveRightWidget('git', null), 'index')
+  assert.equal(readActiveRightWidget('index', null), null)
+  assert.equal(readActiveRightWidget('git', null), null)
 })
 
 test('parse un diff unifié sans ses métadonnées Git', () => {

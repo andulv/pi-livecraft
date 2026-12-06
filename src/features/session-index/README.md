@@ -1,7 +1,8 @@
 # Conversation outline (session index)
 
-Outline (widget id `index`, directory `session-index/`) is a compact navigation list for the
-selected Pi conversation. It shows user turns and durable compaction checkpoints (not failed attempts) in chronological
+Outline (directory `session-index/`) is a compact navigation list for the selected Pi conversation. An icon at the top right of the conversation opens it as a floating panel over the right edge of the chat viewport. Clicking outside, pressing Escape, toggling the icon, or navigating to an entry closes the panel.
+
+It shows user turns and durable compaction checkpoints (not failed attempts) in chronological
 order, so request boundaries and context resets remain easy to scan without listing every tool or
 assistant response.
 
@@ -11,8 +12,8 @@ Entries additionally summarize what the agent did during the turn: assistant tur
 
 A compaction entry uses the same chronological anchor and warning-colour marker as the compaction card. It shows persisted before-token and tracked-file counts when Pi recorded them, plus the timestamp. Clicking it scrolls to and highlights the corresponding compacted summary in the chat.
 
-The widget derives its items directly from the current conversation snapshot. Each item retains the original message index and sends a `message` navigation target back to `App.tsx`; `Conversation.tsx` then mounts history as needed, scrolls to the matching entry, and highlights it. The widget makes no API calls and does not persist feature state.
+The outline derives its items directly from the current conversation snapshot. Each item retains the original message index and sends a `message` navigation target back to `App.tsx`; `Conversation.tsx` then mounts history as needed, scrolls to the matching entry, and highlights it. The outline makes no API calls and does not persist its open state.
 
-Image-only and empty user messages remain represented with a clear fallback label. Until the selected session snapshot arrives, the widget displays a loading state instead of stale messages from a previous session.
+Image-only and empty user messages remain represented with a clear fallback label. Until the selected session snapshot arrives, the outline displays a loading state instead of stale messages from a previous session.
 
-`SessionIndexWidget` owns presentation. `session-index.ts` owns the pure snapshot-to-entry transformation. Focused coverage: `test/session-index.test.ts`.
+`SessionIndexOverlay` owns popover state and outside-click dismissal; `SessionIndexWidget` owns panel presentation. `session-index.ts` owns the pure snapshot-to-entry transformation. Focused coverage: `test/session-index.test.ts`.
