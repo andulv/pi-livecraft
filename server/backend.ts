@@ -82,6 +82,7 @@ import {
   operationRouteTemplate,
   parseOperationAnomaly,
 } from './features/diagnostics/operations.ts'
+import { BasaltDetailsService, BasaltUnavailableError } from './features/basalt/basalt-details.ts'
 import { MetadataCache } from './features/session-metadata/metadata-cache.ts'
 import { parseSseLastEventId } from './sse-response.ts'
 import {
@@ -197,6 +198,19 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
   if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
 }
 const metadata = new MetadataCache()
+const basaltDetails = new BasaltDetailsService(manager, async (sessionId, name) => {
+  // Shares the snapshot's cached command list, so a polling dialog adds no extra RPC.
+  const commands = await metadata.load(
+    `commands:${sessionId}`,
+    async () => {
+      const response = await piCommand(sessionId, { type: 'get_commands' })
+      return isObject(response.data) && Array.isArray(response.data.commands)
+        ? response.data.commands.filter(isObject)
+        : []
+    },
+  )
+  return commands.value.some((command) => command.name === name)
+})
 const library = new SessionLibrary()
 const sessionImages = new SessionImageStore()
 const histories = new SessionHistoryCache({ images: sessionImages })
@@ -230,6 +244,8 @@ manager.on('event', (event: ManagerEvent) => {
     return
   }
   quotas.receiveManagerEvent(event)
+  // Details answer one HTTP request; broadcasting tens of kilobytes per poll would serve no tab.
+  if (basaltDetails.receiveManagerEvent(event)) return
   environment.receiveManagerEvent(event)
   if (event.event === 'session_exited' || event.event === 'session_reassigned') {
     metadata.dropSession(event.sessionId)
@@ -607,6 +623,19 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === 'GET' && url.pathname === '/api/quotas') {
     diagnostics.request('quotas')
     sendJson(response, 200, await quotas.snapshot())
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/basalt/details') {
+    const body = await readJsonBody(request)
+    if (typeof body.sessionId !== 'string' || !body.sessionId)
+      throw new HttpError(409, 'An open Pi session is required to read Basalt details.')
+    try {
+      sendJson(response, 200, await basaltDetails.read(body.sessionId, body.log === true))
+    } catch (error) {
+      if (error instanceof BasaltUnavailableError) throw new HttpError(409, error.message)
+      throw error
+    }
     return
   }
 

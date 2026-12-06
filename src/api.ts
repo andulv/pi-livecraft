@@ -1,3 +1,4 @@
+import type { BasaltDetailsReport } from '../shared/basalt-details.ts'
 import type {
   ObservedExtensionDetails,
   PiExtensionCatalogGroup,
@@ -762,6 +763,19 @@ export async function killAgentProcessTree(
   return request<AgentProcessKillResult>('/api/agent-processes/kill', {
     method: 'POST',
     body: JSON.stringify({ pid, startTicks }),
+  })
+}
+
+/** Reads Basalt server details through the session's Pi; `log` adds the newest log lines. */
+export async function getBasaltDetails(
+  sessionId: string,
+  log: boolean,
+  cause: RequestCause,
+): Promise<BasaltDetailsReport> {
+  return request<BasaltDetailsReport>('/api/basalt/details', {
+    method: 'POST',
+    headers: causeHeaders(cause),
+    body: JSON.stringify({ sessionId, log }),
   })
 }
 

@@ -1,0 +1,215 @@
+/* Basalt details dialog: the settings panel shell, wider, with dense read-only views. */
+.settings-backdrop.basalt-dialog-backdrop {
+  z-index: 30;
+}
+/* Compound selector: settings.css loads later and sets the panel size. */
+.settings-panel.basalt-dialog {
+  width: min(920px, calc(100vw - 32px));
+  height: min(720px, calc(100dvh - 32px));
+}
+.basalt-dialog .settings-tab-bar {
+  flex-shrink: 0;
+}
+.basalt-dialog-title {
+  min-width: 0;
+}
+.basalt-dialog-title span,
+.basalt-dialog-title h2 {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.basalt-dialog-title h2 {
+  font-size: 16px;
+}
+.basalt-dialog-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+.basalt-dialog-actions a {
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.basalt-dialog-actions a:hover {
+  color: var(--accent-hover);
+}
+.basalt-dialog-actions a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.basalt-dialog-content {
+  flex: 1 1 auto;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 12px 12px;
+}
+.basalt-dialog-content .quota-error {
+  margin: 0;
+}
+.basalt-dialog-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.basalt-dialog-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.basalt-dialog-section + .basalt-dialog-section {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.basalt-dialog-section h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Label above value, flowing into as many columns as the width allows. */
+.basalt-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+.basalt-facts div {
+  min-width: 0;
+}
+.basalt-facts dt {
+  color: var(--muted);
+  font-size: 10px;
+}
+.basalt-facts dd {
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 650 12px/1.4 ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.basalt-meter {
+  display: grid;
+  gap: 3px;
+}
+.basalt-meter div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.basalt-meter span {
+  color: var(--muted);
+}
+.basalt-meter b {
+  font: 650 11px ui-monospace, monospace;
+}
+.basalt-meter progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.basalt-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.basalt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 11px/1.4 ui-monospace, monospace;
+  white-space: nowrap;
+}
+.basalt-table th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--line-strong);
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 600 10px ui-sans-serif, system-ui, sans-serif;
+  text-align: right;
+}
+.basalt-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 8px;
+  color: var(--ink);
+  text-align: right;
+}
+.basalt-table th:first-child,
+.basalt-table td:first-child,
+.basalt-table th:last-child,
+.basalt-table td:last-child {
+  text-align: left;
+}
+.basalt-table tbody tr:hover td {
+  background: var(--accent-soft);
+}
+.basalt-chart {
+  display: grid;
+  gap: 4px;
+}
+.basalt-chart svg {
+  width: 100%;
+  height: 72px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+}
+.basalt-chart polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.basalt-chart span {
+  color: var(--muted);
+  font: 11px ui-monospace, monospace;
+}
+/* Log: newest at the bottom; warnings and errors keep their colour, the rest stays quiet. */
+.basalt-log {
+  height: min(520px, calc(100dvh - 230px));
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 8px;
+  background: var(--surface-raised);
+  font: 11px/1.5 ui-monospace, monospace;
+  list-style: none;
+}
+.basalt-log li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  color: var(--ink);
+}
+.basalt-log time {
+  color: var(--muted);
+}
+.basalt-log span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.basalt-log-warning span,
+.basalt-log-warn span {
+  color: var(--warning);
+}
+.basalt-log-error span {
+  color: var(--danger);
+}
+@media (max-width: 480px) {
+  .basalt-dialog-actions a {
+    display: none;
+  }
+}

@@ -406,7 +406,7 @@
 .quota-signin-link:hover {
   color: var(--accent-hover);
 }
-/* Basalt: models other than the shown one, then the server's own status page. */
+/* Basalt: models other than the shown one. */
 .quota-basalt-models {
   margin: 7px 0 0;
   overflow-wrap: anywhere;
@@ -414,21 +414,46 @@
   font-size: 10px;
   line-height: 1.45;
 }
-.quota-status-link {
-  display: block;
-  width: fit-content;
-  margin: 7px 0 0 auto;
-  border-radius: 4px;
+.quota-basalt-live {
   color: var(--accent);
+  font-weight: 650;
+}
+/* Detail views open a dialog; the status page leaves Livecraft, so it sits last. */
+.quota-basalt-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+  border-top: 1px solid var(--panel-line);
+  padding-top: 7px;
   font-size: 10px;
   font-weight: 700;
+}
+.quota-basalt-links button,
+.quota-basalt-links a {
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 180ms ease;
 }
-.quota-status-link:hover {
+.quota-basalt-links a {
+  margin-left: auto;
+}
+.quota-basalt-links button:hover,
+.quota-basalt-links a:hover {
   color: var(--accent-hover);
+  text-decoration-color: currentColor;
 }
-.quota-status-link:focus-visible {
+.quota-basalt-links button:focus-visible,
+.quota-basalt-links a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

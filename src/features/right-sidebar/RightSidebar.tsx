@@ -12,6 +12,7 @@ import type {
   SessionStats,
 } from '../../../shared/types.ts'
 import { QuotaWidget } from '../quotas/QuotaWidget.tsx'
+import type { BasaltDetailsReader } from '../quotas/basalt/useBasaltDetails.ts'
 import { SessionEnvironmentWidget } from '../session-environment/SessionEnvironmentWidget.tsx'
 import { railQuota, type QuotaProvider } from '../quotas/quota-display.ts'
 import type { QuotaResetTarget } from '../../api.ts'
@@ -60,6 +61,7 @@ export function RightSidebar({
   onEnvironmentRefresh,
   onEnvironmentToolActiveChange,
   onQuotaAutostartChange,
+  onBasaltDetails,
   onQuotaRefresh,
   onQuotaReset,
   onWidgetSelect,
@@ -97,6 +99,7 @@ export function RightSidebar({
   onQuotaAutostartChange: (enabled: boolean) => Promise<void>
   onQuotaRefresh: () => Promise<void>
   onQuotaReset: (target: QuotaResetTarget) => Promise<{ ok: boolean; error?: string }>
+  onBasaltDetails?: BasaltDetailsReader
   onWidgetSelect: (widget: RightWidget) => void
 }) {
   // The analysis panel stays open with a loading or empty body while its data is absent.
@@ -237,6 +240,7 @@ export function RightSidebar({
             {activeWidget === 'quotas' && (
               <QuotaWidget
                 onAutostartChange={onQuotaAutostartChange}
+                onBasaltDetails={onBasaltDetails}
                 onRefresh={onQuotaRefresh}
                 onReset={onQuotaReset}
                 quotas={quotas}

@@ -7,6 +7,9 @@ import {
   type QwenLoginState,
   type QuotaResetTarget,
 } from '../../api.ts'
+import { BasaltDetailsDialog, type BasaltDetailsTab } from './basalt/BasaltDetailsDialog.tsx'
+import { liveSummary } from './basalt/basalt-format.ts'
+import { type BasaltDetailsReader, useBasaltDetails } from './basalt/useBasaltDetails.ts'
 import {
   fiveHourLimitLabel,
   monthlyLimitLabel,
@@ -34,8 +37,10 @@ import type {
 
 /** Displays normalized quota readings without deducing absent quota from provider responses. */
 export function QuotaWidget(
-  { onAutostartChange, onReset, onRefresh, quotas }: {
+  { onAutostartChange, onBasaltDetails, onReset, onRefresh, quotas }: {
     onAutostartChange: (enabled: boolean) => Promise<void>
+    /** Reads Basalt details through the selected session; absent without one. */
+    onBasaltDetails?: BasaltDetailsReader
     onReset: (target: QuotaResetTarget) => Promise<{ ok: boolean; error?: string }>
     onRefresh: () => Promise<void>
     quotas: QuotaSnapshot | null
@@ -439,7 +444,9 @@ export function QuotaWidget(
                 />
               )}
             </ProviderSection>
-            {quotas.basalt && <BasaltSection provider={quotas.basalt} />}
+            {quotas.basalt && (
+              <BasaltSection provider={quotas.basalt} readDetails={onBasaltDetails} />
+            )}
             <p className='quota-now'>Now {formatNowDate(now)} · {formatNow(now)}</p>
           </>
         )}
@@ -665,8 +672,29 @@ function ZaiIcon() {
  * Self-hosted Basalt server: its state and model, GPU memory, and request load. It has no
  * usage limits, so the bars show load progress and memory rather than quota use.
  */
-function BasaltSection({ provider }: { provider: BasaltQuotaSnapshot }) {
-  const status = provider.data[0]
+function BasaltSection(
+  { provider, readDetails }: { provider: BasaltQuotaSnapshot; readDetails?: BasaltDetailsReader },
+) {
+  const [dialogTab, setDialogTab] = useState<BasaltDetailsTab | null>(null)
+  // The card reads live details once per quota report, then every 5 s while Basalt is busy.
+  const { report } = useBasaltDetails(readDetails, {
+    enabled: Boolean(readDetails) && dialogTab === null,
+    intervalMs: 5000,
+    whileBusyOnly: true,
+    trigger: provider.updatedAt,
+    cause: 'basalt:card-live',
+  })
+  const reported = provider.data[0]
+  const fresh = report?.details && report.fetchedAt > (provider.updatedAt ?? 0)
+    ? report.details
+    : undefined
+  const status = fresh
+    ? {
+      ...fresh.status,
+      ...(reported?.samplingDefaults ? { samplingDefaults: reported.samplingDefaults } : {}),
+    }
+    : reported
+  const live = liveSummary(fresh?.live)
   const others = status?.models.filter((model) => model.id !== status.model) ?? []
   return (
     <ProviderSection icon={<BasaltIcon />} name='Basalt' provider={provider} tone='basalt'>
@@ -685,6 +713,7 @@ function BasaltSection({ provider }: { provider: BasaltQuotaSnapshot }) {
                 {formatSamplingDefaults(status.samplingDefaults)}
               </small>
             )}
+            {live && <small className='quota-row-note quota-basalt-live'>{live}</small>}
             {status.state === 'loading' && status.loadPercent !== undefined && (
               <QuotaBar
                 label={`${formatPercent(status.loadPercent)} loaded`}
@@ -751,12 +780,36 @@ function BasaltSection({ provider }: { provider: BasaltQuotaSnapshot }) {
           )}
         </>
       )}
-      <a className='quota-status-link' href={provider.statusUrl} rel='noopener' target='_blank'>
-        Open status page
-      </a>
+      <nav aria-label='Basalt details' className='quota-basalt-links'>
+        {readDetails && basaltDetailLinks.map((link) => (
+          <button
+            key={link.tab}
+            onClick={() => setDialogTab(link.tab)}
+            type='button'
+          >
+            {link.label}
+          </button>
+        ))}
+        <a href={provider.statusUrl} rel='noopener' target='_blank'>Status page</a>
+      </nav>
+      {dialogTab && readDetails && (
+        <BasaltDetailsDialog
+          initialTab={dialogTab}
+          onClose={() => setDialogTab(null)}
+          read={readDetails}
+          statusUrl={provider.statusUrl}
+        />
+      )}
     </ProviderSection>
   )
 }
+
+const basaltDetailLinks: { tab: BasaltDetailsTab; label: string }[] = [
+  { tab: 'requests', label: 'Requests' },
+  { tab: 'performance', label: 'Performance' },
+  { tab: 'hardware', label: 'Hardware' },
+  { tab: 'log', label: 'Log' },
+]
 
 function basaltStateLabel(status: BasaltServerStatus): string {
   if (status.state === 'loading') {

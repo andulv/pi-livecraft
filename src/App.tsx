@@ -38,6 +38,7 @@ import {
   pushCommits,
   refreshEnvironment,
   refreshQuotas,
+  getBasaltDetails,
   resetQuota,
   setEnvironmentToolActive,
   setQuotaAutostart,
@@ -967,6 +968,15 @@ function LivecraftProjectApp(
   }, [showToast])
 
   /** Redeems one banked reset; the extension republishes the report itself. */
+  /** Basalt details go through the selected session's Pi, which holds the Basalt connection. */
+  const readBasaltDetails = useMemo(
+    () =>
+      selectedId
+        ? (log: boolean, cause: RequestCause) => getBasaltDetails(selectedId, log, cause)
+        : undefined,
+    [selectedId],
+  )
+
   const redeemQuotaReset = useCallback(
     async (target: QuotaResetTarget): Promise<{ ok: boolean; error?: string }> => {
       if (!selectedId) throw new Error('An open Pi session is required to redeem a reset.')
@@ -2460,6 +2470,7 @@ function LivecraftProjectApp(
         onQuotaAutostartChange={changeQuotaAutostart}
         onQuotaRefresh={() => refreshSessionQuotas(selectedId, false)}
         onQuotaReset={redeemQuotaReset}
+        onBasaltDetails={readBasaltDetails}
         onWidgetSelect={(widget) =>
           setActiveRightWidget((current) => {
             const next = current === widget ? null : widget

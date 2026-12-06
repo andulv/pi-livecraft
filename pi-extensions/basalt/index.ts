@@ -13,6 +13,7 @@ import {
   parseServerStatus,
 } from './client.ts'
 import { isSelectable, toPiModel } from './models.ts'
+import { registerBasaltDetails } from './details.ts'
 import { registerBasaltProgress } from './progress.ts'
 import { registerBasaltSampling } from './sampling.ts'
 import { basaltSamplingPresets } from '../../shared/basalt-sampling.ts'
@@ -24,6 +25,7 @@ import { basaltSamplingPresets } from '../../shared/basalt-sampling.ts'
 export default function registerBasalt(pi: ExtensionAPI): void {
   pi.registerProvider(createBasaltProvider())
   registerBasaltProgress(pi)
+  registerBasaltDetails(pi)
   const sampling = registerBasaltSampling(pi)
   pi.registerCommand('basalt', {
     description: 'Basalt: sampling preset, status, load or unload a model, sleep, wake, answer now',
