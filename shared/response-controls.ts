@@ -1,3 +1,4 @@
+import { latestBranchCustomData } from './branch-entries.ts'
 import { isObject } from './is-object.ts'
 import type {
   ResponseControlsReport,
@@ -55,30 +56,13 @@ export function parseResponseControlsState(value: unknown): ResponseControlsStat
   return { ...(verbosity ? { verbosity } : {}), ...(summary ? { summary } : {}) }
 }
 
-/**
- * Reads the newest response-controls entry on the active branch. Entries from
- * abandoned branches are ignored, matching how the visible conversation is rebuilt.
- */
+/** Reads the newest response-controls entry on the active branch. */
 export function latestResponseControlsState(
   entries: readonly unknown[],
   leafId: unknown,
 ): ResponseControlsState {
-  if (typeof leafId !== 'string') return {}
-  const entriesById = new Map<string, unknown>()
-  for (const entry of entries) {
-    if (isObject(entry) && typeof entry.id === 'string') entriesById.set(entry.id, entry)
-  }
-  const visited = new Set<string>()
-  let id: string | null = leafId
-  while (id && !visited.has(id)) {
-    visited.add(id)
-    const entry = entriesById.get(id)
-    if (!isObject(entry)) break
-    if (entry.type === 'custom' && entry.customType === responseControlsProtocol)
-      return parseResponseControlsState(entry.data)
-    id = typeof entry.parentId === 'string' ? entry.parentId : null
-  }
-  return {}
+  const latest = latestBranchCustomData(entries, leafId, responseControlsProtocol)
+  return latest ? parseResponseControlsState(latest.data) : {}
 }
 
 /**

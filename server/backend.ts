@@ -108,6 +108,7 @@ import { acceptsGzip, encodeSnapshotJson } from './snapshot-encoding.ts'
 import { AppLog, slowSnapshotThresholdMs } from './features/app-log/app-log.ts'
 import { loadPromptTemplates, savePromptTemplate } from './prompt-templates.ts'
 import { responseControlsReport } from '../shared/response-controls.ts'
+import { basaltSamplingReport } from '../shared/basalt-sampling.ts'
 import { browserCliSessionName, isPiSessionId } from '../shared/browser-session-name.ts'
 import { externalWorkspacePath, openPath } from './system-integration.ts'
 import { expandHomePath } from './home-path.ts'
@@ -1320,6 +1321,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
           stateData?.model,
           commandList.some((command) => command.name === 'livecraft-response-controls'),
         ),
+        basaltSampling: basaltSamplingReport(history.basaltSampling, stateData?.model, commandList),
         commands: commandList,
         promptTemplates,
         stats,
@@ -1352,6 +1354,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
         stateData?.model,
         commandList.some((command) => command.name === 'livecraft-response-controls'),
       ),
+      basaltSampling: basaltSamplingReport(history.basaltSampling, stateData?.model, commandList),
       commands: commandList,
       promptTemplates,
       stats,

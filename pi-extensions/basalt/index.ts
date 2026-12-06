@@ -14,6 +14,8 @@ import {
 } from './client.ts'
 import { isSelectable, toPiModel } from './models.ts'
 import { registerBasaltProgress } from './progress.ts'
+import { registerBasaltSampling } from './sampling.ts'
+import { basaltSamplingPresets } from '../../shared/basalt-sampling.ts'
 
 /**
  * Registers the `basalt` provider, whose models and context sizes come from the server's
@@ -22,14 +24,47 @@ import { registerBasaltProgress } from './progress.ts'
 export default function registerBasalt(pi: ExtensionAPI): void {
   pi.registerProvider(createBasaltProvider())
   registerBasaltProgress(pi)
+  const sampling = registerBasaltSampling(pi)
   pi.registerCommand('basalt', {
-    description: 'Basalt server: status, load or unload a model, sleep, wake, answer now',
+    description: 'Basalt: sampling preset, status, load or unload a model, sleep, wake, answer now',
     getArgumentCompletions: (prefix: string) =>
-      subcommands
-        .filter((name) => name.startsWith(prefix.trim()))
+      [...subcommands, ...samplingArguments]
+        .filter((name) => name.startsWith(prefix.trimStart()))
         .map((name) => ({ value: name, label: name })),
-    handler: async (args, ctx) => runCommand(args.trim(), ctx),
+    handler: async (args, ctx) => {
+      const [name = '', ...rest] = args.trim().split(/\s+/).filter(Boolean)
+      // A preset is session state, not a server operation, so it needs no connection.
+      if (name === 'sampling') return chooseSampling(rest.join(' '), sampling, ctx)
+      return runCommand(args.trim(), ctx)
+    },
   })
+}
+
+const samplingArguments = ['default', ...basaltSamplingPresets.map((preset) => preset.id)]
+  .map((preset) => `sampling ${preset}`)
+
+async function chooseSampling(
+  argument: string,
+  sampling: ReturnType<typeof registerBasaltSampling>,
+  ctx: ExtensionCommandContext,
+): Promise<void> {
+  let name = argument
+  if (!name) {
+    const labels = new Map([
+      ['Default (the model\'s own settings)', 'default'],
+      ...basaltSamplingPresets.map((preset) =>
+        [
+          `${preset.label} (temp ${preset.temperature}, top_p ${preset.top_p}, top_k ${preset.top_k})`,
+          preset.id,
+        ] as [string, string]
+      ),
+    ])
+    const choice = await ctx.ui.select('Basalt sampling preset', [...labels.keys()])
+    if (!choice) return
+    name = labels.get(choice) ?? ''
+  }
+  const error = sampling.select(name, ctx)
+  if (error) ctx.ui.notify(error, 'warning')
 }
 
 function createBasaltProvider() {
@@ -111,7 +146,16 @@ function createBasaltProvider() {
   })
 }
 
-const subcommands = ['status', 'load', 'unload', 'sleep', 'wake', 'answer-now', 'page'] as const
+const subcommands = [
+  'sampling',
+  'status',
+  'load',
+  'unload',
+  'sleep',
+  'wake',
+  'answer-now',
+  'page',
+] as const
 
 async function runCommand(args: string, ctx: ExtensionCommandContext): Promise<void> {
   const server = await connectionFromContext(ctx)

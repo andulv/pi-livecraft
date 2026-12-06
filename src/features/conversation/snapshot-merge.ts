@@ -27,6 +27,7 @@ export function mergeSnapshotResponse(
     models: response.models,
     thinkingLevels: response.thinkingLevels,
     responseControls: response.responseControls,
+    basaltSampling: response.basaltSampling,
     commands: response.commands,
     promptTemplates: response.promptTemplates,
     stats: mergeSessionStats(current.stats, response.stats),

@@ -162,6 +162,33 @@ test('clears carried response controls when a later entry removes them', async (
   assert.equal(history.cursor, 'cleared')
 })
 
+test('carries the Basalt sampling preset across the cursor until an entry clears it', async () => {
+  const sampling = (id: string, parentId: string | null, data: JsonObject): JsonObject => ({
+    type: 'custom',
+    id,
+    parentId,
+    customType: 'pi-livecraft.basalt-sampling',
+    data,
+  })
+  const carried = await readTwice(
+    commandStub({
+      full: { entries: [sampling('preset', null, { preset: 'focused' })], leafId: 'preset' },
+      tail: { entries: [messageEntry('answer', 'preset', 'assistant')], leafId: 'answer' },
+    }),
+    new SessionHistoryCache(),
+  )
+  assert.equal(carried.basaltSampling, 'focused')
+
+  const cleared = await readTwice(
+    commandStub({
+      full: { entries: [sampling('preset', null, { preset: 'creative' })], leafId: 'preset' },
+      tail: { entries: [sampling('cleared', 'preset', {})], leafId: 'cleared' },
+    }),
+    new SessionHistoryCache(),
+  )
+  assert.equal(cleared.basaltSampling, undefined)
+})
+
 test('marks appended forkable messages with the current fork entry ids', async () => {
   const cache = new SessionHistoryCache()
   const command = commandStub({

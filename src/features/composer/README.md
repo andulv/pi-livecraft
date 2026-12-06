@@ -28,6 +28,7 @@ and rejects programmatic submission.
 | `selects/ModelSelect.tsx` | Model picker — searchable popover with collapsible provider groups, issues RPC `set_model` from selection |
 | `selects/ThinkingSelect.tsx` | Thinking level — lightweight non-modal picker that renders the levels Pi reports for the current model and maps the choice to `set_thinking_level` RPC |
 | `selects/VerbositySelect.tsx` | Response verbosity — per-session override sent through the `/livecraft-response-controls` extension command, shown only for supported models |
+| `selects/BasaltSamplingSelect.tsx` | Basalt sampling preset (temperature, top_p, top_k) — per-session choice sent as `/basalt sampling <preset>`, recorded as a `pi-livecraft.basalt-sampling` entry the snapshot reads (`shared/basalt-sampling.ts`), shown only for Basalt models |
 | `selects/SummarySelect.tsx` | Reasoning summary — per-session override sent through the `/livecraft-response-controls` extension command, shown only for supported models |
 | `selects/PromptSelect.tsx` | More-actions menu — prompt templates, saving, and draft improvement |
 | `selects/BehaviorSelect.tsx` | Steer/Queue send-mode menu, beside the send control while Pi is running (Queue is disabled) |

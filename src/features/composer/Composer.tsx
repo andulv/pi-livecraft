@@ -35,6 +35,7 @@ import { ModelSelect } from './selects/ModelSelect.tsx'
 import { PromptSelect } from './selects/PromptSelect.tsx'
 import { SummarySelect } from './selects/SummarySelect.tsx'
 import { ThinkingSelect } from './selects/ThinkingSelect.tsx'
+import { BasaltSamplingSelect } from './selects/BasaltSamplingSelect.tsx'
 import { VerbositySelect } from './selects/VerbositySelect.tsx'
 import { ContextUsage } from './status-bar/SessionStats.tsx'
 import { shubCompactTokens } from '../../../shared/shub-agent-session.ts'
@@ -705,6 +706,13 @@ export const Composer = memo(function Composer({
               onOpenChange={handleThinkingOpenChange}
               triggerRef={thinkingTriggerRef}
             />
+            {snapshot.basaltSampling?.supported && (
+              <BasaltSamplingSelect
+                preset={snapshot.basaltSampling.preset ?? 'default'}
+                onCommand={onCommand}
+                onError={onError}
+              />
+            )}
             {responseControls?.supported && (
               <>
                 <VerbositySelect

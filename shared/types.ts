@@ -368,12 +368,23 @@ export interface ResponseControlsReport {
   summary?: ResponseSummary
 }
 
+/** Named temperature, top_p, and top_k combination for Basalt models (`shared/basalt-sampling.ts`). */
+export type BasaltSamplingPresetId = 'deterministic' | 'focused' | 'balanced' | 'creative'
+
+/** Composer-facing Basalt sampling: whether it applies, and the session's preset if one is set. */
+export interface BasaltSamplingReport {
+  supported: boolean
+  preset?: BasaltSamplingPresetId
+}
+
 export interface SessionSnapshot {
   state: JsonObject | null
   messages: ConversationMessage[]
   models: JsonObject[]
   thinkingLevels: string[]
   responseControls: ResponseControlsReport | null
+  /** Absent means unsupported. */
+  basaltSampling?: BasaltSamplingReport | null
   commands: JsonObject[]
   promptTemplates: PromptTemplate[]
   stats: SessionStats | null

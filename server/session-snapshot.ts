@@ -2,7 +2,13 @@ import {
   assistantMessageAfterEvent,
   assistantMessageInEvent,
 } from '../shared/assistant-message-stream.ts'
-import type { ConversationMessage, JsonObject, ResponseControlsState } from '../shared/types.ts'
+import type {
+  BasaltSamplingPresetId,
+  ConversationMessage,
+  JsonObject,
+  ResponseControlsState,
+} from '../shared/types.ts'
+import { basaltSamplingProtocol, parseBasaltSampling } from '../shared/basalt-sampling.ts'
 import { isObject } from '../shared/is-object.ts'
 import {
   type CompactionRun,
@@ -121,6 +127,8 @@ export interface SessionHistory {
   messages: ConversationMessage[]
   thinkingLevel: string
   controls: ResponseControlsState
+  /** The Basalt sampling preset in effect at the cursor; absent means the model's defaults. */
+  basaltSampling?: BasaltSamplingPresetId
   /** Approximate characters the messages carry, used only to bound retained memory. */
   bytes: number
 }
@@ -146,6 +154,7 @@ export function sessionHistoryFromEntries(
     messages: derived.messages,
     thinkingLevel: derived.thinkingLevel,
     controls: derived.controls ?? {},
+    ...historySampling(derived.sampling?.preset),
     bytes: derived.bytes,
   }
 }
@@ -191,8 +200,21 @@ export function extendSessionHistory(
     messages: appended.length ? [...previous, ...derived.messages] : history.messages,
     thinkingLevel: derived.thinkingLevel,
     controls: derived.controls ?? history.controls,
+    ...historySampling(derived.sampling ? derived.sampling.preset : history.basaltSampling),
     bytes: history.bytes + derived.bytes,
   }
+}
+
+function historySampling(
+  preset: BasaltSamplingPresetId | undefined,
+): Pick<SessionHistory, 'basaltSampling'> {
+  return preset ? { basaltSampling: preset } : {}
+}
+
+function withPreset(
+  preset: BasaltSamplingPresetId | undefined,
+): { preset?: BasaltSamplingPresetId } {
+  return preset ? { preset } : {}
 }
 
 /** Walks the entry tree from the leaf to its root, oldest entry first. */
@@ -227,12 +249,15 @@ function messagesFromChain(
   messages: ConversationMessage[]
   thinkingLevel: string
   controls?: ResponseControlsState
+  /** Present once the chain records a sampling entry; its preset is absent when it cleared one. */
+  sampling?: { preset?: BasaltSamplingPresetId }
   bytes: number
   /** Successful runs whose compaction entry was derived by an earlier read. */
   detachedRuns: CompactionRun[]
 } {
   let thinkingLevel = thinkingLevelIn
   let controls: ResponseControlsState | undefined
+  let sampling: { preset?: BasaltSamplingPresetId } | undefined
   let bytes = 0
   const compactions = new Map<string, ConversationMessage>()
   const detachedRuns: CompactionRun[] = []
@@ -246,6 +271,10 @@ function messagesFromChain(
       }
       if (entry.type === 'custom' && entry.customType === responseControlsProtocol) {
         controls = parseResponseControlsState(entry.data)
+        return []
+      }
+      if (entry.type === 'custom' && entry.customType === basaltSamplingProtocol) {
+        sampling = withPreset(parseBasaltSampling(entry.data))
         return []
       }
       if (entry.type === 'custom' && entry.customType === compactionRunCustomType) {
@@ -283,7 +312,7 @@ function messagesFromChain(
       })
     }),
   )
-  return { messages, thinkingLevel, controls, bytes, detachedRuns }
+  return { messages, thinkingLevel, controls, sampling, bytes, detachedRuns }
 }
 
 /** Attaches runs to compaction messages an earlier incremental read already derived. */
