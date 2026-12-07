@@ -23,7 +23,7 @@ Current documentation belongs here. Proposals, completed implementation plans, a
 - **Add a right sidebar widget:** [step-by-step guide](/docs/HOW-TO-WIDGET.md), then [contract reference](/src/features/right-sidebar/README.md).
 - **Add an action to a message or tool call:** [step-by-step guide](/docs/HOW-TO-CONVERSATION-ACTION.md), then [conversation contract](/src/features/conversation/README.md).
 - **Change a tool call display:** [step-by-step guide](/docs/HOW-TO-TOOL-PRESENTATION.md), then [conversation contract](/src/features/conversation/README.md).
-- **Change extension dialogs or questionnaires:** [dialog protocol](/src/features/dialogs/README.md), then [Pi extensions](/pi-extensions/README.md).
+- **Change extension dialogs or `ask_user_question`:** [dialog protocol](/src/features/dialogs/README.md), then [Pi extensions](/pi-extensions/README.md).
 - **Change transient notices or errors:** [notifications](/src/features/notifications/README.md).
 - **Change Git, quotas, browser, or terminal on the server:** [backend capabilities](/server/features/README.md).
 - **Change the browser viewer or embedded terminal UI:** [frontend feature map](/src/features/README.md).

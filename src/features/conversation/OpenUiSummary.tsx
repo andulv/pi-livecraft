@@ -7,10 +7,11 @@ import { z } from 'zod'
 import { CopyablePre } from './CodeBlock.tsx'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { DraftButton, ScrollingText } from './OpenUiComponents.tsx'
+import { QuestionField, QuestionsForm } from './OpenUiQuestions.tsx'
 import { SubmitButton } from './OpenUiSubmitButton.tsx'
 import { OpenUiSubmitContext } from './openui-submit.ts'
 import { livecraftDarkTheme, livecraftLightTheme } from './openui-theme.ts'
-import { library } from './openui-library.ts'
+import { library } from '../../../shared/openui-library.ts'
 import { messageFromAction, retryMessage } from './openui-action.ts'
 import { OpenUiDraftContext } from './openui-draft.ts'
 import '@openuidev/react-ui/styles/index.css'
@@ -38,6 +39,18 @@ const renderLibrary = library.extend({
         description: 'Clickable button with Livecraft submit semantics.',
         props: library.components.Button.props,
         component: SubmitButton,
+      }),
+      defineComponent({
+        name: 'Question',
+        description: library.components.Question.description,
+        props: library.components.Question.props,
+        component: QuestionField,
+      }),
+      defineComponent({
+        name: 'Questions',
+        description: library.components.Questions.description,
+        props: library.components.Questions.props,
+        component: QuestionsForm,
       }),
     ],
   },
@@ -88,6 +101,13 @@ function OpenUiCard(
   useEffect(() => {
     if (pending) dialogRef.current?.showModal()
   }, [pending])
+  /** Delivers a confirmed submit and starts the lock and cooldown the submit buttons read. */
+  const deliver = (message: string) => {
+    actions?.send(message)
+    setCount((current) => current + 1)
+    setCooling(true)
+    window.setTimeout(() => setCooling(false), 1000)
+  }
 
   return (
     <ThemeProvider
@@ -157,6 +177,7 @@ function OpenUiCard(
                 ? (event) => {
                   const message = messageFromAction(event)
                   if (!event.formName) actions.append(message)
+                  else if (actions.sendWithoutConfirmation) deliver(message)
                   else if (canSubmit) setPending({ message, superseded: !submitEnabled })
                 }
                 : undefined}
@@ -202,11 +223,8 @@ function OpenUiCard(
               <button
                 className='primary'
                 onClick={() => {
-                  actions?.send(pending.message)
+                  deliver(pending.message)
                   setPending(null)
-                  setCount((current) => current + 1)
-                  setCooling(true)
-                  window.setTimeout(() => setCooling(false), 1000)
                 }}
                 type='button'
               >

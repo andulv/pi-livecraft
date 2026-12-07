@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createParser } from '@openuidev/react-lang'
-import { library } from '../src/features/conversation/openui-library.ts'
+import { library } from '../shared/openui-library.ts'
 
 // The same parser OpenUiSummary.tsx uses to decide between rendering and showing source.
 const parser = createParser(library.toJSONSchema(), library.root)

@@ -391,32 +391,8 @@ button:disabled, select:disabled {
   }
 
   /* ── dialogs ── */
-  .ask-user-question-heading {
-    background: var(--sidebar);
-  }
-  .ask-user-question-tabs button:hover {
-    background: color-mix(in srgb, var(--surface) 70%, var(--canvas));
-  }
-  .ask-user-question-tabs button.active {
-    border-color: var(--accent);
-    color: var(--accent-hover);
-  }
-  .ask-user-question-tabs button.answered:not(.active) {
-    color: var(--accent-hover);
-  }
-  .ask-user-question-tabs b {
-    background: color-mix(in srgb, var(--success) 13%, var(--canvas));
-    color: var(--success);
-  }
-  .ask-user-question-actions {
-    background: var(--sidebar);
-  }
-  .ask-user-question textarea,
   .modal textarea {
     background: var(--surface);
-  }
-  .ask-user-question-backdrop {
-    background: rgb(0 0 0 / 40%);
   }
   .modal-backdrop {
     background: rgb(0 0 0 / 55%);

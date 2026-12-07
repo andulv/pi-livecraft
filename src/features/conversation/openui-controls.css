@@ -560,7 +560,8 @@
   padding-top: 4px;
 }
 .openui-summary .openui-text-button,
-.openui-error-popover .openui-text-button {
+.openui-error-popover .openui-text-button,
+.ask-user-question-inline-actions .openui-text-button {
   display: inline-flex;
   align-items: center;
   width: auto;
@@ -624,4 +625,23 @@
   height: 13px;
   margin-top: 2px;
   color: var(--warning-strong);
+}
+
+/* Questions: a set title above stock form fields; a recommended option carries a small accent pill. */
+.openui-summary .openui-questions-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.openui-summary .openui-question-recommended {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
 }

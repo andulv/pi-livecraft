@@ -33,6 +33,22 @@ Livecraft adds one component, `ScrollingTextView(title, text)`: a titled passage
 
 Forms are the primary way to collect input: `Form(name, buttons, fields)` with `FormControl(label, input, hint?)` wrapping any of `Input`, `TextArea`, `Select`/`SelectItem`, `CheckBoxGroup`/`CheckBoxItem`, `RadioGroup`/`RadioItem(label, description, value)`, `Chips`/`ChipItem`, `Slider` or `DatePicker`. Always wrap input groups in a `Form`; a loose `RadioGroup` or `Select` keeps its value locally and a later submit will not include it.
 
+## Questions
+
+For plain questions use Livecraft's `Questions([...], title?, submitLabel?)`: a self-contained form with its own submit button. Each `Question(name, question, options, multiSelect?, allowText?)` is required; options are strings, or `QuestionOption(value, label, description?, recommended?)` when one needs a description or is recommended (it is then preselected). `allowText` adds an "Other" free-text answer. Inline short sets; give long ones one statement per question.
+
+```openui
+root = Questions([
+  Question("scope", "Which areas should the refactor touch?", [
+    QuestionOption("conversation", "Conversation", "Tool cards and OpenUI", true),
+    QuestionOption("extension", "Extension", "Schema and validation")
+  ], true),
+  Question("checks", "How much should I verify?", ["Focused", "Full"], false, true)
+], "Refactor setup", "Start refactor")
+```
+
+**Need the answer before you can continue?** Pass the same program as `ui` to the `ask_user_question` tool instead of a fence: it renders inside the tool call and waits, and its result is the submitted message. A fence ends your turn and the submit arrives as the user's next message.
+
 ## Drilldown
 
 The library cannot swap content on click: no component renders a different child based on state. Use one of two patterns.

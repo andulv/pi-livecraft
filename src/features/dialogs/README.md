@@ -9,14 +9,22 @@ owning session. `App.tsx` owns the cross-session queue and decides which request
 - `App.tsx` receives `extension_ui_request` events and retains pending requests by session.
 - `dialog-protocol.ts` recognizes supported request shapes and identifies blocking dialogs.
 - `Dialogs.tsx` responds through `sendPiCommand(..., { type: 'extension_ui_response', ... })`.
-- Generic Pi extension requests keep their public RPC fields. The Livecraft questionnaire uses the
-  versioned parser in `shared/ask-user-question.ts`.
-- `pi-extensions/ask-user-question.ts` creates that questionnaire payload; browser-specific logic
-  must not move into the extension.
+- Generic Pi extension requests keep their public RPC fields.
 
-Unknown or malformed specialized payloads must not be treated as questionnaires. Keep validation
-in the shared parser so the extension and frontend agree on the same versioned contract. Main
-coverage: `test/ask-user-question.test.ts`.
+## Questionnaires are not dialogs
+
+`pi-extensions/ask-user-question.ts` sends its questions as an `editor` request whose prefill is the
+versioned payload parsed by `shared/ask-user-question.ts`: the tool call id and an OpenUI program the
+extension already checked with `shared/ask-user-question-program.ts`. `askUserQuestionRequest` in
+`dialog-protocol.ts` recognizes it; `pendingDialogForSession` and `App.tsx` skip it, so it never opens
+a dialog. `App.tsx` passes the selected session's waiting questions through
+`PendingQuestionsContext`, and the conversation renders each inside its tool call
+([conversation contract](/src/features/conversation/README.md#inline-openui-experiment)). Submitting
+answers the request with the submitted message text; Cancel answers it with `cancelled`.
+
+Unknown or malformed payloads must not be treated as questionnaires. Keep validation in the shared
+modules so the extension and frontend agree on the same versioned contract. Main coverage:
+`test/ask-user-question.test.ts`.
 
 ## Build on the dialog system
 

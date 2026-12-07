@@ -1,9 +1,9 @@
 import {
-  askUserQuestionProtocol,
+  askUserQuestionTitle,
   parseAskUserQuestionRequest,
+  type AskUserQuestionRequest,
 } from '../../../shared/ask-user-question.ts'
 import type { JsonObject, SessionSummary } from '../../../shared/types.ts'
-import { isObject } from '../../../shared/is-object.ts'
 
 export interface UiDialog {
   sessionId: string
@@ -18,7 +18,7 @@ export function visibleDialogForSession(
   return dialog?.sessionId === sessionId ? dialog : null
 }
 
-/** Returns the first blocking request owned by the selected session. */
+/** Returns the first blocking dialog owned by the selected session; questionnaires render inline. */
 export function pendingDialogForSession(
   sessions: readonly SessionSummary[],
   sessionId: string,
@@ -26,17 +26,21 @@ export function pendingDialogForSession(
   const session = sessions.find(({ id }) => id === sessionId)
   const request = session?.pendingUi.find((candidate) =>
     isBlockingDialog(candidate) && !isAgentSelector(candidate)
+    && !isAskUserQuestionDialog(candidate)
   )
   return request ? { sessionId, request } : null
 }
 
+/** The questionnaire carried by an `ask_user_question` editor request; it renders in its tool call. */
+export function askUserQuestionRequest(value: JsonObject): AskUserQuestionRequest | null {
+  if (value.method !== 'editor' || value.title !== askUserQuestionTitle) return null
+  return typeof value.prefill === 'string'
+    ? parseAskUserQuestionRequest(safeJsonParse(value.prefill))
+    : null
+}
+
 export function isAskUserQuestionDialog(value: JsonObject): boolean {
-  const payload = typeof value.prefill === 'string' ? safeJsonParse(value.prefill) : null
-  return value.method === 'editor'
-    && value.title === 'Pi Livecraft questionnaire'
-    && isObject(payload)
-    && payload.protocol === askUserQuestionProtocol
-    && parseAskUserQuestionRequest(payload) !== null
+  return askUserQuestionRequest(value) !== null
 }
 
 export function isAgentSelector(

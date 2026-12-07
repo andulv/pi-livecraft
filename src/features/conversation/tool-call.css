@@ -729,3 +729,15 @@
   text-align: right;
   user-select: none;
 }
+
+/* A waiting ask_user_question: its OpenUI card is always visible under the heading, Cancel beneath. */
+.ask-user-question-inline {
+  display: grid;
+  gap: 6px;
+  padding: 0 10px 10px;
+  color: var(--ink);
+}
+.ask-user-question-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+}

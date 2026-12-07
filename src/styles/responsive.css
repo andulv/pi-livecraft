@@ -82,9 +82,6 @@
   .composer {
     width: calc(100% - 16px);
   }
-  .ask-user-question {
-    width: calc(100% - 32px);
-  }
 }
 
 @media (max-width: 900px) {
@@ -159,11 +156,6 @@
   .composer {
     width: calc(100% - 12px);
     margin-bottom: 10px;
-  }
-  .ask-user-question {
-    width: calc(100% - 20px);
-    max-height: 52vh;
-    margin-bottom: 8px;
   }
   .composer-info {
     align-items: flex-start;

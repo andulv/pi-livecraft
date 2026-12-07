@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Livecraft · OpenUI questions</title>
+  <main id="demo" style="max-width: 960px; padding: 16px"></main>
+  <script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { MessageCard } from '/src/features/conversation/MessageCard.tsx'
+  import { ToolCallCard } from '/src/features/conversation/ToolCallCard.tsx'
+  import { PendingQuestionsContext } from '/src/features/conversation/ask-user-question.ts'
+  import { OpenUiDraftContext } from '/src/features/conversation/openui-draft.ts'
+  import '/src/App.css'
+
+  // A Questions set in a reply (sends as the next message) and the same control in a waiting
+  // ask_user_question call (answers the tool). window.__sent and window.__answers record both.
+  const questions = `root = Questions([
+  Question("scope", "Which areas should the refactor touch?", [
+    QuestionOption("conversation", "Conversation", "Tool cards and OpenUI", true),
+    QuestionOption("extension", "Extension", "Schema and validation")
+  ], true),
+  Question("checks", "How much should I verify?", ["Focused", "Full"], false, true)
+], "Refactor setup", "Start refactor")`
+  const tool =
+    'root = Questions([Question("env", "Where should it run first?", ["Staging", "Production"])])'
+  const sent = []
+  const answers = []
+  window.__sent = sent
+  window.__answers = answers
+  const reply = React.createElement(MessageCard, {
+    latest: true,
+    onError: console.error,
+    message: {
+      role: 'assistant',
+      stopReason: 'stop',
+      content: [{
+        type: 'text',
+        text: `In a reply:\n\n\`\`\`openui\n${questions}\n\`\`\``,
+      }],
+    },
+  })
+  const card = React.createElement(ToolCallCard, {
+    args: { ui: tool },
+    hasResult: false,
+    id: 'call_1',
+    name: 'ask_user_question',
+    onError: console.error,
+  })
+  const pending = {
+    pending: [{ requestId: 'req_1', toolCallId: 'call_1', ui: tool }],
+    answer: (requestId, message) => answers.push({ requestId, message }),
+  }
+  createRoot(document.getElementById('demo')).render(
+    React.createElement(
+      OpenUiDraftContext.Provider,
+      { value: { append: () => {}, send: (m) => sent.push(m) } },
+      React.createElement(
+        PendingQuestionsContext.Provider,
+        { value: pending },
+        reply,
+        card,
+      ),
+    ),
+  )
+  </script>
+</html>

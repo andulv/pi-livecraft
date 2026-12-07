@@ -193,7 +193,7 @@ test('infers built-in tool names from complete and partial argument bodies', () 
     'bash',
   )
   assert.equal(provisionalToolName({ command: 'pwd' }), 'bash')
-  assert.equal(provisionalToolName({}, '{"questions":['), 'ask_user_question')
+  assert.equal(provisionalToolName({}, '{"ui":"root = Questions('), 'ask_user_question')
   assert.equal(provisionalToolName({}, '{"path":"src/App.tsx"}'), undefined)
   assert.equal(provisionalToolName({}, '{"path":"src/App.tsx","offset":4'), 'read')
   assert.equal(provisionalToolName({}, '{"pattern":"TODO","glob":"*.ts"'), 'grep')

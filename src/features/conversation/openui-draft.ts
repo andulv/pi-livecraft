@@ -5,6 +5,11 @@ export interface OpenUiDraft {
   append: (message: string) => void
   /** Send now, exactly as if the reader pressed Send. Reserved for a form's submit buttons. */
   send: (message: string) => void
+  /**
+   * Deliver a form's submit straight to `send`, skipping the "send as your next message" confirmation.
+   * Set where submitting answers a waiting tool instead of starting a new turn.
+   */
+  sendWithoutConfirmation?: boolean
 }
 
 /** Only the selected, writable conversation can act on generated controls. */

@@ -85,6 +85,10 @@ import {
 import { Conversation } from './features/conversation/Conversation.tsx'
 import { OpenUiDraftContext } from './features/conversation/openui-draft.ts'
 import {
+  PendingQuestionsContext,
+  type PendingQuestions,
+} from './features/conversation/ask-user-question.ts'
+import {
   CompactionDialog,
   type ManualCompactionOptions,
 } from './features/conversation/CompactionDialog.tsx'
@@ -103,9 +107,10 @@ import {
   useClientPerformanceLog,
   type ClientPerformanceScope,
 } from './features/diagnostics/useClientPerformanceLog.ts'
-import { AskUserQuestionDialog, ExtensionDialog } from './features/dialogs/Dialogs.tsx'
+import { ExtensionDialog } from './features/dialogs/Dialogs.tsx'
 import {
   isAgentSelector,
+  askUserQuestionRequest,
   isAskUserQuestionDialog,
   isBlockingDialog,
   pendingDialogForSession,
@@ -1305,8 +1310,11 @@ function LivecraftProjectApp(
             setDialog({ sessionId, request: event })
           return
         }
-        if (isBlockingDialog(event) && sessionId === selectedIdRef.current)
-          setDialog({ sessionId, request: event })
+        // Questionnaires render inside their tool call, not as a dialog.
+        if (
+          isBlockingDialog(event) && !isAskUserQuestionDialog(event)
+          && sessionId === selectedIdRef.current
+        ) setDialog({ sessionId, request: event })
       }
 
       const selected = sessionId === selectedIdRef.current
@@ -1654,6 +1662,26 @@ function LivecraftProjectApp(
       )
     },
   }), [selectedId, handleComposerSend, showToast])
+  // Waiting ask_user_question calls of the selected session; each renders inside its tool call.
+  const selectedPendingUi = selectedSession?.pendingUi
+  const pendingQuestions = useMemo<PendingQuestions>(() => ({
+    pending: (selectedPendingUi ?? []).flatMap((request) => {
+      const question = askUserQuestionRequest(request)
+      return question && typeof request.id === 'string'
+        ? [{ requestId: request.id, toolCallId: question.toolCallId, ui: question.ui }]
+        : []
+    }),
+    answer: (requestId, message) => {
+      const sessionId = selectedId
+      void sendPiCommand(sessionId, {
+        type: 'extension_ui_response',
+        id: requestId,
+        ...(message === null ? { cancelled: true } : { value: message }),
+      })
+        .then(() => closeDialog({ sessionId, request: { id: requestId } }))
+        .catch((cause) => showToast('error', messageOf(cause)))
+    },
+  }), [closeDialog, selectedId, selectedPendingUi, showToast])
   /** Retracts one queued steering message while preserving the rest of Pi's queues. */
   const handleRetractSteering = useCallback(
     async (index: number, message: string): Promise<void> => {
@@ -1751,20 +1779,6 @@ function LivecraftProjectApp(
   ])
   const pendingDialog = pendingDialogForSession(sessions, selectedId)
   const visibleDialog = pendingDialog ?? visibleDialogForSession(dialog, selectedId)
-  const questionnaire = visibleDialog && isAskUserQuestionDialog(visibleDialog.request)
-    ? visibleDialog
-    : null
-  const questionnaireSession = questionnaire
-    ? sessions.find((session) => session.id === questionnaire.sessionId)
-    : undefined
-  const questionnaireInComposer = questionnaire?.sessionId === selectedId
-    && snapshotSessionId === selectedId
-  const openQuestionnaireSession = questionnaireSession && questionnaireSession.id !== selectedId
-    ? () =>
-      questionnaireSession.cwd === workspacePath
-        ? setSelectedId(questionnaireSession.id)
-        : selectWorkspace(questionnaireSession.cwd, questionnaireSession.id)
-    : undefined
 
   const markComposerDraftApplied = useCallback((id: string) => {
     setComposerDraftRequest((current) => current?.id === id ? undefined : current)
@@ -2186,64 +2200,57 @@ function LivecraftProjectApp(
                         ? null
                         : openUiActions}
                     >
-                      <Conversation
-                        activity={displayedActivity}
-                        agentName={selectedSession.activeAgent}
-                        activityDetail={selectedSession.extensionStatuses?.[
-                          ACTIVITY_DETAIL_STATUS_KEY
-                        ]}
-                        autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
-                            === 'boolean'
-                          ? snapshot.state.autoCompactionEnabled
-                          : undefined}
-                        compaction={compaction}
-                        compactionModel={isObject(snapshot.state?.model)
-                          ? snapshot.state.model
-                          : undefined}
-                        conversationView={conversationView}
-                        reasoningView={reasoningView}
-                        turnView={turnView}
-                        key={selectedSession.id}
-                        liveMessages={deferredLiveMessages}
-                        messages={deferredMessages}
-                        navigationRequest={conversationNavigation}
-                        onError={handleConversationError}
-                        onFork={handleForkConversation}
-                        onDelete={handleDeleteConversation}
-                        onOpenShubAgentSession={handleOpenShubAgentSession}
-                        onOpenPiSettings={openPiSettings}
-                        onRequestPiSettings={requestCompactionPiSettings}
-                        onLoadCompactionInput={loadCompactionInput}
-                        onRetry={retryConversationPrompt}
-                        onRetractSteering={handleRetractSteering}
-                        pendingSteering={pendingSteering}
-                        piSettings={piSettings}
-                        piSettingsError={piSettingsError}
-                        piSettingsLoading={piSettingsLoading}
-                        repositoryRoot={workspaceGit[workspacePath]?.root}
-                        requestDurations={observedRequestDurations}
-                        scrollToBottomRequest={scrollToBottomRequest}
-                        workingDirectory={selectedSession.cwd}
-                        toolDurations={observedToolDurations}
-                        toolExecutions={deferredToolExecutions}
-                      />
+                      <PendingQuestionsContext.Provider
+                        value={selectedSessionIsShubAgent
+                            || snapshotSessionId !== selectedSession.id
+                          ? null
+                          : pendingQuestions}
+                      >
+                        <Conversation
+                          activity={displayedActivity}
+                          agentName={selectedSession.activeAgent}
+                          activityDetail={selectedSession.extensionStatuses?.[
+                            ACTIVITY_DETAIL_STATUS_KEY
+                          ]}
+                          autoCompactionEnabled={typeof snapshot.state?.autoCompactionEnabled
+                              === 'boolean'
+                            ? snapshot.state.autoCompactionEnabled
+                            : undefined}
+                          compaction={compaction}
+                          compactionModel={isObject(snapshot.state?.model)
+                            ? snapshot.state.model
+                            : undefined}
+                          conversationView={conversationView}
+                          reasoningView={reasoningView}
+                          turnView={turnView}
+                          key={selectedSession.id}
+                          liveMessages={deferredLiveMessages}
+                          messages={deferredMessages}
+                          navigationRequest={conversationNavigation}
+                          onError={handleConversationError}
+                          onFork={handleForkConversation}
+                          onDelete={handleDeleteConversation}
+                          onOpenShubAgentSession={handleOpenShubAgentSession}
+                          onOpenPiSettings={openPiSettings}
+                          onRequestPiSettings={requestCompactionPiSettings}
+                          onLoadCompactionInput={loadCompactionInput}
+                          onRetry={retryConversationPrompt}
+                          onRetractSteering={handleRetractSteering}
+                          pendingSteering={pendingSteering}
+                          piSettings={piSettings}
+                          piSettingsError={piSettingsError}
+                          piSettingsLoading={piSettingsLoading}
+                          repositoryRoot={workspaceGit[workspacePath]?.root}
+                          requestDurations={observedRequestDurations}
+                          scrollToBottomRequest={scrollToBottomRequest}
+                          workingDirectory={selectedSession.cwd}
+                          toolDurations={observedToolDurations}
+                          toolExecutions={deferredToolExecutions}
+                        />
+                      </PendingQuestionsContext.Provider>
                     </OpenUiDraftContext.Provider>
                   </div>
                   <div className='composer-area'>
-                    {questionnaire && questionnaireInComposer && (
-                      <AskUserQuestionDialog
-                        canMinimize
-                        dialog={questionnaire}
-                        key={String(
-                          questionnaire
-                            .request
-                            .id,
-                        )}
-                        sessionName={selectedSession.name}
-                        onClose={() => closeDialog(questionnaire)}
-                        onError={(cause) => showToast('error', messageOf(cause))}
-                      />
-                    )}
                     <ToastStack onDismiss={dismissToast} toasts={visibleToasts} />
                     <Composer
                       key={selectedSession.id}
@@ -2479,22 +2486,7 @@ function LivecraftProjectApp(
           })}
       />
 
-      {questionnaire && !questionnaireInComposer && (
-        <AskUserQuestionDialog
-          canMinimize={false}
-          key={String(
-            questionnaire
-              .request
-              .id,
-          )}
-          dialog={questionnaire}
-          sessionName={questionnaireSession?.name}
-          onClose={() => closeDialog(questionnaire)}
-          onError={(cause) => showToast('error', messageOf(cause))}
-          onOpenSession={openQuestionnaireSession}
-        />
-      )}
-      {visibleDialog && !questionnaire && (
+      {visibleDialog && (
         <ExtensionDialog
           dialog={visibleDialog}
           onClose={() => closeDialog(visibleDialog)}

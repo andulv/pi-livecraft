@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { isObject } from '../../../shared/is-object.ts'
 import { resolveFileIcon } from '../../../shared/file-icon.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
+import { AskUserQuestionForm } from './AskUserQuestionForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { codemodeChildCalls, type CodemodeChildCall } from './codemode-child-calls.ts'
 import { canHighlightFile } from './code-highlight-budget.ts'
@@ -388,6 +389,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
           />
         )}
       </div>
+      {toolName === 'ask_user_question' && active && <AskUserQuestionForm toolCallId={id} />}
       <div className={`tool-call-body${hasBody && open ? ' visible' : ''}`} inert={!open}>
         <div>
           {(active || (settled && expanded)) && expandedInput
