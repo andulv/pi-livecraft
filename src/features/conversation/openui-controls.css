@@ -10,6 +10,8 @@
  * softened edge, slightly muted text. Both stay fully readable.
  */
 .openui-summary {
+  /* Anchors this card's corner toolbar; a reply can hold several cards. */
+  position: relative;
   color: var(--ink);
   border-radius: 12px;
   padding: 10px 14px;
@@ -580,6 +582,8 @@
   cursor: not-allowed;
 }
 .openui-summary[data-source="shown"] {
+  /* Reserve the corner toolbar's row so the source block's copy button never sits beneath it. */
+  padding-top: 40px;
   background: var(--canvas);
 }
 .openui-summary[data-source="shown"] .conversation-code-block {

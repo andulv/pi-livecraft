@@ -31,8 +31,12 @@
   f1Text = TextContent("One library, one parser, no catalog to keep in sync.")
   follow = DraftPrompt("Plan the next step", "Review the Livecraft OpenUI integration and propose the next improvement.")
   outro = ScrollingTextView("Episode II · The Catalog Expands", "With the vocabulary in place, the crew turns to the next question: which controls earn a place, and which merely add weight.")`
-  function reply(label, source) {
-    const text = `${label}\n\n\`\`\`openui\n${source}\n\`\`\``
+  function reply(label, ...sources) {
+    const text = [
+      label,
+      ...sources.map((source) => `\`\`\`openui\n${source}\n\`\`\``),
+    ]
+      .join('\n\n')
     return React.createElement(MessageCard, {
       key: label,
       onError: console.error,
@@ -54,6 +58,11 @@
     },
     reply('Showcase', showcase),
     reply('No root → source', 'root = Fancy("x")'),
+    reply(
+      'Two cards in one reply: each corner toggles its own source',
+      'root = TextCallout("info", "First card", "Its toggle shows this program.")',
+      'root = TextCallout("success", "Second card", "Its toggle shows this program.")',
+    ),
   )
   createRoot(document.getElementById('demo')).render(
     React.createElement(
