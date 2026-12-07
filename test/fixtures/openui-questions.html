@@ -40,28 +40,51 @@
       }],
     },
   })
-  const card = React.createElement(ToolCallCard, {
-    args: { ui: tool },
-    hasResult: false,
-    id: 'call_1',
-    name: 'ask_user_question',
-    onError: console.error,
-  })
+  const card = (id, result) =>
+    React.createElement(ToolCallCard, {
+      key: id,
+      args: { ui: tool },
+      hasResult: Boolean(result),
+      id,
+      name: 'ask_user_question',
+      onError: console.error,
+      resultContent: result && [{ type: 'text', text: result.text }],
+      resultDetails: result?.details,
+    })
+  // Answering settles a second card the way the extension reports it, so both views show together.
+  let settled = null
   const pending = {
     pending: [{ requestId: 'req_1', toolCallId: 'call_1', ui: tool }],
-    answer: (requestId, message) => answers.push({ requestId, message }),
+    answer: (requestId, answer) => {
+      answers.push({ requestId, answer })
+      settled = {
+        text: answer.status === 'answered'
+          ? answer.message
+          : 'The user cancelled the questions.',
+        details: {
+          cancelled: answer.status !== 'answered',
+          state: answer.state,
+          comment: answer.comment,
+        },
+      }
+      render()
+    },
   }
-  createRoot(document.getElementById('demo')).render(
-    React.createElement(
-      OpenUiDraftContext.Provider,
-      { value: { append: () => {}, send: (m) => sent.push(m) } },
+  const root = createRoot(document.getElementById('demo'))
+  const render = () =>
+    root.render(
       React.createElement(
-        PendingQuestionsContext.Provider,
-        { value: pending },
-        reply,
-        card,
+        OpenUiDraftContext.Provider,
+        { value: { append: () => {}, send: (m) => sent.push(m) } },
+        React.createElement(
+          PendingQuestionsContext.Provider,
+          { value: pending },
+          reply,
+          card('call_1'),
+          settled && card('call_2', settled),
+        ),
       ),
-    ),
-  )
+    )
+  render()
   </script>
 </html>

@@ -19,8 +19,9 @@ extension already checked with `shared/ask-user-question-program.ts`. `askUserQu
 `dialog-protocol.ts` recognizes it; `pendingDialogForSession` and `App.tsx` skip it, so it never opens
 a dialog. `App.tsx` passes the selected session's waiting questions through
 `PendingQuestionsContext`, and the conversation renders each inside its tool call
-([conversation contract](/src/features/conversation/README.md#inline-openui-experiment)). Submitting
-answers the request with the submitted message text; Cancel answers it with `cancelled`.
+([conversation contract](/src/features/conversation/README.md#inline-openui-experiment)). The answer
+is a JSON `AskUserQuestionAnswer`: the submitted message and form state, or a cancellation, each with
+the optional comment Livecraft adds.
 
 Unknown or malformed payloads must not be treated as questionnaires. Keep validation in the shared
 modules so the extension and frontend agree on the same versioned contract. Main coverage:

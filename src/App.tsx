@@ -1671,12 +1671,12 @@ function LivecraftProjectApp(
         ? [{ requestId: request.id, toolCallId: question.toolCallId, ui: question.ui }]
         : []
     }),
-    answer: (requestId, message) => {
+    answer: (requestId, answer) => {
       const sessionId = selectedId
       void sendPiCommand(sessionId, {
         type: 'extension_ui_response',
         id: requestId,
-        ...(message === null ? { cancelled: true } : { value: message }),
+        value: JSON.stringify(answer),
       })
         .then(() => closeDialog({ sessionId, request: { id: requestId } }))
         .catch((cause) => showToast('error', messageOf(cause)))

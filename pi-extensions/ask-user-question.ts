@@ -4,6 +4,8 @@ import {
   askUserQuestionProtocol,
   askUserQuestionTitle,
   askUserQuestionVersion,
+  parseAskUserQuestionAnswer,
+  type AskUserQuestionDetails,
   type AskUserQuestionRequest,
 } from '../shared/ask-user-question.ts'
 import { checkAskUserQuestionProgram } from '../shared/ask-user-question-program.ts'
@@ -50,7 +52,7 @@ function registerAskUserQuestionTool(pi: ExtensionAPI, ctx: ExtensionContext): v
     description: [
       'Ask the user questions and wait for the answers, rendered inline in Livecraft.',
       'The result is the submit button label followed by one "name: value" line per answered field.',
-      'Livecraft adds Cancel; never add it yourself.',
+      'Livecraft adds Cancel and an optional comment field, returned as a final "comment:" line; never add either yourself.',
       'An invalid program is not shown; the error lists the problems so you can correct it.',
     ]
       .join(' '),
@@ -78,13 +80,31 @@ function registerAskUserQuestionTool(pi: ExtensionAPI, ctx: ExtensionContext): v
         toolCallId,
         ui: params.ui,
       }
-      const answer = await ctx.ui.editor(askUserQuestionTitle, JSON.stringify(request))
-      return answer?.trim()
-        ? { content: [{ type: 'text' as const, text: answer }], details: { cancelled: false } }
-        : {
-          content: [{ type: 'text' as const, text: 'The user cancelled the questions.' }],
-          details: { cancelled: true },
+      // A dismissed request resolves undefined, which reads as cancelled.
+      const answer = parseAskUserQuestionAnswer(
+        parseJson(await ctx.ui.editor(askUserQuestionTitle, JSON.stringify(request))),
+      ) ?? { status: 'cancelled' }
+      const comment = answer.comment ? [`comment: ${answer.comment}`] : []
+      const text = answer.status === 'answered'
+        ? [answer.message, ...comment].join('\n')
+        : ['The user cancelled the questions.', ...comment].join('\n')
+      const details: AskUserQuestionDetails = answer.status === 'answered'
+        ? {
+          cancelled: false,
+          state: answer.state,
+          ...(answer.comment ? { comment: answer.comment } : {}),
         }
+        : { cancelled: true, ...(answer.comment ? { comment: answer.comment } : {}) }
+      return { content: [{ type: 'text' as const, text }], details }
     },
   })
+}
+
+function parseJson(value: string | undefined): unknown {
+  if (!value) return null
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
 }

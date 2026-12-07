@@ -59,9 +59,20 @@ const parser = createParser(renderLibrary.toJSONSchema(), renderLibrary.root)
 
 /** Render what OpenUI's parser resolves; show the source only when there is nothing to render. */
 export default function OpenUiSummary(
-  { source, fallback, streamEnabled = false, submitEnabled = false }: {
+  {
+    source,
+    fallback,
+    initialState,
+    readOnly = false,
+    streamEnabled = false,
+    submitEnabled = false,
+  }: {
     source: string
     fallback: ReactNode
+    /** Render the controls inert, e.g. an answered form; the corner toolbar stays usable. */
+    readOnly?: boolean
+    /** OpenUI form state to hydrate, e.g. the values of an answered `ask_user_question` form. */
+    initialState?: Record<string, unknown>
     /** True while the reply is still streaming: OpenUI renders the partial program and blocks actions. */
     streamEnabled?: boolean
     /** True only while this reply is the newest assistant turn; a form may submit from no other. */
@@ -70,11 +81,21 @@ export default function OpenUiSummary(
 ) {
   // While streaming a partial program may not have a root yet; show the source until it does.
   if (!parser.parse(source).root) return fallback
-  return <OpenUiCard source={source} streamEnabled={streamEnabled} submitEnabled={submitEnabled} />
+  return (
+    <OpenUiCard
+      initialState={initialState}
+      readOnly={readOnly}
+      source={source}
+      streamEnabled={streamEnabled}
+      submitEnabled={submitEnabled}
+    />
+  )
 }
 
 function OpenUiCard(
-  { source, streamEnabled, submitEnabled }: {
+  { initialState, readOnly, source, streamEnabled, submitEnabled }: {
+    initialState?: Record<string, unknown>
+    readOnly: boolean
     source: string
     streamEnabled: boolean
     submitEnabled: boolean
@@ -102,8 +123,8 @@ function OpenUiCard(
     if (pending) dialogRef.current?.showModal()
   }, [pending])
   /** Delivers a confirmed submit and starts the lock and cooldown the submit buttons read. */
-  const deliver = (message: string) => {
-    actions?.send(message)
+  const deliver = (message: string, state?: Record<string, unknown>) => {
+    actions?.send(message, state)
     setCount((current) => current + 1)
     setCooling(true)
     window.setTimeout(() => setCooling(false), 1000)
@@ -163,9 +184,10 @@ function OpenUiCard(
         </div>
         {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
         <OpenUiSubmitContext.Provider value={submitState}>
-          <div hidden={showSource}>
+          <div hidden={showSource} inert={readOnly}>
             <Renderer
               response={source}
+              initialState={initialState}
               library={renderLibrary}
               isStreaming={streamEnabled}
               publishObservability={false}
@@ -177,7 +199,7 @@ function OpenUiCard(
                 ? (event) => {
                   const message = messageFromAction(event)
                   if (!event.formName) actions.append(message)
-                  else if (actions.sendWithoutConfirmation) deliver(message)
+                  else if (actions.sendWithoutConfirmation) deliver(message, event.formState)
                   else if (canSubmit) setPending({ message, superseded: !submitEnabled })
                 }
                 : undefined}

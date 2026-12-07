@@ -2,7 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { isObject } from '../../../shared/is-object.ts'
 import { resolveFileIcon } from '../../../shared/file-icon.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
-import { AskUserQuestionForm } from './AskUserQuestionForm.tsx'
+import { parseAskUserQuestionDetails } from '../../../shared/ask-user-question.ts'
+import { AskUserQuestionAnswered, AskUserQuestionForm } from './AskUserQuestionForm.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { codemodeChildCalls, type CodemodeChildCall } from './codemode-child-calls.ts'
 import { canHighlightFile } from './code-highlight-budget.ts'
@@ -259,6 +260,12 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
   }
   const expandedInput = presentation.expandedInput
     ?? (outputUnavailable ? input : nestedRecord?.argsPreview)
+  const answeredDetails = toolName === 'ask_user_question' && hasResult
+    ? parseAskUserQuestionDetails(resultDetails)
+    : null
+  const answeredQuestion = answeredDetails && isObject(args) && typeof args.ui === 'string'
+    ? { details: answeredDetails, ui: args.ui }
+    : null
   const hasBody = streaming || interrupted || settled || Boolean(partialOutput)
     || nestedCalls.length > 0 || Boolean(active && expandedInput)
 
@@ -390,6 +397,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
         )}
       </div>
       {toolName === 'ask_user_question' && active && <AskUserQuestionForm toolCallId={id} />}
+      {answeredQuestion && <AskUserQuestionAnswered {...answeredQuestion} />}
       <div className={`tool-call-body${hasBody && open ? ' visible' : ''}`} inert={!open}>
         <div>
           {(active || (settled && expanded)) && expandedInput

@@ -5,6 +5,8 @@ import {
   askUserQuestionProtocol,
   askUserQuestionTitle,
   askUserQuestionVersion,
+  parseAskUserQuestionAnswer,
+  parseAskUserQuestionDetails,
   parseAskUserQuestionRequest,
 } from '../shared/ask-user-question.ts'
 import { askUserQuestionRequest } from '../src/features/dialogs/dialog-protocol.ts'
@@ -31,6 +33,36 @@ test('recognizes the questionnaire editor request that carries the payload', () 
   assert.equal(askUserQuestionRequest({ ...editor, title: 'Edit' }), null)
   assert.equal(askUserQuestionRequest({ ...editor, method: 'input' }), null)
   assert.equal(askUserQuestionRequest({ ...editor, prefill: '{' }), null)
+})
+
+test('accepts answers with form state and an optional trimmed comment', () => {
+  const state = { questions: { env: { value: 'Staging' } } }
+  assert.deepEqual(
+    parseAskUserQuestionAnswer({ status: 'answered', message: 'Submit\nenv: Staging', state }),
+    { status: 'answered', message: 'Submit\nenv: Staging', state },
+  )
+  assert.deepEqual(parseAskUserQuestionAnswer({ status: 'cancelled', comment: ' Not now ' }), {
+    status: 'cancelled',
+    comment: 'Not now',
+  })
+  assert.deepEqual(parseAskUserQuestionAnswer({ status: 'cancelled', comment: ' ' }), {
+    status: 'cancelled',
+  })
+  assert.equal(parseAskUserQuestionAnswer({ status: 'answered', message: ' ', state }), null)
+  assert.equal(parseAskUserQuestionAnswer({ status: 'answered', message: 'x' }), null)
+  assert.equal(parseAskUserQuestionAnswer({ status: 'cancelled', comment: 1 }), null)
+  assert.equal(parseAskUserQuestionAnswer('Submit'), null)
+})
+
+test('reads settled result details for the answered form', () => {
+  const state = { questions: { env: { value: 'Staging' } } }
+  assert.deepEqual(parseAskUserQuestionDetails({ cancelled: false, state, comment: 'ok' }), {
+    cancelled: false,
+    state,
+    comment: 'ok',
+  })
+  assert.deepEqual(parseAskUserQuestionDetails({ cancelled: true }), { cancelled: true })
+  assert.equal(parseAskUserQuestionDetails({ answers: [] }), null)
 })
 
 test('accepts Questions sets and full forms', async () => {

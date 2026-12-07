@@ -1,4 +1,14 @@
-import { Component, lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Component,
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { codeLanguageForName } from '../../../shared/file-preview.ts'
@@ -17,6 +27,17 @@ class OpenUiBoundary extends Component<{ children: ReactNode; fallback: ReactNod
   render() {
     return this.state.failed ? this.props.fallback : this.props.children
   }
+}
+
+/** The lazily loaded OpenUI card; its `fallback` (usually the source) shows while loading or on failure. */
+export function OpenUiCard(props: ComponentProps<typeof LazyOpenUiSummary>) {
+  return (
+    <OpenUiBoundary key={props.source} fallback={props.fallback}>
+      <Suspense fallback={props.fallback}>
+        <LazyOpenUiSummary {...props} />
+      </Suspense>
+    </OpenUiBoundary>
+  )
 }
 
 /** Defers syntax highlighting until a fenced block approaches the viewport. */
@@ -133,16 +154,12 @@ export const Markdown = memo(function Markdown(
             const text = block.children[0]
             if (text?.type !== 'text') return fallback
             return (
-              <OpenUiBoundary key={text.value} fallback={fallback}>
-                <Suspense fallback={fallback}>
-                  <LazyOpenUiSummary
-                    fallback={fallback}
-                    source={text.value}
-                    streamEnabled={streamOpenUi}
-                    submitEnabled={submitOpenUi}
-                  />
-                </Suspense>
-              </OpenUiBoundary>
+              <OpenUiCard
+                fallback={fallback}
+                source={text.value}
+                streamEnabled={streamOpenUi}
+                submitEnabled={submitOpenUi}
+              />
             )
           },
         }}

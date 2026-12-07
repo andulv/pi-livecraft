@@ -739,5 +739,48 @@
 }
 .ask-user-question-inline-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+/* Livecraft's own optional comment, sent with Submit or Cancel; sized to the 26px action buttons. */
+.ask-user-question-comment {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 12px/1 ui-sans-serif, system-ui, sans-serif;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.ask-user-question-comment::placeholder {
+  color: var(--muted);
+}
+.ask-user-question-comment:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+.ask-user-question-comment:focus-visible {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.ask-user-question-answered-comment {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font: 12px/1.45 ui-sans-serif, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.ask-user-question-answered-comment span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-weight: 650;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-user-question-comment {
+    transition: none;
+  }
 }
