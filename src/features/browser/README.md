@@ -51,6 +51,12 @@ diagnostics panel.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
   a lock against simultaneous agent input: coordinate with the agent. The toolbar also
   opens a tab (**+**) and closes the viewed one (**✕**).
+  A **viewport size** selector emulates a device preset (desktop, tablet, mobile) on the
+  page via CDP; it is an explicit action that resizes the page for everyone viewing it,
+  and the choice persists in `localStorage` and re-applies when the session goes live.
+  A **frame zoom** selector switches the capture between fitting the pane width (**Auto**,
+  with a live percentage readout) and its natural pixels (**100%**, scrolled). Zoom is
+  display-only and never changes the page.
   A page the user opened from the UI starts interactive and focuses its address field
   with the current value selected, so typing a URL and pressing Enter is the whole action.
   Returning to that page repeats this; switching pages starts read-only.
@@ -66,8 +72,8 @@ diagnostics panel.
   working in this page view; answering returns the keyboard to the page. The toolbar's
   bottom edge shows main-frame loading.
 - Selecting a page does not change the CLI's selected tab, resize its viewport,
-  navigate to a remembered URL, or close anything. Reload/navigation are explicit
-  actions; only HTTP(S) address-bar navigation is accepted.
+  navigate to a remembered URL, or close anything. Reload, navigation, and the viewport
+  size preset are explicit actions; only HTTP(S) address-bar navigation is accepted.
 - `BrowserSessionsWidget.tsx` opens the chosen page in the Browser pane through
   App's shared browser/page selection. The page reports its effective interaction
   state back to App, clearing it on disconnect, hiding, or unmount. Switching pages

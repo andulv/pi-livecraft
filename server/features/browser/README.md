@@ -36,8 +36,8 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
 - `browser-session.ts` observes one page. A public Playwright CDP session captures
   JPEG frames at quality 60, with acknowledgements paced to roughly 12 fps. Capture
   starts for the first viewer and stops/detaches after the last viewer leaves.
-  It never resizes or navigates the page on attachment. Page URLs and capture
-  dimensions follow the actual page. Input is forwarded through CDP.
+  It never resizes or navigates the page on attachment; only the explicit viewport
+  route emulates a device size. Page URLs and capture dimensions follow the actual page. Input is forwarded through CDP.
 - The same module reports browser UI the screencast cannot show as a `BrowserPageUi`
   snapshot, without changing the page:
   - **Dialogs** (`alert`, `confirm`, `prompt`, `beforeunload`) come from Playwright's public
@@ -82,6 +82,9 @@ Routes and request/origin validation remain in `server/backend.ts`:
   (WebSocket frames and input)
 - `POST .../:pageId/navigate` and `POST .../:pageId/reload`, with a
   `workspacePath` JSON field; navigation additionally accepts an HTTP(S) `url`.
+- `POST .../:pageId/viewport` with a `workspacePath` JSON field and a validated
+  `{ width, height, mobile? }` emulates a device viewport on the page. An explicit
+  viewer action: the page's real size changes for everyone, unlike attachment.
 - `POST /api/browser/sessions` with `{ workspacePath, sessionId }` opens a browser for one
   Pi session and answers with its opaque `browserId` and first `pageId` when discovery has
   reported them. The backend derives the CLI name from the validated session UUID; the

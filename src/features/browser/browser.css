@@ -282,8 +282,38 @@
 }
 .browser-bar {
   position: relative;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
+}
+/* Viewport and zoom selectors share the toolbar's single 30 px control height. */
+.browser-bar-select {
+  flex: 0 0 auto;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 600 11px ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+.browser-bar-select:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.browser-bar-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.browser-zoom-value {
+  flex: 0 0 auto;
+  min-width: 32px;
+  color: var(--subtle);
+  font: 600 10.5px ui-monospace, monospace;
+  text-align: right;
 }
 /* Main-frame loading, drawn over the toolbar's bottom border. */
 .browser-loading {
@@ -319,7 +349,9 @@
 }
 .browser-bar input {
   flex: 1 1 0;
-  min-width: 0;
+  /* A usable floor so a narrow pane wraps the field to its own row instead of
+     collapsing it to a sliver between the zoom readout and the reload button. */
+  min-width: 140px;
   height: 30px;
   border: 1px solid var(--line-strong);
   border-radius: 7px;
@@ -360,6 +392,11 @@
 .browser-live.unavailable .browser-frame {
   filter: grayscale(0.8);
   opacity: 0.48;
+}
+/* 100% frame zoom: the capture's natural pixels, scrolled rather than fitted. */
+.browser-live.natural .browser-frame {
+  width: auto;
+  max-width: none;
 }
 .browser-stream-overlay {
   position: absolute;
@@ -476,7 +513,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .browser-control,
-  .browser-session-item {
+  .browser-session-item,
+  .browser-bar-select {
     transition: none;
   }
   .browser-loading::before {

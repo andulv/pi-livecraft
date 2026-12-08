@@ -22,6 +22,7 @@ import type {
   BrowserSessionInfo,
   BrowserWorkspaceSessions,
   BrowserTabInfo,
+  BrowserViewport,
   BrowserCreatedPage,
   DirectoryListing,
   CreateProjectInput,
@@ -970,6 +971,17 @@ export async function reloadBrowser(target: BrowserInstanceTarget): Promise<void
   await request<void>(browserInstanceUrl(target, 'reload'), {
     method: 'POST',
     body: JSON.stringify({ workspacePath: target.workspacePath }),
+  })
+}
+
+/** Explicit viewer action: emulates a device viewport on the page itself. */
+export async function setBrowserViewport(
+  target: BrowserInstanceTarget,
+  viewport: BrowserViewport,
+): Promise<void> {
+  await request<void>(browserInstanceUrl(target, 'viewport'), {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath: target.workspacePath, ...viewport }),
   })
 }
 

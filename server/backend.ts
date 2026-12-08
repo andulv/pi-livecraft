@@ -56,6 +56,7 @@ import {
 } from './features/pi-settings/pi-settings.ts'
 import { openTerminalApplication, TerminalTemplateError } from './features/terminal/launcher.ts'
 import { BrowserService, parseBrowserId } from './features/browser/browser-service.ts'
+import { parseBrowserViewport } from './features/browser/browser-session.ts'
 import { parseTerminalId, TerminalService } from './features/terminal/session.ts'
 import {
   DiagnosticsRecorder,
@@ -1501,7 +1502,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   }
 
   const browserPageMatch = url.pathname.match(
-    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/(navigate|reload|close)$/,
+    /^\/api\/browser\/sessions\/([^/]+)\/tabs\/([^/]+)\/(navigate|reload|close|viewport)$/,
   )
   if (method === 'POST' && browserPageMatch) {
     const body = await readJsonBody(request)
@@ -1518,6 +1519,18 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     if (browserPageMatch[3] === 'close') {
       try {
         await browsers.closeTab(workspacePath, browserId, pageId)
+      } catch {
+        throw new HttpError(409, 'Tab unavailable. Refresh the session list.')
+      }
+      sendJson(response, 200, { ok: true })
+      return
+    }
+    if (browserPageMatch[3] === 'viewport') {
+      const viewport = parseBrowserViewport(body)
+      if (!viewport) throw new HttpError(400, 'A valid viewport is required')
+      try {
+        const page = await browsers.session(workspacePath, browserId, pageId)
+        await page.setViewport(viewport)
       } catch {
         throw new HttpError(409, 'Tab unavailable. Refresh the session list.')
       }

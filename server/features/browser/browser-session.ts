@@ -58,6 +58,19 @@ export const pickerProbeExpression = `(() => {
   return ['date', 'datetime-local', 'month', 'time', 'week'].includes(element.type) ? 'date' : null
 })()`
 
+/** Validated bounds for an emulated viewport. Pure; unit-tested. */
+export function parseBrowserViewport(value: unknown): BrowserViewport | null {
+  if (!isObject(value)) return null
+  const width = value.width
+  const height = value.height
+  if (
+    !isFiniteNumber(width) || !isFiniteNumber(height)
+    || !Number.isInteger(width) || !Number.isInteger(height)
+    || width < 200 || width > 3840 || height < 320 || height > 4320
+  ) return null
+  return { width, height, mobile: value.mobile === true }
+}
+
 /** CSS cursor keywords the viewer pointer can reproduce. */
 const browserCursorKeywords = new Set([
   'default',
@@ -602,6 +615,23 @@ export class BrowserSession {
 
   async reload(): Promise<void> {
     await this.#withCdp((cdp) => cdp.send('Page.reload'))
+  }
+
+  /**
+   * Emulates a device viewport on the page. An explicit viewer action: the page's real
+   * size changes for everyone, and capture frames follow it through their metadata.
+   */
+  async setViewport(viewport: BrowserViewport): Promise<void> {
+    await this.#withCdp((cdp) =>
+      cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: 1,
+        mobile: viewport.mobile,
+      })
+    )
+    this.#viewport = { ...viewport }
+    this.#emit({ type: 'status', status: this.status() })
   }
 
   async #withCdp(action: (cdp: PlaywrightCdpSession) => Promise<unknown>): Promise<void> {
