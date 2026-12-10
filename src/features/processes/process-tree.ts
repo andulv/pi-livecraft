@@ -73,7 +73,7 @@ export interface ProcessPanelGroups {
 }
 
 /**
- * Everything the panel shows, as one tree: Livecraft's own runtime, then one group per workspace
+ * Everything the panel shows, as one tree below the Livecraft section: one group per workspace
  * holding its Pi sessions — each session carrying the processes it launched — the Pi children no
  * session claims, and the workspace's browser sessions. A session is one node whether or not it
  * still has a live Pi process, which is what makes a leftover dev server findable.
@@ -259,11 +259,15 @@ export function piSessionKey(process: PiProcessRecord): string {
   return `id:${process.sessionId ?? ''}`
 }
 
+/**
+ * Totals for what the list below the Livecraft section holds: the Pi processes the manager owns and
+ * everything they spawned. Livecraft's own runtime reports its own sums in its section, because it
+ * is the observer rather than the thing being watched.
+ */
 export interface ProcessPanelTotals {
-  /** Live processes of every kind the panel can see. Browsers are counted separately. */
+  /** Live processes in the list. Browsers are counted separately. */
   processes: number
   pi: number
-  livecraft: number
   agent: number
   children: number
   browsers: number
@@ -300,7 +304,6 @@ export function summarizeProcessPanel(
   const unsampled = live.filter((process) => process.rssBytes === undefined).length
     + members.filter((member) => member.record.rssBytes === undefined).length
     + children.filter((child) => child.rssBytes === undefined).length
-    + groups.livecraft.unsampled
   const candidates = [
     ...live.map((process) => ({
       name: process.sessionName,
@@ -310,18 +313,10 @@ export function summarizeProcessPanel(
       name: displayCommand(member.record),
       rssBytes: member.record.rssBytes ?? 0,
     })),
-    ...groups.livecraft.records.map((record) => ({
-      name: record.role,
-      rssBytes: record.rssBytes ?? 0,
-    })),
   ]
   return {
-    processes: live.length
-      + members.length
-      + children.length
-      + groups.livecraft.records.length,
+    processes: live.length + members.length + children.length,
     pi: live.length,
-    livecraft: groups.livecraft.records.length,
     agent: members.length,
     children: children.length,
     browsers,
@@ -332,14 +327,12 @@ export function summarizeProcessPanel(
     orphanedTrees: trees.filter((tree) => tree.orphaned).length,
     unattached: children.filter((child) => child.kind === 'unattached').length,
     isolated: children.filter((child) => child.kind === 'isolated').length,
-    rssBytes: groups.workspaces.reduce((total, group) => total + group.rssBytes, 0)
-      + groups.livecraft.rssBytes,
+    rssBytes: groups.workspaces.reduce((total, group) => total + group.rssBytes, 0),
     cpuPercent: groups.workspaces.reduce(
       (total, group) => total + group.cpuPercent,
       0,
     ),
-    cpuSeconds: groups.workspaces.reduce((total, group) => total + group.cpuSeconds, 0)
-      + groups.livecraft.cpuSeconds,
+    cpuSeconds: groups.workspaces.reduce((total, group) => total + group.cpuSeconds, 0),
     unsampled,
     largest: candidates.reduce(
       (largest, candidate) =>
@@ -351,10 +344,13 @@ export function summarizeProcessPanel(
   }
 }
 
-/** One process in the flat grid, whatever started it. */
+/**
+ * One process in the flat grid. Livecraft's own runtime is never a row: it has its own section
+ * above the filter, and mixing the observer into the list would hide what the Pi sessions hold.
+ */
 export interface ProcessRow {
   key: string
-  kind: 'pi' | 'livecraft' | 'child' | 'agent'
+  kind: 'pi' | 'child' | 'agent'
   name: string
   workspace: string
   session: string
@@ -383,7 +379,11 @@ export const processRowColumns: Array<{
   label: string
   title: string
 }> = [
-  { key: 'kind', label: 'Kind', title: 'What started the process' },
+  {
+    key: 'kind',
+    label: 'Kind',
+    title: 'Pi process, unclaimed Pi child, or process a session started',
+  },
   { key: 'name', label: 'Process', title: 'Session name, role, or command' },
   {
     key: 'workspace',
@@ -415,7 +415,7 @@ export const processRowColumns: Array<{
   },
 ]
 
-/** Every process as one row, so a person can sort the whole machine by a single column. */
+/** Every Pi-session process as one sortable row; Livecraft's own runtime is not here. */
 export function flattenProcessRows(
   snapshot: PiProcessSnapshot,
   scan: AgentProcessScan | null,
@@ -465,21 +465,6 @@ export function flattenProcessRows(
       cpuSeconds: child.cpuSeconds,
       startedAt: child.startedAt,
       state: child.kind === 'unattached' ? 'failed' : 'stopped',
-    })
-  }
-  for (const record of snapshot.livecraft) {
-    rows.push({
-      key: `livecraft:${record.pid}`,
-      kind: 'livecraft',
-      name: record.role,
-      workspace: record.cwd,
-      session: '',
-      pid: record.pid,
-      rssBytes: record.rssBytes,
-      cpuPercent: undefined,
-      cpuSeconds: record.cpuSeconds,
-      startedAt: record.startedAt,
-      state: 'live',
     })
   }
   return rows

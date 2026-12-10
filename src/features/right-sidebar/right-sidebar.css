@@ -30,9 +30,16 @@
   align-items: center;
   justify-content: space-between;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   gap: 10px;
   border-bottom: 1px solid var(--line);
   padding: 10px 10px 8px;
+}
+/* The title block gives way first, and at the narrowest panels the actions drop to a second row
+   instead of being clipped past the panel edge. */
+.widget-header > div:has(strong) {
+  flex: 1 1 130px;
+  min-width: 0;
 }
 .widget-header strong, .widget-header span {
   display: block;

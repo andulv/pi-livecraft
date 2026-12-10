@@ -4,7 +4,14 @@ import type { AgentProcessTree } from './agent-process-groups.ts'
 import { closeSession, killAgentProcessTree } from '../../api.ts'
 import { DebugGroup, DebugHeader, DebugSortTable, DebugSummary } from '../debug/DebugPanel.tsx'
 import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
-import { budgetTone, formatBytes, formatCpuTime, formatUptime, plural } from '../debug/format.ts'
+import {
+  budgetTone,
+  formatAgo,
+  formatBytes,
+  formatCpuTime,
+  formatUptime,
+  plural,
+} from '../debug/format.ts'
 import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
 import { BrowserSessions, type BrowserSelection } from '../browser/BrowserSessions.tsx'
 import { useBrowserLifecycle } from '../browser/use-browser-lifecycle.ts'
@@ -13,7 +20,7 @@ import {
   type BrowserInventoryProject,
   matchWorkspaceProject,
 } from '../browser/browser-inventory.ts'
-import { LivecraftProcessItem, PiChildItem, SessionProcessItem } from './process-items.tsx'
+import { LivecraftRuntimeSection, PiChildItem, SessionProcessItem } from './process-items.tsx'
 import {
   busyGroupCpuPercent,
   flattenProcessRows,
@@ -34,10 +41,12 @@ import { processRssNearBytes, processRssOverBytes } from './pi-process-rows.ts'
 import './processes.css'
 
 /**
- * One surface for everything this application started: Livecraft's own runtime, every Pi process the
- * manager owns, the processes those sessions launched, the Pi children no session claims, and the
- * browser sessions each workspace holds. It answers "what is alive", "what does it cost", and for
- * the person with a lot going on "what is costing the most".
+ * One surface for everything this application started. Livecraft's own runtime is a collapsible
+ * section of its own above the filter; everything below it is what the Pi sessions hold: the Pi
+ * process the manager owns for each session, the processes those sessions launched, the Pi children
+ * no session claims, and each workspace's browser sessions. Workspace rows carry counts and summed
+ * memory and CPU and expand to sessions, which expand to their process trees; the search and the
+ * flat sortable grid answer "what costs the most".
  */
 export function ProcessSessionWidget({
   projects,
@@ -172,10 +181,8 @@ export function ProcessSessionWidget({
     } CPU · ${autoRefresh ? `auto ${intervalSeconds} s` : 'manual'}`
     : 'Reading processes…'
   const scanNotice = scan
-    ? `Subprocesses scanned${
-      scanSampledAt
-        ? ` ${Math.round((now - scanSampledAt) / 1000)} s ago`
-        : ''
+    ? `Subprocesses scanned ${
+      formatAgo(scanSampledAt ?? snapshot?.sampledAt ?? Date.now())
     }; each scan takes about a second.`
     : 'Subprocesses appear after the first scan.'
 
@@ -256,7 +263,7 @@ export function ProcessSessionWidget({
               {
                 label: 'Processes',
                 title:
-                  `${totals.pi} Pi · ${totals.agent} started by agents · ${totals.livecraft} Livecraft · ${totals.children} unclaimed Pi`,
+                  `${totals.pi} Pi · ${totals.agent} started by agents · ${totals.children} unclaimed Pi · Livecraft's own processes are counted in their own section above`,
                 value: String(totals.processes),
               },
               {
@@ -301,6 +308,17 @@ export function ProcessSessionWidget({
             ]}
           />
         )}
+        {groups?.livecraft.records.length
+          ? (
+            <LivecraftRuntimeSection
+              copiedKey={copiedKey}
+              group={groups.livecraft}
+              managerRuntime={snapshot?.managerRuntime ?? null}
+              now={now}
+              onCopy={copy}
+            />
+          )
+          : null}
         <div className='process-toolbar'>
           <input
             aria-label='Filter processes'
@@ -378,33 +396,6 @@ export function ProcessSessionWidget({
           )
           : (
             <>
-              {groups?.livecraft.records.length
-                ? (
-                  <DebugGroup
-                    badge={groups.livecraft.records.length}
-                    title='Livecraft runtime'
-                    tools={
-                      <span className='process-group-sums'>
-                        {formatBytes(groups.livecraft.rssBytes)} ·{' '}
-                        {formatCpuTime(groups.livecraft.cpuSeconds)} CPU
-                      </span>
-                    }
-                  >
-                    <div className='debug-items'>
-                      {groups.livecraft.records.map((record) => (
-                        <LivecraftProcessItem
-                          copiedKey={copiedKey}
-                          key={record.pid}
-                          now={now}
-                          onCopy={copy}
-                          record={record}
-                          status={snapshot?.managerRuntime ?? null}
-                        />
-                      ))}
-                    </div>
-                  </DebugGroup>
-                )
-                : null}
               {visibleWorkspaces.length === 0
                 ? (
                   <p className='debug-empty'>

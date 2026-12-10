@@ -2,19 +2,19 @@
 
 Shared shell, primitives, polling, and formatting for the panels that explain what the running
 application is doing: [Diagnostics](/src/features/diagnostics/DiagnosticsWidget.tsx) and the
-[Pi process](/src/features/pi-processes/README.md) panel. The
-[Agent process](/src/features/agent-processes/README.md) panel uses the primitives but not the
-polling hook, because it reads only when the user presses Scan. Browser sessions use their own
-workspace inventory, not a process diagnostics panel. Nothing here owns data; each panel reads
-its own endpoint and decides which numbers matter.
+[Processes and sessions](/src/features/processes/README.md) panel. Processes and sessions uses the
+primitives and its own cycle hook instead of `useDebugSnapshot`, because it reads three sources in
+one cycle on a cadence the person in front of the panel sets. Nothing here owns data; each panel
+reads its own endpoint and decides which numbers matter.
 
 ## Files
 
 - `debug.css` — the shared stylesheet for diagnostics panels, imported first among the feature styles in
   `src/App.css` so a panel stylesheet can override it. Contains no data-specific rules.
-- `DebugPanel.tsx` — `DebugHeader` (title, staleness, pause, refresh), `DebugSummary`, `DebugGroup`,
-  `DebugCounters`, `DebugMetrics`, `DebugTable`, `DebugEvents`, `DebugList`, `DebugItem`,
-  `DebugValue`, `DebugActions`, `DebugChips`, `DebugSubheading`, `StateDot`.
+- `DebugPanel.tsx` — `DebugHeader` (title, staleness, optional pause toggle, a `tools` slot for a
+  panel-specific refresh control, refresh), `DebugSummary`, `DebugGroup`, `DebugCounters`,
+  `DebugMetrics`, `DebugTable`, `DebugSortTable`, `DebugEvents`, `DebugList` (rows may carry
+  `actions`), `DebugItem`, `DebugValue`, `DebugActions`, `DebugChips`, `DebugSubheading`, `StateDot`.
 - `useDebugSnapshot.ts` — the polling contract below.
 - `useCopyFeedback.ts` — copy-to-clipboard state and its own error slot.
 - `format.ts` — bytes, counts, CPU time, durations, uptime, staleness, and `budgetTone`.
@@ -30,6 +30,9 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
 - A response is discarded when a newer request has already started, so a slow read cannot overwrite
   a fresher one.
 - The header subtitle always says how current the numbers are: `sampled Ns ago`, or `paused`.
+- A panel that owns its cycle keeps the same three guarantees — read on open, stop while hidden,
+  drop superseded responses — and says what it does in its own README. It hides the shared pause
+  button by omitting `onPauseChange` when it offers its own refresh control instead.
 
 ## Visual contract
 
@@ -40,7 +43,9 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
   values they judge; never invent a threshold that the documentation does not back.
 - The summary strip comes first and holds only numbers that decide whether the rows below are worth
   reading. Detail belongs in `DebugGroup` sections; per-item detail belongs in an expanded
-  `DebugItem`.
+  `DebugItem`, which also nests a collapsible section of its own.
+- A flat list a person can order uses `DebugSortTable` with `aria-sort` on the active column; an
+  action that belongs to one row of a `DebugList` goes in that row's `actions` slot.
 - Copyable identity (paths, ids, endpoints) uses `DebugValue` inside `div.debug-values`.
 
 ## Validation

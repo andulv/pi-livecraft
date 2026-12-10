@@ -1,11 +1,12 @@
 # Processes and sessions
 
 The right-sidebar **Processes and sessions** panel is one picture of everything this application
-started: Livecraft's own runtime, every Pi process the manager owns, the processes those sessions
-launched, the Pi children no session claims, and the browser sessions each workspace holds. It
-exists for debugging and for the person with a lot going on: it answers what is alive, what it
-costs, and which of them is costing the most. It replaces the separate Pi processes, Agent
-processes, and Browser sessions panels.
+started: every Pi process the manager owns, the processes those sessions launched, the Pi children
+no session claims, and the browser sessions each workspace holds. Livecraft's own runtime is listed
+separately, in a collapsible section of its own above the filter, so the list below answers only
+what the Pi sessions hold. It exists for debugging and for the person with a lot going on: it
+answers what is alive, what it costs, and which of them is costing the most. It replaces the
+separate Pi processes, Agent processes, and Browser sessions panels.
 
 ## Data
 
@@ -31,12 +32,14 @@ second `/proc` sample. The first poll of a process reports nothing.
 
 ## Files
 
-- `ProcessSessionWidget.tsx` — header with the refresh cadence control, summary strip, search and
-  grouping selector, the workspace tree, and the flat sortable grid. Browser rows for the current
-  workspace reuse [BrowserSessions](/src/features/browser/README.md); other workspaces list browser
-  names with an **Open workspace** link.
-- `process-items.tsx` — one row per Pi session (its own process plus the trees it launched), per
-  Livecraft process, and per unclaimed Pi child, with the close and per-tree kill actions.
+- `ProcessSessionWidget.tsx` — header with the refresh cadence control, summary strip, the
+  collapsible **Livecraft runtime** section, the search and grouping selector, the workspace tree,
+  and the flat sortable grid. Browser rows for the current workspace reuse
+  [BrowserSessions](/src/features/browser/README.md); other workspaces list browser names with an
+  **Open workspace** link.
+- `process-items.tsx` — the **Livecraft runtime** section and its rows, one row per Pi session (its
+  own process plus the trees it launched) and per unclaimed Pi child, with the close and per-tree
+  kill actions.
 - `process-tree.ts` — joins the three sources into workspaces → sessions → processes, sums memory and
   CPU at every level, flattens to rows and sorts them, and derives Pi CPU between polls.
   `busyGroupCpuPercent` (100) and `spinningGroupCpuPercent` (200) judge a workspace's combined CPU.
@@ -52,19 +55,28 @@ second `/proc` sample. The first poll of a process reports nothing.
 
 ## Views
 
+**Livecraft runtime** sits above the search and the grouping selector, collapsed until opened. It
+carries manager, supervisor, backend, backend watcher, and dev server with the same memory and CPU
+readings the rows below use, so the two can be compared, and it keeps its own sums. Those processes
+are never counted in the summary strip, never appear in a workspace group, and never become a row in
+the flat grid.
+
 **Workspaces** (default) groups by working directory: each workspace row carries its process count and
 summed memory and CPU, and expands to its Pi sessions; a session row carries its own memory, its
 derived CPU, and the count and summed memory of the processes it launched, and expands to those
-process trees. Above them sits the **Livecraft runtime** group — manager, supervisor, backend,
-backend watcher, dev server — which belongs to no session. Unclaimed Pi children and the workspace's
-browser sessions sit inside the workspace group.
+process trees. Unclaimed Pi children and the workspace's browser sessions sit inside the workspace
+group.
 
-**All processes** flattens every process to one row and lets a person sort by any column
+**All processes** flattens the Pi processes, the processes sessions launched, and the unclaimed Pi
+children to one row each, and lets a person sort by any column
 (`DebugSortTable`, `aria-sort`). A column a source cannot measure stays at the bottom in either
 direction, so an unknown never outranks a heavy process.
 
 ## Invariants
 
+- Livecraft's own processes are reported once, in their own section. They are excluded from the
+  summary counts, the workspace groups, and the flat grid: they are the observer, and mixing them in
+  would hide what the Pi sessions actually hold.
 - A session is one node whether or not the manager still owns a process for it. A leftover dev server
   whose Pi session is gone is a `leftover` row, not a missing one.
 - A process belongs to the session whose environment marker it carries, and to the workspace its Pi
@@ -76,7 +88,7 @@ direction, so an unknown never outranks a heavy process.
   only its memory and CPU fields.
 - The panel closes only Pi processes, through `POST /api/sessions/:id/close`, and kills only
   agent-launched trees, through `POST /api/agent-processes/kill`. It never signals Livecraft's own
-  processes: the backend serving the request is one of the rows, and the manager owns its guarded
+  processes: the backend serving the request is one of them, and the manager owns its guarded
   restart.
 - A kill removes the ended pids from the scan as displayed; nothing rescans implicitly, and
   survivors are reported on the row.

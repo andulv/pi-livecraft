@@ -48,7 +48,7 @@ import {
   slowRpcMs,
   verySlowRpcMs,
 } from './pi-process-rows.ts'
-import type { ProcessSessionGroup } from './process-tree.ts'
+import type { LivecraftGroup, ProcessSessionGroup } from './process-tree.ts'
 
 /** Mirrors the backend's SIGTERM grace so the confirmation states what will happen. */
 const terminateGraceSeconds = 3
@@ -369,6 +369,62 @@ function AgentTreeRows({
       )}
     </>
   )
+}
+
+/**
+ * Livecraft's own runtime, in one collapsible section above the filter. It is measured exactly like
+ * the rows below so the two can be compared, but it never joins them: these are the processes that
+ * answer the queries, not the ones being queried.
+ */
+export function LivecraftRuntimeSection({ copiedKey, group, managerRuntime, now, onCopy }: {
+  copiedKey: string | null
+  group: LivecraftGroup
+  managerRuntime: ManagerRuntimeStatus | null
+  now: number
+  onCopy: CopyHandler
+}) {
+  return (
+    <DebugItem
+      current={false}
+      meta={`${plural(group.records.length, 'process', 'processes')} · ${
+        formatCpuTime(group.cpuSeconds)
+      } CPU · read only`}
+      metric={group.rssBytes === 0 ? '—' : formatBytes(group.rssBytes)}
+      metricHint='Manager, supervisor, backend, watcher, and dev server of this checkout, measured like the rows below'
+      state={managerRuntime?.state === 'disconnected' ? 'failed' : 'live'}
+      tag={managerRuntimeTag(managerRuntime)}
+      title='Livecraft runtime'
+    >
+      <p className='debug-empty'>
+        What this application holds open itself. It stays out of the counts and the process list
+        below, and no process here is signaled from this panel: the manager owns its own guarded
+        restart.
+      </p>
+      <div className='debug-items'>
+        {group.records.map((record) => (
+          <LivecraftProcessItem
+            copiedKey={copiedKey}
+            key={record.pid}
+            now={now}
+            onCopy={onCopy}
+            record={record}
+            status={managerRuntime}
+          />
+        ))}
+      </div>
+    </DebugItem>
+  )
+}
+
+/** The manager runtime state the backend publishes, in the tags the rest of the panel uses. */
+function managerRuntimeTag(
+  status: ManagerRuntimeStatus | null,
+): { label: string; tone: string } | undefined {
+  if (!status) return undefined
+  if (status.state === 'stale') return { label: 'stale revision', tone: 'warn' }
+  if (status.state === 'restarting') return { label: 'restarting', tone: 'warn' }
+  if (status.state === 'disconnected') return { label: 'no connection', tone: 'danger' }
+  return undefined
 }
 
 export function LivecraftProcessItem({

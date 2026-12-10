@@ -473,10 +473,15 @@
 }
 
 /* Column headers that reorder the rows: the flat process grid. Headers keep their text, and
-   the grid scrolls sideways in a narrow panel rather than crushing a label. */
+   the grid scrolls sideways in a narrow panel rather than crushing a label. They stay pinned while
+   the panel scrolls, so the column a person sorted by remains visible above the rows it orders. */
 .debug-sort-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   min-width: max-content;
   white-space: nowrap;
+  background: var(--surface);
 }
 .debug-sort-table th button {
   border: 0;

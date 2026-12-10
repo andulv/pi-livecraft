@@ -208,20 +208,26 @@ test('a workspace with only a browser still shows, and totals count every kind',
   const totals = summarizeProcessPanel(groups)
   assert.equal(totals.pi, 2)
   assert.equal(totals.agent, 3)
-  assert.equal(totals.livecraft, 1)
   assert.equal(totals.children, 1)
   assert.equal(totals.browsers, 2)
   assert.equal(totals.unattached, 1)
   assert.equal(
     totals.rssBytes,
-    (300 + 700 + 60) * 1024 ** 2 + (120 + 40 + 50) * 1024 ** 2 + 2_048,
+    (300 + 700) * 1024 ** 2 + (120 + 40 + 50) * 1024 ** 2 + 2_048,
   )
   assert.equal(totals.largest?.name, 'Fix the flaky test')
+  // Livecraft's own runtime keeps its own sums and never joins the totals below its section.
+  assert.equal(groups.livecraft.records.length, 1)
+  assert.equal(groups.livecraft.rssBytes, 60 * 1024 ** 2)
 })
 
 test('the flat grid sorts by cost and keeps unmeasurable rows last', () => {
   const rows = flattenProcessRows(snapshot, scan, new Map([['file:' + sessionFile, 30]]))
-  assert.equal(rows.length, 2 + 3 + 1 + 1)
+  assert.equal(rows.length, 2 + 3 + 1)
+  assert.ok(
+    rows.every((row) => row.pid !== 100),
+    'the Livecraft manager belongs to its own section, not the process list',
+  )
   const byMemory = sortProcessRows(rows, 'rss', 'desc')
   assert.equal(byMemory[0].pid, 9404)
   assert.equal(byMemory.at(-1)?.cpuPercent, undefined, 'rows without a reading sink')
@@ -232,7 +238,7 @@ test('the flat grid sorts by cost and keeps unmeasurable rows last', () => {
     'unmeasured rows never outrank a measured one',
   )
   const byUptime = sortProcessRows(rows, 'uptime', 'desc')
-  assert.equal(byUptime[0].pid, 100, 'the manager has run longest')
+  assert.equal(byUptime[0].pid, 9403, 'the oldest Pi process runs longest')
 })
 
 test('a Pi process CPU share needs the same pid in both samples', () => {
