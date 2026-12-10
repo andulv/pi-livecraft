@@ -51,9 +51,12 @@ diagnostics panel.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
   a lock against simultaneous agent input: coordinate with the agent. The toolbar also
   opens a tab (**+**) and closes the viewed one (**✕**).
-  A **viewport size** selector emulates a device preset (desktop, tablet, mobile) on the
-  page via CDP; it is an explicit action that resizes the page for everyone viewing it,
-  and the choice persists in `localStorage` and re-applies when the session goes live.
+  A **viewport size** selector mirrors the page's actual viewport, so an agent's resize
+  is visible: a size matching a preset (desktop, tablet, mobile) selects it, any other
+  size shows a read-only **Custom W×H** entry. Picking a preset is an explicit action
+  that emulates that device size on the page via CDP for everyone viewing it; the last
+  pick is stored in `localStorage` only as the placeholder shown before the first frame,
+  and is never re-applied over the page's current size.
   A **frame zoom** selector switches the capture between fitting the pane width (**Auto**,
   with a live percentage readout) and its natural pixels (**100%**, scrolled). Zoom is
   display-only and never changes the page.

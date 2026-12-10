@@ -619,18 +619,23 @@ export class BrowserSession {
 
   /**
    * Emulates a device viewport on the page. An explicit viewer action: the page's real
-   * size changes for everyone, and capture frames follow it through their metadata.
+   * size changes for everyone, and capture frames follow it through their metadata. The
+   * override is sent on the live capture session so it persists for the running screencast;
+   * a throwaway session would drop it on detach. Without a live capture the choice is only
+   * recorded, and the next frame's metadata reports the page's actual size.
    */
   async setViewport(viewport: BrowserViewport): Promise<void> {
-    await this.#withCdp((cdp) =>
-      cdp.send('Emulation.setDeviceMetricsOverride', {
+    if (this.#disposed || this.#page.isClosed()) throw new Error('This tab has closed')
+    this.#viewport = { ...viewport }
+    const cdp = this.#cdp
+    if (cdp && this.#state === 'live') {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
         width: viewport.width,
         height: viewport.height,
         deviceScaleFactor: 1,
         mobile: viewport.mobile,
       })
-    )
-    this.#viewport = { ...viewport }
+    }
     this.#emit({ type: 'status', status: this.status() })
   }
 

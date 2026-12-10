@@ -174,24 +174,26 @@ export function BrowserPageView(
   }, [hasFrame, zoomMode])
 
   function selectViewport(choice: string): void {
+    // Only a real preset resizes the page; the synthetic "custom" value is display-only.
+    const preset = viewportChoiceEntries.find(({ viewport }) => viewportKey(viewport) === choice)
+    if (!preset) return
     setViewportChoice(choice)
     window.localStorage.setItem(viewportStorageKey, choice)
-    const preset = viewportChoiceEntries.find(({ viewport }) => viewportKey(viewport) === choice)
-    if (preset && connected) void setBrowserViewport(target, preset.viewport).catch(() => {})
+    if (connected) void setBrowserViewport(target, preset.viewport).catch(() => {})
   }
 
-  // Apply the stored device choice once, when a session becomes live.
-  const wasLiveRef = useRef(false)
-  useEffect(() => {
-    const wasLive = wasLiveRef.current
-    wasLiveRef.current = connected
-    if (!wasLive || !connected || !status.viewport) return
-    if (viewportKey(status.viewport) === viewportChoice) return
-    const preset = viewportChoiceEntries.find(
-      ({ viewport }) => viewportKey(viewport) === viewportChoice,
-    )
-    if (preset) void setBrowserViewport(target, preset.viewport).catch(() => {})
-  }, [connected, status.viewport, viewportChoice, target])
+  // The selector reflects the page's actual viewport, so an agent's resize is visible.
+  // A size that matches no preset shows as a read-only "custom" entry; before the first
+  // frame the stored choice stands in as a placeholder.
+  const actualViewport = status.viewport
+  const actualKey = actualViewport ? viewportKey(actualViewport) : null
+  const matchesPreset = actualKey !== null
+    && viewportChoiceEntries.some(({ viewport }) => viewportKey(viewport) === actualKey)
+  const displayedViewport = actualKey === null
+    ? viewportChoice
+    : matchesPreset
+    ? actualKey
+    : 'custom'
 
   // A page the user opened themselves is theirs to drive: focus its address once the
   // stream enables the field, so typing a URL and pressing Enter is all that is needed.
@@ -459,9 +461,14 @@ export function BrowserPageView(
           aria-label='Browser viewport size'
           className='browser-bar-select'
           onChange={(event) => selectViewport(event.target.value)}
-          title='Viewport size · resizes the page for everyone viewing it'
-          value={viewportChoice}
+          title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
+          value={displayedViewport}
         >
+          {actualViewport && !matchesPreset && (
+            <option value='custom'>
+              Custom {actualViewport.width} × {actualViewport.height}
+            </option>
+          )}
           {viewportPresets.map(({ group, entries }) => (
             <optgroup key={group} label={group}>
               {entries.map(({ label, viewport }) => (
