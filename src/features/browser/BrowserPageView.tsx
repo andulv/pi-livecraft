@@ -115,7 +115,7 @@ export function BrowserPageView(
   const [viewRefreshKey, setViewRefreshKey] = useState(0)
   const [interactive, setInteractive] = useState(attention === true)
   const [actionError, setActionError] = useState('')
-  const [zoomMode, setZoomMode] = useState<'auto' | 'natural'>('auto')
+  const [zoom, setZoom] = useState<'auto' | number>('auto')
   const [zoomPercent, setZoomPercent] = useState(100)
   const [viewportChoice, setViewportChoice] = useState(readStoredViewportChoice)
   const frameImageRef = useRef<HTMLImageElement>(null)
@@ -172,7 +172,7 @@ export function BrowserPageView(
     })
     observer.observe(image)
     return () => observer.disconnect()
-  }, [hasFrame, zoomMode])
+  }, [hasFrame, zoom])
 
   function selectViewport(choice: string): void {
     // Only a real preset resizes the page; the synthetic "custom" value is display-only.
@@ -513,14 +513,19 @@ export function BrowserPageView(
         <select
           aria-label='Frame zoom mode'
           className='browser-bar-select'
-          onChange={(event) => setZoomMode(event.target.value === 'natural' ? 'natural' : 'auto')}
+          onChange={(event) =>
+            setZoom(event.target.value === 'auto' ? 'auto' : Number(event.target.value))}
           title='Frame zoom · display only'
-          value={zoomMode}
+          value={String(zoom)}
         >
           <option value='auto'>Auto</option>
-          <option value='natural'>100%</option>
+          <option value='50'>50%</option>
+          <option value='75'>75%</option>
+          <option value='100'>100%</option>
+          <option value='150'>150%</option>
+          <option value='200'>200%</option>
         </select>
-        {zoomMode === 'auto' && <span className='browser-zoom-value'>{zoomPercent}%</span>}
+        {zoom === 'auto' && <span className='browser-zoom-value'>{zoomPercent}%</span>}
         <input
           aria-label='Page address'
           disabled={!browserInteractive}
@@ -575,9 +580,7 @@ export function BrowserPageView(
       <div
         aria-busy={connected && ui.loading}
         aria-label={browserInteractive ? 'Interactive browser page' : 'Read-only browser page'}
-        className={`browser-live${connected ? '' : ' unavailable'}${
-          zoomMode === 'natural' ? ' natural' : ''
-        }`}
+        className={`browser-live${connected ? '' : ' unavailable'}`}
         onCompositionEnd={handleCompositionEnd}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
@@ -595,6 +598,9 @@ export function BrowserPageView(
             <img
               alt='Live browser view'
               className='browser-frame'
+              style={zoom === 'auto'
+                ? undefined
+                : { zoom: zoom / 100, width: 'auto', maxWidth: 'none' }}
               decoding='async'
               draggable={false}
               onAuxClick={handleAuxClick}
