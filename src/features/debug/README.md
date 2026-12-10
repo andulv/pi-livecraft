@@ -32,7 +32,9 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
 - The header subtitle always says how current the numbers are: `sampled Ns ago`, or `paused`.
 - A panel that owns its cycle keeps the same three guarantees — read on open, stop while hidden,
   drop superseded responses — and says what it does in its own README. It hides the shared pause
-  button by omitting `onPauseChange` when it offers its own refresh control instead.
+  button by omitting `onPauseChange` when it drives the cadence itself: Processes and sessions puts
+  an **Auto** checkbox and a seconds field in its control row, beside the grouping selector, which
+  also keeps the header short enough for its title at the narrowest sidebar width.
 
 ## Visual contract
 
@@ -41,8 +43,10 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
 - `budgetTone(value, near, over)` colours a number against a documented budget from
   [DATA-FLOW.md](/docs/DATA-FLOW.md). A panel states its thresholds as named constants next to the
   values they judge; never invent a threshold that the documentation does not back.
-- The summary strip comes first and holds only numbers that decide whether the rows below are worth
-  reading. Detail belongs in `DebugGroup` sections; per-item detail belongs in an expanded
+- The summary strip (`DebugSummary`) comes first and holds only numbers that decide whether the rows
+  below are worth reading. A panel whose whole width is 220–720 px can instead use one wrapping line
+  of value+label chips with the breakdown in each `title`, which is what Processes and sessions does
+  to keep the space above its rows to two lines. Detail belongs in `DebugGroup` sections; per-item detail belongs in an expanded
   `DebugItem`, which also nests a collapsible section of its own.
 - A flat list a person can order uses `DebugSortTable` with `aria-sort` on the active column; an
   action that belongs to one row of a `DebugList` goes in that row's `actions` slot.

@@ -19,12 +19,13 @@ no source is re-derived:
 | The processes agents launched, with current CPU | `GET /api/agent-processes` — see [server agent-processes](/server/features/agent-processes/README.md) | one `/proc` walk and a 1 s CPU window, measured at ~1.1 s |
 | Browser sessions per workspace | `GET /api/browser/workspaces` — see [server browser](/server/features/browser/README.md) | one `playwright-cli list` process, shared and cached for 2 s |
 
-`useProcessPanelData.ts` runs the cycle: once when the panel opens, then on the interval the header
-control sets (default 5 s, clamped 1–300 s, stored in `pi-livecraft.processes-auto-refresh` and
-`pi-livecraft.processes-scan-seconds`), never while the document is hidden, and a response from a
-superseded cycle is dropped. Unchecking **Auto** leaves exactly one read — the one that opened the
-panel — and the ↻ button is then the only refresh. Each source keeps its own error slot and its last
-good value, so a missing Playwright CLI or a manager on an older revision cannot empty the panel.
+`useProcessPanelData.ts` runs the cycle: once when the panel opens, then on the interval the
+**Auto** checkbox and seconds field in the control row set (default 5 s, clamped 1–300 s, stored in
+`pi-livecraft.processes-auto-refresh` and `pi-livecraft.processes-scan-seconds`), never while the
+document is hidden, and a response from a superseded cycle is dropped. Unchecking **Auto** leaves
+exactly one read — the one that opened the panel — and the ↻ button in the header is then the only
+refresh. Each source keeps its own error slot and its last good value, so a missing Playwright CLI
+or a manager on an older revision cannot empty the panel.
 
 Current CPU for a Pi process is derived in the browser from two consecutive snapshots of the same
 pid (`cpuPercentFromDelta`), which is the only way to get the scan's unit for a Pi process without a
@@ -32,9 +33,10 @@ second `/proc` sample. The first poll of a process reports nothing.
 
 ## Files
 
-- `ProcessSessionWidget.tsx` — header with the refresh cadence control, summary strip, the
-  collapsible **Livecraft runtime** section, the search and grouping selector, the workspace tree,
-  and the flat sortable grid. Browser rows for the current workspace reuse
+- `ProcessSessionWidget.tsx` — header with the title, how current the numbers are, and the manual
+  refresh; the one-line stat row; the collapsible **Livecraft runtime** section; the control row with
+  the search, the grouping selector, and the refresh cadence; the workspace tree; and the flat
+  sortable grid. Browser rows for the current workspace reuse
   [BrowserSessions](/src/features/browser/README.md); other workspaces list browser names with an
   **Open workspace** link.
 - `process-items.tsx` — the **Livecraft runtime** section and its rows, one row per Pi session (its
@@ -49,8 +51,8 @@ second `/proc` sample. The first poll of a process reports nothing.
 - `agent-process-groups.ts` — session keys, process trees, orphan detection, and the display command.
 - `panel-controls.ts` — the auto-refresh switch, its interval bounds, and their storage keys.
 - `useProcessPanelData.ts` — the three-source cycle above.
-- `processes.css` — the cadence control, the search/grouping row, per-group sums, subsection headings,
-  and other workspaces' browser rows; everything else is the shared
+- `processes.css` — the cadence control, the stat row, the search/grouping row, per-group sums,
+  subsection headings, and other workspaces' browser rows; everything else is the shared
   [debug shell](/src/features/debug/README.md).
 
 ## Views
@@ -75,8 +77,13 @@ direction, so an unknown never outranks a heavy process.
 ## Invariants
 
 - Livecraft's own processes are reported once, in their own section. They are excluded from the
-  summary counts, the workspace groups, and the flat grid: they are the observer, and mixing them in
+  stat row, the workspace groups, and the flat grid: they are the observer, and mixing them in
   would hide what the Pi sessions actually hold.
+- The stat row holds one figure per chip — processes, sessions, resident memory, current CPU, and
+  unclaimed only when there are any — and its `title` carries the breakdown. The header subtitle
+  states the cadence in words (`auto-refresh every 5 s`, `auto-refresh off`) and `DebugHeader` adds
+  `sampled Ns ago`, so no figure appears twice and the header never competes with its own title for
+  width: at the 220 px minimum the panel title is still whole.
 - A session is one node whether or not the manager still owns a process for it. A leftover dev server
   whose Pi session is gone is a `leftover` row, not a missing one.
 - A process belongs to the session whose environment marker it carries, and to the workspace its Pi

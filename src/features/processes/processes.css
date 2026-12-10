@@ -54,7 +54,45 @@
   border-color: var(--accent);
 }
 
-/* Filter and grouping sit between the summary strip and the rows. */
+/* One line of headline numbers: enough to decide whether the rows below are worth opening. Each
+   figure's breakdown lives in its tooltip, because the panel is narrow and the same number is
+   reachable from the rows underneath it. */
+.process-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  padding: 10px 0 2px;
+}
+.process-stats span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 2px 7px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--surface));
+  color: var(--subtle);
+  font: 700 8.5px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.process-stats b {
+  color: var(--ink);
+  font: 650 11px ui-monospace, monospace;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.process-stats span.debug-near b {
+  color: color-mix(in srgb, var(--warning) 70%, var(--ink));
+}
+.process-stats span.debug-over b {
+  color: var(--danger);
+}
+
+/* Filter and grouping sit between the headline numbers and the rows. */
 .process-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -81,6 +119,11 @@
   color: var(--muted);
   font-weight: 650;
 }
+/* The cadence control sits with the other view controls, not in the header: the header stays
+   title, how current the numbers are, and the manual refresh. */
+.process-toolbar .process-refresh-control {
+  flex: 0 0 auto;
+}
 .process-search::placeholder {
   color: var(--subtle);
 }
@@ -93,8 +136,6 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-
-/* The numbers that decide whether a workspace row is worth opening. */
 .process-group-sums {
   flex: 0 0 auto;
   color: var(--subtle);

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { AgentProcessKillResult, BrowserSessionInfo } from '../../../shared/types.ts'
 import type { AgentProcessTree } from './agent-process-groups.ts'
 import { closeSession, killAgentProcessTree } from '../../api.ts'
-import { DebugGroup, DebugHeader, DebugSortTable, DebugSummary } from '../debug/DebugPanel.tsx'
+import { DebugGroup, DebugHeader, DebugSortTable } from '../debug/DebugPanel.tsx'
 import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
 import {
   budgetTone,
@@ -171,14 +171,11 @@ export function ProcessSessionWidget({
     () => (groups ? visibleGroups(groups.workspaces, query) : []),
     [groups, query],
   )
+  // The numbers belong to one line below; the header only says how current they are.
   const subtitle = totals
-    ? `${plural(totals.processes, 'process', 'processes')} · ${
-      formatBytes(totals.rssBytes)
-    } RSS · ${
-      formatCpuPercent(
-        totals.cpuPercent,
-      )
-    } CPU · ${autoRefresh ? `auto ${intervalSeconds} s` : 'manual'}`
+    ? autoRefresh
+      ? `auto-refresh every ${intervalSeconds} s`
+      : 'auto-refresh off — ↻ reads now'
     : 'Reading processes…'
   const scanNotice = scan
     ? `Subprocesses scanned ${
@@ -196,36 +193,6 @@ export function ProcessSessionWidget({
           sampledAt={sampledAt}
           subtitle={subtitle}
           title='Processes and sessions'
-          tools={
-            <div className='process-refresh-control'>
-              <input
-                aria-label='Refresh automatically'
-                checked={autoRefresh}
-                className='process-refresh-toggle'
-                id='processes-auto-refresh'
-                onChange={(event) => setAutoRefresh(event.target.checked)}
-                type='checkbox'
-              />
-              <label htmlFor='processes-auto-refresh'>Auto</label>
-              <input
-                aria-label='Seconds between refreshes'
-                className='process-refresh-seconds'
-                disabled={!autoRefresh}
-                max={maxScanSeconds}
-                min={minScanSeconds}
-                onChange={(event) => {
-                  const value = Number(event.target.value)
-                  if (Number.isFinite(value) && value >= minScanSeconds)
-                    setIntervalSeconds(value)
-                }}
-                step={1}
-                title={`Seconds between scans of the OS process table (${minScanSeconds}–${maxScanSeconds}). The scan itself takes about a second.`}
-                type='number'
-                value={intervalSeconds}
-              />
-              <span className='process-refresh-unit'>s</span>
-            </div>
-          }
         />
       }
     >
@@ -258,55 +225,55 @@ export function ProcessSessionWidget({
         {snapshot?.sampleError && <p className='debug-warning'>{snapshot.sampleError}</p>}
         {scan?.sampleError && <p className='debug-warning'>{scan.sampleError}</p>}
         {totals && (
-          <DebugSummary
-            cells={[
-              {
-                label: 'Processes',
-                title:
-                  `${totals.pi} Pi · ${totals.agent} started by agents · ${totals.children} unclaimed Pi · Livecraft's own processes are counted in their own section above`,
-                value: String(totals.processes),
-              },
-              {
-                label: 'Sessions',
-                title: totals.sessionsWithoutProcess > 0
-                  ? `${totals.sessions} Pi sessions; ${totals.sessionsWithoutProcess} left processes behind without a Pi process`
-                  : `${totals.sessions} Pi sessions, each with its own process`,
-                tone: totals.sessionsWithoutProcess > 0 ? 'debug-near' : '',
-                value: `${totals.sessions} pi${
-                  totals.browsers > 0 ? ` · ${totals.browsers} browser` : ''
-                }`,
-              },
-              {
-                label: 'Total memory',
-                title: totals.unsampled > 0
-                  ? `Sum over every sampled process; ${totals.unsampled} unsampled`
-                  : 'Sum of resident memory over every sampled process',
-                value: formatBytes(totals.rssBytes),
-              },
-              {
-                label: 'CPU now',
-                title: 'Share of one core over the last sample of each source',
-                tone: budgetTone(
-                  totals.cpuPercent,
-                  busyGroupCpuPercent,
-                  spinningGroupCpuPercent,
-                ),
-                value: formatCpuPercent(totals.cpuPercent),
-              },
-              {
-                label: 'CPU used',
-                title: 'Cumulative user plus system time since each process started',
-                value: formatCpuTime(totals.cpuSeconds),
-              },
-              {
-                label: 'Unclaimed',
-                title:
-                  `${totals.unattached} Pi children no session claims, and ${totals.orphanedTrees} process trees whose launching command has exited`,
-                tone: budgetTone(totals.unattached + totals.orphanedTrees, 1, 2),
-                value: String(totals.unattached + totals.orphanedTrees),
-              },
-            ]}
-          />
+          <div className='process-stats'>
+            <span
+              title={`${totals.pi} Pi · ${totals.agent} started by agents · ${totals.children} unclaimed Pi · Livecraft's own processes are in their own section`}
+            >
+              <b>{totals.processes}</b>
+              processes
+            </span>
+            <span
+              className={totals.sessionsWithoutProcess > 0 ? 'debug-near' : ''}
+              title={totals.sessionsWithoutProcess > 0
+                ? `${totals.sessions} Pi sessions; ${totals.sessionsWithoutProcess} left processes behind without a Pi process`
+                : `${totals.sessions} Pi sessions, each with its own process`}
+            >
+              <b>{totals.sessions}</b>
+              sessions{totals.browsers > 0 ? ` · ${totals.browsers} browsers` : ''}
+            </span>
+            <span
+              title={totals.unsampled > 0
+                ? `Resident memory over every sampled process; ${totals.unsampled} could not be read`
+                : 'Resident memory over every sampled process'}
+            >
+              <b>{formatBytes(totals.rssBytes)}</b>
+              RSS
+            </span>
+            <span
+              className={budgetTone(
+                totals.cpuPercent,
+                busyGroupCpuPercent,
+                spinningGroupCpuPercent,
+              )}
+              title={`Share of one core over the last sample · ${
+                formatCpuTime(totals.cpuSeconds)
+              } used since each process started`}
+            >
+              <b>{formatCpuPercent(totals.cpuPercent)}</b>
+              CPU
+            </span>
+            {totals.unattached + totals.orphanedTrees > 0
+              ? (
+                <span
+                  className={budgetTone(totals.unattached + totals.orphanedTrees, 1, 2)}
+                  title={`${totals.unattached} Pi children no session claims · ${totals.orphanedTrees} trees whose launching command exited`}
+                >
+                  <b>{totals.unattached + totals.orphanedTrees}</b>
+                  unclaimed
+                </span>
+              )
+              : null}
+          </div>
         )}
         {groups?.livecraft.records.length
           ? (
@@ -339,6 +306,36 @@ export function ProcessSessionWidget({
             </option>
             <option value='flat'>All processes ({allRows.length})</option>
           </select>
+          <div className='process-refresh-control'>
+            <input
+              aria-label={autoRefresh
+                ? `Pause auto-refresh every ${intervalSeconds} s`
+                : `Resume auto-refresh every ${intervalSeconds} s`}
+              checked={autoRefresh}
+              className='process-refresh-toggle'
+              id='processes-auto-refresh'
+              onChange={(event) => setAutoRefresh(event.target.checked)}
+              title={`Auto-refresh: read all three sources every ${intervalSeconds} s while this panel is open and the page is visible. The process scan takes about a second.`}
+              type='checkbox'
+            />
+            <label htmlFor='processes-auto-refresh'>Auto</label>
+            <input
+              aria-label='Seconds between refreshes'
+              className='process-refresh-seconds'
+              disabled={!autoRefresh}
+              max={maxScanSeconds}
+              min={minScanSeconds}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                if (Number.isFinite(value) && value >= minScanSeconds) setIntervalSeconds(value)
+              }}
+              step={1}
+              title={`Seconds between refreshes (${minScanSeconds}–${maxScanSeconds}).`}
+              type='number'
+              value={intervalSeconds}
+            />
+            <span className='process-refresh-unit'>s</span>
+          </div>
         </div>
         {flat
           ? (

@@ -35,10 +35,11 @@
   border-bottom: 1px solid var(--line);
   padding: 10px 10px 8px;
 }
-/* The title block gives way first, and at the narrowest panels the actions drop to a second row
-   instead of being clipped past the panel edge. */
+/* The title block gives way first: it takes the space the actions leave, and at the narrowest
+   panels the actions drop to a second row instead of being clipped past the panel edge. The small
+   basis is what lets both share a row at the default width. */
 .widget-header > div:has(strong) {
-  flex: 1 1 130px;
+  flex: 1 1 110px;
   min-width: 0;
 }
 .widget-header strong, .widget-header span {
