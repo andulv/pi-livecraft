@@ -180,7 +180,12 @@ export function BrowserPageView(
     if (!preset) return
     setViewportChoice(choice)
     window.localStorage.setItem(viewportStorageKey, choice)
-    if (connected) void setBrowserViewport(target, preset.viewport).catch(() => {})
+    // Surface a failed resize; the selector mirrors status.viewport, so it falls back
+    // to the page's actual size on its own when the emulation does not take.
+    if (connected) {
+      void setBrowserViewport(target, preset.viewport)
+        .catch((error: Error) => setActionError(error.message))
+    }
   }
 
   // The selector reflects the page's actual viewport, so an agent's resize is visible.
