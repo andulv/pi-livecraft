@@ -287,6 +287,18 @@ export function BrowserPageView(
     return () => {
       element.removeEventListener('wheel', handleWheel)
       if (wheelFlushTimer !== null) window.clearTimeout(wheelFlushTimer)
+      // Send any coalesced delta the timer had not flushed yet, so a teardown right
+      // after scrolling does not drop the user's last input.
+      if (pending.deltaX !== 0 || pending.deltaY !== 0) {
+        sendBrowserInput(target, {
+          type: 'mouseWheel',
+          x: pending.x,
+          y: pending.y,
+          deltaX: pending.deltaX,
+          deltaY: pending.deltaY,
+          modifiers: 0,
+        })
+      }
       pending.deltaX = 0
       pending.deltaY = 0
     }
