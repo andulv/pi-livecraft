@@ -294,9 +294,14 @@ export function BrowserPageView(
   function navigate(event: FormEvent): void {
     event.preventDefault()
     if (!browserInteractive) return
+    // A fresh attempt clears any stale error from the previous one.
+    setActionError('')
     const next = normalizeBrowserUrl(address)
     if (!next) {
       addressEditingRef.current = false
+      // Explain the reset instead of silently discarding the input. An empty field
+      // is not an error, just nothing to navigate to.
+      if (address.trim() !== '') setActionError('Only http(s) addresses can be opened here')
       setAddress(currentUrlRef.current)
       return
     }
