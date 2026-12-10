@@ -121,3 +121,20 @@ state; `status`/`ui` updates are event-bounded).
 
 Highest-value items: **P1** (polling scale), **B2** (silent address reset),
 **B1** (pointer cancel), **U1** (picker stays open).
+
+## Resolution
+
+Follow-up the same day, against the shortlist:
+
+- **P1** — fixed: unviewed browsers in the session list now poll tabs every 15s
+  instead of 3s (`d138becd`).
+- **B2** — fixed: a rejected non-empty address shows a validation message instead
+  of resetting silently, and a fresh submission clears the stale error; verified
+  live (`5829032e`).
+- **B1** — fixed: pointer cancel / lost capture now release the page button, so a
+  cancelled drag cannot leave it believing a button is held (`5f964ec7`).
+- **U1** — not a real defect. Verified live: clicking "Session list" clears the
+  selection, which unmounts the viewer and the picker together, so the dropdown
+  does not stay open and the proposed fix would be a no-op. The only residue is
+  that focus lands on the page body after the switch — standard browser behavior
+  when the focused element is removed. Left as is by choice.
