@@ -1,10 +1,9 @@
 # Browser sessions
 
-The right-sidebar **Browser sessions** widget lists all discovered, workspace-scoped
-Chromium sessions, grouped by registered project and worktree. Unknown paths appear
-under **Other workspaces**. It shows browser names for other workspaces without
-connecting to them; use **Open workspace** for a registered workspace to reach its
-tab list and controls. The Browser pane and viewer picker remain scoped to the
+The right-sidebar **Processes and sessions** panel lists every discovered, workspace-scoped
+Chromium session, each under its own workspace row. It shows browser names for other workspaces
+without connecting to them; use **Open workspace** for a registered workspace to reach its tab
+list and controls. The Browser pane and viewer picker remain scoped to the
 current workspace. There is no automatically launched shared browser or browser-process
 diagnostics panel.
 
@@ -79,10 +78,10 @@ diagnostics panel.
 - Selecting a page does not change the CLI's selected tab, resize its viewport,
   navigate to a remembered URL, or close anything. Reload, navigation, and the viewport
   size preset are explicit actions; only HTTP(S) address-bar navigation is accepted.
-- `BrowserSessionsWidget.tsx` opens the chosen page in the Browser pane through
-  App's shared browser/page selection. The page reports its effective interaction
-  state back to App, clearing it on disconnect, hiding, or unmount. Switching pages
-  starts read-only. The widget never opens a screencast of its own.
+- The **Processes and sessions** panel renders `BrowserSessions.tsx` for the current workspace and
+  opens the chosen page in the Browser pane through App's shared browser/page selection. The page
+  reports its effective interaction state back to App, clearing it on disconnect, hiding, or
+  unmount. Switching pages starts read-only. That panel never opens a screencast of its own.
 
 Beyond viewing, the pane can start and stop CLI-owned browsers: **Open a browser** (session
 header and empty state), **Open a new tab** (session row and viewer toolbar), **Close tab**

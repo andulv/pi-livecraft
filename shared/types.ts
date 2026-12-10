@@ -658,6 +658,8 @@ export interface LivecraftProcessRecord extends ProcessResourceUsage {
   executable: string
   /** The argv entry that identified the role, e.g. `server/manager.ts`. */
   entry: string
+  /** Working directory, which is also what ties the process to this checkout. */
+  cwd: string
 }
 
 /** What the Pi process panel reads: the inventory plus per-pid memory and CPU. */

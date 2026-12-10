@@ -21,12 +21,10 @@ import type { ConversationNavigationTarget } from '../conversation/conversation-
 import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget.tsx'
 import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
-import { BrowserSessionsWidget } from '../browser/BrowserSessionsWidget.tsx'
 import type { BrowserInventoryProject } from '../browser/browser-inventory.ts'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
-import { PiProcessWidget } from '../pi-processes/PiProcessWidget.tsx'
+import { ProcessSessionWidget } from '../processes/ProcessSessionWidget.tsx'
 import { PiExtensionsWidget } from '../pi-extensions/PiExtensionsWidget.tsx'
-import { AgentProcessWidget } from '../agent-processes/AgentProcessWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
 import { WidgetLayout } from './WidgetLayout.tsx'
 
@@ -258,8 +256,8 @@ export function RightSidebar({
                 state={sessionState}
               />
             )}
-            {activeWidget === 'browser' && (
-              <BrowserSessionsWidget
+            {activeWidget === 'processes' && (
+              <ProcessSessionWidget
                 projects={browserProjects}
                 projectId={browserProjectId}
                 workspacePath={workspacePath}
@@ -272,8 +270,6 @@ export function RightSidebar({
                 onPageCreated={onBrowserPageCreated}
               />
             )}
-            {activeWidget === 'pi-processes' && <PiProcessWidget workspacePath={workspacePath} />}
-            {activeWidget === 'agent-processes' && <AgentProcessWidget />}
             {activeWidget === 'diagnostics' && <DiagnosticsWidget />}
             {activeWidget === 'pi-extensions' && (
               <PiExtensionsWidget workspaces={extensionWorkspaces} />
@@ -351,44 +347,18 @@ export function RightSidebar({
               {quotaSummary?.stale && <small className='warn'>!</small>}
             </button>
           </Tooltip>
-          <Tooltip label='Pi processes'>
+          <Tooltip label='Processes and sessions'>
             <button
-              aria-controls={activeWidget === 'pi-processes' ? 'pi-processes-panel' : undefined}
-              aria-expanded={activeWidget === 'pi-processes'}
-              aria-label={`${activeWidget === 'pi-processes' ? 'Collapse' : 'Expand'} Pi processes`}
-              className='rail-tab'
-              onClick={() => onWidgetSelect('pi-processes')}
-              type='button'
-            >
-              <PiProcessesIcon />
-            </button>
-          </Tooltip>
-          <Tooltip label='Agent processes'>
-            <button
-              aria-controls={activeWidget === 'agent-processes'
-                ? 'agent-processes-panel'
-                : undefined}
-              aria-expanded={activeWidget === 'agent-processes'}
+              aria-controls={activeWidget === 'processes' ? 'processes-panel' : undefined}
+              aria-expanded={activeWidget === 'processes'}
               aria-label={`${
-                activeWidget === 'agent-processes' ? 'Collapse' : 'Expand'
-              } agent processes`}
+                activeWidget === 'processes' ? 'Collapse' : 'Expand'
+              } processes and sessions`}
               className='rail-tab'
-              onClick={() => onWidgetSelect('agent-processes')}
+              onClick={() => onWidgetSelect('processes')}
               type='button'
             >
-              <AgentProcessesIcon />
-            </button>
-          </Tooltip>
-          <Tooltip label='Browser sessions'>
-            <button
-              aria-controls={activeWidget === 'browser' ? 'browser-panel' : undefined}
-              aria-expanded={activeWidget === 'browser'}
-              aria-label={`${activeWidget === 'browser' ? 'Collapse' : 'Expand'} browser sessions`}
-              className='rail-tab'
-              onClick={() => onWidgetSelect('browser')}
-              type='button'
-            >
-              <BrowserSessionsIcon />
+              <ProcessesAndSessionsIcon />
             </button>
           </Tooltip>
           <Tooltip label='Diagnostics'>
@@ -550,34 +520,13 @@ function ContextRailIcon() {
   )
 }
 
-/** Browser window with a process mark: the workspace's agent browser sessions. */
-function BrowserSessionsIcon() {
+/** A process tree over the workspace line: every process and session this app started. */
+function ProcessesAndSessionsIcon() {
   return (
     <svg
       aria-hidden='true'
       fill='none'
       height='17'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.7'
-      viewBox='0 0 24 24'
-      width='17'
-    >
-      <rect height='15' rx='2' width='19' x='2.5' y='4.5' />
-      <path d='M2.5 8.5h19M6 6.5h.01M9 6.5h.01' />
-      <path d='M9 16h6M12 13v6' />
-    </svg>
-  )
-}
-
-/** Process tree marking the Pi process panel. */
-function PiProcessesIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='16'
       stroke='currentColor'
       strokeLinecap='round'
       strokeLinejoin='round'
@@ -586,29 +535,9 @@ function PiProcessesIcon() {
       width='17'
     >
       <rect height='5' rx='1' width='6' x='9' y='2.5' />
-      <rect height='5' rx='1' width='6' x='3' y='16.5' />
-      <rect height='5' rx='1' width='6' x='15' y='16.5' />
-      <path d='M12 7.5v4M6 16.5v-3h12v3' />
-    </svg>
-  )
-}
-
-/** Shell prompt: the commands agents started and left running. */
-function AgentProcessesIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='17'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.7'
-      viewBox='0 0 24 24'
-      width='17'
-    >
-      <rect height='15' rx='2' width='19' x='2.5' y='4.5' />
-      <path d='m6.5 9.5 3 2.5-3 2.5M12 15h5' />
+      <rect height='5' rx='1' width='6' x='2.5' y='16.5' />
+      <rect height='5' rx='1' width='6' x='15.5' y='16.5' />
+      <path d='M12 7.5v4M5.5 16.5v-3h13v3' />
     </svg>
   )
 }
@@ -618,12 +547,8 @@ function panelLabel(activeWidget: RightWidget | null): string {
     ? 'Session analysis'
     : activeWidget === 'quotas'
     ? 'Provider quotas'
-    : activeWidget === 'browser'
-    ? 'Browser sessions'
-    : activeWidget === 'pi-processes'
-    ? 'Pi processes'
-    : activeWidget === 'agent-processes'
-    ? 'Agent processes'
+    : activeWidget === 'processes'
+    ? 'Processes and sessions'
     : activeWidget === 'diagnostics'
     ? 'Diagnostics'
     : activeWidget === 'pi-extensions'

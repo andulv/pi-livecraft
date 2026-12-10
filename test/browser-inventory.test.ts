@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { groupBrowserInventory } from '../src/features/browser/browser-inventory.ts'
+import { matchWorkspaceProject } from '../src/features/browser/browser-inventory.ts'
 
 const projects = [
   {
@@ -15,43 +15,39 @@ const projects = [
   { id: 'two', name: 'Other project', root: '/projects/two', workspaces: [] },
 ]
 
-const localBrowser = { id: 'local', name: 'local-browser' }
-
-test('groups CLI browsers by registered worktrees, retains unknown workspaces, and favors the current workspace', () => {
-  const groups = groupBrowserInventory(
-    [
-      { workspacePath: '/projects/two', sessions: [{ id: 'foreign', name: 'foreign-browser' }] },
-      { workspacePath: '/worktrees/topic', sessions: [localBrowser] },
-      { workspacePath: '/projects/one', sessions: [{ id: 'main', name: 'main-browser' }] },
-      { workspacePath: '/projects/two/nested', sessions: [{ id: 'other', name: 'unregistered' }] },
-    ],
-    projects,
-    { projectId: 'one', workspacePath: '/worktrees/topic', provisional: localBrowser },
-  )
-
-  assert.deepEqual(groups.map(({ project }) => project?.id), ['one', 'two', undefined])
-  assert.deepEqual(groups[0].workspaces, [
-    { workspacePath: '/worktrees/topic', current: true, branch: 'topic', sessions: [localBrowser] },
-    {
-      workspacePath: '/projects/one',
-      current: false,
-      branch: 'main',
-      sessions: [{ id: 'main', name: 'main-browser' }],
-    },
-  ])
-  assert.deepEqual(groups[2].workspaces.map(({ workspacePath }) => workspacePath), [
-    '/projects/two/nested',
-  ])
+test('matches a worktree to its registered project by canonical path', () => {
+  const current = { projectId: 'one', workspacePath: '/worktrees/topic' }
+  assert.deepEqual(matchWorkspaceProject(projects, current, '/worktrees/topic'), {
+    project: projects[0],
+    branch: 'topic',
+  })
+  assert.deepEqual(matchWorkspaceProject(projects, current, '/projects/one'), {
+    project: projects[0],
+    branch: 'main',
+  })
+  assert.deepEqual(matchWorkspaceProject(projects, current, '/projects/two'), {
+    project: projects[1],
+    branch: undefined,
+  })
 })
 
-test('keeps the current workspace available for local actions when discovery has no browsers there', () => {
-  const current = { projectId: 'two', workspacePath: '/projects/two' }
-  const [empty] = groupBrowserInventory([], projects, current)
-  assert.equal(empty.project?.id, 'two')
-  assert.deepEqual(empty.workspaces[0].sessions, [])
-  const [provisional] = groupBrowserInventory([], projects, {
-    ...current,
-    provisional: localBrowser,
-  })
-  assert.deepEqual(provisional.workspaces[0].sessions, [localBrowser])
+test('an unregistered workspace has no project and no branch', () => {
+  assert.deepEqual(
+    matchWorkspaceProject(
+      projects,
+      { projectId: 'one', workspacePath: '/projects/one' },
+      '/tmp/scratch',
+    ),
+    { project: undefined, branch: undefined },
+  )
+})
+
+test('the current workspace keeps its project before the worktree list loads', () => {
+  const match = matchWorkspaceProject(
+    [{ id: 'two', name: 'Other project', root: '/projects/two', workspaces: [] }],
+    { projectId: 'two', workspacePath: '/projects/two/feature' },
+    '/projects/two/feature',
+  )
+  assert.equal(match.project?.id, 'two')
+  assert.equal(match.branch, undefined)
 })

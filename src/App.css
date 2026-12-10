@@ -19,8 +19,7 @@
 @import "./features/conversation/conversation-motion.css";
 @import "./features/files/files.css";
 @import "./features/browser/browser.css";
-@import "./features/pi-processes/pi-processes.css";
-@import "./features/agent-processes/agent-processes.css";
+@import "./features/processes/processes.css";
 @import "./features/terminal/TerminalView.css";
 @import "./features/session-index/session-index.css";
 @import "./features/session-analysis/session-analysis.css";

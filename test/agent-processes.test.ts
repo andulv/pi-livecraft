@@ -14,7 +14,7 @@ import {
   displayCommand,
   groupAgentProcesses,
   summarizeAgentProcesses,
-} from '../src/features/agent-processes/agent-process-groups.ts'
+} from '../src/features/processes/agent-process-groups.ts'
 
 const bootSeconds = 1_700_000_000
 

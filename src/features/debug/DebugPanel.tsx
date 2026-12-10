@@ -37,40 +37,56 @@ export function DebugHeader({
   sampledAt,
   subtitle,
   title,
+  tools,
 }: {
-  intervalMs: number
+  /** Absent when the panel reads only on an explicit refresh or its own cadence control. */
+  intervalMs?: number
   onRefresh: () => void
-  onPauseChange: (paused: boolean) => void
-  paused: boolean
+  /** Omitted when the panel offers its own refresh control instead of the pause toggle. */
+  onPauseChange?: (paused: boolean) => void
+  paused?: boolean
   refreshing: boolean
   sampledAt: number | null
   subtitle: string
   title: string
+  /** Panel-specific controls, rendered before the shared ones. */
+  tools?: ReactNode
 }) {
   return (
     <>
       <div>
         <strong>{title}</strong>
-        <span aria-live='polite' title={`${title} refreshes every ${intervalMs / 1000} seconds`}>
+        <span
+          aria-live='polite'
+          title={`${subtitle} · ${
+            intervalMs
+              ? `refreshes every ${intervalMs / 1000} seconds`
+              : 'reads only when you refresh it'
+          }
+          }`}
+        >
           {paused
             ? `${subtitle} · paused`
             : `${subtitle} · ${sampledAt === null ? 'reading' : `sampled ${formatAgo(sampledAt)}`}`}
         </span>
       </div>
       <div className='debug-header-tools'>
-        <Tooltip label={paused ? 'Resume auto-refresh' : 'Pause auto-refresh'}>
-          <button
-            aria-label={paused
-              ? `Resume ${title.toLowerCase()} refresh`
-              : `Pause ${title.toLowerCase()} refresh`}
-            aria-pressed={paused}
-            className='debug-icon-button'
-            onClick={() => onPauseChange(!paused)}
-            type='button'
-          >
-            {paused ? '▶' : '⏸'}
-          </button>
-        </Tooltip>
+        {tools}
+        {onPauseChange && (
+          <Tooltip label={paused ? 'Resume auto-refresh' : 'Pause auto-refresh'}>
+            <button
+              aria-label={paused
+                ? `Resume ${title.toLowerCase()} refresh`
+                : `Pause ${title.toLowerCase()} refresh`}
+              aria-pressed={paused}
+              className='debug-icon-button'
+              onClick={() => onPauseChange(!paused)}
+              type='button'
+            >
+              {paused ? '▶' : '⏸'}
+            </button>
+          </Tooltip>
+        )}
         <Tooltip label='Refresh now'>
           <button
             aria-label={`Refresh ${title.toLowerCase()}`}
@@ -152,6 +168,60 @@ export function DebugTable({
               <td
                 className={cell.tone}
                 key={columns[columnIndex] ?? columnIndex}
+                title={cell.title}
+              >
+                {cell.value}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** Sortable flat grid: every process in one table, ordered by the column a person picks. */
+export function DebugSortTable<Column extends string>({
+  columns,
+  onSortChange,
+  rows,
+  sort,
+}: {
+  columns: Array<{ key: Column; label: string; title?: string }>
+  onSortChange: (column: Column) => void
+  rows: Array<Array<{ title?: string; tone?: string; value: string }>>
+  sort: { column: Column; direction: 'asc' | 'desc' }
+}) {
+  return (
+    <table className='debug-table debug-sort-table'>
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <th
+              aria-sort={sort.column === column.key
+                ? (sort.direction === 'asc' ? 'ascending' : 'descending')
+                : 'none'}
+              key={column.key}
+            >
+              <button
+                onClick={() => onSortChange(column.key)}
+                title={column.title ?? `Sort by ${column.label}`}
+                type='button'
+              >
+                {column.label}
+                {sort.column === column.key && (sort.direction === 'asc' ? ' ▲' : ' ▼')}
+              </button>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, rowIndex) => (
+          <tr key={rowIndex}>
+            {row.map((cell, columnIndex) => (
+              <td
+                className={cell.tone}
+                key={columns[columnIndex]?.key ?? columnIndex}
                 title={cell.title}
               >
                 {cell.value}
@@ -259,10 +329,17 @@ export function DebugSubheading({ badge, text }: { badge?: number | string; text
   )
 }
 
-/** Owned children of an item: Chrome processes, per-command RPC counters. */
+/** Owned children of an item: Chrome processes, per-command RPC counters, a kill for one tree. */
 export function DebugList(
   { items }: {
-    items: Array<{ key: string; meta?: string; title: string; tone?: string; value: string }>
+    items: Array<{
+      actions?: ReactNode
+      key: string
+      meta?: string
+      title: string
+      tone?: string
+      value?: string
+    }>
   },
 ) {
   return (
@@ -273,9 +350,12 @@ export function DebugList(
             <strong title={item.title}>{item.title}</strong>
             {item.meta && <small title={item.meta}>{item.meta}</small>}
           </span>
-          <span className='debug-list-value' title={item.title}>
-            <span className={item.tone}>{item.value}</span>
-          </span>
+          {item.value !== undefined && (
+            <span className='debug-list-value' title={item.title}>
+              <span className={item.tone}>{item.value}</span>
+            </span>
+          )}
+          {item.actions && <span className='debug-list-actions'>{item.actions}</span>}
         </li>
       ))}
     </ul>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getBrowserSessions, getBrowserWorkspaceSessions } from '../../api.ts'
+import { getBrowserSessions } from '../../api.ts'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
@@ -54,10 +54,4 @@ export function useBrowserSessions(workspacePath: string, provisional?: BrowserS
     error,
     refresh,
   }
-}
-
-const readBrowserWorkspaceSessions = () => getBrowserWorkspaceSessions('browser:global-list')
-
-export function useBrowserWorkspaceInventory() {
-  return useBrowserInventory(readBrowserWorkspaceSessions)
 }

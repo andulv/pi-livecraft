@@ -1,4 +1,4 @@
-/* Shared shell and primitives for the debug panels (Diagnostics, Browser system, Pi processes).
+/* Shared shell and primitives for the debug panels (Diagnostics, processes, Pi extensions).
    Feature CSS files keep only what is specific to one panel. */
 .debug-header-tools {
   display: flex;
@@ -107,10 +107,13 @@
 .debug-group:last-child {
   border-bottom: 0;
 }
+/* The heading keeps its name and path readable: counters that do not fit beside them drop to a
+   second line instead of crushing the path to nothing. */
 .debug-group-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 2px 7px;
   min-width: 0;
   margin-bottom: 9px;
 }
@@ -139,7 +142,7 @@
   white-space: nowrap;
 }
 .debug-group-heading > div {
-  flex: 1;
+  flex: 1 1 140px;
   min-width: 0;
 }
 .debug-badge {
@@ -421,6 +424,87 @@
   white-space: nowrap;
 }
 
+/* Row-scoped actions on a list row, e.g. kill one process tree. */
+.debug-list-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
+}
+.debug-list-actions button {
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 700 9px ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.debug-list-actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.debug-list-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.debug-list-actions button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.debug-list-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  transform: none;
+}
+.debug-list-actions button.danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line-strong));
+  color: var(--danger);
+}
+.debug-list-actions button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
+/* Column headers that reorder the rows: the flat process grid. Headers keep their text, and
+   the grid scrolls sideways in a narrow panel rather than crushing a label. */
+.debug-sort-table th {
+  min-width: max-content;
+  white-space: nowrap;
+}
+.debug-sort-table th button {
+  border: 0;
+  padding: 0 6px 3px 0;
+  background: none;
+  color: var(--subtle);
+  font: 600 10.5px ui-monospace, monospace;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+.debug-sort-table th button:hover:not(:disabled) {
+  color: var(--accent-hover);
+}
+.debug-sort-table th button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.debug-sort-table th[aria-sort] button {
+  color: var(--accent);
+}
+/* Long commands and paths keep a readable share and ellipsize; the grid scrolls sideways. */
+.debug-sort-table td {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Copyable identity: paths, ids, endpoints. */
 .debug-value {
   display: grid;
@@ -580,6 +664,8 @@
   .debug-item summary,
   .debug-item-chevron,
   .debug-value button,
+  .debug-list-actions button,
+  .debug-sort-table th button,
   .debug-actions button {
     transition: none;
   }

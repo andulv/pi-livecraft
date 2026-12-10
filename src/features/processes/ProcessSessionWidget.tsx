@@ -1,0 +1,626 @@
+import { useCallback, useMemo, useState } from 'react'
+import type { AgentProcessKillResult, BrowserSessionInfo } from '../../../shared/types.ts'
+import type { AgentProcessTree } from './agent-process-groups.ts'
+import { closeSession, killAgentProcessTree } from '../../api.ts'
+import { DebugGroup, DebugHeader, DebugSortTable, DebugSummary } from '../debug/DebugPanel.tsx'
+import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
+import { budgetTone, formatBytes, formatCpuTime, formatUptime, plural } from '../debug/format.ts'
+import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
+import { BrowserSessions, type BrowserSelection } from '../browser/BrowserSessions.tsx'
+import { useBrowserLifecycle } from '../browser/use-browser-lifecycle.ts'
+import { projectPageUrl } from '../workspace/project-url.ts'
+import {
+  type BrowserInventoryProject,
+  matchWorkspaceProject,
+} from '../browser/browser-inventory.ts'
+import { LivecraftProcessItem, PiChildItem, SessionProcessItem } from './process-items.tsx'
+import {
+  busyGroupCpuPercent,
+  flattenProcessRows,
+  groupProcessPanel,
+  matchesQuery,
+  spinningGroupCpuPercent,
+  type ProcessPanelGroups,
+  type ProcessRowColumn,
+  processRowColumns,
+  sortProcessRows,
+  summarizeProcessPanel,
+  type WorkspaceGroup,
+} from './process-tree.ts'
+import { useProcessPanelData } from './useProcessPanelData.ts'
+import { busyCpuPercent, formatCpuPercent, spinningCpuPercent } from './agent-process-groups.ts'
+import { maxScanSeconds, minScanSeconds } from './panel-controls.ts'
+import { processRssNearBytes, processRssOverBytes } from './pi-process-rows.ts'
+import './processes.css'
+
+/**
+ * One surface for everything this application started: Livecraft's own runtime, every Pi process the
+ * manager owns, the processes those sessions launched, the Pi children no session claims, and the
+ * browser sessions each workspace holds. It answers "what is alive", "what does it cost", and for
+ * the person with a lot going on "what is costing the most".
+ */
+export function ProcessSessionWidget({
+  projects,
+  projectId,
+  workspacePath,
+  sessionId,
+  sessionNames,
+  selection,
+  interactivePage,
+  provisionalBrowser,
+  onOpenBrowser,
+  onPageCreated,
+}: {
+  projects: readonly BrowserInventoryProject[]
+  projectId: string
+  workspacePath: string
+  /** The Pi session a new browser is named after; absent when none is selected. */
+  sessionId?: string
+  sessionNames: ReadonlyMap<string, string>
+  selection?: BrowserSelection
+  interactivePage?: BrowserSelection
+  /** A browser this UI started, listed until discovery reports it. */
+  provisionalBrowser?: BrowserSessionInfo
+  onOpenBrowser: (selection: BrowserSelection) => void
+  onPageCreated: (selection: BrowserSelection) => void
+}) {
+  const {
+    autoRefresh,
+    browsers,
+    dropScannedProcesses,
+    errors,
+    intervalSeconds,
+    piCpuPercent,
+    refresh,
+    refreshing,
+    sampledAt,
+    scan,
+    scanSampledAt,
+    setAutoRefresh,
+    setIntervalSeconds,
+    snapshot,
+  } = useProcessPanelData()
+  const lifecycle = useBrowserLifecycle({
+    onPageCreated,
+    sessionId,
+    workspacePath,
+  })
+  const [query, setQuery] = useState('')
+  const [flat, setFlat] = useState(false)
+  const [sort, setSort] = useState<{
+    column: ProcessRowColumn
+    direction: 'asc' | 'desc'
+  }>({
+    column: 'rss',
+    direction: 'desc',
+  })
+  const [closing, setClosing] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const { copiedKey, copy, copyError } = useCopyFeedback()
+  // Uptimes and idle durations are measured against the poll, not against each render.
+  const now = snapshot?.sampledAt ?? Date.now()
+
+  const closeProcess = useCallback(
+    async (closeSessionId: string): Promise<void> => {
+      setClosing(closeSessionId)
+      setActionError(null)
+      try {
+        await closeSession(closeSessionId)
+      } catch (cause) {
+        setActionError(
+          cause instanceof Error
+            ? cause.message
+            : 'Could not close the process.',
+        )
+      } finally {
+        setClosing(null)
+        await refresh(true)
+      }
+    },
+    [refresh],
+  )
+
+  const killTree = useCallback(
+    async (tree: AgentProcessTree) => {
+      const result = await killAgentProcessTree(
+        tree.root.pid,
+        tree.root.startTicks,
+      )
+      // The ended pids leave the displayed scan; nothing rescans implicitly.
+      dropScannedProcesses(result.ended)
+      return result
+    },
+    [dropScannedProcesses],
+  )
+
+  const groups: ProcessPanelGroups | null = snapshot
+    ? groupProcessPanel({
+      browsers: browsers ?? [],
+      piCpuPercent,
+      provisionalBrowser,
+      scan,
+      snapshot,
+      workspacePath,
+    })
+    : null
+  const totals = groups ? summarizeProcessPanel(groups) : null
+  const allRows = snapshot
+    ? flattenProcessRows(snapshot, scan, piCpuPercent)
+    : []
+  const rows = sortProcessRows(allRows, sort.column, sort.direction).filter(
+    (row) =>
+      matchesQuery(query, [
+        row.kind,
+        row.name,
+        row.workspace,
+        row.session,
+        row.pid,
+        row.state,
+      ]),
+  )
+  const visibleWorkspaces = useMemo(
+    () => (groups ? visibleGroups(groups.workspaces, query) : []),
+    [groups, query],
+  )
+  const subtitle = totals
+    ? `${plural(totals.processes, 'process', 'processes')} · ${
+      formatBytes(totals.rssBytes)
+    } RSS · ${
+      formatCpuPercent(
+        totals.cpuPercent,
+      )
+    } CPU · ${autoRefresh ? `auto ${intervalSeconds} s` : 'manual'}`
+    : 'Reading processes…'
+  const scanNotice = scan
+    ? `Subprocesses scanned${
+      scanSampledAt
+        ? ` ${Math.round((now - scanSampledAt) / 1000)} s ago`
+        : ''
+    }; each scan takes about a second.`
+    : 'Subprocesses appear after the first scan.'
+
+  return (
+    <WidgetLayout
+      header={
+        <DebugHeader
+          intervalMs={autoRefresh ? intervalSeconds * 1000 : undefined}
+          onRefresh={() => void refresh(true)}
+          refreshing={refreshing}
+          sampledAt={sampledAt}
+          subtitle={subtitle}
+          title='Processes and sessions'
+          tools={
+            <div className='process-refresh-control'>
+              <input
+                aria-label='Refresh automatically'
+                checked={autoRefresh}
+                className='process-refresh-toggle'
+                id='processes-auto-refresh'
+                onChange={(event) => setAutoRefresh(event.target.checked)}
+                type='checkbox'
+              />
+              <label htmlFor='processes-auto-refresh'>Auto</label>
+              <input
+                aria-label='Seconds between refreshes'
+                className='process-refresh-seconds'
+                disabled={!autoRefresh}
+                max={maxScanSeconds}
+                min={minScanSeconds}
+                onChange={(event) => {
+                  const value = Number(event.target.value)
+                  if (Number.isFinite(value) && value >= minScanSeconds)
+                    setIntervalSeconds(value)
+                }}
+                step={1}
+                title={`Seconds between scans of the OS process table (${minScanSeconds}–${maxScanSeconds}). The scan itself takes about a second.`}
+                type='number'
+                value={intervalSeconds}
+              />
+              <span className='process-refresh-unit'>s</span>
+            </div>
+          }
+        />
+      }
+    >
+      <div aria-busy={refreshing} className='debug-content'>
+        {errors.snapshot && (
+          <p className='debug-error' role='alert'>
+            {errors.snapshot}
+          </p>
+        )}
+        {errors.scan && (
+          <p className='debug-error' role='alert'>
+            {errors.scan}
+          </p>
+        )}
+        {errors.browsers && (
+          <p className='debug-error' role='alert'>
+            {errors.browsers}
+          </p>
+        )}
+        {actionError && (
+          <p className='debug-error' role='alert'>
+            {actionError}
+          </p>
+        )}
+        {copyError && (
+          <p className='debug-error' role='alert'>
+            {copyError}
+          </p>
+        )}
+        {snapshot?.sampleError && <p className='debug-warning'>{snapshot.sampleError}</p>}
+        {scan?.sampleError && <p className='debug-warning'>{scan.sampleError}</p>}
+        {totals && (
+          <DebugSummary
+            cells={[
+              {
+                label: 'Processes',
+                title:
+                  `${totals.pi} Pi · ${totals.agent} started by agents · ${totals.livecraft} Livecraft · ${totals.children} unclaimed Pi`,
+                value: String(totals.processes),
+              },
+              {
+                label: 'Sessions',
+                title: totals.sessionsWithoutProcess > 0
+                  ? `${totals.sessions} Pi sessions; ${totals.sessionsWithoutProcess} left processes behind without a Pi process`
+                  : `${totals.sessions} Pi sessions, each with its own process`,
+                tone: totals.sessionsWithoutProcess > 0 ? 'debug-near' : '',
+                value: `${totals.sessions} pi${
+                  totals.browsers > 0 ? ` · ${totals.browsers} browser` : ''
+                }`,
+              },
+              {
+                label: 'Total memory',
+                title: totals.unsampled > 0
+                  ? `Sum over every sampled process; ${totals.unsampled} unsampled`
+                  : 'Sum of resident memory over every sampled process',
+                value: formatBytes(totals.rssBytes),
+              },
+              {
+                label: 'CPU now',
+                title: 'Share of one core over the last sample of each source',
+                tone: budgetTone(
+                  totals.cpuPercent,
+                  busyGroupCpuPercent,
+                  spinningGroupCpuPercent,
+                ),
+                value: formatCpuPercent(totals.cpuPercent),
+              },
+              {
+                label: 'CPU used',
+                title: 'Cumulative user plus system time since each process started',
+                value: formatCpuTime(totals.cpuSeconds),
+              },
+              {
+                label: 'Unclaimed',
+                title:
+                  `${totals.unattached} Pi children no session claims, and ${totals.orphanedTrees} process trees whose launching command has exited`,
+                tone: budgetTone(totals.unattached + totals.orphanedTrees, 1, 2),
+                value: String(totals.unattached + totals.orphanedTrees),
+              },
+            ]}
+          />
+        )}
+        <div className='process-toolbar'>
+          <input
+            aria-label='Filter processes'
+            className='process-search'
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder='Search processes, sessions, paths'
+            type='search'
+            value={query}
+          />
+          <select
+            aria-label='Group processes'
+            className='process-grouping'
+            onChange={(event) => setFlat(event.target.value === 'flat')}
+            value={flat ? 'flat' : 'workspace'}
+          >
+            <option value='workspace'>
+              Workspaces ({groups?.workspaces.length ?? 0})
+            </option>
+            <option value='flat'>All processes ({allRows.length})</option>
+          </select>
+        </div>
+        {flat
+          ? (
+            rows.length > 0
+              ? (
+                <DebugSortTable
+                  columns={processRowColumns}
+                  onSortChange={(column) =>
+                    setSort((current) => ({
+                      column,
+                      direction: current.column === column && current.direction === 'desc'
+                        ? 'asc'
+                        : 'desc',
+                    }))}
+                  rows={rows.map((row) => [
+                    { value: row.kind },
+                    { title: row.name, value: row.name },
+                    { title: row.workspace, value: row.workspace || '—' },
+                    { title: row.session, value: row.session || '—' },
+                    { value: String(row.pid) },
+                    {
+                      tone: row.rssBytes === undefined
+                        ? ''
+                        : budgetTone(
+                          row.rssBytes,
+                          processRssNearBytes,
+                          processRssOverBytes,
+                        ),
+                      value: row.rssBytes === undefined
+                        ? '—'
+                        : formatBytes(row.rssBytes),
+                    },
+                    {
+                      tone: budgetTone(
+                        row.cpuPercent ?? 0,
+                        busyCpuPercent,
+                        spinningCpuPercent,
+                      ),
+                      value: formatCpuPercent(row.cpuPercent),
+                    },
+                    { value: formatCpuTime(row.cpuSeconds ?? 0) },
+                    { value: formatUptime(now - row.startedAt) },
+                    { value: row.state },
+                  ])}
+                  sort={sort}
+                />
+              )
+              : (
+                <p className='debug-empty'>
+                  {query
+                    ? `No process matches “${query.trim()}”.`
+                    : 'No processes to show yet.'}
+                </p>
+              )
+          )
+          : (
+            <>
+              {groups?.livecraft.records.length
+                ? (
+                  <DebugGroup
+                    badge={groups.livecraft.records.length}
+                    title='Livecraft runtime'
+                    tools={
+                      <span className='process-group-sums'>
+                        {formatBytes(groups.livecraft.rssBytes)} ·{' '}
+                        {formatCpuTime(groups.livecraft.cpuSeconds)} CPU
+                      </span>
+                    }
+                  >
+                    <div className='debug-items'>
+                      {groups.livecraft.records.map((record) => (
+                        <LivecraftProcessItem
+                          copiedKey={copiedKey}
+                          key={record.pid}
+                          now={now}
+                          onCopy={copy}
+                          record={record}
+                          status={snapshot?.managerRuntime ?? null}
+                        />
+                      ))}
+                    </div>
+                  </DebugGroup>
+                )
+                : null}
+              {visibleWorkspaces.length === 0
+                ? (
+                  <p className='debug-empty'>
+                    {query
+                      ? `No workspace has a process matching “${query.trim()}”.`
+                      : 'No Pi process, agent process, or browser session is running.'}
+                  </p>
+                )
+                : (
+                  visibleWorkspaces.map((group) => (
+                    <WorkspaceSection
+                      closing={closing}
+                      copiedKey={copiedKey}
+                      group={group}
+                      key={group.cwd}
+                      lifecycle={lifecycle}
+                      now={now}
+                      onClose={(sessionIdToClose) => void closeProcess(sessionIdToClose)}
+                      onCopy={copy}
+                      onKillTree={killTree}
+                      onOpenBrowser={onOpenBrowser}
+                      projects={projects}
+                      projectId={projectId}
+                      query={query}
+                      scanned={scan !== null}
+                      sessionNames={sessionNames}
+                      interactivePage={interactivePage}
+                      selection={selection}
+                      workspacePath={workspacePath}
+                    />
+                  ))
+                )}
+              <p className='debug-empty'>{scanNotice}</p>
+            </>
+          )}
+      </div>
+    </WidgetLayout>
+  )
+}
+
+function WorkspaceSection({
+  closing,
+  copiedKey,
+  group,
+  interactivePage,
+  lifecycle,
+  now,
+  onClose,
+  onCopy,
+  onKillTree,
+  onOpenBrowser,
+  projects,
+  projectId,
+  query,
+  scanned,
+  selection,
+  sessionNames,
+  workspacePath,
+}: {
+  closing: string | null
+  copiedKey: string | null
+  group: WorkspaceGroup
+  interactivePage?: BrowserSelection
+  lifecycle: ReturnType<typeof useBrowserLifecycle>
+  now: number
+  onClose: (sessionId: string) => void
+  onCopy: (key: string, value: string | undefined) => void
+  onKillTree: (tree: AgentProcessTree) => Promise<AgentProcessKillResult>
+  onOpenBrowser: (selection: BrowserSelection) => void
+  projects: readonly BrowserInventoryProject[]
+  projectId: string
+  query: string
+  scanned: boolean
+  selection?: BrowserSelection
+  sessionNames: ReadonlyMap<string, string>
+  workspacePath: string
+}) {
+  const { branch, project } = matchWorkspaceProject(
+    projects,
+    { projectId, workspacePath },
+    group.cwd,
+  )
+  const label = branch ?? group.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? group.cwd
+  return (
+    <DebugGroup
+      badge={group.processCount}
+      current={group.current}
+      path={group.cwd}
+      title={label}
+      tools={
+        <span className='process-group-sums'>
+          {plural(group.sessions.length, 'session')} · {formatBytes(group.rssBytes)} ·{' '}
+          {formatCpuPercent(group.cpuPercent)} CPU
+        </span>
+      }
+    >
+      {group.sessions.length > 0 && (
+        <div className='debug-items'>
+          {group.sessions.map((session) => (
+            <SessionProcessItem
+              closing={closing === (session.sessionId ?? '')}
+              copiedKey={copiedKey}
+              key={session.key}
+              now={now}
+              onClose={() => onClose(session.sessionId ?? '')}
+              onCopy={onCopy}
+              onKillTree={onKillTree}
+              scanned={scanned}
+              session={session}
+            />
+          ))}
+        </div>
+      )}
+      {group.children.length > 0 && (
+        <>
+          <h4 className='process-subsection'>Pi processes without a session</h4>
+          <div className='debug-items'>
+            {group.children.map((child) => (
+              <PiChildItem
+                child={child}
+                copiedKey={copiedKey}
+                key={child.pid}
+                now={now}
+                onCopy={onCopy}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      {group.browsers.length > 0 && (
+        <>
+          <h4 className='process-subsection'>
+            Browsers · {plural(group.browsers.length, 'session')}
+          </h4>
+          {group.current
+            ? (
+              <BrowserSessions
+                compactEmpty
+                heading='Current workspace'
+                interactivePage={interactivePage}
+                lifecycle={lifecycle}
+                onSelect={onOpenBrowser}
+                selection={selection}
+                sessionNames={sessionNames}
+                sessions={group.browsers}
+                workspacePath={workspacePath}
+              />
+            )
+            : (
+              <ul
+                aria-label={`Browsers in ${label}`}
+                className='process-browser-names'
+              >
+                {group.browsers.map(({ id, name }) => (
+                  <li key={id} title={name}>
+                    <span>{sessionNames.get(name) ?? name}</span>
+                    {project && (
+                      <a
+                        aria-label={`Open workspace ${label} in ${project.name}`}
+                        className='process-browser-open'
+                        href={projectPageUrl(project.id, project.name, group.cwd)}
+                      >
+                        Open workspace
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+        </>
+      )}
+      {query
+          && group.sessions.length + group.children.length + group.browsers.length
+            === 0
+        ? <p className='debug-empty'>Nothing here matches the filter.</p>
+        : null}
+    </DebugGroup>
+  )
+}
+
+/** A query prunes rows, and a workspace with nothing left disappears rather than showing empty. */
+function visibleGroups(
+  groups: readonly WorkspaceGroup[],
+  query: string,
+): WorkspaceGroup[] {
+  if (!query.trim()) return [...groups]
+  return groups
+    .map((group) => ({
+      ...group,
+      sessions: group.sessions.filter((session) =>
+        matchesQuery(query, [
+          session.title,
+          session.sessionId,
+          session.sessionFile,
+          session.cwd,
+          session.piProcess?.pid,
+          ...session.trees.flatMap((tree) =>
+            tree.members.flatMap((member) => [
+              member.record.command,
+              member.record.name,
+              member.record.pid,
+            ])
+          ),
+        ])
+      ),
+      children: group.children.filter((child) =>
+        matchesQuery(query, [child.pid, child.cwd, child.kind])
+      ),
+      browsers: group.browsers.filter((browser) =>
+        matchesQuery(query, [browser.name, browser.id, group.cwd])
+      ),
+    }))
+    .filter(
+      (group) =>
+        group.sessions.length > 0
+        || group.children.length > 0
+        || group.browsers.length > 0,
+    )
+}

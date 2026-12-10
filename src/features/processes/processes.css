@@ -1,0 +1,176 @@
+/* What the shared debug shell does not express: this panel's refresh cadence control, its
+   search/grouping row, per-group resource sums, and the browser rows of another workspace. */
+
+/* Refresh cadence lives in the header next to the manual refresh: the scan is the expensive
+   source, so the panel says how often it runs and lets a person stop it. */
+.process-refresh-control {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 7px;
+  background: var(--surface);
+}
+.process-refresh-toggle {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.process-refresh-control label {
+  color: var(--muted);
+  font: 700 9px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.process-refresh-seconds {
+  width: 42px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 4px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: 650 10.5px ui-monospace, monospace;
+  text-align: right;
+}
+.process-refresh-seconds:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+.process-refresh-seconds:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.process-refresh-unit {
+  color: var(--subtle);
+  font: 650 10px ui-monospace, monospace;
+}
+.process-refresh-control:has(:focus-visible) {
+  border-color: var(--accent);
+}
+
+/* Filter and grouping sit between the summary strip and the rows. */
+.process-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 12px 0 2px;
+}
+.process-search,
+.process-grouping {
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  transition: border-color 180ms ease;
+}
+.process-search {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.process-grouping {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-weight: 650;
+}
+.process-search::placeholder {
+  color: var(--subtle);
+}
+.process-search:hover:not(:disabled),
+.process-grouping:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.process-search:focus-visible,
+.process-grouping:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The numbers that decide whether a workspace row is worth opening. */
+.process-group-sums {
+  flex: 0 0 auto;
+  color: var(--subtle);
+  font: 600 10px ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+/* A named run of rows inside a workspace: unclaimed Pi processes, browsers. */
+.process-subsection {
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font: 650 10px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.process-item-actions {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px 0 0;
+}
+
+/* Another workspace's browsers: names only, with a link that switches the workspace. */
+.process-browser-names {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.process-browser-names li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
+}
+.process-browser-names span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 600 11px ui-monospace, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.process-browser-open {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  color: var(--muted);
+  font: 700 9px ui-sans-serif, system-ui, sans-serif;
+  text-decoration: none;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+.process-browser-open:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.process-browser-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .process-search,
+  .process-grouping,
+  .process-browser-open {
+    transition: none;
+  }
+}

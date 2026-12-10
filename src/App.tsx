@@ -1993,8 +1993,7 @@ function LivecraftProjectApp(
 
   // Application layout
   const rightPanelVisible = activeRightWidget === 'quotas' || activeRightWidget === 'environment'
-    || activeRightWidget === 'browser' || activeRightWidget === 'analysis'
-    || activeRightWidget === 'pi-processes' || activeRightWidget === 'agent-processes'
+    || activeRightWidget === 'processes' || activeRightWidget === 'analysis'
     || activeRightWidget === 'diagnostics' || activeRightWidget === 'pi-extensions'
 
   if (projectDiscoveryError) {

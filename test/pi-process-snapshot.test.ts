@@ -176,6 +176,7 @@ test('discovers the Livecraft processes of this checkout by their entry files', 
   assert.equal(manager.parentPid, 4242)
   assert.equal(manager.executable, '/usr/bin/node')
   assert.equal(manager.entry, 'server/manager.ts')
+  assert.equal(manager.cwd, checkout)
   assert.equal(manager.startedAt, (bootSeconds + 50) * 1000)
   assert.equal(manager.cpuSeconds, 1.5)
   assert.equal(manager.rssBytes, 20_000 * 1024)

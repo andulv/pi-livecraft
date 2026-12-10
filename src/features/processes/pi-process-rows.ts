@@ -5,7 +5,6 @@ import type {
   PiChildRecord,
   PiProcessRecord,
   PiProcessRpcTotals,
-  PiProcessSnapshot,
 } from '../../../shared/types.ts'
 import { formatUptime } from '../debug/format.ts'
 
@@ -20,68 +19,6 @@ export const slowRpcMs = 1_000
 export const verySlowRpcMs = 5_000
 /** The manager reassigns only a process idle this long (`MANAGER-LIFECYCLE.md#pi-process-allocation`). */
 export const idleReuseAfterMs = 3 * 60_000
-
-export interface PiProcessTotals {
-  live: number
-  running: number
-  switching: number
-  /** Pi children the manager spawned that no session claims. */
-  unattached: number
-  /** Transient prompt processes, which are expected to be short-lived. */
-  isolated: number
-  /** Sum of resident memory over the processes the OS could sample. */
-  rssBytes: number
-  /** Processes the backend could not read, e.g. one that exited mid-poll. */
-  unsampled: number
-  largest: PiProcessRecord | undefined
-  cpuSeconds: number
-  sampled: number
-}
-
-export function summarizePiProcesses(snapshot: PiProcessSnapshot): PiProcessTotals {
-  const sampled = snapshot.processes.filter((process) => process.rssBytes !== undefined)
-  return {
-    live: snapshot.processes.length,
-    running: snapshot.processes.filter((process) => process.status === 'running').length,
-    switching: snapshot.processes.filter((process) => process.switching).length,
-    unattached: snapshot.children.filter((child) => child.kind === 'unattached').length,
-    isolated: snapshot.children.filter((child) => child.kind === 'isolated').length,
-    rssBytes: sampled.reduce((total, process) => total + (process.rssBytes ?? 0), 0),
-    unsampled: snapshot.processes.length - sampled.length,
-    largest: snapshot.processes.reduce(
-      (largest, process) =>
-        largest === undefined || (process.rssBytes ?? 0) > (largest.rssBytes ?? 0)
-          ? process
-          : largest,
-      undefined as PiProcessRecord | undefined,
-    ),
-    cpuSeconds: snapshot.processes.reduce((total, process) => total + (process.cpuSeconds ?? 0), 0),
-    sampled: sampled.length,
-  }
-}
-
-/** Workspaces holding at least one Pi process, heaviest first. */
-export function workspaceGroups(snapshot: PiProcessSnapshot): Array<{
-  cwd: string
-  processes: PiProcessRecord[]
-}> {
-  const groups = new Map<string, PiProcessRecord[]>()
-  for (const process of snapshot.processes) {
-    const existing = groups.get(process.cwd)
-    if (existing) existing.push(process)
-    else groups.set(process.cwd, [process])
-  }
-  return [...groups.entries()]
-    .map(([cwd, processes]) => ({
-      cwd,
-      processes: [...processes].sort(
-        (left, right) =>
-          (right.rssBytes ?? 0) - (left.rssBytes ?? 0)
-          || right.startedAt - left.startedAt,
-      ),
-    }))
-    .sort((left, right) => right.cwd.localeCompare(left.cwd))
-}
 
 /** Maps a manager session status onto the state vocabulary the debug panels share. */
 export function piProcessState(process: PiProcessRecord): string {
@@ -192,18 +129,4 @@ export function livecraftTag(
 
 export function livecraftCwdNote(record: LivecraftProcessRecord): string {
   return `parent PID ${record.parentPid} · ${record.entry}`
-}
-
-export interface LivecraftTotals {
-  rssBytes: number
-  cpuSeconds: number
-  unsampled: number
-}
-
-export function summarizeLivecraft(records: LivecraftProcessRecord[]): LivecraftTotals {
-  return {
-    rssBytes: records.reduce((total, record) => total + (record.rssBytes ?? 0), 0),
-    cpuSeconds: records.reduce((total, record) => total + (record.cpuSeconds ?? 0), 0),
-    unsampled: records.filter((record) => record.rssBytes === undefined).length,
-  }
 }

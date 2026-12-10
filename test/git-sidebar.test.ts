@@ -19,7 +19,8 @@ test('borne et restaure la largeur de la sidebar droite', () => {
   assert.equal(readRightSidebarWidth(null), defaultRightSidebarWidth)
   assert.equal(readRightSidebarWidth('invalid'), defaultRightSidebarWidth)
   assert.equal(isRightWidget('index'), false)
-  assert.equal(isRightWidget('browser'), true)
+  assert.equal(isRightWidget('processes'), true)
+  assert.equal(isRightWidget('browser'), false, 'merged into Processes and sessions')
   assert.equal(isRightWidget('git'), false)
   assert.equal(isRightWidget('unknown'), false)
 })
@@ -28,7 +29,12 @@ test('restores saved sidebar tools while keeping the moved outline collapsed', (
   assert.equal(readActiveRightWidget(null, null), null)
   assert.equal(readActiveRightWidget(null, 'false'), null)
   assert.equal(readActiveRightWidget('analysis', null), 'analysis')
-  assert.equal(readActiveRightWidget('browser', null), 'browser')
+  assert.equal(readActiveRightWidget('processes', null), 'processes')
+  assert.equal(
+    readActiveRightWidget('pi-processes', null),
+    null,
+    'retired widgets leave the sidebar closed',
+  )
   assert.equal(readActiveRightWidget('none', null), null)
   assert.equal(readActiveRightWidget('index', null), null)
   assert.equal(readActiveRightWidget('git', null), null)

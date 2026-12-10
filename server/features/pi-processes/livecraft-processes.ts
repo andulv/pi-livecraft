@@ -100,7 +100,8 @@ async function readLivecraftProcess(
     const argv = (await readFile(`${procPath}/cmdline`, 'utf8')).split('\0').filter(Boolean)
     // Kernel threads and processes that exited mid-scan have no command line to classify.
     if (argv.length === 0) return null
-    if (await readlink(`${procPath}/cwd`) !== repoRoot) return null
+    const cwd = await readlink(`${procPath}/cwd`)
+    if (cwd !== repoRoot) return null
     const identified = classifyRole(argv)
     if (!identified) return null
     const identity = parseProcStatIdentity(await readFile(`${procPath}/stat`, 'utf8'))
@@ -114,6 +115,7 @@ async function readLivecraftProcess(
       startedAt: Math.round((bootSeconds + identity.startTimeTicks / clockTicksPerSecond) * 1000),
       executable,
       entry: identified.entry,
+      cwd,
       ...usage,
     }
   } catch {

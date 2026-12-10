@@ -2,9 +2,7 @@ export const rightWidgetDefinitions = [
   { id: 'analysis', label: 'Session analysis' },
   { id: 'environment', label: 'Session environment' },
   { id: 'quotas', label: 'Quotas' },
-  { id: 'pi-processes', label: 'Pi processes' },
-  { id: 'agent-processes', label: 'Agent processes' },
-  { id: 'browser', label: 'Browser sessions' },
+  { id: 'processes', label: 'Processes and sessions' },
   { id: 'diagnostics', label: 'Diagnostics' },
   { id: 'pi-extensions', label: 'Pi extensions' },
 ] as const

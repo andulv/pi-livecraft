@@ -14,10 +14,8 @@ import {
   rpcRows,
   sessionFileName,
   slowestRpc,
-  summarizeLivecraft,
-  summarizePiProcesses,
-  workspaceGroups,
-} from '../src/features/pi-processes/pi-process-summary.ts'
+} from '../src/features/processes/pi-process-rows.ts'
+import { summarizeLivecraftGroup } from '../src/features/processes/process-tree.ts'
 
 const now = 1_700_000_000_000
 
@@ -82,6 +80,7 @@ const snapshot: PiProcessSnapshot = {
       startedAt: now - 90_000,
       executable: '/usr/bin/node-22',
       entry: '/home/dev/project/server/manager.ts',
+      cwd: '/home/dev/project',
       rssBytes: 60 * 1024 ** 2,
       cpuSeconds: 4,
     },
@@ -92,24 +91,12 @@ const snapshot: PiProcessSnapshot = {
       startedAt: now - 80_000,
       executable: '/usr/bin/node',
       entry: '/home/dev/project/server/backend.ts',
+      cwd: '/home/dev/project',
       rssBytes: 40 * 1024 ** 2,
     },
   ] satisfies LivecraftProcessRecord[],
   managerRuntime: { state: 'stale', canRestart: true },
 }
-
-test('totals count live, busy, and unsampled processes separately', () => {
-  const totals = summarizePiProcesses(snapshot)
-  assert.equal(totals.live, 3)
-  assert.equal(totals.running, 1)
-  assert.equal(totals.unattached, 1)
-  assert.equal(totals.isolated, 1)
-  assert.equal(totals.sampled, 2)
-  assert.equal(totals.unsampled, 1)
-  assert.equal(totals.rssBytes, 1100 * 1024 ** 2)
-  assert.equal(totals.cpuSeconds, 252)
-  assert.equal(totals.largest?.pid, 11)
-})
 
 test('Livecraft rows name the role, the interpreter, and the stale manager', () => {
   const [manager, backend] = snapshot.livecraft
@@ -129,16 +116,10 @@ test('Livecraft rows name the role, the interpreter, and the stale manager', () 
     'parent PID 100 · /home/dev/project/server/backend.ts',
   )
 
-  const totals = summarizeLivecraft(snapshot.livecraft)
+  const totals = summarizeLivecraftGroup(snapshot.livecraft)
   assert.equal(totals.rssBytes, 100 * 1024 ** 2)
   assert.equal(totals.cpuSeconds, 4)
   assert.equal(totals.unsampled, 0)
-})
-
-test('workspaces and processes are ordered by what they cost', () => {
-  const groups = workspaceGroups(snapshot)
-  assert.deepEqual(groups.map((group) => group.cwd), ['/home/dev/project', '/home/dev/other'])
-  assert.deepEqual(groups[0].processes.map((process) => process.pid), [10, 12])
 })
 
 test('the state and meta text name the pid, uptime, and reuse', () => {

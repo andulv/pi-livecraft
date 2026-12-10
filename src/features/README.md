@@ -30,8 +30,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 
 - `debug/` holds the shell, primitives, polling, and formatting shared by every diagnostics panel. See [debug panels](/src/features/debug/README.md).
 - `diagnostics/` shows the backend's and manager's operation ledgers, snapshot stages, and stability windows. See [backend diagnostics](/server/features/diagnostics/README.md).
-- `pi-processes/` shows every Pi process the manager owns, its memory and CPU cost, and its RPC calls. See [Pi process panel](/src/features/pi-processes/README.md).
-- `agent-processes/` lists, on an explicit Scan, the processes Pi sessions launched and left running, grouped by session and process tree, and can kill a tree. See [Agent process panel](/src/features/agent-processes/README.md).
-- `browser/` also renders the global right-sidebar Browser sessions inventory grouped by project and workspace (not process diagnostics).
+- `processes/` is one panel for everything Livecraft started — its own runtime, the Pi processes the manager owns, the processes those sessions launched, unclaimed Pi children, and each workspace's browser sessions — grouped by workspace or flattened into a sortable grid. See [Processes and sessions](/src/features/processes/README.md).
+- `browser/` also supplies the browser rows of that panel: the discovered workspace sessions, their tabs, and their create/close controls (no process metrics).
 
 Read the [project architecture](/docs/ARCHITECTURE.md) only when a change crosses the frontend, HTTP API, manager, or Pi process boundaries.

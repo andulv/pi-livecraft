@@ -194,6 +194,12 @@ export function treeState(tree: AgentProcessTree): string {
     : 'idle'
 }
 
+/** The same state vocabulary for one process, used by the flat grid. */
+export function treeRecordState(record: AgentProcessRecord): string {
+  if (record.state === 'Z' || record.state === 'T') return 'stopped'
+  return record.state === 'R' || (record.cpuPercent ?? 0) >= busyCpuPercent ? 'running' : 'idle'
+}
+
 export function formatCpuPercent(percent: number | undefined): string {
   if (percent === undefined) return '—'
   if (percent < 0.1) return '0%'
