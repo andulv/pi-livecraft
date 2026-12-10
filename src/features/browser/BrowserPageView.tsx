@@ -481,7 +481,7 @@ export function BrowserPageView(
           {newTabPending ? '…' : '+'}
         </button>
         <button
-          className='browser-control browser-icon-control'
+          className='browser-control browser-icon-control browser-close-control'
           disabled={closeTabPending}
           onClick={() => void lifecycle.closeTab(target)}
           title='Close this tab'
