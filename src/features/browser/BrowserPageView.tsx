@@ -130,6 +130,7 @@ export function BrowserPageView(
   const currentUrlRef = useRef('')
   const lastMoveSentRef = useRef(0)
   const lastHoverSentRef = useRef(0)
+  const pointerPressedRef = useRef(false)
   const documentVisible = useDocumentVisible()
   const [surfaceVisible, setSurfaceVisible] = useState(false)
 
@@ -369,6 +370,7 @@ export function BrowserPageView(
     // Hover before pressing so hover-gated controls (menus, banners) react.
     dispatchMouse(event, 'mouseMoved')
     dispatchMouse(event, 'mousePressed')
+    pointerPressedRef.current = true
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLImageElement>): void {
@@ -389,6 +391,15 @@ export function BrowserPageView(
   function handlePointerUp(event: ReactPointerEvent<HTMLImageElement>): void {
     if (!browserInteractive) return
     if (event.button === 3 || event.button === 4) event.preventDefault()
+    releasePointer(event)
+  }
+
+  // A cancelled or lost pointer must still release the page, or it would believe the
+  // button is still held. The press-state guard keeps the lostpointercapture that
+  // follows a normal pointerup from sending a second release.
+  function releasePointer(event: ReactPointerEvent<HTMLImageElement>): void {
+    if (!pointerPressedRef.current) return
+    pointerPressedRef.current = false
     dispatchMouse(event, 'mouseReleased')
   }
 
@@ -578,6 +589,8 @@ export function BrowserPageView(
                 if (image) image.style.cursor = ''
               }}
               onPointerUp={handlePointerUp}
+              onPointerCancel={releasePointer}
+              onLostPointerCapture={releasePointer}
               ref={frameImageRef}
               src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
             />
