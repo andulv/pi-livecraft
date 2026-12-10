@@ -138,3 +138,25 @@ Follow-up the same day, against the shortlist:
   does not stay open and the proposed fix would be a no-op. The only residue is
   that focus lands on the page body after the switch — standard browser behavior
   when the focused element is removed. Left as is by choice.
+
+Second batch (B4, B6, P2, P3, U2, U3):
+
+- **B4** — fixed: a failed viewport resize now surfaces its error in the viewer's
+  error row instead of being swallowed; the selector mirrors `status.viewport`, so
+  it falls back to the page's real size on its own (`9ef6c5a8`).
+- **P3** — fixed: the wheel handler's teardown now flushes a pending coalesced
+  delta instead of discarding it, so a teardown right after scrolling no longer
+  drops the last input (`42dbeda9`).
+- **U3** — fixed: the viewer's close-tab ✕ now carries `.browser-close-control`
+  for the danger hover, matching the sidebar; verified live (`27a16c38`).
+- **B6** — not a real defect. `SelectedBrowserPage` already renders
+  `lifecycle.error` directly above `BrowserPageView`, so lifecycle failures are
+  visible in the viewer area. The proposed "also render it in BrowserPageView"
+  would show the same error twice. Left as is.
+- **P2** — intentional trade-off, not a defect. Read-only hover probes power
+  cursor mirroring ("the pointer sits on this page either way"), fire only on
+  pointer movement, are throttled to 100 ms, and are bounded backend-side (one
+  query in flight per viewer). Slowing or skipping them degrades the feature.
+- **U2** — by design. Fit-to-width top-aligns the frame, matching a real browser;
+  the empty canvas below a wide page in a narrow pane is expected. The finding
+  itself notes no code change is strictly required. Left as is.
