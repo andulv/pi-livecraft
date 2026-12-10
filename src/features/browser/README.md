@@ -41,8 +41,10 @@ diagnostics panel.
   polling runs only while the dropdown is open.
   Missing tabs fall back to another existing tab without marking the browser crashed.
 - `use-browser-tabs.ts` reads each listed browser's tabs and the selected browser's
-  tabs every three seconds while the document is visible. Reads do not capture pages;
-  concurrent reads share the frontend request and backend's one-second sample. Selection
+  tabs while the document is visible: the viewed browser every three seconds, and
+  unviewed ones every fifteen (they only need to track the agent's tab changes).
+  Reads do not capture pages; concurrent reads share the frontend request and
+  backend's one-second sample. Selection
   remounts the viewer's tab reader so a newly listed tab cannot be rejected by stale data.
 - `BrowserPageView.tsx` reuses the bounded WebSocket frame/input transport in
   `src/api.ts`. Frames bypass React state and acknowledge after decoding. Hiding the

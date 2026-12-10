@@ -129,11 +129,14 @@ function BrowserSessionTabs(
     revision: number
   },
 ) {
+  // The viewed browser stays fresh at the default cadence; unviewed ones only need
+  // to track the agent's tab changes, so they poll more slowly.
   const { tabs, error } = useBrowserTabs(
     workspacePath,
     session.id,
     'browser:inventory-tabs',
     revision,
+    selection?.browserId === session.id ? 3_000 : 15_000,
   )
   const { copy, copiedKey, copyError } = useCopyFeedback()
   const addingTab = lifecycle.action === `tab:${session.id}`

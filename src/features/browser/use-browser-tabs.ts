@@ -3,12 +3,14 @@ import { getBrowserTabs, type RequestCause } from '../../api.ts'
 import type { BrowserTabInfo } from '../../../shared/types.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
-/** Inventory reads never start capture; backend tab samples share concurrent work. */
+/** Inventory reads never start capture; backend tab samples share concurrent work.
+ *  `intervalMs` lets callers slow the poll for browsers they are not viewing. */
 export function useBrowserTabs(
   workspacePath: string,
   browserId: string,
   cause: RequestCause,
   revision = 0,
+  intervalMs = 3_000,
 ) {
   const visible = useDocumentVisible()
   const key = `${workspacePath}\0${browserId}`
@@ -32,7 +34,7 @@ export function useBrowserTabs(
             error: error instanceof Error ? error.message : String(error),
           }))
       } finally {
-        if (active) timer = setTimeout(() => void load(), 3_000)
+        if (active) timer = setTimeout(() => void load(), intervalMs)
       }
     }
     void load()
@@ -40,7 +42,7 @@ export function useBrowserTabs(
       active = false
       clearTimeout(timer)
     }
-  }, [workspacePath, browserId, cause, key, visible, revision])
+  }, [workspacePath, browserId, cause, key, visible, revision, intervalMs])
 
   return state.key === key ? state : { key }
 }
