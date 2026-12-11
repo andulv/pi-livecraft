@@ -307,7 +307,8 @@ export class BrowserSession {
   #frame: Buffer | undefined
   #frames = 0
   #bytes = 0
-  #ackTimer: ReturnType<typeof setTimeout> | undefined
+  #ackTimer: ReturnType<typeof setInterval> | undefined
+  #pendingAcks: Array<number | string> = []
   #ui: BrowserPageUi = { loading: false }
   #dialog: PlaywrightDialog | undefined
   #dialogCount = 0
@@ -437,13 +438,20 @@ export class BrowserSession {
           // Bound Chrome encoding to about 12 fps, independently of viewer backpressure.
           const sessionId = params.sessionId
           if (typeof sessionId === 'number' || typeof sessionId === 'string') {
-            if (this.#ackTimer) clearTimeout(this.#ackTimer)
-            this.#ackTimer = setTimeout(() => {
-              this.#ackTimer = undefined
-              if (this.#cdp === cdp)
-                void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
-            }, 85)
-            this.#ackTimer.unref?.()
+            // Each frame consumes a Chrome credit, even when its session id repeats.
+            this.#pendingAcks.push(sessionId)
+            if (!this.#ackTimer) {
+              this.#ackTimer = setInterval(() => {
+                const next = this.#pendingAcks.shift()
+                if (this.#cdp === cdp && next !== undefined)
+                  void cdp.send('Page.screencastFrameAck', { sessionId: next }).catch(() => {})
+                if (!this.#pendingAcks.length) {
+                  clearInterval(this.#ackTimer)
+                  this.#ackTimer = undefined
+                }
+              }, 85)
+              this.#ackTimer.unref?.()
+            }
           }
         })
         cdp.on('Page.frameStartedLoading', (params) => this.#onFrameLoading(cdp, params, true))
@@ -655,12 +663,13 @@ export class BrowserSession {
    */
   async setViewport(viewport: BrowserViewport): Promise<void> {
     if (this.#disposed || this.#page.isClosed()) throw new Error('This tab has closed')
-    this.#emulatedViewport = { ...viewport }
-    this.#viewport = { ...viewport }
     const cdp = this.#cdp
     if (cdp && this.#state === 'live') {
       await cdp.send('Emulation.setDeviceMetricsOverride', this.#deviceMetrics(viewport))
     }
+    this.#emulatedViewport = { ...viewport }
+    this.#viewport = { ...viewport }
+    this.#emit({ type: 'viewport' })
     this.#emit({ type: 'status', status: this.status() })
   }
 
@@ -675,8 +684,9 @@ export class BrowserSession {
   }
 
   async #detach(): Promise<void> {
-    if (this.#ackTimer) clearTimeout(this.#ackTimer)
+    if (this.#ackTimer) clearInterval(this.#ackTimer)
     this.#ackTimer = undefined
+    this.#pendingAcks = []
     if (this.#probeTimer) clearTimeout(this.#probeTimer)
     this.#probeTimer = undefined
     const cdp = this.#cdp

@@ -31,7 +31,7 @@ test('CLI-owned browser streams, accepts input, and survives observer disconnect
     await cli('open', 'about:blank', '--browser=chrome')
     await cli(
       'run-code',
-      'async page => { await page.setContent("<title>Observer fixture</title><input id=name>"); await page.locator("#name").focus(); }',
+      `async page => { await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><title>Observer fixture</title><input id=name style="position:fixed;right:0;top:0;width:100px;height:40px">'); }`,
     )
     const sessions = await service.list(workspace)
     assert.equal(sessions.length, 1)
@@ -55,6 +55,38 @@ test('CLI-owned browser streams, accepts input, and survives observer disconnect
     }
     assert.ok(frames > 0, 'expected a real JPEG screencast frame')
     assert.equal(page.status().url, 'about:blank', 'attachment must not navigate the page')
+    for (
+      const viewport of [{ width: 390, height: 844, mobile: true }, {
+        width: 1024,
+        height: 768,
+        mobile: false,
+      }]
+    ) {
+      const previous = page.currentFrame()
+      await page.setViewport(viewport)
+      const resized = await cli('run-code', 'async page => await page.evaluate(() => innerWidth)')
+      assert.equal(Number(resized.result), viewport.width)
+      const until = Date.now() + 3000
+      while (previous?.equals(page.currentFrame()!) && Date.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      assert.ok(!previous?.equals(page.currentFrame()!), 'expected fresh pixels after resize')
+      for (const type of ['mousePressed', 'mouseReleased'] as const) {
+        await page.dispatchInput({
+          type,
+          x: viewport.width - 20,
+          y: 20,
+          button: 'left',
+          clickCount: 1,
+          modifiers: 0,
+        })
+      }
+      const focused = await cli(
+        'run-code',
+        'async page => await page.evaluate(() => document.activeElement.id)',
+      )
+      assert.equal(JSON.parse(String(focused.result)), 'name')
+    }
     await page.dispatchInput({ type: 'insertText', text: 'livecraft-smoke-input' })
     const read = await cli('run-code', 'async page => await page.locator("#name").inputValue()')
     assert.equal(JSON.parse(String(read.result)), 'livecraft-smoke-input')

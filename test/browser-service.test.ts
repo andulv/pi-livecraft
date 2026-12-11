@@ -279,6 +279,44 @@ test('capture starts only for viewers, is shared, forwards input, and detaches w
   await assert.rejects(session.navigate('https://example.test'), /tab has closed/)
 })
 
+test('overlapping screencast frames each return a Chrome frame credit', async () => {
+  const page = new FakePage()
+  const session = new BrowserSession(page)
+  session.addViewer()
+  await settle()
+  const cdp = page.sessions[0]
+  try {
+    // Chrome can have multiple frames outstanding with the same screencast session id.
+    for (let i = 0; i < 3; i++) cdp.emit('Page.screencastFrame', { sessionId: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    assert.equal(cdp.calls.filter(({ method }) => method === 'Page.screencastFrameAck').length, 3)
+  } finally {
+    session.dispose()
+  }
+})
+
+test('a rejected resize does not publish or remember unapplied dimensions', async () => {
+  const page = new FakePage()
+  const session = new BrowserSession(page)
+  session.addViewer()
+  await settle()
+  const cdp = page.sessions[0]
+  try {
+    cdp.emit('Page.screencastFrame', { metadata: { deviceWidth: 1280, deviceHeight: 900 } })
+    cdp.send = async (method) => {
+      if (method === 'Emulation.setDeviceMetricsOverride') throw new Error('resize failed')
+      return {}
+    }
+    await assert.rejects(
+      session.setViewport({ width: 390, height: 844, mobile: true }),
+      /resize failed/,
+    )
+    assert.equal(session.status().viewport?.width, 1280)
+  } finally {
+    session.dispose()
+  }
+})
+
 test('viewport emulation survives a capture restart and stale frames cannot override it', async () => {
   const page = new FakePage()
   const session = new BrowserSession(page)
