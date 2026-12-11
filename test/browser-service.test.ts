@@ -261,6 +261,45 @@ test('capture starts only for viewers, is shared, forwards input, and detaches w
   await assert.rejects(session.navigate('https://example.test'), /tab has closed/)
 })
 
+test('viewport emulation survives a capture restart and stale frames cannot override it', async () => {
+  const page = new FakePage()
+  const session = new BrowserSession(page)
+  session.addViewer()
+  await settle()
+  assert.equal(page.sessions.length, 1)
+  const cdp = page.sessions[0]
+  await session.setViewport({ width: 390, height: 844, mobile: true })
+  const override = cdp.calls.find((call) => call.method === 'Emulation.setDeviceMetricsOverride')
+  assert.ok(override)
+  assert.equal(override.params?.width, 390)
+  assert.equal(override.params?.deviceScaleFactor, 2)
+  assert.equal(session.status().viewport?.width, 390)
+  // A frame captured before the override took effect reports the old size; while the
+  // emulation is active it must not report the viewport back.
+  cdp.emit('Page.screencastFrame', {
+    data: Buffer.from('stale').toString('base64'),
+    sessionId: 1,
+    metadata: { deviceWidth: 1280, deviceHeight: 900 },
+  })
+  assert.equal(session.status().viewport?.width, 390)
+  // A viewer reconnect starts a fresh CDP session; the emulation is re-applied on it.
+  session.releaseViewer()
+  await settle()
+  session.addViewer()
+  await settle()
+  await settle()
+  assert.equal(page.sessions.length, 2)
+  const reapply = page
+    .sessions[1]
+    .calls
+    .find((call) => call.method === 'Emulation.setDeviceMetricsOverride')
+  assert.ok(reapply)
+  assert.equal(reapply.params?.width, 390)
+  assert.equal(reapply.params?.height, 844)
+  session.dispose()
+  await settle()
+})
+
 test('disposal while screencast startup is pending cannot return a stopped page to live', async () => {
   const page = new FakePage()
   const cdp = new FakeCdp()

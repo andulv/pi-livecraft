@@ -55,9 +55,10 @@ diagnostics panel.
   A **viewport size** selector mirrors the page's actual viewport, so an agent's resize
   is visible: a size matching a named device preset (desktop, tablet, mobile) selects it, any other
   size shows a read-only **Custom W×H** entry. Picking a preset is an explicit action
-  that emulates that device size on the page via CDP for everyone viewing it; the last
-  pick is stored in `localStorage` only as the placeholder shown before the first frame,
-  and is never re-applied over the page's current size.
+  that emulates that device size on the page via CDP for everyone viewing it; the emulation
+  survives viewer reconnects, and the last pick is stored in `localStorage` only as the
+  placeholder shown before the first frame, and is never re-applied over the page's current
+  size.
   A **frame zoom** selector switches the capture between fitting the pane width (**Auto**,
   with a live percentage readout) and its natural pixels (**100%**, scrolled). Zoom is
   display-only and never changes the page.

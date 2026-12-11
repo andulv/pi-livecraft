@@ -302,6 +302,8 @@ export class BrowserSession {
   #state: BrowserSessionStatus['state'] = 'off'
   #error: string | undefined
   #viewport: BrowserViewport | undefined
+  /** The viewer's explicit emulation choice; re-applied on every capture restart. */
+  #emulatedViewport: BrowserViewport | undefined
   #frame: Buffer | undefined
   #frames = 0
   #bytes = 0
@@ -400,13 +402,25 @@ export class BrowserSession {
           await this.#detach()
           return
         }
+        // The device-metrics override is session-scoped: a fresh capture session must
+        // re-apply the remembered emulation before the first frame, or the page would
+        // revert to its real size and the selector would jump back.
+        if (this.#emulatedViewport)
+          await cdp.send(
+            'Emulation.setDeviceMetricsOverride',
+            this.#deviceMetrics(this.#emulatedViewport),
+          )
         cdp.on('Page.screencastFrame', (params) => {
           if (this.#cdp !== cdp || this.#disposed) return
           const metadata = isObject(params.metadata) ? params.metadata : {}
           const width = metadata.deviceWidth
           const height = metadata.deviceHeight
+          // While an emulation override is active the page size is pinned to it, so a
+          // mismatching frame is stale (captured before the override took effect) and
+          // must not report the viewport back to the old size.
           if (
             typeof width === 'number' && typeof height === 'number'
+            && !this.#emulatedViewport
             && (width !== this.#viewport?.width || height !== this.#viewport?.height)
           ) {
             this.#viewport = { width, height, mobile: false }
@@ -618,23 +632,34 @@ export class BrowserSession {
   }
 
   /**
+   * CDP device-metrics override for an emulated viewport. Mobile presets override at
+   * 2× device scale — like the real devices they name — so the capture keeps enough
+   * pixels when the frame is upscaled to fit the pane. Screencast metadata reports
+   * CSS (DIP) dimensions either way, so viewport matching is unaffected.
+   */
+  #deviceMetrics(viewport: BrowserViewport): JsonObject {
+    return {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: viewport.mobile ? 2 : 1,
+      mobile: viewport.mobile,
+    }
+  }
+
+  /**
    * Emulates a device viewport on the page. An explicit viewer action: the page's real
-   * size changes for everyone, and capture frames follow it through their metadata. The
-   * override is sent on the live capture session so it persists for the running screencast;
-   * a throwaway session would drop it on detach. Without a live capture the choice is only
-   * recorded, and the next frame's metadata reports the page's actual size.
+   * size changes for everyone. The choice is remembered and re-applied whenever a
+   * capture session starts, so a viewer reconnect keeps the emulation; while it is
+   * active, frame metadata never overrides the reported viewport. Without a live
+   * capture the choice is only recorded until the next capture starts.
    */
   async setViewport(viewport: BrowserViewport): Promise<void> {
     if (this.#disposed || this.#page.isClosed()) throw new Error('This tab has closed')
+    this.#emulatedViewport = { ...viewport }
     this.#viewport = { ...viewport }
     const cdp = this.#cdp
     if (cdp && this.#state === 'live') {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: viewport.width,
-        height: viewport.height,
-        deviceScaleFactor: 1,
-        mobile: viewport.mobile,
-      })
+      await cdp.send('Emulation.setDeviceMetricsOverride', this.#deviceMetrics(viewport))
     }
     this.#emit({ type: 'status', status: this.status() })
   }
