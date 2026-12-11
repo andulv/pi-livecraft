@@ -161,7 +161,7 @@
               {
                 "id": "web-viewer",
                 "name": "Viewer pane",
-                "summary": "Files, agent browsers and terminal",
+                "summary": "Files, agent browsers, terminal, Atlas",
                 "children": [
                   {
                     "id": "web-files",
@@ -180,6 +180,12 @@
                     "name": "Terminal",
                     "summary": "Embedded shell in the workspace",
                     "paths": ["src/features/terminal/**"]
+                  },
+                  {
+                    "id": "web-atlas",
+                    "name": "Atlas tab",
+                    "summary": "Codebase map, change history, mapping runs",
+                    "paths": ["src/features/atlas/**"]
                   }
                 ]
               },
@@ -274,12 +280,13 @@
               {
                 "id": "be-workspace",
                 "name": "Workspace",
-                "summary": "Git, projects, files, plans, diagrams",
+                "summary": "Git, projects, files, plans, diagrams, Atlas",
                 "paths": [
                   "server/features/git/**",
                   "server/features/projects/**",
                   "server/features/plans/**",
                   "server/features/diagram/**",
+                  "server/features/atlas/**",
                   "server/features/vscode/**",
                   "server/workspace-file.ts",
                   "server/home-path.ts",

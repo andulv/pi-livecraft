@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { AtlasServer } from './server.ts'
 
 /**
  * Pi port of Atlas (https://github.com/papapitufo/atlas, see UPSTREAM.md): the skill, builder, viewer, and turn
@@ -13,7 +12,9 @@ import { AtlasServer } from './server.ts'
  * - `/atlas [args]` runs the `atlas` skill, like the plugin's `/atlas`.
  * - `UserPromptSubmit` / `Stop` hooks become `before_agent_start` (user prompts only) / `agent_settled`, feeding
  *   the unchanged `turn-hook.mjs` the same stdin fields Claude Code sends (`cwd`, `session_id`, `prompt`).
- * - Claude artifact publishing becomes `atlas_publish`, which serves `.atlas/` on 127.0.0.1 (see server.ts).
+ * - Claude artifact publishing becomes `atlas_publish`, which checks the build and points at Livecraft's Atlas tab;
+ *   Livecraft's backend serves the page (`server/features/atlas/`) and the tab answers in-page questions
+ *   (`src/features/atlas/`). The extension itself listens on no port.
  */
 
 const skillDirectory = fileURLToPath(new URL('./skills/atlas', import.meta.url))
@@ -55,8 +56,6 @@ function runTurnHook(
 }
 
 export default function atlas(pi: ExtensionAPI): void {
-  const server = new AtlasServer()
-
   pi.on('resources_discover', () => ({ skillPaths: [skillDirectory] }))
 
   pi.registerCommand('atlas', {
@@ -74,31 +73,33 @@ export default function atlas(pi: ExtensionAPI): void {
     name: 'atlas_publish',
     label: 'Atlas Publish',
     description: [
-      'Serve a repository\'s built atlas page (<repo>/.atlas/atlas.html with diffs.json and source.json) privately on',
-      'this computer and return its link. In-page questions go to a fresh, tool-free Pi process.',
-      'Run the atlas build first. Calling it again for the same repository keeps the same link.',
+      'Check that a repository\'s atlas page is built (<repo>/.atlas/atlas.html) and say where to see it:',
+      'the Atlas tab in Livecraft\'s viewer pane, which serves the page and its diffs and answers in-page questions.',
+      'Run the atlas build first.',
     ]
       .join(' '),
-    promptSnippet: 'Serve a built atlas page locally and return its link.',
+    promptSnippet: 'Check a built atlas page and say where to see it.',
     parameters: Type.Object({
       repo: Type.String({
         description: 'Repository path (absolute or relative to the working directory)',
       }),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const repo = resolve(ctx.cwd, params.repo)
-      const folder = join(repo, '.atlas')
-      if (!existsSync(join(folder, 'atlas.html')) || !statSync(join(folder, 'atlas.html')).isFile())
-        throw new Error(
-          `No atlas page at ${join(folder, 'atlas.html')}. Run the atlas build first.`,
-        )
-      const url = await server.publish(repo, folder)
+      const page = join(resolve(ctx.cwd, params.repo), '.atlas', 'atlas.html')
+      if (!existsSync(page) || !statSync(page).isFile())
+        throw new Error(`No atlas page at ${page}. Run the atlas build first.`)
+      const built = statSync(page).mtime.toISOString()
       return {
         content: [{
           type: 'text',
-          text: `${url}\nServed by this Pi process; the link stops working when the process ends.`,
+          text: [
+            `Built ${page} (${built}).`,
+            'To see it: open the Atlas tab in Livecraft\'s viewer pane (the map icon in its tab strip, or "Open Atlas" in',
+            'the command palette). An open tab offers Reload when the page is rebuilt.',
+          ]
+            .join(' '),
         }],
-        details: { url },
+        details: { page, built },
       }
     },
   })
@@ -115,6 +116,4 @@ export default function atlas(pi: ExtensionAPI): void {
   pi.on('agent_settled', async (_event, ctx) => {
     await runTurnHook('stop', { cwd: ctx.cwd, session_id: ctx.sessionManager.getSessionId() })
   })
-
-  pi.on('session_shutdown', () => server.close())
 }

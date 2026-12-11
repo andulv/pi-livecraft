@@ -52,11 +52,11 @@ Files in this skill's folder (the base directory shown when this skill loads):
    Repeat until **0 unplaced** and no warnings you can't explain. Read the `connections` list. It should
    tell the story you meant: frontend → server → database, jobs → outside services. If a group connects to
    everything, split it or make it quiet. If it connects to nothing, merge it.
-5. **Publish** `<repo>/.atlas/atlas.html` (with `diffs.json` and `source.json` if written) by calling the
-   `atlas_publish` tool with the repo path; it serves the folder privately on this computer and returns the link
-   (call it again on refresh). If that tool is not available, give the person the file path to open in a browser.
-6. **Reply in three lines or fewer:** the link, the top level in one sentence, and anything you couldn't place
-   or weren't sure of. No walkthrough. The page is the explanation.
+5. **Publish** by calling the `atlas_publish` tool with the repo path: it checks the build and says where to see
+   it, the Atlas tab in Livecraft's viewer pane, which serves `atlas.html` with `diffs.json` and `source.json`.
+   If that tool is not available, give the person the file path to open in a browser.
+6. **Reply in three lines or fewer:** where to see it, the top level in one sentence, and anything you couldn't
+   place or weren't sure of. No walkthrough. The page is the explanation.
 
 **History:** the build also reads the last 100 commits (first parent) unless `--no-history`; change the range
 with `--commits N` or `--since YYYY-MM-DD`. The page gets a timeline: pick a commit or drag across a range to
@@ -77,9 +77,8 @@ happens when `/atlas` runs.
 
 **Asking Claude:** right-clicking a box offers Explain / How does it connect / What's risky / Ask a question.
 The page sends Claude the map around that box (names, summaries, file paths, connections, columns), not the
-source. That works on the page `atlas_publish` serves: each question goes to a fresh, tool-free Pi process.
-Opened any other way, the menu offers only "Copy for Claude Code" (a prompt to paste here, where the real code
-can be read).
+source. That works in Livecraft's Atlas tab: each question goes to a fresh, tool-free Pi process. Opened any
+other way, the menu offers only "Copy for Claude Code" (a prompt to paste here, where the real code can be read).
 
 Hand-placed positions live in the viewer's browser storage. Rebuilding never moves the person's boxes.
 

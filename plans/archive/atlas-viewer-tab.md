@@ -1,6 +1,6 @@
 # Atlas as a Livecraft viewer tab
 
-Status: proposal, 2026-12-11. Builds on the Atlas port in `pi-extensions/atlas/` (upstream `papapitufo/atlas` `aec0ef1`).
+Status: implemented 2026-12-11 (commits `ec087260`, `7be997a3`, `1e5172e7`, and the extension cleanup that follows). Builds on the Atlas port in `pi-extensions/atlas/` (upstream `papapitufo/atlas` `aec0ef1`).
 
 ## Goal
 
@@ -27,7 +27,7 @@ off or extracted without untangling other features.
 | Layer | Atlas-owned module | Registration seam |
 |---|---|---|
 | Pi | `pi-extensions/atlas/` — skill, builder, viewer, turn hook, `/atlas`, `atlas_publish` | `server/pi-extension-paths.ts` |
-| Shared | `shared/atlas.ts` — status type, bridge message protocol, default models | imported by the two modules below |
+| Shared | `shared/atlas.ts` — status type and file allow-list (the frame bridge protocol stays in `src/features/atlas/`, since only the frontend speaks it) | imported by the two modules below |
 | Backend | `server/features/atlas/` — status and file reads | one route block in `server/backend.ts` |
 | Frontend | `src/features/atlas/` — tab content, sandboxed document, bridge, init form | `PaneView` kind and `atlasOpen` in `workspace-viewer-state.ts`, one tab in `FileContentPane.tsx`, one palette command, props in `App.tsx`; API calls in `src/api.ts` |
 
@@ -78,6 +78,8 @@ starts a new session in the workspace through the existing new-session flow, sen
 - `server.ts` and its HTTP server are removed; nothing in the extension listens on a port.
 - `atlas_publish` checks that `.atlas/atlas.html` exists and returns where to see it (the Atlas tab).
 - `SKILL.md` step 5 and the *Asking Claude* paragraph say the same; the other upstream files stay unchanged.
+- A bare `/atlas` sends `/skill:atlas` with an explicit request, because Pi treats `/skill:` arguments as the
+  request; without one, a model may only read the instructions (found while testing Initialize).
 
 ## Data flow
 
