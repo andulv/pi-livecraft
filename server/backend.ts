@@ -57,6 +57,12 @@ import {
 import { openTerminalApplication, TerminalTemplateError } from './features/terminal/launcher.ts'
 import { BrowserService, parseBrowserId } from './features/browser/browser-service.ts'
 import { parseBrowserViewport } from './features/browser/browser-session.ts'
+import {
+  parseScreenScrollback,
+  parseTerminalAgentInput,
+  readTerminalScreen,
+  sendTerminalInput,
+} from './features/terminal/screen.ts'
 import { parseTerminalId, TerminalService } from './features/terminal/session.ts'
 import {
   DiagnosticsRecorder,
@@ -1643,7 +1649,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   }
 
   const terminalInstanceMatch = url.pathname.match(
-    /^\/api\/terminal\/instances\/([^/]+)\/(status|start|stop)$/,
+    /^\/api\/terminal\/instances\/([^/]+)\/(status|start|stop|screen|input)$/,
   )
   if (terminalInstanceMatch) {
     const terminalId = parseTerminalId(decodeURIComponent(terminalInstanceMatch[1]))
@@ -1659,6 +1665,36 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
         throw new HttpError(429, 'Too many terminal sessions for this workspace')
       }
       sendJson(response, 200, terminalSession.status())
+      return
+    }
+
+    // Agent access: Pi tools read the rendered screen and type into the same shell the pane shows.
+    if (method === 'GET' && action === 'screen') {
+      const workspacePath = await resolveBrowserWorkspace(
+        url.searchParams.get('workspacePath'),
+      )
+      const scrollback = parseScreenScrollback(url.searchParams.get('scrollback'))
+      if (scrollback === null) throw new HttpError(400, 'scrollback must be a non-negative integer')
+      const terminalSession = terminals.session(workspacePath, terminalId)
+      if (!terminalSession) {
+        throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      }
+      sendJson(response, 200, await readTerminalScreen(terminalSession, { scrollback }))
+      return
+    }
+
+    if (method === 'POST' && action === 'input') {
+      const body = await readJsonBody(request)
+      const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+      const input = parseTerminalAgentInput(body)
+      if (!input) throw new HttpError(400, 'Invalid terminal input')
+      const terminalSession = terminals.session(workspacePath, terminalId)
+      if (!terminalSession) {
+        throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      }
+      const screen = await sendTerminalInput(terminalSession, input)
+      if (!screen) throw new HttpError(409, 'The terminal is not running')
+      sendJson(response, 200, screen)
       return
     }
 

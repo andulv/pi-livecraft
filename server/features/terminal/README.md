@@ -17,4 +17,10 @@ HTTP routing and working-directory resolution remain in `server/backend.ts`. Mai
 
 A shell keeps producing while nobody watches — unlike the browser screencast, releasing the last viewer pauses nothing. Sessions die with the backend; tmux backing is the named durability path. HTTP routing, workspace resolution, and the upgrade (origin/host guard, replay offset) stay in `server/backend.ts`.
 
-Focused coverage: `test/terminal-session.test.ts`.
+## Agent access
+
+`screen.ts` lets Pi sessions read and type into the pane's `main` terminal through the `user_terminal` tool ([`pi-extensions/user-terminal.ts`](/pi-extensions/README.md)); every session in a workspace shares that one shell. `GET .../screen?workspacePath=…&scrollback=N` returns a `TerminalScreen` (`shared/types.ts`): the replay buffer run through a throwaway `@xterm/headless` terminal at the session's current size, as plain right-trimmed text plus cursor and alternate-screen flags, so redraws and full-screen programs read as the user sees them. Nothing renders while no agent reads; output older than the replay buffer is gone and older output reflows at the current size. `POST .../input` (`{ workspacePath, data, waitMs?, scrollback? }`) writes `data`, waits until output has been quiet for 300 ms or `waitMs` (default 2 s, max 30 s) passes, and returns the screen; exchanges run one at a time per session. Input to a shell that is not live answers 409, and agents never start a shell. These routes are reached by loopback, non-browser clients under the shared request guard, which refuses cross-origin browser writes.
+
+Terminal queries such as the cursor-position report are answered by the viewer's xterm, not the backend: a shell that waits for one (for example `brush`) needs the Terminal tab open.
+
+Focused coverage: `test/terminal-session.test.ts`, `test/terminal-agent.test.ts`.

@@ -12,6 +12,12 @@ import {
   type TerminalPty,
   type TerminalSubscription,
 } from '../server/features/terminal/session.ts'
+import {
+  parseScreenScrollback,
+  parseTerminalAgentInput,
+  renderTerminalScreen,
+  sendTerminalInput,
+} from '../server/features/terminal/screen.ts'
 
 test('validates terminal ids, input payloads, and resize bounds', () => {
   assert.equal(parseTerminalId('main'), 'main')
@@ -272,4 +278,51 @@ test('replay sends status first, then chunks after the resume offset', async () 
 
   const resumed = session.replay(6)
   assert.deepEqual(resumed.map((item) => item.id), [undefined, 12])
+})
+
+test('the agent screen renders redraws, strips styling, and bounds scrollback', async () => {
+  const output = Buffer.from(
+    'one\r\ntwo\r\n\x1b[1;31mred\x1b[0m\r\nprogress 10%\rprogress 99%\r\n$ ',
+  )
+  const screen = await renderTerminalScreen(output, { cols: 20, rows: 3, scrollback: 1 })
+  assert.deepEqual(screen.scrollback, ['two'])
+  assert.deepEqual(screen.screen, ['red', 'progress 99%', '$'])
+  assert.deepEqual(screen.cursor, { x: 2, y: 2 })
+  assert.equal(screen.alternateScreen, false)
+
+  const short = await renderTerminalScreen(Buffer.from('$ '), { cols: 20, rows: 5, scrollback: 0 })
+  assert.deepEqual(short.screen, ['$'], 'blank rows below the cursor are dropped')
+
+  const fullScreen = await renderTerminalScreen(
+    Buffer.from('shell\r\n\x1b[?1049h\x1b[2J\x1b[Hvim'),
+    { cols: 20, rows: 3, scrollback: 10 },
+  )
+  assert.equal(fullScreen.alternateScreen, true)
+  assert.deepEqual(fullScreen.screen, ['vim'])
+})
+
+test('agent input is validated, typed, and answered once output settles', async () => {
+  assert.deepEqual(parseTerminalAgentInput({ data: 'ls\r' }), {
+    data: 'ls\r',
+    scrollback: 0,
+    waitMs: 2000,
+  })
+  assert.equal(parseTerminalAgentInput({ data: 'ls\r', waitMs: 99_999 })?.waitMs, 30_000)
+  assert.equal(parseTerminalAgentInput({ data: 'ls\r', waitMs: -1 }), null)
+  assert.equal(parseTerminalAgentInput({ data: 'ls\r', scrollback: 1.5 }), null)
+  assert.equal(parseScreenScrollback(null), 0)
+  assert.equal(parseScreenScrollback('5000'), 1000)
+  assert.equal(parseScreenScrollback('x'), null)
+
+  const { pty, session } = sessionWithFake()
+  assert.equal(await sendTerminalInput(session, { data: 'ls\r', waitMs: 50, scrollback: 0 }), null)
+  await session.start()
+  pty.write = (data) => {
+    pty.written.push(data)
+    setTimeout(() => pty.emitData('$ ls\r\nREADME.md\r\n$ '), 20)
+  }
+  const screen = await sendTerminalInput(session, { data: 'ls\r', waitMs: 2000, scrollback: 0 })
+  assert.deepEqual(pty.written, ['ls\r'])
+  assert.equal(screen?.state, 'live')
+  assert.deepEqual(screen?.screen, ['$ ls', 'README.md', '$'])
 })

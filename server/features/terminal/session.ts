@@ -270,6 +270,8 @@ export class TerminalSession {
   #flushTimer: ReturnType<typeof setTimeout> | null = null
   #startPromise: Promise<TerminalSessionStatus> | null = null
   #stopping = false
+  /** Callbacks notified on every PTY data event or state change; used to wait for quiet output. */
+  #activityListeners = new Set<() => void>()
 
   constructor(
     options: { workspacePath: string; spawnPty?: PtySpawner } = { workspacePath: '' },
@@ -381,6 +383,38 @@ export class TerminalSession {
     ]
   }
 
+  /** Every byte still held for replay, including output not yet flushed to viewers. */
+  bufferedOutput(): Buffer {
+    return Buffer.concat([
+      ...this.#buffer.resumeAfter().map((chunk) => chunk.bytes),
+      ...this.#pending,
+    ])
+  }
+
+  /**
+   * Resolves once the shell has produced no output for `quietMs`, after `maxMs` at the
+   * latest, or as soon as the session stops being live.
+   */
+  waitForQuiet(quietMs: number, maxMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      let quietTimer: ReturnType<typeof setTimeout> | undefined
+      const finish = () => {
+        clearTimeout(quietTimer)
+        clearTimeout(maxTimer)
+        this.#activityListeners.delete(onActivity)
+        resolve()
+      }
+      const onActivity = () => {
+        if (this.#state !== 'live') return finish()
+        clearTimeout(quietTimer)
+        quietTimer = setTimeout(finish, quietMs)
+      }
+      const maxTimer = setTimeout(finish, maxMs)
+      this.#activityListeners.add(onActivity)
+      onActivity()
+    })
+  }
+
   /** Synchronous last-resort cleanup for backend exit. */
   killSync(): void {
     this.#pty?.kill('SIGKILL')
@@ -390,6 +424,7 @@ export class TerminalSession {
     if (this.#state !== 'live') return
     const bytes = Buffer.from(data, 'utf8')
     if (bytes.length === 0) return
+    for (const listener of this.#activityListeners) listener()
     this.#pending.push(bytes)
     if (this.#flushTimer === null) {
       this.#flushTimer = setTimeout(() => {
@@ -451,6 +486,7 @@ export class TerminalSession {
 
   #setState(state: TerminalSessionState): void {
     this.#state = state
+    for (const listener of this.#activityListeners) listener()
     this.#emitStatus()
   }
 

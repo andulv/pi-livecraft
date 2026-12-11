@@ -1249,6 +1249,25 @@ export interface TerminalSessionStatus {
   error?: string
 }
 
+/**
+ * Plain-text rendering of an embedded terminal for agents: the replay buffer run through a
+ * headless emulator at the session's current size, so cursor moves, redraws, and full-screen
+ * programs read as the user sees them.
+ */
+export interface TerminalScreen {
+  state: TerminalSessionState
+  cols: number
+  rows: number
+  /** Lines above the visible screen, oldest first; at most the requested scrollback. */
+  scrollback: string[]
+  /** Visible rows top to bottom, right-trimmed; trailing blank rows below the cursor dropped. */
+  screen: string[]
+  /** Zero-based cursor position within the visible screen. */
+  cursor: { x: number; y: number }
+  /** True while a full-screen program (vim, less, htop) owns the alternate screen. */
+  alternateScreen: boolean
+}
+
 export type BrowserMouseButton = 'none' | 'left' | 'middle' | 'right' | 'back' | 'forward'
 
 /** Input events forwarded from the livecast pane into one browser instance. */
