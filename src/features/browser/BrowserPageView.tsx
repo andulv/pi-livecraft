@@ -57,16 +57,34 @@ const viewportPresets: Array<{
   {
     group: 'Tablet',
     entries: [
-      { label: '820 × 1180', viewport: { width: 820, height: 1180, mobile: true } },
-      { label: '768 × 1024', viewport: { width: 768, height: 1024, mobile: true } },
+      {
+        label: 'iPad Pro 12.9″ · 1024 × 1366',
+        viewport: { width: 1024, height: 1366, mobile: true },
+      },
+      { label: 'iPad Pro 11″ · 834 × 1194', viewport: { width: 834, height: 1194, mobile: true } },
+      { label: 'iPad Air · 820 × 1180', viewport: { width: 820, height: 1180, mobile: true } },
+      { label: 'iPad Mini · 768 × 1024', viewport: { width: 768, height: 1024, mobile: true } },
     ],
   },
   {
     group: 'Mobile',
     entries: [
-      { label: '390 × 844', viewport: { width: 390, height: 844, mobile: true } },
-      { label: '375 × 812', viewport: { width: 375, height: 812, mobile: true } },
-      { label: '360 × 800', viewport: { width: 360, height: 800, mobile: true } },
+      {
+        label: 'iPhone 16 Pro Max · 440 × 956',
+        viewport: { width: 440, height: 956, mobile: true },
+      },
+      {
+        label: 'iPhone 15/16 Plus · 430 × 932',
+        viewport: { width: 430, height: 932, mobile: true },
+      },
+      { label: 'Pixel 8 · 412 × 915', viewport: { width: 412, height: 915, mobile: true } },
+      {
+        label: 'iPhone 14/15/16 Pro · 393 × 852',
+        viewport: { width: 393, height: 852, mobile: true },
+      },
+      { label: 'iPhone 14/15/16 · 390 × 844', viewport: { width: 390, height: 844, mobile: true } },
+      { label: 'iPhone SE · 375 × 667', viewport: { width: 375, height: 667, mobile: true } },
+      { label: 'Galaxy S9+ · 360 × 740', viewport: { width: 360, height: 740, mobile: true } },
     ],
   },
 ]
