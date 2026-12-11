@@ -1,0 +1,580 @@
+{
+  "name": "Pi Livecraft",
+  "exclude": [
+    "test/**",
+    "evals/**",
+    "plans/**",
+    "docs/**",
+    "design/**",
+    "public/**",
+    "vite.config.ts",
+    "pi-extensions/atlas/demo/**",
+    "pi-extensions/shub-agents/evals/**"
+  ],
+  "open": ["world"],
+  "root": {
+    "id": "world",
+    "kind": "world",
+    "name": "Pi Livecraft",
+    "children": [
+      { "id": "developer", "kind": "actor", "name": "Developer", "summary": "Directs Pi agents from the browser" },
+      {
+        "id": "livecraft",
+        "kind": "system",
+        "name": "Livecraft",
+        "summary": "Browser workspace for running many Pi agents",
+        "children": [
+          {
+            "id": "web",
+            "kind": "container",
+            "name": "Browser app",
+            "summary": "React interface: sessions, conversation, tools",
+            "children": [
+              {
+                "id": "web-shell",
+                "name": "App shell",
+                "summary": "Layout, sidebar, palette, settings, notices",
+                "paths": [
+                  "src/App.tsx",
+                  "src/main.tsx",
+                  "src/components/**",
+                  "src/features/right-sidebar/**",
+                  "src/features/commands/**",
+                  "src/features/notifications/**",
+                  "src/features/dialogs/**",
+                  "src/features/manager/**",
+                  "src/features/settings/**"
+                ]
+              },
+              {
+                "id": "web-api",
+                "name": "API client",
+                "summary": "The only HTTP and WebSocket door",
+                "paths": ["src/api.ts"]
+              },
+              {
+                "id": "web-workspace",
+                "name": "Workspace",
+                "summary": "Projects, worktrees and the session list",
+                "children": [
+                  {
+                    "id": "web-projects",
+                    "name": "Projects",
+                    "summary": "Pick folders, projects and worktrees",
+                    "paths": [
+                      "src/features/workspace/Project*.tsx",
+                      "src/features/workspace/project-*.ts",
+                      "src/features/workspace/projects.ts",
+                      "src/features/workspace/useProjects.ts",
+                      "src/features/workspace/DirectoryPicker.tsx",
+                      "src/features/workspace/directory-completion.ts",
+                      "src/features/workspace/recent-workspaces.ts",
+                      "src/features/workspace/folder-tabs.ts",
+                      "src/features/workspace/*Worktree*.tsx",
+                      "src/features/workspace/WorkspaceTopBar.tsx"
+                    ]
+                  },
+                  {
+                    "id": "web-sessions",
+                    "name": "Session list",
+                    "summary": "Live, pinned and archived sessions",
+                    "paths": ["src/features/workspace/**"]
+                  },
+                  {
+                    "id": "web-library",
+                    "name": "Session library",
+                    "summary": "Search and read saved transcripts",
+                    "paths": ["src/features/session-library/**"]
+                  }
+                ]
+              },
+              {
+                "id": "web-conversation",
+                "name": "Conversation",
+                "summary": "Live transcript of one agent session",
+                "children": [
+                  {
+                    "id": "conv-runtime",
+                    "name": "Live transcript",
+                    "summary": "Merges snapshots and streamed events",
+                    "paths": [
+                      "src/features/conversation/useConversationRuntime.ts",
+                      "src/features/conversation/snapshot-*.ts",
+                      "src/features/conversation/message-*.ts",
+                      "src/features/conversation/event-sequence.ts",
+                      "src/features/conversation/live-update-scheduler.ts",
+                      "src/features/conversation/reconciliation-log.ts",
+                      "src/features/conversation/conversation-*.ts",
+                      "src/features/conversation/Conversation.tsx",
+                      "src/features/conversation/activity.ts",
+                      "src/features/conversation/ActivityIndicator.tsx",
+                      "src/features/conversation/running-duration.ts"
+                    ]
+                  },
+                  {
+                    "id": "conv-tools",
+                    "name": "Tool calls",
+                    "summary": "How each tool call is shown",
+                    "paths": [
+                      "src/features/conversation/ToolCall*.tsx",
+                      "src/features/conversation/tool-*.ts",
+                      "src/features/conversation/tool-call-presentations/**",
+                      "src/features/conversation/codemode-child-calls.ts",
+                      "src/features/conversation/OpenShubAgentSessionButton.tsx"
+                    ]
+                  },
+                  {
+                    "id": "conv-inline-ui",
+                    "name": "Inline UI",
+                    "summary": "OpenUI cards and agent questions",
+                    "paths": [
+                      "src/features/conversation/OpenUi*.tsx",
+                      "src/features/conversation/openui-*.ts",
+                      "src/features/conversation/AskUserQuestionForm.tsx",
+                      "src/features/conversation/ask-user-question.ts"
+                    ]
+                  },
+                  {
+                    "id": "conv-compaction",
+                    "name": "Compaction",
+                    "summary": "Shows what context compaction kept",
+                    "paths": [
+                      "src/features/conversation/Compaction*.tsx",
+                      "src/features/conversation/compaction.ts",
+                      "src/features/conversation/context-composition.ts"
+                    ]
+                  },
+                  {
+                    "id": "conv-messages",
+                    "name": "Messages",
+                    "summary": "Markdown, code, tables and message actions",
+                    "paths": ["src/features/conversation/**"]
+                  }
+                ]
+              },
+              {
+                "id": "web-composer",
+                "name": "Composer",
+                "summary": "Prompt input, model and agent pickers",
+                "paths": ["src/features/composer/**"]
+              },
+              {
+                "id": "web-viewer",
+                "name": "Viewer pane",
+                "summary": "Files, agent browsers and terminal",
+                "children": [
+                  {
+                    "id": "web-files",
+                    "name": "Files",
+                    "summary": "Workspace file tree and previews",
+                    "paths": ["src/features/files/**"]
+                  },
+                  {
+                    "id": "web-browser",
+                    "name": "Browser view",
+                    "summary": "Watch and drive agents' browsers",
+                    "paths": ["src/features/browser/**"]
+                  },
+                  {
+                    "id": "web-terminal",
+                    "name": "Terminal",
+                    "summary": "Embedded shell in the workspace",
+                    "paths": ["src/features/terminal/**"]
+                  }
+                ]
+              },
+              {
+                "id": "web-widgets",
+                "name": "Sidebar widgets",
+                "summary": "Git, quotas, processes, diagnostics",
+                "children": [
+                  {
+                    "id": "wdg-git",
+                    "name": "Git",
+                    "summary": "Changes, diffs, commits, push",
+                    "paths": ["src/features/git/**"]
+                  },
+                  {
+                    "id": "wdg-quotas",
+                    "name": "Quotas",
+                    "summary": "Provider usage and Basalt status",
+                    "paths": ["src/features/quotas/**"]
+                  },
+                  {
+                    "id": "wdg-processes",
+                    "name": "Processes",
+                    "summary": "Running Pi and agent processes",
+                    "paths": ["src/features/processes/**"]
+                  },
+                  {
+                    "id": "wdg-environment",
+                    "name": "Environment",
+                    "summary": "Tools, context and installed extensions",
+                    "paths": ["src/features/session-environment/**", "src/features/pi-extensions/**"]
+                  },
+                  {
+                    "id": "wdg-insight",
+                    "name": "Session insight",
+                    "summary": "Analysis, index and plans",
+                    "paths": [
+                      "src/features/session-analysis/**",
+                      "src/features/session-index/**",
+                      "src/features/plans/**"
+                    ]
+                  },
+                  {
+                    "id": "wdg-diagnostics",
+                    "name": "Diagnostics",
+                    "summary": "Performance, errors and debug snapshot",
+                    "paths": ["src/features/diagnostics/**", "src/features/debug/**"]
+                  }
+                ]
+              }
+            ]
+          },
+
+          {
+            "id": "backend",
+            "kind": "container",
+            "name": "Backend",
+            "summary": "Local HTTP API and event streams",
+            "children": [
+              {
+                "id": "be-api",
+                "name": "HTTP API",
+                "summary": "Routes, request guard, event sockets",
+                "paths": [
+                  "server/backend.ts",
+                  "server/request-guard.ts",
+                  "server/event-scope.ts",
+                  "server/sse-response.ts",
+                  "server/dev-watcher.ts"
+                ]
+              },
+              {
+                "id": "be-manager-link",
+                "name": "Manager link",
+                "summary": "Talks to the manager, watches restarts",
+                "paths": ["server/manager-client.ts", "server/manager-runtime-monitor.ts"]
+              },
+              {
+                "id": "be-sessions",
+                "name": "Session data",
+                "summary": "Snapshots, history, images, saved sessions",
+                "paths": [
+                  "server/session-*.ts",
+                  "server/snapshot-*.ts",
+                  "server/pi-session-store.ts",
+                  "server/pi-session-directory.ts",
+                  "server/compaction-inputs.ts",
+                  "server/features/session-library/**",
+                  "server/features/session-metadata/**"
+                ]
+              },
+              {
+                "id": "be-workspace",
+                "name": "Workspace",
+                "summary": "Git, projects, files, plans, diagrams",
+                "paths": [
+                  "server/features/git/**",
+                  "server/features/projects/**",
+                  "server/features/plans/**",
+                  "server/features/diagram/**",
+                  "server/features/vscode/**",
+                  "server/workspace-file.ts",
+                  "server/home-path.ts",
+                  "server/system-integration.ts"
+                ]
+              },
+              {
+                "id": "be-browser-term",
+                "name": "Browsers & terminals",
+                "summary": "Stream agent browsers, run shells",
+                "paths": ["server/features/browser/**", "server/features/terminal/**"]
+              },
+              {
+                "id": "be-quotas",
+                "name": "Quotas",
+                "summary": "Collects provider usage and Basalt details",
+                "paths": ["server/features/quotas/**", "server/features/basalt/**"]
+              },
+              {
+                "id": "be-insight",
+                "name": "Insight",
+                "summary": "Diagnostics, processes, extensions, settings",
+                "paths": [
+                  "server/features/diagnostics/diagnostics.ts",
+                  "server/features/diagnostics/performance.ts",
+                  "server/features/diagnostics/stability.ts",
+                  "server/features/app-log/**",
+                  "server/features/agent-processes/**",
+                  "server/features/pi-processes/**",
+                  "server/features/session-environment/**",
+                  "server/features/pi-extension-catalog/**",
+                  "server/features/extension-settings/**",
+                  "server/features/pi-settings/**"
+                ]
+              },
+              {
+                "id": "be-prompts",
+                "name": "Prompt files",
+                "summary": "Prompt templates and compaction prompts",
+                "paths": ["server/prompt-templates.ts", "server/pi-compaction-prompts.ts"]
+              }
+            ]
+          },
+
+          {
+            "id": "manager",
+            "kind": "container",
+            "name": "Manager",
+            "summary": "Owns Pi processes; survives backend restarts",
+            "children": [
+              {
+                "id": "mgr-core",
+                "name": "Session manager",
+                "summary": "Creates, commands and tracks Pi sessions",
+                "paths": ["server/manager.ts", "server/pi-session-move.ts"]
+              },
+              {
+                "id": "mgr-pi",
+                "name": "Pi processes",
+                "summary": "Starts pi --mode rpc and isolated prompts",
+                "paths": [
+                  "server/pi-process.ts",
+                  "server/pi-launcher.ts",
+                  "server/pi-installation.ts",
+                  "server/pi-extension-paths.ts",
+                  "server/run-isolated-prompt.ts",
+                  "server/prompt-improvement*"
+                ]
+              },
+              {
+                "id": "mgr-supervisor",
+                "name": "Supervisor",
+                "summary": "Restarts the manager only on request",
+                "paths": ["server/manager-supervisor.ts", "server/manager-runtime.ts"]
+              }
+            ]
+          },
+
+          {
+            "id": "extensions",
+            "kind": "container",
+            "name": "Pi extensions",
+            "summary": "Code loaded inside every Pi session",
+            "children": [
+              {
+                "id": "ext-ask",
+                "name": "Ask the user",
+                "summary": "Agent questions rendered as forms",
+                "paths": ["pi-extensions/ask-user-question.ts"]
+              },
+              {
+                "id": "ext-usage",
+                "name": "Usage & providers",
+                "summary": "Quota reports, rate limits, response controls",
+                "paths": [
+                  "pi-extensions/quotas.ts",
+                  "pi-extensions/zcode-credential-store.ts",
+                  "pi-extensions/copilot-rate-limits.ts",
+                  "pi-extensions/response-controls.ts"
+                ]
+              },
+              {
+                "id": "ext-basalt",
+                "name": "Basalt provider",
+                "summary": "Self-hosted model server for Pi",
+                "paths": ["pi-extensions/basalt/**"]
+              },
+              {
+                "id": "ext-agents",
+                "name": "Sub-agents",
+                "summary": "Bounded child Pi agents as tools",
+                "paths": ["pi-extensions/shub-agents/**"]
+              },
+              {
+                "id": "ext-session",
+                "name": "Session reports",
+                "summary": "Environment, compaction telemetry, browser identity",
+                "paths": [
+                  "pi-extensions/session-environment*.ts",
+                  "pi-extensions/compaction-telemetry.ts",
+                  "pi-extensions/extension-settings-store.ts",
+                  "pi-extensions/browser-session.ts"
+                ]
+              },
+              {
+                "id": "ext-atlas",
+                "name": "Atlas",
+                "summary": "Codebase map with change history",
+                "paths": ["pi-extensions/atlas/**"]
+              }
+            ]
+          },
+
+          {
+            "id": "launcher",
+            "name": "Launcher",
+            "summary": "pi-livecraft command that starts everything",
+            "paths": ["bin/**"]
+          },
+          {
+            "id": "shared",
+            "quiet": true,
+            "name": "Shared contracts",
+            "summary": "Types, protocols and the operation ledger",
+            "paths": ["shared/**", "server/jsonl.ts", "server/features/diagnostics/operations.ts"]
+          },
+          {
+            "id": "sessions-store",
+            "kind": "datastore",
+            "name": "Session files",
+            "summary": "Pi's JSONL transcripts on disk",
+            "detect": { "text": "\\.jsonl[`'\"]", "label": "files" }
+          }
+        ]
+      },
+
+      {
+        "id": "outside",
+        "kind": "outside",
+        "name": "Outside",
+        "summary": "Pi, model providers and local tools",
+        "children": [
+          {
+            "id": "x-pi",
+            "kind": "external",
+            "name": "Pi agent",
+            "summary": "pi coding agent processes",
+            "detect": { "text": "'--mode',\\s*'(rpc|json)'", "label": "RPC" }
+          },
+          {
+            "id": "x-providers",
+            "kind": "external",
+            "name": "Model providers",
+            "summary": "OpenAI, Anthropic, Copilot, Z.AI usage",
+            "detect": { "hosts": "chatgpt\\.com|api\\.anthropic\\.com|api\\.github\\.com|z\\.ai", "label": "HTTPS" }
+          },
+          {
+            "id": "x-basalt",
+            "kind": "external",
+            "name": "Basalt server",
+            "summary": "Self-hosted model server",
+            "detect": { "text": "/v1/(status|models)", "label": "HTTP" }
+          },
+          {
+            "id": "x-playwright",
+            "kind": "external",
+            "name": "Agent browsers",
+            "summary": "Playwright CLI Chromium sessions",
+            "detect": { "packages": ["playwright", "playwright-core"], "text": "playwright-cli", "label": "CDP" }
+          },
+          {
+            "id": "x-git",
+            "kind": "external",
+            "name": "Git",
+            "summary": "Repository commands",
+            "detect": { "text": "spawn\\('git'", "label": "CLI" }
+          },
+          {
+            "id": "x-tools",
+            "kind": "external",
+            "name": "Local tools",
+            "summary": "VS Code, reladraw, Qwen CLI, shells",
+            "detect": {
+              "packages": ["@lydell/node-pty"],
+              "text": "spawn\\('reladraw'|'code-insiders'|spawnCli\\('bl'|spawn\\('bl'",
+              "label": "CLI"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    { "from": "developer", "to": "web", "label": "HTTP" },
+    { "from": "web-api", "to": "be-api", "label": "HTTP + WS" },
+    { "from": "be-manager-link", "to": "mgr-core", "label": "JSONL/TCP" },
+    { "from": "mgr-supervisor", "to": "mgr-core", "label": "starts" },
+    { "from": "launcher", "to": "mgr-supervisor", "label": "starts" },
+    { "from": "launcher", "to": "be-api", "label": "starts" },
+    { "from": "x-pi", "to": "extensions", "label": "loads" },
+    { "from": "x-pi", "to": "sessions-store", "label": "writes" }
+  ],
+  "labels": [
+    { "from": "src/**", "to": "src/api.ts", "label": "calls" },
+    { "from": "server/backend.ts", "to": "server/features/**", "label": "routes" },
+    { "from": "server/**", "to": "server/manager-client.ts", "label": "requests" }
+  ],
+  "notes": {
+    "server/backend.ts": "Every HTTP route and event socket; forwards to the manager.",
+    "server/manager-client.ts": "Backend side of the JSON Lines link to the manager.",
+    "server/manager-runtime-monitor.ts": "Notices manager code changes and runs the guarded restart.",
+    "server/manager-runtime.ts": "Hashes the declared manager files into a revision.",
+    "server/manager-supervisor.ts": "Keeps the manager running; replaces it only on request.",
+    "server/pi-process.ts": "One pi --mode rpc child: start, commands, events, stop.",
+    "server/pi-launcher.ts": "Finds how to launch the pi command on this platform.",
+    "server/pi-installation.ts": "Locates the installed Pi package and its version.",
+    "server/pi-session-move.ts": "Moves a saved session to another workspace folder.",
+    "server/pi-session-store.ts": "Recent sessions and activity from session files, cached.",
+    "server/session-snapshot.ts": "Buffers live Pi events so snapshots can catch up.",
+    "server/snapshot-encoding.ts": "Encodes large snapshots, gzip when it pays.",
+    "server/snapshot-requests.ts": "Gathers the Pi RPC reads one snapshot needs.",
+    "server/system-integration.ts": "Opens folders and paths in the desktop OS.",
+    "server/workspace-file.ts": "Reads workspace files safely for preview.",
+    "server/jsonl.ts": "Splits and writes JSON Lines with size limits.",
+    "server/features/basalt/basalt-details.ts": "Fetches Basalt server details through a Pi command.",
+    "server/features/browser/browser-service.ts": "Finds, starts and stops agent browsers via playwright-cli.",
+    "server/features/browser/browser-session.ts": "Watches one browser page and forwards input.",
+    "server/features/diagnostics/diagnostics.ts": "Records snapshot timings for the Diagnostics widget.",
+    "server/features/diagnostics/operations.ts": "Counts and times every spawn, scan and RPC.",
+    "server/features/diagnostics/performance.ts": "Summarises request and operation performance.",
+    "server/features/git/fresh-runs.ts": "Shares one in-flight run between concurrent callers.",
+    "server/features/git/git.ts": "Git status, diffs, commits, push and pull.",
+    "server/features/pi-extension-catalog/catalog-worker.ts": "Worker that resolves installed Pi extensions offline.",
+    "server/features/pi-extension-catalog/extension-catalog.ts": "Runs the catalog worker for the open workspaces.",
+    "server/features/pi-extension-catalog/resolve-installed.ts": "Resolves configured Pi packages to extension paths.",
+    "server/features/projects/projects.ts": "Creates projects: new folder, git init or clone.",
+    "server/features/quotas/quota-cache.ts": "Keeps the last valid usage report per provider.",
+    "server/features/quotas/quota-service.ts": "Refreshes quotas through Pi and autostarts periods.",
+    "server/features/session-environment/environment-cache.ts": "Latest tools-and-context report per session.",
+    "server/features/session-library/library-worker.ts": "Worker that indexes and searches saved sessions.",
+    "server/features/session-library/library.ts": "Runs the library worker for catalog and search.",
+    "server/features/terminal/launcher.ts": "Opens an external terminal from a command template.",
+    "server/features/vscode/launcher.ts": "Opens the workspace in VS Code with its colours.",
+    "pi-extensions/basalt/models.ts": "Maps Basalt models to Pi models and effort levels.",
+    "pi-extensions/basalt/sampling.ts": "Applies the session's sampling preset to requests.",
+    "pi-extensions/compaction-telemetry.ts": "Records each compaction run as a hidden entry.",
+    "pi-extensions/copilot-rate-limits.ts": "Adds retry and limit hints to Copilot 429s.",
+    "pi-extensions/quotas.ts": "Reads usage from each provider and reports it.",
+    "pi-extensions/session-environment-tools.ts": "Turns tools on and off and remembers it.",
+    "pi-extensions/session-environment.ts": "Reports tools, skills, context and system prompt.",
+    "pi-extensions/shub-agents/agents/browser.ts": "Sub-agent that verifies things in a browser.",
+    "pi-extensions/shub-agents/agents/consultant.ts": "Tool-free sub-agent for a second opinion.",
+    "pi-extensions/shub-agents/agents/index.ts": "The list of bundled sub-agents.",
+    "pi-extensions/shub-agents/agents/repo-explore.ts": "Read-only sub-agent that searches the code.",
+    "pi-extensions/shub-agents/agents/web-research.ts": "Sub-agent that researches the web with sources.",
+    "pi-extensions/shub-agents/define.ts": "How a sub-agent declares prompt, tools and budget.",
+    "pi-extensions/shub-agents/index.ts": "Registers one subagent_<name> tool per agent.",
+    "shared/types.ts": "Types shared by browser, backend and manager.",
+    "shared/ask-user-question.ts": "Protocol for agent questions shown as forms.",
+    "shared/openui-library.ts": "OpenUI components available to agents.",
+    "shared/session-library.ts": "Types for the saved-session library.",
+    "src/App.tsx": "Wires panels and state that span features.",
+    "src/features/conversation/Conversation.tsx": "Renders the transcript of the selected session.",
+    "src/features/conversation/ToolCallCard.tsx": "One tool call: header, arguments, output.",
+    "src/features/conversation/Markdown.tsx": "Renders assistant Markdown with code and tables.",
+    "src/features/conversation/message-reconciliation.ts": "Merges streamed messages with snapshot history.",
+    "src/features/conversation/tool-call-presentations/index.ts": "Picks the presentation for each tool name.",
+    "src/features/commands/CommandPalette.tsx": "Command palette: search and run commands.",
+    "src/features/commands/command-registry.ts": "All palette commands and shortcuts.",
+    "src/features/composer/selects/ModelSelect.tsx": "Picks the session's model, with favourites.",
+    "src/features/files/FileExplorer.tsx": "Workspace file tree.",
+    "src/features/browser/BrowserSessions.tsx": "Lists agent browsers and their tabs.",
+    "src/features/git/git-diff.ts": "Parses unified diffs for display.",
+    "src/features/diagnostics/DiagnosticsWidget.tsx": "Shows operation counts, slow calls and errors.",
+    "src/features/manager/ManagerRuntimeNotice.tsx": "Offers the manager restart when its code changed.",
+    "src/features/notifications/ToastStack.tsx": "Transient notices and errors."
+  }
+}

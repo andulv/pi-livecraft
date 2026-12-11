@@ -9,3 +9,6 @@ dist/
 .vscode/settings.json
 .DS_Store
 .playwright-cli/
+# Atlas: keep the hand-written model, ignore generated pages and data
+.atlas/*
+!.atlas/model.json
