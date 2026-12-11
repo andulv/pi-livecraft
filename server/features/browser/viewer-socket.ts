@@ -68,10 +68,14 @@ export function attachViewerSocket(
 
   let closed = false
   let awaitingAck = false
+  let viewportGeneration = 0
+  let sentGeneration = -1
+  let decodedGeneration = -1
   let pending: Buffer | null = null
   let ackTimer: ReturnType<typeof setTimeout> | undefined
   let inputQueue: BrowserInputEvent[] = []
   let dispatching = false
+  const heldButtons = new Set<string>()
   let cursorRunning = false
   let cursorPending: { x: number; y: number } | null = null
 
@@ -99,6 +103,7 @@ export function attachViewerSocket(
 
   const sendFrame = (buffer: Buffer): void => {
     awaitingAck = true
+    sentGeneration = viewportGeneration
     ackTimer = setTimeout(() => {
       // Never restore credit: the visibility-aware reconnect establishes fresh state.
       socket.close(4004, 'Frame acknowledgement timed out')
@@ -111,6 +116,8 @@ export function attachViewerSocket(
     if (dispatching) return
     const next = inputQueue.shift()
     if (!next) return
+    if (next.type === 'mousePressed') heldButtons.add(next.button)
+    if (next.type === 'mouseReleased') heldButtons.delete(next.button)
     dispatching = true
     void session
       .dispatchInput(next)
@@ -129,8 +136,12 @@ export function attachViewerSocket(
       return
     }
     if (event.type === 'viewport') {
-      // Frames of the old capture size must not display after the change.
+      // An old in-flight frame may still be acknowledged after this point.
+      viewportGeneration++
       pending = null
+      inputQueue = inputQueue.filter(event =>
+        !('x' in event) || (event.type === 'mouseReleased' && heldButtons.has(event.button))
+      )
       return
     }
     if (event.type === 'status') sendJson({ type: 'status', status: event.status })
@@ -159,6 +170,7 @@ export function attachViewerSocket(
       // itself makes duplicate or stale acknowledgements harmless.
       if (!awaitingAck) return
       awaitingAck = false
+      decodedGeneration = sentGeneration
       if (ackTimer !== undefined) clearTimeout(ackTimer)
       if (pending) {
         const queued = pending
@@ -173,6 +185,15 @@ export function attachViewerSocket(
         socket.close(4003, 'Invalid browser input event')
         return
       }
+      // Never send the release half of a press discarded at a geometry boundary.
+      if (
+        input.type === 'mouseReleased' && !heldButtons.has(input.button)
+        && !inputQueue.some(event => event.type === 'mousePressed' && event.button === input.button)
+      ) return
+      // A release must still clear a held button, even if the page resized mid-drag.
+      if (
+        'x' in input && input.type !== 'mouseReleased' && decodedGeneration !== viewportGeneration
+      ) return
       if (inputQueue.length + (dispatching ? 1 : 0) >= maxQueuedInput) {
         socket.close(4008, 'Input backlog exceeded')
         return

@@ -96,10 +96,12 @@ function viewportKey(viewport: BrowserViewport): string {
 }
 
 function readStoredViewportChoice(): string {
-  const stored = window.localStorage.getItem(viewportStorageKey)
-  return stored && viewportChoiceEntries.some(({ viewport }) => viewportKey(viewport) === stored)
-    ? stored
-    : defaultViewportChoice
+  try {
+    const stored = window.localStorage.getItem(viewportStorageKey)
+    if (stored && viewportChoiceEntries.some(({ viewport }) => viewportKey(viewport) === stored))
+      return stored
+  } catch { /* Storage is optional in private or restricted contexts. */ }
+  return defaultViewportChoice
 }
 
 /** The selected page only. Attaching never changes the agent's viewport or selected tab. */
@@ -137,7 +139,10 @@ export function BrowserPageView(
   const [zoomPercent, setZoomPercent] = useState(100)
   const [viewportChoice, setViewportChoice] = useState(readStoredViewportChoice)
   const frameImageRef = useRef<HTMLImageElement>(null)
-  const lastFrameRef = useRef<string | null>(null)
+  const firstFrameRef = useRef<{ src: string; acknowledge?: (decoded?: boolean) => void } | null>(
+    null,
+  )
+  const viewportRef = useRef<BrowserViewport | undefined>(undefined)
   const composeInputRef = useRef<HTMLInputElement>(null)
   const addressInputRef = useRef<HTMLInputElement>(null)
   const addressFocusedRef = useRef(false)
@@ -176,8 +181,12 @@ export function BrowserPageView(
   }, [browserInteractive, target.browserId, target.pageId, onInteractionChange])
 
   useEffect(() => {
-    if (frameImageRef.current && lastFrameRef.current)
-      frameImageRef.current.src = lastFrameRef.current
+    const image = frameImageRef.current
+    const first = firstFrameRef.current
+    if (!image || !first) return
+    firstFrameRef.current = null
+    image.src = first.src
+    void image.decode().then(() => first.acknowledge?.(), () => first.acknowledge?.(false))
   }, [hasFrame])
 
   // Report the effective zoom whenever the rendered frame size changes.
@@ -195,15 +204,15 @@ export function BrowserPageView(
   function selectViewport(choice: string): void {
     // Only a real preset resizes the page; the synthetic "custom" value is display-only.
     const preset = viewportChoiceEntries.find(({ viewport }) => viewportKey(viewport) === choice)
-    if (!preset) return
+    if (!connected || !preset) return
     setViewportChoice(choice)
-    window.localStorage.setItem(viewportStorageKey, choice)
+    try {
+      window.localStorage.setItem(viewportStorageKey, choice)
+    } catch { /* Preference only. */ }
     // Surface a failed resize; the selector mirrors status.viewport, so it falls back
     // to the page's actual size on its own when the emulation does not take.
-    if (connected) {
-      void setBrowserViewport(target, preset.viewport)
-        .catch((error: Error) => setActionError(error.message))
-    }
+    void setBrowserViewport(target, preset.viewport)
+      .catch((error: Error) => setActionError(error.message))
   }
 
   // The selector reflects the page's actual viewport, so an agent's resize is visible.
@@ -238,21 +247,24 @@ export function BrowserPageView(
     const framedImage = frameImageRef.current
     const unsubscribe = subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
-        lastFrameRef.current = src
         const image = frameImageRef.current
         if (image) {
           image.src = src
-          if (acknowledge) void image.decode().then(acknowledge, acknowledge)
+          if (acknowledge) void image.decode().then(() => acknowledge(), () => acknowledge(false))
         } else {
+          firstFrameRef.current = { src, acknowledge }
           setHasFrame(true)
-          acknowledge?.()
         }
       },
       onUrl: (url) => {
         currentUrlRef.current = url
         if (!addressEditingRef.current) setAddress(url)
       },
-      onStatus: setStatus,
+      onStatus: (next) => {
+        // Input follows socket order, not the timing of the toolbar's React render.
+        viewportRef.current = next.viewport
+        setStatus(next)
+      },
       onUi: setUi,
       onCursor: (cursor) => {
         const image = frameImageRef.current
@@ -279,8 +291,8 @@ export function BrowserPageView(
       if (!image) return
       const { x, y } = mapPointerToPage(nativeEvent, {
         rect: image.getBoundingClientRect(),
-        naturalWidth: status.viewport?.width ?? image.naturalWidth,
-        naturalHeight: status.viewport?.height ?? image.naturalHeight,
+        naturalWidth: viewportRef.current?.width ?? image.naturalWidth,
+        naturalHeight: viewportRef.current?.height ?? image.naturalHeight,
       })
       pending.x = x
       pending.y = y
@@ -372,8 +384,8 @@ export function BrowserPageView(
     if (!image) return { x: 0, y: 0 }
     return mapPointerToPage(event, {
       rect: image.getBoundingClientRect(),
-      naturalWidth: status.viewport?.width ?? image.naturalWidth,
-      naturalHeight: status.viewport?.height ?? image.naturalHeight,
+      naturalWidth: viewportRef.current?.width ?? image.naturalWidth,
+      naturalHeight: viewportRef.current?.height ?? image.naturalHeight,
     })
   }
 
@@ -510,6 +522,7 @@ export function BrowserPageView(
         </button>
         <select
           aria-label='Browser viewport size'
+          disabled={!connected}
           className='browser-bar-select'
           onChange={(event) => selectViewport(event.target.value)}
           title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'

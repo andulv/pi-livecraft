@@ -6,7 +6,7 @@ A browser a person opens from the Browser pane is still a CLI-owned browser: the
 backend starts and stops it through `playwright-cli`, and survives its own restarts.
 
 - `browser-service.ts` runs `playwright-cli list --all --json` without a shell.
-  Discovery is installation-wide, in-flight shared, and cached for two seconds,
+  Discovery is installation-wide, in-flight shared, and cached for five seconds,
   including failures. Only scoped local Chromium server descriptors are accepted.
   Workspace paths are canonicalized before filtering; HTTP clients never provide
   a connection endpoint or a library path. Public lists expose only opaque IDs and
@@ -36,12 +36,15 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   tests): a busy or dialog-blocked renderer never answers `title()`, and an unbounded wait
   would leave the shared sample — and every read that reuses it — pending forever, so the
   inventory would show "Loading tabs…" indefinitely. A timed-out tab reports an empty title.
-  Registry refresh drops disappeared-browser connections without killing browsers.
+  Failed connections are retried after a ten-second cooldown. Registry refresh drops disappeared-browser connections without killing browsers.
 - `browser-session.ts` observes one page. A public Playwright CDP session captures
   JPEG frames at quality 60, with acknowledgements paced to roughly 12 fps. Capture
   starts for the first viewer and stops/detaches after the last viewer leaves.
   It never resizes or navigates the page on attachment; only the explicit viewport
-  route emulates a device size. Page URLs and capture dimensions follow the actual page. Input is forwarded through CDP.
+  route emulates a device size. It stops the old capture and applies metrics on a separate,
+  page-lifetime CDP session, so a reconnect cannot overwrite a later agent resize. Capture
+  dimensions follow subsequent frames. Each viewer ignores pointer presses until it decodes
+  a frame of the new size. Input is forwarded through CDP.
 - The same module reports browser UI the screencast cannot show as a `BrowserPageUi`
   snapshot, without changing the page:
   - **Dialogs** (`alert`, `confirm`, `prompt`, `beforeunload`) come from Playwright's public

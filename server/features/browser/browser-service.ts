@@ -21,7 +21,8 @@ import {
 } from './playwright-browser.ts'
 
 const execFileAsync = promisify(execFile)
-const discoveryTtlMs = 2_000
+const discoveryTtlMs = 5_000
+const connectRetryMs = 10_000
 /** Bounded wait for a just-started CLI session or tab to become observable. */
 const createdAttempts = 4
 const createdRetryDelayMs = 250
@@ -159,6 +160,7 @@ export class BrowserService {
   readonly #delay: (ms: number) => Promise<void>
   readonly #titleTimeoutMs: number
   readonly #connections = new Map<string, Promise<ConnectedBrowser>>()
+  readonly #failedConnections = new Map<string, { cause: unknown; retryAt: number }>()
   /** One create per workspace and name: a second `open` would replace the browser. */
   readonly #creating = new Map<string, Promise<BrowserCreatedPage>>()
   #sample: { promise: Promise<BrowserDescriptor[]>; expiresAt: number } | undefined
@@ -275,6 +277,7 @@ export class BrowserService {
       () => this.#runCli(workspacePath, ['-s', descriptor.name, 'close']),
     )
     const pending = this.#connections.get(browserId)
+    this.#failedConnections.delete(browserId)
     this.#connections.delete(browserId)
     if (pending) {
       const connection = await pending.catch(() => undefined)
@@ -364,6 +367,9 @@ export class BrowserService {
 
   async #connection(workspacePath: string, browserId: string): Promise<ConnectedBrowser> {
     const descriptor = await this.#descriptor(workspacePath, browserId)
+    const failure = this.#failedConnections.get(browserId)
+    if (failure && this.#now() < failure.retryAt) throw failure.cause
+    this.#failedConnections.delete(browserId)
     let pending = this.#connections.get(browserId)
     if (!pending) {
       pending = measureOperation('browser-sessions', 'connect', async () => {
@@ -380,8 +386,10 @@ export class BrowserService {
         return connection
       })
       this.#connections.set(browserId, pending)
-      void pending.catch(() => {
-        if (this.#connections.get(browserId) === pending) this.#connections.delete(browserId)
+      void pending.catch((cause: unknown) => {
+        if (this.#connections.get(browserId) !== pending) return
+        this.#connections.delete(browserId)
+        this.#failedConnections.set(browserId, { cause, retryAt: this.#now() + connectRetryMs })
       })
     }
     return pending
@@ -417,6 +425,9 @@ export class BrowserService {
           return { ...entry, workspacePath: await path }
         }))
         const ids = new Set(resolved.map((entry) => entry.id))
+        for (const id of this.#failedConnections.keys()) {
+          if (!ids.has(id)) this.#failedConnections.delete(id)
+        }
         for (const [id, connection] of this.#connections) {
           if (!ids.has(id)) {
             this.#connections.delete(id)
@@ -457,6 +468,7 @@ export class BrowserService {
   async disconnectAll(): Promise<void> {
     const pending = [...this.#connections.values()]
     this.#connections.clear()
+    this.#failedConnections.clear()
     this.#sample = undefined
     this.#creating.clear()
     await Promise.allSettled(pending.map(async (connection) => this.#disconnect(await connection)))

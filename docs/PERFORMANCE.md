@@ -110,11 +110,10 @@ Ranked by expected effect. None has an owner or a date.
 9. **The browser tab inventory can stall or churn.** A busy or dialog-blocked page never answers
    the `title()` RPC; that wait is now bounded at two seconds, so one hung tab no longer freezes
    the inventory (the shared sample used to stay pending forever and show "Loading tabs…"
-   indefinitely). Still open, measured 2026-12-11: the two-second discovery cache is shorter than
-   the three-second tab poll, so nearly every poll spawns a fresh `playwright-cli list` (~0.5 s);
-   an unreachable browser makes every poll wait the full five-second connect timeout with no
-   negative caching; the frontend inventory reads have no request timeout; and the tab picker
-   refetches from scratch on every open.
+   indefinitely). Discovery now caches for five seconds, covering the next three-second poll
+   instead of spawning another `playwright-cli list` (~0.5 s in the 2026-12-11 sample).
+   Failed attaches now have a ten-second retry cooldown. Still open: frontend inventory
+   reads have no request timeout, and the tab picker refetches on every open.
 
 ## Suspected, not proven
 

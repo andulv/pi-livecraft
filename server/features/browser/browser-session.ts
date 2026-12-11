@@ -302,8 +302,8 @@ export class BrowserSession {
   #state: BrowserSessionStatus['state'] = 'off'
   #error: string | undefined
   #viewport: BrowserViewport | undefined
-  /** The viewer's explicit emulation choice; re-applied on every capture restart. */
-  #emulatedViewport: BrowserViewport | undefined
+  /** Device overrides belong to the page, not the lifetime of a viewer's screencast. */
+  #metricsCdp: PlaywrightCdpSession | undefined
   #frame: Buffer | undefined
   #frames = 0
   #bytes = 0
@@ -393,6 +393,10 @@ export class BrowserSession {
       .then(async () => {
         if (this.#disposed || this.#viewers === 0) {
           await this.#detach()
+          if (this.#disposed) {
+            await this.#metricsCdp?.detach().catch(() => {})
+            this.#metricsCdp = undefined
+          }
           return
         }
         if (this.#cdp) return
@@ -403,25 +407,13 @@ export class BrowserSession {
           await this.#detach()
           return
         }
-        // The device-metrics override is session-scoped: a fresh capture session must
-        // re-apply the remembered emulation before the first frame, or the page would
-        // revert to its real size and the selector would jump back.
-        if (this.#emulatedViewport)
-          await cdp.send(
-            'Emulation.setDeviceMetricsOverride',
-            this.#deviceMetrics(this.#emulatedViewport),
-          )
         cdp.on('Page.screencastFrame', (params) => {
           if (this.#cdp !== cdp || this.#disposed) return
           const metadata = isObject(params.metadata) ? params.metadata : {}
           const width = metadata.deviceWidth
           const height = metadata.deviceHeight
-          // While an emulation override is active the page size is pinned to it, so a
-          // mismatching frame is stale (captured before the override took effect) and
-          // must not report the viewport back to the old size.
           if (
             typeof width === 'number' && typeof height === 'number'
-            && !this.#emulatedViewport
             && (width !== this.#viewport?.width || height !== this.#viewport?.height)
           ) {
             this.#viewport = { width, height, mobile: false }
@@ -656,21 +648,28 @@ export class BrowserSession {
 
   /**
    * Emulates a device viewport on the page. An explicit viewer action: the page's real
-   * size changes for everyone. The choice is remembered and re-applied whenever a
-   * capture session starts, so a viewer reconnect keeps the emulation; while it is
-   * active, frame metadata never overrides the reported viewport. Without a live
-   * capture the choice is only recorded until the next capture starts.
+   * size changes for everyone. Stop the old capture before changing geometry, so no
+   * stale pixels can follow the change. Reconnecting never writes device metrics.
    */
   async setViewport(viewport: BrowserViewport): Promise<void> {
-    if (this.#disposed || this.#page.isClosed()) throw new Error('This tab has closed')
-    const cdp = this.#cdp
-    if (cdp && this.#state === 'live') {
-      await cdp.send('Emulation.setDeviceMetricsOverride', this.#deviceMetrics(viewport))
-    }
-    this.#emulatedViewport = { ...viewport }
-    this.#viewport = { ...viewport }
-    this.#emit({ type: 'viewport' })
-    this.#emit({ type: 'status', status: this.status() })
+    const resize = this.#captureTask.then(async () => {
+      if (this.#disposed || this.#page.isClosed()) throw new Error('This tab has closed')
+      if (this.#cdp) {
+        this.#setState('starting')
+        this.#emit({ type: 'viewport' })
+        await this.#detach()
+      }
+      this.#metricsCdp ??= await this.#page.context().newCDPSession(this.#page)
+      await this.#metricsCdp.send(
+        'Emulation.setDeviceMetricsOverride',
+        this.#deviceMetrics(viewport),
+      )
+      this.#viewport = { ...viewport }
+    })
+    // Restart even after a rejected override; the previous viewport is still usable.
+    this.#captureTask = resize.catch(() => {})
+    this.#updateCapture()
+    await resize
   }
 
   async #withCdp(action: (cdp: PlaywrightCdpSession) => Promise<unknown>): Promise<void> {

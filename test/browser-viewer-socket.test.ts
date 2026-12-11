@@ -193,10 +193,34 @@ test('drops the pending frame when the viewport changes', () => {
   assert.deepEqual(sentFrames(socket), [Buffer.from([1])])
 })
 
+test('a click on old pixels is ignored until this viewer acknowledges a new-size frame', async () => {
+  const session = fakeSession()
+  const socket = new FakeSocket()
+  attachViewerSocket(socket, session, fastOptions)
+  const press = {
+    type: 'input',
+    event: { type: 'mousePressed', x: 20, y: 20, button: 'left', clickCount: 1, modifiers: 0 },
+  }
+  session.emitEvent({ type: 'frame', buffer: Buffer.from('old') })
+  session.emitEvent({ type: 'viewport' })
+  session.emitEvent({ type: 'frame', buffer: Buffer.from('new') })
+  socket.receive(press)
+  socket.receive({ type: 'input', event: { ...press.event, type: 'mouseReleased' } })
+  socket.receive({ type: 'frameAck' }) // old image; new one still decoding
+  socket.receive(press)
+  assert.equal(session.input.length, 0)
+  socket.receive({ type: 'frameAck' })
+  socket.receive(press)
+  assert.equal(session.input.length, 1)
+  socket.close()
+})
+
 test('dispatches input in order, rejects invalid events, and bounds the backlog', async () => {
   const session = fakeSession()
   const socket = new FakeSocket()
   attachViewerSocket(socket, session, { ...fastOptions, maxQueuedInput: 3 })
+  session.emitEvent({ type: 'frame', buffer: Buffer.from('current') })
+  socket.receive({ type: 'frameAck' })
 
   const move = (x: number): BrowserInputEvent => ({
     type: 'mouseMoved',

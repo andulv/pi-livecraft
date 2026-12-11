@@ -1144,7 +1144,7 @@ const browserStreamWatchdogIntervalMs = 1_000
 
 export interface BrowserEventHandlers {
   /** `src` is a complete image URL (data: or blob:); `acknowledge` reports it displayed. */
-  onFrame?: (src: string, acknowledge?: () => void) => void
+  onFrame?: (src: string, acknowledge?: (decoded?: boolean) => void) => void
   onUrl?: (url: string) => void
   onStatus?: (status: BrowserSessionStatus) => void
   /** Browser UI the frames cannot show: a complete snapshot on attach and each change. */
@@ -1223,8 +1223,11 @@ function subscribeBrowserSocket(
         )
         const previous = lastObjectUrl
         lastObjectUrl = url
-        handlers.onFrame?.(url, () => {
-          if (ws.readyState === 1) ws.send('{"type":"frameAck"}')
+        handlers.onFrame?.(url, (decoded = true) => {
+          if (ws.readyState === 1) {
+            if (decoded) ws.send('{"type":"frameAck"}')
+            else ws.close() // Reconnect rather than unlock input over an undecodable frame.
+          }
           if (previous !== undefined) objectUrls.URL.revokeObjectURL(previous)
         })
         return

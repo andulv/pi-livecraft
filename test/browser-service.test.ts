@@ -150,9 +150,33 @@ test('shares discovery across workspaces and callers, canonicalizes scope, and n
   ])
   await service.listWorkspaces()
   assert.equal(reads, 1)
-  now = 2_001
+  now = 3_100
+  await service.tabs('/workspace/a', a[0].id)
+  assert.equal(reads, 1, 'the next viewed-tab poll must not spawn discovery again')
+  now = 6_001
   await service.list('/workspace/a')
   assert.equal(reads, 2)
+})
+
+test('unreachable browsers skip repeated connection attempts but can recover', async () => {
+  let attempts = 0
+  let now = 0
+  const service = new BrowserService({
+    readListing: async () => ({ servers: [descriptor('a')] }),
+    canonicalize: async path => path,
+    now: () => now,
+    connect: async () => {
+      if (++attempts === 1) throw new Error('unreachable')
+      return new FakeBrowser()
+    },
+  })
+  const [{ id }] = await service.list('/workspace/a')
+  await assert.rejects(service.tabs('/workspace/a', id), /unreachable/)
+  now = 3_100
+  await assert.rejects(service.tabs('/workspace/a', id), /unreachable/)
+  assert.equal(attempts, 1)
+  now = 10_001
+  assert.equal((await service.tabs('/workspace/a', id)).length, 2)
 })
 
 test('scope is checked before connection, concurrent tab reads share work, and tab closure is not browser failure', async () => {
@@ -225,7 +249,7 @@ test('disappearing browsers release observers and failed discovery is bounded', 
   const [{ id }] = await service.list('/workspace/a')
   await service.tabs('/workspace/a', id)
   exists = false
-  now = 2_001
+  now = 6_001
   assert.deepEqual(await service.list('/workspace/a'), [])
   await settle()
   assert.equal(browser.connected, false)
@@ -295,6 +319,23 @@ test('overlapping screencast frames each return a Chrome frame credit', async ()
   }
 })
 
+test('an explicit resize without a viewer applies without starting capture', async () => {
+  const page = new FakePage()
+  const session = new BrowserSession(page)
+  try {
+    await session.setViewport({ width: 800, height: 600, mobile: false })
+    await settle()
+    assert.equal(page.sessions.length, 1)
+    assert.deepEqual(page.sessions[0].calls.map(call => call.method), [
+      'Emulation.setDeviceMetricsOverride',
+    ])
+  } finally {
+    session.dispose()
+    await settle()
+    assert.ok(page.sessions.every(cdp => cdp.detached))
+  }
+})
+
 test('a rejected resize does not publish or remember unapplied dimensions', async () => {
   const page = new FakePage()
   const session = new BrowserSession(page)
@@ -303,7 +344,7 @@ test('a rejected resize does not publish or remember unapplied dimensions', asyn
   const cdp = page.sessions[0]
   try {
     cdp.emit('Page.screencastFrame', { metadata: { deviceWidth: 1280, deviceHeight: 900 } })
-    cdp.send = async (method) => {
+    page.respond = (method) => {
       if (method === 'Emulation.setDeviceMetricsOverride') throw new Error('resize failed')
       return {}
     }
@@ -325,7 +366,9 @@ test('viewport emulation survives a capture restart and stale frames cannot over
   assert.equal(page.sessions.length, 1)
   const cdp = page.sessions[0]
   await session.setViewport({ width: 390, height: 844, mobile: true })
-  const override = cdp.calls.find((call) => call.method === 'Emulation.setDeviceMetricsOverride')
+  const override = page.sessions.flatMap(s => s.calls).find((call) =>
+    call.method === 'Emulation.setDeviceMetricsOverride'
+  )
   assert.ok(override)
   assert.equal(override.params?.width, 390)
   assert.equal(override.params?.deviceScaleFactor, 2)
@@ -338,20 +381,23 @@ test('viewport emulation survives a capture restart and stale frames cannot over
     metadata: { deviceWidth: 1280, deviceHeight: 900 },
   })
   assert.equal(session.status().viewport?.width, 390)
-  // A viewer reconnect starts a fresh CDP session; the emulation is re-applied on it.
+  assert.notEqual(session.currentFrame()?.toString(), 'stale')
+  await settle()
+  const active = [...page.sessions].reverse().find(s =>
+    !s.detached && s.calls.some(c => c.method === 'Page.startScreencast')
+  )!
+  active.emit('Page.screencastFrame', { metadata: { deviceWidth: 390, deviceHeight: 844 } })
+  active.emit('Page.screencastFrame', { metadata: { deviceWidth: 800, deviceHeight: 600 } })
+  assert.equal(session.status().viewport?.width, 800, 'agent resize after preset')
+  // Reattaching is read-only; an agent may also have resized while nobody watched.
   session.releaseViewer()
   await settle()
   session.addViewer()
   await settle()
   await settle()
-  assert.equal(page.sessions.length, 2)
-  const reapply = page
-    .sessions[1]
-    .calls
-    .find((call) => call.method === 'Emulation.setDeviceMetricsOverride')
-  assert.ok(reapply)
-  assert.equal(reapply.params?.width, 390)
-  assert.equal(reapply.params?.height, 844)
+  assert.ok(
+    !page.sessions.at(-1)?.calls.some(c => c.method === 'Emulation.setDeviceMetricsOverride'),
+  )
   session.dispose()
   await settle()
 })

@@ -45,7 +45,7 @@ test(
     skip: process.env.LIVECRAFT_BROWSER_TEST !== '1',
     timeout: 120_000,
   },
-  async () => {
+  async (t) => {
     const [{ createServer }, { default: react }] = await Promise.all([
       import('vite'),
       import('@vitejs/plugin-react'),
@@ -141,6 +141,70 @@ test(
           assert.equal(JSON.parse(String(result)), `${width}x${height}`, step)
         }
       }
+      await t.test('unavailable viewer cannot silently accept a preset', async () => {
+        const result = await cli(
+          'run-code',
+          `async page => {
+          const live = page.locator('.browser-live');
+          await live.evaluate(el => el.style.display = 'none');
+          try {
+            await page.waitForFunction(() => document.querySelector('[aria-label="Interact"]')?.disabled);
+            return await page.getByLabel('Browser viewport size').isDisabled();
+          } finally { await live.evaluate(el => el.style.display = ''); }
+        }`,
+        )
+        assert.equal(JSON.parse(String(result)), true)
+      })
+      await t.test('agent resize is authoritative across capture reconnect', async () => {
+        await cli(
+          'run-code',
+          `async page => {
+          const target = page.context().pages().find(other => other !== page);
+          await page.waitForFunction(() => !document.querySelector('[aria-label="Browser viewport size"]').disabled);
+          await target.waitForFunction(() => innerWidth === 1280 && innerHeight === 900);
+          await page.getByLabel('Frame zoom mode').selectOption('auto');
+          await target.setViewportSize({ width: 800, height: 600 });
+          await page.waitForFunction(() => document.querySelector('[aria-label="Browser viewport size"]').selectedOptions[0].textContent.includes('800'), null, {timeout:4000});
+          const live = page.locator('.browser-live');
+          await live.evaluate(el => el.style.display = 'none');
+          await page.waitForFunction(() => document.querySelector('[aria-label="Interact"]')?.disabled);
+          await target.setViewportSize({ width: 860, height: 640 });
+          await live.evaluate(el => el.style.display = '');
+          await page.waitForFunction(${showsTally}, {width:860,height:640,tally:${tally}}, {timeout:8000});
+          await target.waitForFunction(() => innerWidth === 860);
+          const box = await page.getByAltText('Live browser view').boundingBox();
+          await page.mouse.click(box.x + box.width * (1 - 90 / 860), box.y + box.height * 32 / 640);
+          await target.waitForFunction(() => document.querySelector('button').textContent.length === ${
+            tally + 1
+          }, null, {timeout:4000});
+          await page.waitForFunction(${showsTally}, {width:860,height:640,tally:${
+            tally + 1
+          }}, {timeout:4000});
+        }`,
+        )
+        tally++
+      })
+      await t.test('blocked viewport preference storage does not prevent rendering or resizing', async () => {
+        await cli(
+          'run-code',
+          `async page => {
+          await page.addInitScript(() => {
+            for (const key of ['getItem','setItem']) {
+              const original = Storage.prototype[key];
+              Storage.prototype[key] = function(...args) {
+                if (args[0] === 'pi-livecraft.browser-viewport') throw new DOMException('Blocked', 'SecurityError');
+                return original.apply(this,args);
+              };
+            }
+          });
+          await page.reload();
+          await page.getByText('Tally target', {exact:true}).click();
+          await page.getByRole('button', {name:'Interact',exact:true}).click({timeout:5000});
+          await page.getByLabel('Browser viewport size').selectOption('390x844');
+          await page.waitForFunction(${showsTally}, {width:390,height:844,tally:${tally}}, {timeout:8000});
+        }`,
+        )
+      })
     } finally {
       if (opened) await cli('close').catch(() => {})
       backend?.kill()

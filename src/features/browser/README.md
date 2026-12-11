@@ -56,7 +56,8 @@ diagnostics panel.
   is visible: a size matching a named device preset (desktop, tablet, mobile) selects it, any other
   size shows a read-only **Custom W×H** entry. Picking a preset is an explicit action
   that emulates that device size on the page via CDP for everyone viewing it; the emulation
-  survives viewer reconnects, and the last pick is stored in `localStorage` only as the
+  survives viewer reconnects without overriding later agent resizes. Selection requires a live
+  stream. Where storage is available, the last pick is stored in `localStorage` only as the
   placeholder shown before the first frame, and is never re-applied over the page's current
   size.
   A **frame zoom** selector switches the capture between fitting the pane width (**Auto**,
