@@ -11,5 +11,6 @@ export const persistentExtensionPaths = [
   'response-controls.ts',
   'session-environment.ts',
   'browser-session.ts',
+  'atlas/index.ts',
 ]
   .map((path) => fileURLToPath(new URL(`../pi-extensions/${path}`, import.meta.url)))

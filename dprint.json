@@ -22,7 +22,9 @@
   "excludes": [
     "**/node_modules",
     "**/*-lock.json",
-    "**/dist"
+    "**/dist",
+    "pi-extensions/atlas/skills/**",
+    "pi-extensions/atlas/demo/**"
   ],
   "plugins": [
     "https://plugins.dprint.dev/typescript-0.96.1.wasm",
