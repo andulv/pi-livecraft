@@ -184,6 +184,7 @@ test('a session that outlived its Pi process stays visible with what it left beh
   })
   const totals = summarizeProcessPanel(groups)
   assert.equal(totals.sessionsWithoutProcess, 1)
+  assert.equal(totals.trees, 2, 'one tree per session that launched something')
   assert.equal(totals.orphanedTrees, 1, 'the tree adopted by systemd is flagged')
   const leftovers = groups
     .workspaces
@@ -211,6 +212,7 @@ test('a workspace with only a browser still shows, and totals count every kind',
   assert.equal(totals.children, 1)
   assert.equal(totals.browsers, 2)
   assert.equal(totals.unattached, 1)
+  assert.equal(totals.trees, 2)
   assert.equal(
     totals.rssBytes,
     (300 + 700) * 1024 ** 2 + (120 + 40 + 50) * 1024 ** 2 + 2_048,

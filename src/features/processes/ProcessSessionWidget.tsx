@@ -40,6 +40,26 @@ import { maxScanSeconds, minScanSeconds } from './panel-controls.ts'
 import { processRssNearBytes, processRssOverBytes } from './pi-process-rows.ts'
 import './processes.css'
 
+/** One headline pair. The tooltip carries the definition, which keeps the labels short. */
+function Fact({ label, title, tone, value }: {
+  label: string
+  title: string
+  tone?: string
+  value: string
+}) {
+  return (
+    <div className='process-fact'>
+      <dt title={title}>{label}</dt>
+      <dd className={tone}>{value}</dd>
+    </div>
+  )
+}
+
+/** A headline count only earns colour once it is non-zero. */
+function countTone(count: number): string {
+  return count === 0 ? 'process-fact-none' : budgetTone(count, 1, 2)
+}
+
 /**
  * One surface for everything this application started. Livecraft's own runtime is a collapsible
  * section of its own above the filter; everything below it is what the Pi sessions hold: the Pi
@@ -225,56 +245,78 @@ export function ProcessSessionWidget({
         {snapshot?.sampleError && <p className='debug-warning'>{snapshot.sampleError}</p>}
         {scan?.sampleError && <p className='debug-warning'>{scan.sampleError}</p>}
         {totals && (
-          <div className='process-stats'>
-            <span
-              title={`${totals.pi} Pi · ${totals.agent} started by agents · ${totals.children} unclaimed Pi · Livecraft's own processes are in their own section`}
-            >
-              <b>{totals.processes}</b>
-              processes
-            </span>
-            <span
-              className={totals.sessionsWithoutProcess > 0 ? 'debug-near' : ''}
-              title={totals.sessionsWithoutProcess > 0
-                ? `${totals.sessions} Pi sessions; ${totals.sessionsWithoutProcess} left processes behind without a Pi process`
-                : `${totals.sessions} Pi sessions, each with its own process`}
-            >
-              <b>{totals.sessions}</b>
-              sessions{totals.browsers > 0 ? ` · ${totals.browsers} browsers` : ''}
-            </span>
-            <span
+          <dl className='process-facts'>
+            <Fact
+              label='processes'
+              title='Every process the panel accounts for, Livecraft own runtime excepted'
+              value={String(totals.processes)}
+            />
+            <Fact
+              label='pi'
+              title='Live Pi processes, one per session the manager serves'
+              value={String(totals.pi)}
+            />
+            <Fact
+              label='launched'
+              title='Processes an agent command started'
+              value={String(totals.agent)}
+            />
+            <Fact
+              label='orphaned'
+              title={`${totals.orphanedTrees} of ${totals.trees} process trees whose launching command exited, adopted by init: nothing waits for them`}
+              tone={countTone(totals.orphanedTrees)}
+              value={String(totals.orphanedTrees)}
+            />
+            <Fact
+              label='leaked'
+              title='Pi children no session claims, holding memory until the manager closes them'
+              tone={countTone(totals.unattached)}
+              value={String(totals.unattached)}
+            />
+            <Fact
+              label='sessions'
+              title='Sessions the manager knows about, live process or not'
+              value={String(totals.sessions)}
+            />
+            <Fact
+              label='leftover'
+              title='Sessions whose processes outlived their Pi process'
+              tone={countTone(totals.sessionsWithoutProcess)}
+              value={String(totals.sessionsWithoutProcess)}
+            />
+            <Fact
+              label='browsers'
+              title='Browser sessions Livecraft started'
+              value={String(totals.browsers)}
+            />
+            <Fact
+              label='transient'
+              title='Isolated prompt processes, expected while prompt work runs'
+              tone={countTone(totals.isolated)}
+              value={String(totals.isolated)}
+            />
+            <Fact
+              label='memory'
               title={totals.unsampled > 0
                 ? `Resident memory over every sampled process; ${totals.unsampled} could not be read`
                 : 'Resident memory over every sampled process'}
-            >
-              <b>{formatBytes(totals.rssBytes)}</b>
-              RSS
-            </span>
-            <span
-              className={budgetTone(
+              value={formatBytes(totals.rssBytes)}
+            />
+            <Fact
+              label='cpu now'
+              title={`Share of one core over the last sample of each source; ${
+                formatCpuTime(totals.cpuSeconds)
+              } used in total since these processes started`}
+              tone={budgetTone(
                 totals.cpuPercent,
                 busyGroupCpuPercent,
                 spinningGroupCpuPercent,
               )}
-              title={`Share of one core over the last sample · ${
-                formatCpuTime(totals.cpuSeconds)
-              } used since each process started`}
-            >
-              <b>{formatCpuPercent(totals.cpuPercent)}</b>
-              CPU
-            </span>
-            {totals.unattached + totals.orphanedTrees > 0
-              ? (
-                <span
-                  className={budgetTone(totals.unattached + totals.orphanedTrees, 1, 2)}
-                  title={`${totals.unattached} Pi children no session claims · ${totals.orphanedTrees} trees whose launching command exited`}
-                >
-                  <b>{totals.unattached + totals.orphanedTrees}</b>
-                  unclaimed
-                </span>
-              )
-              : null}
-          </div>
+              value={formatCpuPercent(totals.cpuPercent)}
+            />
+          </dl>
         )}
+
         {groups?.livecraft.records.length
           ? (
             <LivecraftRuntimeSection

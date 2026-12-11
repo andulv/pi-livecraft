@@ -272,6 +272,8 @@ export interface ProcessPanelTotals {
   children: number
   browsers: number
   sessions: number
+  /** Process trees a live session holds. */
+  trees: number
   /** Sessions whose processes outlived their Pi process. */
   sessionsWithoutProcess: number
   orphanedTrees: number
@@ -321,6 +323,7 @@ export function summarizeProcessPanel(
     children: children.length,
     browsers,
     sessions: sessions.length,
+    trees: trees.length,
     sessionsWithoutProcess: sessions
       .filter((session) => !session.piProcess)
       .length,

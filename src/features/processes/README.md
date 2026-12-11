@@ -34,8 +34,8 @@ second `/proc` sample. The first poll of a process reports nothing.
 ## Files
 
 - `ProcessSessionWidget.tsx` — header with the title, how current the numbers are, and the manual
-  refresh; the one-line stat row; the collapsible **Livecraft runtime** section; the control row with
-  the search, the grouping selector, and the refresh cadence; the workspace tree; and the flat
+  refresh; the headline facts grid; the collapsible **Livecraft runtime** section; the control row
+  with the search, the grouping selector, and the refresh cadence; the workspace tree; and the flat
   sortable grid. Browser rows for the current workspace reuse
   [BrowserSessions](/src/features/browser/README.md); other workspaces list browser names with an
   **Open workspace** link.
@@ -51,9 +51,9 @@ second `/proc` sample. The first poll of a process reports nothing.
 - `agent-process-groups.ts` — session keys, process trees, orphan detection, and the display command.
 - `panel-controls.ts` — the auto-refresh switch, its interval bounds, and their storage keys.
 - `useProcessPanelData.ts` — the three-source cycle above.
-- `processes.css` — the cadence control, the stat row, the search/grouping row, per-group sums,
-  subsection headings, and other workspaces' browser rows; everything else is the shared
-  [debug shell](/src/features/debug/README.md).
+- `processes.css` — the cadence control, the headline facts grid, the search/grouping row,
+  per-group sums, subsection headings, and other workspaces' browser rows; everything else is the
+  shared [debug shell](/src/features/debug/README.md).
 
 ## Views
 
@@ -77,13 +77,16 @@ direction, so an unknown never outranks a heavy process.
 ## Invariants
 
 - Livecraft's own processes are reported once, in their own section. They are excluded from the
-  stat row, the workspace groups, and the flat grid: they are the observer, and mixing them in
+  headline facts, the workspace groups, and the flat grid: they are the observer, and mixing them in
   would hide what the Pi sessions actually hold.
-- The stat row holds one figure per chip — processes, sessions, resident memory, current CPU, and
-  unclaimed only when there are any — and its `title` carries the breakdown. The header subtitle
-  states the cadence in words (`auto-refresh every 5 s`, `auto-refresh off`) and `DebugHeader` adds
-  `sampled Ns ago`, so no figure appears twice and the header never competes with its own title for
-  width: at the 220 px minimum the panel title is still whole.
+- The headline is a grid of label/value pairs (`Fact` in the widget): `processes pi launched
+  orphaned leaked`, `sessions leftover browsers transient`, `memory cpu now`. Every kind of process
+  that is not a plain running Pi process gets its own count, because they need different actions — an
+  orphaned tree needs a kill, a leaked child needs the manager to close it, a leftover session needs
+  its processes killed. Cumulative CPU time is the tooltip of `cpu now`, and each label's tooltip is
+  its definition, which is what keeps the columns narrow. The header subtitle states the cadence in
+  words (`auto-refresh every 5 s`, `auto-refresh off`) and `DebugHeader` adds `sampled Ns ago`, so no
+  figure appears twice and the panel title stays whole at the 220 px minimum.
 - A session is one node whether or not the manager still owns a process for it. A leftover dev server
   whose Pi session is gone is a `leftover` row, not a missing one.
 - A process belongs to the session whose environment marker it carries, and to the workspace its Pi

@@ -54,42 +54,44 @@
   border-color: var(--accent);
 }
 
-/* One line of headline numbers: enough to decide whether the rows below are worth opening. Each
-   figure's breakdown lives in its tooltip, because the panel is narrow and the same number is
-   reachable from the rows underneath it. */
-.process-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 5px;
-  padding: 10px 0 2px;
+/* The headline readout: label/value pairs in aligned columns, so the whole state of the panel is one
+   short block above the rows. Short labels keep the columns narrow and each tooltip carries the
+   definition. A zero stays in place and muted, so the grid never reflows between polls. */
+.process-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  gap: 1px 8px;
+  margin: 10px 0 2px;
 }
-.process-stats span {
-  display: inline-flex;
+/* A fixed label column puts every value of a column at the same x, and leaves the space after the
+   value as the gap between pairs; right-aligned values sat so close to the next label that
+   `PROCESSES 18 PI 2` read as one pair. */
+.process-fact {
+  display: grid;
+  grid-template-columns: 46px minmax(0, auto);
   align-items: baseline;
-  gap: 4px;
+  gap: 0 4px;
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 2px 7px;
-  background: color-mix(in srgb, var(--ink) 3%, var(--surface));
+}
+.process-facts dt {
+  overflow: hidden;
   color: var(--subtle);
-  font: 700 8.5px ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 600 8.5px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.process-stats b {
+.process-facts dd {
+  margin: 0;
+  overflow: hidden;
   color: var(--ink);
-  font: 650 11px ui-monospace, monospace;
-  letter-spacing: 0;
-  text-transform: none;
+  font: 600 9.5px ui-monospace, monospace;
+  line-height: 1.5;
+  white-space: nowrap;
 }
-.process-stats span.debug-near b {
-  color: color-mix(in srgb, var(--warning) 70%, var(--ink));
-}
-.process-stats span.debug-over b {
-  color: var(--danger);
+.process-facts dd.process-fact-none {
+  color: var(--subtle);
 }
 
 /* Filter and grouping sit between the headline numbers and the rows. */
