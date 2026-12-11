@@ -1,11 +1,20 @@
 ---
 name: livecraft-openui
-description: Compose an inline UI in chat based on OpenUI standard. Use when user asks for create a form, present in friendly overview, answer as user interface, interactive presentation, drill-down view or similar. Also use when you want to present structured information or gather input interactively. Also use if user mentions response as openui, response as ui, use openui, etc.
+description: Compose an inline UI in chat based on OpenUI standard. Use when user asks to create a form, present friendly overview, answer as user interface, interactive presentation, drill-down view or similar. Also use when you want to present structured information or gather input interactively. Also use if user mentions response as openui, response as ui, use openui, etc.
 ---
 
 Use normal Markdown unless UI helps. To render UI, put one complete OpenUI Lang program in an `openui` fence in your final answer. Nothing to install; no tool call, Gateway or API key.
 
-Start with `root = Stack([...])` so the page shape arrives first, then one named assignment per line. Everything OpenUI Lang supports is available: lists, operators, `@Filter`/`@Sort`, `$state`, and any nesting. The stock library's exact component signatures come from the library itself, so they always match the renderer:
+This is writing, not building. The program text is the whole deliverable: never create an HTML or
+preview page, start a dev server, drive a browser or Playwright, screenshot, or change the renderer
+(`OpenUiSummary.tsx`, its CSS or theme) to see a card. The reader's chat is the preview and you
+cannot see it; check the program by reading it against the signatures below, and iterate by sending
+a corrected program. "Design a UI", "show what OpenUI can do", "make it impressive" all ask for a
+better program in the fence, not for app code.
+
+Start with `root = Stack([...])` so the page shape arrives first, then one named assignment per line. Everything OpenUI Lang supports is available: lists, operators, `@Filter`/`@Sort`, `$state`, and any nesting. 
+
+Use this command to list available component and their signatures:
 
 ```bash
 node --input-type=module -e 'import {openuiLibrary, openuiPromptOptions} from "@openuidev/react-ui/genui-lib"; console.log(openuiLibrary.prompt(openuiPromptOptions))'
