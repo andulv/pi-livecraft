@@ -83,8 +83,10 @@ direction, so an unknown never outranks a heavy process.
   orphaned leaked`, `sessions leftover browsers transient`, `memory cpu now`. Every kind of process
   that is not a plain running Pi process gets its own count, because they need different actions — an
   orphaned tree needs a kill, a leaked child needs the manager to close it, a leftover session needs
-  its processes killed. Cumulative CPU time is the tooltip of `cpu now`, and each label's tooltip is
-  its definition, which is what keeps the columns narrow. The header subtitle states the cadence in
+  its processes killed. Cumulative CPU time is the hint of `cpu now`, and every label carries an
+  overlay [`Tooltip`](/src/components/README.md) whose first line says what the count covers and whose
+  hint line says what to do about it — that is what lets the labels stay short enough for three pairs
+  across the default panel width. The header subtitle states the cadence in
   words (`auto-refresh every 5 s`, `auto-refresh off`) and `DebugHeader` adds `sampled Ns ago`, so no
   figure appears twice and the panel title stays whole at the 220 px minimum.
 - A session is one node whether or not the manager still owns a process for it. A leftover dev server

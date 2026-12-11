@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { AgentProcessKillResult, BrowserSessionInfo } from '../../../shared/types.ts'
 import type { AgentProcessTree } from './agent-process-groups.ts'
 import { closeSession, killAgentProcessTree } from '../../api.ts'
+import { Tooltip } from '../../components/Tooltip.tsx'
 import { DebugGroup, DebugHeader, DebugSortTable } from '../debug/DebugPanel.tsx'
 import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
 import {
@@ -40,16 +41,22 @@ import { maxScanSeconds, minScanSeconds } from './panel-controls.ts'
 import { processRssNearBytes, processRssOverBytes } from './pi-process-rows.ts'
 import './processes.css'
 
-/** One headline pair. The tooltip carries the definition, which keeps the labels short. */
-function Fact({ label, title, tone, value }: {
+/**
+ * One headline pair. The label is short and the overlay tooltip says what it counts, because the
+ * grid fits three pairs across the default panel width.
+ */
+function Fact({ explain, hint, label, tone, value }: {
+  explain: string
+  hint?: string
   label: string
-  title: string
   tone?: string
   value: string
 }) {
   return (
     <div className='process-fact'>
-      <dt title={title}>{label}</dt>
+      <Tooltip hint={hint} label={explain}>
+        <dt>{label}</dt>
+      </Tooltip>
       <dd className={tone}>{value}</dd>
     </div>
   )
@@ -248,63 +255,74 @@ export function ProcessSessionWidget({
           <dl className='process-facts'>
             <Fact
               label='processes'
-              title='Every process the panel accounts for, Livecraft own runtime excepted'
+              explain='Every process this panel accounts for: the live Pi processes plus everything they spawned.'
+              hint={`Livecraft's own manager, supervisor, backend, watcher and dev server are counted in their own section above.`}
               value={String(totals.processes)}
             />
             <Fact
               label='pi'
-              title='Live Pi processes, one per session the manager serves'
+              explain='Live Pi processes: the manager keeps one per session it serves.'
+              hint='Sessions that ended and processes that exited are not counted.'
               value={String(totals.pi)}
             />
             <Fact
               label='launched'
-              title='Processes an agent command started'
+              explain='Processes an agent command started: dev servers, builds, test runners, browsers.'
+              hint='They keep running after the command that started them exits.'
               value={String(totals.agent)}
             />
             <Fact
               label='orphaned'
-              title={`${totals.orphanedTrees} of ${totals.trees} process trees whose launching command exited, adopted by init: nothing waits for them`}
+              explain={`${totals.orphanedTrees} of ${totals.trees} process trees whose launching command has exited, so init adopted them.`}
+              hint='Nothing waits for them any more. Expand the session row to kill the tree.'
               tone={countTone(totals.orphanedTrees)}
               value={String(totals.orphanedTrees)}
             />
             <Fact
               label='leaked'
-              title='Pi children no session claims, holding memory until the manager closes them'
+              explain='Pi processes the manager spawned that no session claims any more.'
+              hint='They hold memory until the manager closes them or the guarded restart runs.'
               tone={countTone(totals.unattached)}
               value={String(totals.unattached)}
             />
             <Fact
               label='sessions'
-              title='Sessions the manager knows about, live process or not'
+              explain='Sessions the manager knows about, whether their Pi process is alive or not.'
+              hint='Each one is a row under its workspace.'
               value={String(totals.sessions)}
             />
             <Fact
               label='leftover'
-              title='Sessions whose processes outlived their Pi process'
+              explain='Sessions whose processes outlived their Pi process.'
+              hint='Expand the session row to kill what is still running.'
               tone={countTone(totals.sessionsWithoutProcess)}
               value={String(totals.sessionsWithoutProcess)}
             />
             <Fact
               label='browsers'
-              title='Browser sessions Livecraft started'
+              explain='Browser sessions this application started.'
+              hint='Their tabs and controls sit in the Browsers section of each workspace.'
               value={String(totals.browsers)}
             />
             <Fact
               label='transient'
-              title='Isolated prompt processes, expected while prompt work runs'
+              explain='Isolated Pi prompt processes, expected while prompt improvement runs.'
+              hint='They exit on their own; a count that keeps growing does not.'
               tone={countTone(totals.isolated)}
               value={String(totals.isolated)}
             />
             <Fact
               label='memory'
-              title={totals.unsampled > 0
-                ? `Resident memory over every sampled process; ${totals.unsampled} could not be read`
-                : 'Resident memory over every sampled process'}
+              explain='Resident memory summed over every process this panel could read.'
+              hint={totals.unsampled > 0
+                ? `${totals.unsampled} processes could not be read, so the real total is higher`
+                : `Livecraft's own memory is in its own section above`}
               value={formatBytes(totals.rssBytes)}
             />
             <Fact
               label='cpu now'
-              title={`Share of one core over the last sample of each source; ${
+              explain='Share of one core used across the last sample of each source.'
+              hint={`${
                 formatCpuTime(totals.cpuSeconds)
               } used in total since these processes started`}
               tone={budgetTone(

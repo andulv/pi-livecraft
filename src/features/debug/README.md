@@ -45,8 +45,8 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
   values they judge; never invent a threshold that the documentation does not back.
 - The summary strip (`DebugSummary`) comes first and holds only numbers that decide whether the rows
   below are worth reading. A panel whose whole width is 220–720 px can instead use aligned
-  label/value columns with the definition in each label's `title`, which is what Processes and
-  sessions does to keep the space above its rows to four short rows. Detail belongs in `DebugGroup` sections; per-item detail belongs in an expanded
+  label/value columns with the definition in a `Tooltip` overlay on each label, which is what
+  Processes and sessions does to keep the space above its rows to four short rows. Detail belongs in `DebugGroup` sections; per-item detail belongs in an expanded
   `DebugItem`, which also nests a collapsible section of its own.
 - A flat list a person can order uses `DebugSortTable` with `aria-sort` on the active column; an
   action that belongs to one row of a `DebugList` goes in that row's `actions` slot.
