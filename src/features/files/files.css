@@ -293,6 +293,10 @@
   flex-direction: column;
   min-height: 0;
 }
+/* A contributed tab stays mounted behind the active one. */
+.file-content[hidden] {
+  display: none;
+}
 .file-content-header {
   display: flex;
   align-items: center;

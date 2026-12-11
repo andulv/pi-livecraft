@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   type WorkspaceViewerState,
+  activateAtlas,
   activateBrowser,
   activateFile,
   activateTerminal,
+  closeAtlas,
   closeBrowser,
   closeFile,
   closeTerminal,
   defaultViewerState,
   fallbackView,
+  openAtlas,
   openBrowser,
   openFile,
   openGitDiff,
@@ -497,5 +500,65 @@ describe('persistence bounds', () => {
     assert.equal(restored['/w'].openFilePaths.length, 50)
     assert.equal(restored['/w'].openFilePaths[0], 'file0.ts')
     assert.equal(restored['/w'].openFilePaths[49], 'file49.ts')
+  })
+})
+
+describe('atlas transitions', () => {
+  test('opens and activates the singleton Atlas tab', () => {
+    const opened = openAtlas(
+      state({ openFilePaths: ['a.ts'], activeView: { kind: 'file', path: 'a.ts' } }),
+    )
+    assert.equal(opened.atlasOpen, true)
+    assert.deepEqual(opened.activeView, { kind: 'atlas' })
+    const back = activateAtlas({ ...opened, activeView: { kind: 'file', path: 'a.ts' } })
+    assert.deepEqual(back.activeView, { kind: 'atlas' })
+    assert.equal(activateAtlas(state()).activeView, null)
+  })
+
+  test('closing the active Atlas tab falls back to the last file', () => {
+    const closed = closeAtlas(
+      state({ atlasOpen: true, openFilePaths: ['a.ts'], activeView: { kind: 'atlas' } }),
+      BROWSER,
+      TERMINAL,
+    )
+    assert.equal(closed.atlasOpen, false)
+    assert.deepEqual(closed.activeView, { kind: 'file', path: 'a.ts' })
+  })
+
+  test('closing the last file falls back to an open Atlas tab', () => {
+    const closed = closeFile(
+      state({
+        atlasOpen: true,
+        openFilePaths: ['a.ts'],
+        activeView: { kind: 'file', path: 'a.ts' },
+      }),
+      'a.ts',
+      BROWSER,
+      TERMINAL,
+    )
+    assert.deepEqual(closed.activeView, { kind: 'atlas' })
+  })
+
+  test('persists the open Atlas tab and reads entries written before it existed', () => {
+    const restored = readPersistedStates(
+      writePersistedStates({ '/w': state({ atlasOpen: true, activeView: { kind: 'atlas' } }) }),
+    )
+    assert.equal(restored['/w'].atlasOpen, true)
+    assert.deepEqual(restored['/w'].activeView, { kind: 'atlas' })
+
+    const legacy = readPersistedStates(JSON.stringify({
+      version: 1,
+      workspaces: {
+        '/w': {
+          openFilePaths: [],
+          activeView: { kind: 'atlas' },
+          browserOpen: false,
+          terminalOpen: false,
+          touchedAt: 1,
+        },
+      },
+    }))
+    assert.equal(legacy['/w'].atlasOpen, false)
+    assert.equal(legacy['/w'].activeView, null)
   })
 })

@@ -21,6 +21,7 @@
 @import "./features/browser/browser.css";
 @import "./features/processes/processes.css";
 @import "./features/terminal/TerminalView.css";
+@import "./features/atlas/atlas.css";
 @import "./features/session-index/session-index.css";
 @import "./features/session-analysis/session-analysis.css";
 @import "./features/dialogs/dialogs.css";

@@ -21,6 +21,7 @@ type CoreCommandId =
   | 'previous-session'
   | 'toggle-conversation-view'
   | 'open-explorer'
+  | 'open-atlas'
 export type WidgetCommandId = `open-widget-${RightWidget}`
 export type CommandId = CoreCommandId | WidgetCommandId
 
@@ -58,6 +59,11 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: 'previous-session', label: 'Previous session' },
   { id: 'toggle-conversation-view', label: 'Toggle tool call display' },
   { id: 'open-explorer', label: 'Open folder in explorer' },
+  {
+    id: 'open-atlas',
+    label: 'Open Atlas',
+    description: 'Map of this workspace: boxes, connections, and what changed',
+  },
   ...rightWidgetDefinitions.map(({ id, label }) => ({
     id: rightWidgetCommandId(id),
     label: `Open ${label}`,

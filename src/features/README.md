@@ -9,6 +9,7 @@ Start with the area that owns the behavior. Read `App.tsx` only when state coord
 - `files/` browses the selected workspace's files and previews them beside the conversation, rendering Markdown through the shared conversation renderer; its tree also adds folders as sidebar tabs. See [workspace files](/src/features/files/README.md).
 - `browser/` renders workspace Playwright CLI sessions, tabs, and the selected page's interactive live view. See [browser](/src/features/browser/README.md).
 - `terminal/` renders the workspace-scoped embedded shell in a viewer-pane Terminal tab, with ordered input forwarding and resumable output. See [terminal](/src/features/terminal/README.md).
+- `atlas/` renders the workspace's Atlas map in a viewer-pane Atlas tab: a sandboxed frame with a bridge for storage, data files, and in-page questions. See [Atlas tab](/src/features/atlas/README.md).
 - `composer/` prepares prompts, images, slash commands, and per-session drafts. See [composer](/src/features/composer/README.md).
 - `conversation/` owns the selected session's snapshot, live-event replay, streaming state, activity, usage, tool calls, file previews, and contextual message/tool actions. See [conversation](/src/features/conversation/README.md), [conversation actions](/docs/HOW-TO-CONVERSATION-ACTION.md), and [tool presentations](/docs/HOW-TO-TOOL-PRESENTATION.md).
 - `dialogs/` handles generic Pi UI requests and versioned specialized requests sent by Pi extensions. See [extension dialogs](/src/features/dialogs/README.md).

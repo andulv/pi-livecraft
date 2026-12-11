@@ -3,6 +3,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import { Markdown } from '../conversation/Markdown.tsx'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
@@ -59,8 +60,25 @@ const previewZoomChoices: readonly number[] = [
   400,
 ]
 
+/**
+ * A singleton tab another feature contributes to the viewer pane. `App` decides whether it exists, so this pane
+ * never imports that feature. Its content stays mounted while the tab is open and is only hidden behind other
+ * tabs, so a document inside it keeps its state when the reader switches away and back.
+ */
+export interface PaneTabSlot {
+  label: string
+  icon: ReactNode
+  open: boolean
+  active: boolean
+  onOpen: () => void
+  onActivate: () => void
+  onClose: () => void
+  content: ReactNode
+}
+
 export function FileContentPane({
   activeGitDiffId,
+  atlasTab,
   activePath,
   browserActive,
   browserOpen,
@@ -94,6 +112,8 @@ export function FileContentPane({
   workspacePath,
 }: {
   activeGitDiffId: string | null
+  /** The workspace's Atlas map; absent when Atlas is not part of this build. */
+  atlasTab?: PaneTabSlot
   activePath: string | null
   browserActive: boolean
   gitDiffTabs: readonly GitDiffTab[]
@@ -455,8 +475,47 @@ export function FileContentPane({
             <TerminalIcon />
           </button>
         )}
+        {atlasTab?.open && (
+          <div className={`file-tab${atlasTab.active ? ' active' : ''}`}>
+            <button
+              aria-selected={atlasTab.active}
+              onClick={atlasTab.onActivate}
+              role='tab'
+              type='button'
+            >
+              {atlasTab.icon}
+              {atlasTab.label}
+            </button>
+            <button
+              aria-label={`Close ${atlasTab.label}`}
+              className='file-tab-close'
+              onClick={atlasTab.onClose}
+              type='button'
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {atlasTab && !atlasTab.open && (
+          <button
+            aria-label={`Open ${atlasTab.label}`}
+            className='file-tab-open-browser'
+            onClick={atlasTab.onOpen}
+            title={`Open ${atlasTab.label}`}
+            type='button'
+          >
+            {atlasTab.icon}
+          </button>
+        )}
       </div>
-      {terminalActive
+      {atlasTab?.open && (
+        <div className='file-content' hidden={!atlasTab.active}>
+          {atlasTab.content}
+        </div>
+      )}
+      {atlasTab?.active
+        ? null
+        : terminalActive
         ? (
           <div className='file-content'>
             <TerminalView

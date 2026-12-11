@@ -148,6 +148,7 @@ import {
 } from './features/browser/browser-session-names.ts'
 import type { BrowserSelection } from './features/browser/BrowserSessions.tsx'
 import { FileContentPane } from './features/files/FileContentPane.tsx'
+import { AtlasIcon, AtlasPane } from './features/atlas/AtlasPane.tsx'
 import { clampFilePaneShare, readFilePaneShare } from './features/files/file-pane-width.ts'
 import { useWorkspaceViewerState } from './features/workspace/useWorkspaceViewerState.ts'
 import {
@@ -1419,6 +1420,9 @@ function LivecraftProjectApp(
 
   // Selected session and loading state
   const selectedSession = sessions.find((session) => session.id === selectedId)
+  // Atlas questions run as tool-free isolated prompts, which only borrow a live session's id; prefer the selected one.
+  const atlasAskSessionId = (selectedSession?.status !== 'exited' ? selectedSession : undefined)?.id
+    ?? sessions.find((session) => session.status !== 'exited')?.id
   const selectedRecentSession = selectedSession
     ? shubAgentMarker(selectedSession, recentSessions)
     : undefined
@@ -1786,6 +1790,7 @@ function LivecraftProjectApp(
 
   // Commands and keyboard shortcuts
   /** Executes a productivity command in the context of the active session. */
+  const { handleOpenAtlas } = viewerState
   const executeCommand = useCallback((id: CommandId): void => {
     // Read-only shub-agent child sessions have no composer or session selects;
     // their shortcuts and palette entries would be silent no-ops.
@@ -1798,6 +1803,10 @@ function LivecraftProjectApp(
     }
     if (id === 'open-palette') {
       setCommandPaletteOpen(true)
+      return
+    }
+    if (id === 'open-atlas') {
+      handleOpenAtlas()
       return
     }
     if (id === 'open-settings') {
@@ -1903,6 +1912,7 @@ function LivecraftProjectApp(
     workspacePath,
     project.name,
     vscodeColor,
+    handleOpenAtlas,
   ])
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
@@ -2402,6 +2412,22 @@ function LivecraftProjectApp(
           activeGitDiffId={viewerState.activeView?.kind === 'git-diff'
             ? viewerState.activeView.id
             : null}
+          atlasTab={{
+            label: 'Atlas',
+            icon: <AtlasIcon />,
+            open: viewerState.atlasOpen,
+            active: viewerState.activeView?.kind === 'atlas',
+            onOpen: viewerState.handleOpenAtlas,
+            onActivate: viewerState.handleActivateAtlas,
+            onClose: viewerState.handleCloseAtlas,
+            content: (
+              <AtlasPane
+                askSessionId={atlasAskSessionId}
+                visible={viewerState.activeView?.kind === 'atlas'}
+                workspacePath={workspacePath}
+              />
+            ),
+          }}
           activePath={viewerState.activeView?.kind === 'file'
             ? viewerState.activeView.path
             : null}

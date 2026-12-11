@@ -1,11 +1,12 @@
 import { isObject } from '../../../shared/is-object.ts'
 
-/** The viewer pane shows an open file, Git diff, browser, or terminal. */
+/** The viewer pane shows an open file, Git diff, browser, terminal, or the workspace's Atlas map. */
 export type PaneView =
   | { kind: 'file'; path: string }
   | { kind: 'git-diff'; id: string }
   | { kind: 'browser'; browserId: string }
   | { kind: 'terminal'; terminalId: string }
+  | { kind: 'atlas' }
 
 /** A Git diff tab is deliberately runtime-only: diffs can be stale after reload. */
 export interface GitDiffTab {
@@ -27,6 +28,7 @@ export interface WorkspaceViewerState {
   activeView: PaneView | null
   browserOpen: boolean
   terminalOpen: boolean
+  atlasOpen: boolean
   touchedAt: number
 }
 
@@ -41,6 +43,8 @@ interface PersistedWorkspaceEntry {
   activeView: PaneView | null
   browserOpen: boolean
   terminalOpen: boolean
+  /** Absent in entries written before the Atlas tab existed. */
+  atlasOpen?: boolean
   touchedAt: number
 }
 
@@ -56,6 +60,7 @@ export function defaultViewerState(): WorkspaceViewerState {
     activeView: null,
     browserOpen: false,
     terminalOpen: false,
+    atlasOpen: false,
     touchedAt: Date.now(),
   }
 }
@@ -146,6 +151,7 @@ export function closeFile(
       state.terminalOpen,
       browserId,
       terminalId,
+      state.atlasOpen,
     )
     : state.activeView
   return touch(state, {
@@ -171,6 +177,7 @@ export function closeGitDiff(
       state.terminalOpen,
       browserId,
       terminalId,
+      state.atlasOpen,
     )
     : state.activeView
   return touch(state, {
@@ -205,6 +212,7 @@ export function closeBrowser(
         state.terminalOpen,
         browserId,
         terminalId,
+        state.atlasOpen,
       )
       : state.activeView,
   })
@@ -237,6 +245,33 @@ export function closeTerminal(
         false,
         browserId,
         terminalId,
+        state.atlasOpen,
+      )
+      : state.activeView,
+  })
+}
+export function openAtlas(state: WorkspaceViewerState): WorkspaceViewerState {
+  return touch(state, { atlasOpen: true, activeView: { kind: 'atlas' } })
+}
+export function activateAtlas(state: WorkspaceViewerState): WorkspaceViewerState {
+  return state.atlasOpen ? touch(state, { activeView: { kind: 'atlas' } }) : state
+}
+export function closeAtlas(
+  state: WorkspaceViewerState,
+  browserId: string,
+  terminalId: string,
+): WorkspaceViewerState {
+  if (!state.atlasOpen) return state
+  return touch(state, {
+    atlasOpen: false,
+    activeView: state.activeView?.kind === 'atlas'
+      ? fallbackView(
+        state.openFilePaths,
+        state.gitDiffTabs,
+        state.browserOpen,
+        state.terminalOpen,
+        browserId,
+        terminalId,
       )
       : state.activeView,
   })
@@ -249,6 +284,7 @@ export function fallbackView(
   terminalOpen: boolean,
   browserId: string,
   terminalId: string,
+  atlasOpen = false,
 ): PaneView | null {
   const lastFile = openFilePaths.at(-1)
   if (lastFile !== undefined) return { kind: 'file', path: lastFile }
@@ -256,6 +292,7 @@ export function fallbackView(
   if (lastDiff) return { kind: 'git-diff', id: lastDiff.id }
   if (browserOpen) return { kind: 'browser', browserId }
   if (terminalOpen) return { kind: 'terminal', terminalId }
+  if (atlasOpen) return { kind: 'atlas' }
   return null
 }
 
@@ -288,12 +325,19 @@ function restoreEntry(raw: unknown): WorkspaceViewerState | null {
   )
   const browserOpen = entry.browserOpen === true
   const terminalOpen = entry.terminalOpen === true
+  const atlasOpen = entry.atlasOpen === true
   const previewTabId =
     typeof entry.previewTabId === 'string' && entry.previewTabId.startsWith('file:')
       && openFilePaths.includes(entry.previewTabId.slice(5))
       ? entry.previewTabId
       : null
-  const activeView = restoreActiveView(entry.activeView, openFilePaths, browserOpen, terminalOpen)
+  const activeView = restoreActiveView(
+    entry.activeView,
+    openFilePaths,
+    browserOpen,
+    terminalOpen,
+    atlasOpen,
+  )
   return {
     openFilePaths,
     gitDiffTabs: [],
@@ -301,6 +345,7 @@ function restoreEntry(raw: unknown): WorkspaceViewerState | null {
     activeView,
     browserOpen,
     terminalOpen,
+    atlasOpen,
     touchedAt: typeof entry.touchedAt === 'number' && entry.touchedAt > 0 ? entry.touchedAt : 0,
   }
 }
@@ -309,6 +354,7 @@ function restoreActiveView(
   openFilePaths: string[],
   browserOpen: boolean,
   terminalOpen: boolean,
+  atlasOpen: boolean,
 ): PaneView | null {
   if (!isObject(raw)) return null
   const view = raw as PaneView
@@ -316,6 +362,7 @@ function restoreActiveView(
     return view
   if (view.kind === 'browser' && typeof view.browserId === 'string' && browserOpen) return view
   if (view.kind === 'terminal' && typeof view.terminalId === 'string' && terminalOpen) return view
+  if (view.kind === 'atlas' && atlasOpen) return { kind: 'atlas' }
   return null
 }
 export function writePersistedStates(states: Record<string, WorkspaceViewerState>): string {
@@ -332,6 +379,7 @@ export function writePersistedStates(states: Record<string, WorkspaceViewerState
       activeView: state.activeView?.kind === 'git-diff' ? null : state.activeView,
       browserOpen: state.browserOpen,
       terminalOpen: state.terminalOpen,
+      atlasOpen: state.atlasOpen,
       touchedAt: state.touchedAt,
     }
   }

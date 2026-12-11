@@ -1,0 +1,98 @@
+.atlas-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.atlas-header > span {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.atlas-header > span small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.atlas-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.atlas-updated {
+  color: var(--accent);
+  font: 650 10.5px ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+}
+.atlas-header-actions button {
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 650 10.5px ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.atlas-header-actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.atlas-header-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.atlas-header-actions button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.atlas-header-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+.atlas-header-actions button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+.atlas-header-actions button.primary:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--surface);
+}
+
+/* The viewer paints its own canvas; keep the pane surface behind it while it lays out. */
+.atlas-frame {
+  background: var(--surface);
+}
+
+.atlas-empty {
+  margin: auto;
+  max-width: 280px;
+  padding: 18px;
+  color: var(--muted);
+  font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+}
+.atlas-empty p {
+  margin: 0 0 6px;
+}
+.atlas-empty code {
+  color: var(--ink);
+  font: 11.5px ui-monospace, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-header-actions button {
+    transition: none;
+  }
+  .atlas-header-actions button:active:not(:disabled) {
+    transform: none;
+  }
+}

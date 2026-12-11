@@ -12,15 +12,18 @@ import {
   type PaneView,
   type WorkspaceViewerState,
   STORAGE_KEY,
+  activateAtlas,
   activateBrowser,
   activateFile,
   activateGitDiff,
   activateTerminal,
+  closeAtlas,
   closeBrowser,
   closeFile,
   closeGitDiff,
   closeTerminal,
   defaultViewerState,
+  openAtlas,
   openBrowser,
   openFile,
   openGitDiff,
@@ -55,6 +58,9 @@ export interface WorkspaceViewerActions {
   handleOpenTerminal: () => void
   handleActivateTerminal: () => void
   handleCloseTerminal: () => void
+  handleOpenAtlas: () => void
+  handleActivateAtlas: () => void
+  handleCloseAtlas: () => void
 }
 
 /**
@@ -171,6 +177,15 @@ export function useWorkspaceViewerState(
     [browserId, terminalId, update],
   )
 
+  // --- Atlas actions ---
+
+  const handleOpenAtlas = useCallback(() => update(openAtlas), [update])
+  const handleActivateAtlas = useCallback(() => update(activateAtlas), [update])
+  const handleCloseAtlas = useCallback(
+    () => update((state) => closeAtlas(state, browserId, terminalId)),
+    [browserId, terminalId, update],
+  )
+
   return {
     ...current,
     handleOpenFile,
@@ -186,5 +201,8 @@ export function useWorkspaceViewerState(
     handleOpenTerminal,
     handleActivateTerminal,
     handleCloseTerminal,
+    handleOpenAtlas,
+    handleActivateAtlas,
+    handleCloseAtlas,
   }
 }
