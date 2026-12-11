@@ -97,3 +97,7 @@ The owning backend contract and focused tests are in
 viewer tab reads and their separate request causes. `test/browser-session-names.test.ts`
 checks workspace-scoped title lookup, resumed sessions, suffixes, and safe command quoting.
 `test/browser-inventory.test.ts` covers global project/worktree grouping and the provisional current browser.
+Run `LIVECRAFT_BROWSER_TEST=1 npm test -- test/browser-pane.browser.test.mjs` with the installed
+CLI and Chrome to exercise the actual pane against an isolated backend. It clicks a right-edge
+button through desktop → phone → desktop changes at Auto and 100% zoom, checking both the
+remote page's tally and the label pixels painted in the viewer.

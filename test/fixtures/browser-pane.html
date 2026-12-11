@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Browser pane fixture</title>
+  <div id="pane" style="display: flex; width: 700px; height: 560px"></div>
+  <script type="module">
+  import React, { useState } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { BrowserView } from '/src/features/browser/BrowserView.tsx'
+  import '/src/App.css'
+
+  const workspacePath = new URLSearchParams(location.search).get('workspace')
+  const sessionNames = new Map()
+  function Pane() {
+    const [selection, select] = useState()
+    return React.createElement(BrowserView, {
+      workspacePath,
+      selection,
+      sessionNames,
+      onSelectBrowser: select,
+      onPageCreated: select,
+      onInteractionChange: () => {},
+    })
+  }
+  createRoot(document.getElementById('pane')).render(React.createElement(Pane))
+  </script>
+</html>
