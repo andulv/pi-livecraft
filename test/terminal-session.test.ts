@@ -12,10 +12,14 @@ import {
   type TerminalPty,
   type TerminalSubscription,
 } from '../server/features/terminal/session.ts'
+import xtermHeadless from '@xterm/headless'
 import {
+  encodeTerminalKey,
+  encodeTerminalText,
+  isTerminalKeyName,
   parseScreenScrollback,
   parseTerminalAgentInput,
-  renderTerminalScreen,
+  readTerminalScreen,
   sendTerminalInput,
 } from '../server/features/terminal/screen.ts'
 
@@ -264,65 +268,154 @@ test('a signal kill is reported as crashed; signal 0 is a normal exit; stop is o
   session.stop()
 })
 
-test('replay sends status first, then chunks after the resume offset', async () => {
+/** Decodes one wire output item back into text. */
+function outputText(item: { json: string } | undefined): string {
+  return Buffer.from((JSON.parse(item?.json ?? '{}') as { data: string }).data, 'base64').toString()
+}
+
+/** Plain-text screen of `bytes` written into a fresh headless terminal of the given size. */
+async function renderInFreshTerminal(bytes: string, cols = 80, rows = 24): Promise<string[]> {
+  const terminal = new xtermHeadless.Terminal({ cols, rows, allowProposedApi: true })
+  await new Promise<void>((resolve) => terminal.write(bytes, resolve))
+  const buffer = terminal.buffer.active
+  const lines: string[] = []
+  for (let y = 0; y < rows; y++) {
+    lines.push(buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? '')
+  }
+  terminal.dispose()
+  return lines.filter(Boolean)
+}
+
+test('a fresh viewer starts from the mirror state; a resume gets only later chunks', async () => {
   const { pty, session } = sessionWithFake()
   await session.start()
   pty.emitData('abcdef')
   await new Promise((resolve) => setTimeout(resolve, 30))
   pty.emitData('ghijkl')
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  await session.settledMirror()
 
   const full = session.replay()
-  assert.deepEqual(full.map((item) => item.name), ['status', 'output', 'output'])
-  assert.deepEqual(full.map((item) => item.id), [undefined, 6, 12])
+  assert.deepEqual(full.map((item) => item.name), ['status', 'output'])
+  assert.equal(full[1]?.id, 12)
+  assert.deepEqual(await renderInFreshTerminal(outputText(full[1])), ['abcdefghijkl'])
 
   const resumed = session.replay(6)
   assert.deepEqual(resumed.map((item) => item.id), [undefined, 12])
+  assert.equal(outputText(resumed[1]), 'ghijkl')
 })
 
-test('the agent screen renders redraws, strips styling, and bounds scrollback', async () => {
-  const output = Buffer.from(
-    'one\r\ntwo\r\n\x1b[1;31mred\x1b[0m\r\nprogress 10%\rprogress 99%\r\n$ ',
-  )
-  const screen = await renderTerminalScreen(output, { cols: 20, rows: 3, scrollback: 1 })
-  assert.deepEqual(screen.scrollback, ['two'])
-  assert.deepEqual(screen.screen, ['red', 'progress 99%', '$'])
-  assert.deepEqual(screen.cursor, { x: 2, y: 2 })
-  assert.equal(screen.alternateScreen, false)
+test('a full-screen program stays readable after its first paint left the replay buffer', async () => {
+  const { pty, session } = sessionWithFake()
+  await session.start()
+  session.resize(40, 5)
+  pty.emitData('$ mc\r\n\x1b[?1h\x1b[?1049h\x1b[2J\x1b[H\x1b[1;31mLeft  File\x1b[0m\r\n/..\r\n/src')
+  await session.settledMirror()
+  // Hundreds of KB of in-place redraws push the first paint out of the 256 KB buffer.
+  for (let index = 0; index < 40; index++) {
+    pty.emitData('\x1b[5;1Hclock 12:00\x1b[K'.repeat(400))
+    await session.settledMirror()
+  }
 
-  const short = await renderTerminalScreen(Buffer.from('$ '), { cols: 20, rows: 5, scrollback: 0 })
-  assert.deepEqual(short.screen, ['$'], 'blank rows below the cursor are dropped')
+  const screen = await readTerminalScreen(session, { scrollback: 0 })
+  assert.equal(screen.alternateScreen, true)
+  assert.deepEqual(screen.screen.slice(0, 3), ['Left  File', '/..', '/src'])
 
-  const fullScreen = await renderTerminalScreen(
-    Buffer.from('shell\r\n\x1b[?1049h\x1b[2J\x1b[Hvim'),
-    { cols: 20, rows: 3, scrollback: 10 },
+  const restored = session.replay()
+  assert.deepEqual(
+    (await renderInFreshTerminal(outputText(restored[1]), 40, 5)).slice(0, 3).map((line) =>
+      line.trimEnd()
+    ),
+    ['Left  File', '/..', '/src'],
   )
-  assert.equal(fullScreen.alternateScreen, true)
-  assert.deepEqual(fullScreen.screen, ['vim'])
+})
+
+test('a flood stays paused until the mirror has parsed it, and a restart releases it', async () => {
+  const { pty, session } = sessionWithFake()
+  await session.start()
+  pty.emitData('x'.repeat(600 * 1024))
+  assert.equal(pty.paused, true)
+  await session.settledMirror()
+  assert.equal(pty.paused, false, 'resumes once the mirror catches up')
+
+  pty.emitData('y'.repeat(600 * 1024))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  session.stop()
+  await session.start()
+  pty.paused = false
+  pty.emitData('z'.repeat(600 * 1024))
+  assert.equal(pty.paused, true, 'flow control still pauses after a restart')
+})
+
+test('the mirror answers terminal queries only while no viewer is attached', async () => {
+  const { pty, session } = sessionWithFake()
+  await session.start()
+  pty.emitData('$ ')
+  await session.settledMirror()
+  const viewer = collect()
+  const subscription = viewer.subscription(session)
+  pty.emitData('\x1b[6n')
+  await session.settledMirror()
+  assert.deepEqual(pty.written, [], 'an attached viewer answers instead')
+
+  subscription.unsubscribe()
+  pty.emitData('\x1b[6n')
+  await session.settledMirror()
+  assert.deepEqual(pty.written, ['\x1b[1;3R'])
+
+  // A viewer resuming from before the answered query is reset and restored, not replayed.
+  const resumed = session.replay(2)
+  assert.ok(outputText(resumed[1]).startsWith('\x1bc'))
+  assert.ok(!resumed.some((item) => item.name === 'output' && outputText(item).includes('\x1b[6n')))
+})
+
+test('agent keys and text are encoded for the modes the program set', () => {
+  const normal = { applicationCursorKeys: false, bracketedPaste: false }
+  const program = { applicationCursorKeys: true, bracketedPaste: true }
+  assert.equal(encodeTerminalKey('Up', normal), '\x1b[A')
+  assert.equal(encodeTerminalKey('Up', program), '\x1bOA')
+  assert.equal(encodeTerminalKey('End', program), '\x1bOF')
+  assert.equal(encodeTerminalKey('Enter', program), '\r')
+  assert.equal(encodeTerminalKey('C-c', normal), '\x03')
+  assert.equal(encodeTerminalKey('C-D', normal), '\x04')
+  assert.equal(isTerminalKeyName('F13'), false)
+
+  assert.equal(encodeTerminalText('ls -la', program), 'ls -la')
+  assert.equal(encodeTerminalText('a\nb\r\nc', normal), 'a\rb\rc')
+  assert.equal(encodeTerminalText('a\nb\x1b[201~c', program), '\x1b[200~a\rbc\x1b[201~')
 })
 
 test('agent input is validated, typed, and answered once output settles', async () => {
-  assert.deepEqual(parseTerminalAgentInput({ data: 'ls\r' }), {
-    data: 'ls\r',
+  assert.deepEqual(parseTerminalAgentInput({ text: 'ls', keys: ['Enter'] }), {
+    text: 'ls',
+    keys: ['Enter'],
     scrollback: 0,
     waitMs: 2000,
   })
-  assert.equal(parseTerminalAgentInput({ data: 'ls\r', waitMs: 99_999 })?.waitMs, 30_000)
-  assert.equal(parseTerminalAgentInput({ data: 'ls\r', waitMs: -1 }), null)
-  assert.equal(parseTerminalAgentInput({ data: 'ls\r', scrollback: 1.5 }), null)
+  const capped = parseTerminalAgentInput({ keys: ['C-c'], waitMs: 99_999 })
+  assert.equal(typeof capped === 'object' && capped.waitMs, 30_000)
+  assert.match(String(parseTerminalAgentInput({ keys: ['F99'] })), /Unknown key "F99"/)
+  assert.equal(parseTerminalAgentInput({}), 'Send text or keys')
+  assert.equal(typeof parseTerminalAgentInput({ text: 'ls', waitMs: -1 }), 'string')
+  assert.equal(typeof parseTerminalAgentInput({ text: 'ls', scrollback: 1.5 }), 'string')
   assert.equal(parseScreenScrollback(null), 0)
   assert.equal(parseScreenScrollback('5000'), 1000)
   assert.equal(parseScreenScrollback('x'), null)
 
   const { pty, session } = sessionWithFake()
-  assert.equal(await sendTerminalInput(session, { data: 'ls\r', waitMs: 50, scrollback: 0 }), null)
+  const input = { text: 'ls', keys: ['Enter'], waitMs: 2000, scrollback: 0 }
+  assert.equal(await sendTerminalInput(session, { ...input, waitMs: 50 }), null)
+  assert.equal((await readTerminalScreen(session, { scrollback: 0 })).state, 'off')
   await session.start()
   pty.write = (data) => {
     pty.written.push(data)
     setTimeout(() => pty.emitData('$ ls\r\nREADME.md\r\n$ '), 20)
   }
-  const screen = await sendTerminalInput(session, { data: 'ls\r', waitMs: 2000, scrollback: 0 })
+  const screen = await sendTerminalInput(session, input)
   assert.deepEqual(pty.written, ['ls\r'])
   assert.equal(screen?.state, 'live')
   assert.deepEqual(screen?.screen, ['$ ls', 'README.md', '$'])
+
+  pty.emitData('\x1b[?1h')
+  await sendTerminalInput(session, { ...input, text: '', keys: ['Up'], waitMs: 0 })
+  assert.equal(pty.written.at(-1), '\x1bOA')
 })

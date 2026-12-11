@@ -1,6 +1,7 @@
 import { spawn as spawnPtyProcess } from '@lydell/node-pty'
 import type { TerminalSessionState, TerminalSessionStatus } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { TerminalMirror } from './mirror.ts'
 
 /** Replay buffer target; the oldest whole chunks drop first. */
 const replayBufferTargetBytes = 256 * 1024
@@ -82,6 +83,11 @@ export class TerminalChunkBuffer {
   resumeAfter(lastEventId?: number): TerminalChunk[] {
     if (lastEventId === undefined) return [...this.#chunks]
     return this.#chunks.filter((chunk) => chunk.start + chunk.bytes.length > lastEventId)
+  }
+
+  /** Stream offset of the oldest buffered chunk; the end offset when empty. */
+  get startOffset(): number {
+    return this.#chunks[0]?.start ?? this.#endOffset
   }
 
   /** Cumulative stream offset after the newest buffered chunk. */
@@ -272,6 +278,15 @@ export class TerminalSession {
   #stopping = false
   /** Callbacks notified on every PTY data event or state change; used to wait for quiet output. */
   #activityListeners = new Set<() => void>()
+  /** Authoritative emulator of this shell's output; kept after exit, replaced on restart. */
+  #mirror: TerminalMirror | null = null
+  /**
+   * Stream offset up to which the mirror has answered terminal queries for an absent viewer.
+   * A viewer resuming from before it must not replay those queries and answer them again.
+   */
+  #mirrorAnsweredOffset = 0
+  /** Flushed bytes the mirror has not parsed yet; still counted as pending by the gate. */
+  #mirrorUnparsedBytes = 0
 
   constructor(
     options: { workspacePath: string; spawnPty?: PtySpawner } = { workspacePath: '' },
@@ -318,6 +333,11 @@ export class TerminalSession {
       })
       this.#pty = pty
       this.#shell = pty.process
+      this.#mirrorAnsweredOffset = 0
+      this.#mirror = new TerminalMirror(
+        { cols: this.#cols, rows: this.#rows, startOffset: 0 },
+        (reply) => this.#answerQuery(reply),
+      )
       this.#ptyDisposables = [
         pty.onData((data) => this.#onPtyData(data)),
         pty.onExit((event) => this.#onPtyExit(event.exitCode, event.signal)),
@@ -349,6 +369,7 @@ export class TerminalSession {
     this.#cols = cols
     this.#rows = rows
     this.#pty?.resize(cols, rows)
+    this.#mirror?.resize(cols, rows)
     this.#emitStatus()
   }
 
@@ -370,25 +391,54 @@ export class TerminalSession {
   }
 
   /**
-   * Wire-ready events a connecting subscriber should receive before live output:
-   * the current status, then buffered chunks after the exclusive resume offset.
+   * Wire-ready events a connecting subscriber should receive before live output: the current
+   * status, then output. A fresh viewer gets the mirror's serialized state followed by the
+   * chunks it has not parsed yet, so it starts from what the shell has drawn rather than
+   * from whatever output still fits the replay buffer. A resuming viewer gets only the chunks
+   * after its exclusive offset, unless those were lost or held queries the mirror already
+   * answered; then it is reset (RIS) and restored the same way.
    */
   replay(lastEventId?: number): Array<{ name: 'output' | 'status'; json: string; id?: number }> {
+    const status = { name: 'status' as const, json: wireTerminalStatus(this.status()).json }
+    const mirror = this.#mirror
+    const restore = mirror !== null
+      && mirror.parsedOffset >= this.#buffer.startOffset
+      && (lastEventId === undefined
+        || lastEventId < this.#buffer.startOffset
+        || lastEventId < this.#mirrorAnsweredOffset)
+    if (!restore) return [status, ...this.#rawReplay(lastEventId)]
+    const parsedOffset = mirror.parsedOffset
+    const state = (lastEventId === undefined ? '' : '\x1bc') + mirror.serialize()
     return [
-      { name: 'status', json: wireTerminalStatus(this.status()).json },
-      ...this.#buffer.resumeAfter(lastEventId).map((chunk) => {
-        const wired = wireOutputChunk(chunk)
-        return { name: wired.name, json: wired.json, id: wired.id }
-      }),
+      status,
+      ...(state
+        ? [{
+          name: 'output' as const,
+          json: JSON.stringify({ data: Buffer.from(state, 'utf8').toString('base64') }),
+          id: parsedOffset,
+        }]
+        : []),
+      ...this.#rawReplay(parsedOffset),
     ]
   }
 
-  /** Every byte still held for replay, including output not yet flushed to viewers. */
-  bufferedOutput(): Buffer {
-    return Buffer.concat([
-      ...this.#buffer.resumeAfter().map((chunk) => chunk.bytes),
-      ...this.#pending,
-    ])
+  #rawReplay(lastEventId?: number): Array<{ name: 'output'; json: string; id: number }> {
+    return this.#buffer.resumeAfter(lastEventId).map((chunk) => wireOutputChunk(chunk))
+  }
+
+  /**
+   * The mirror with every output byte so far parsed, for agent reads and key encoding;
+   * null before the first start or after a stop.
+   */
+  async settledMirror(): Promise<TerminalMirror | null> {
+    if (this.#flushTimer !== null) {
+      clearTimeout(this.#flushTimer)
+      this.#flushTimer = null
+      this.#flush()
+    }
+    const mirror = this.#mirror
+    if (mirror) await mirror.drained()
+    return this.#mirror === mirror ? mirror : null
   }
 
   /**
@@ -439,11 +489,24 @@ export class TerminalSession {
     if (this.#pending.length === 0) return
     const bytes = Buffer.concat(this.#pending)
     this.#pending = []
-    const wired = wireOutputChunk(this.#buffer.push(bytes))
+    const chunk = this.#buffer.push(bytes)
+    const wired = wireOutputChunk(chunk)
     for (const subscriber of this.#subscribers.keys()) {
       subscriber(wired.name, wired.json, wired.id)
     }
-    this.#applyGate(this.#gate.noteFlushed(bytes.length))
+    // Output stays pending for flow control until the mirror has parsed it, so a flood the
+    // mirror cannot keep up with pauses the shell instead of growing its parse queue.
+    const mirror = this.#mirror
+    if (!mirror) {
+      this.#applyGate(this.#gate.noteFlushed(bytes.length))
+      return
+    }
+    this.#mirrorUnparsedBytes += bytes.length
+    mirror.write(bytes, chunk.start + bytes.length, () => {
+      if (this.#mirror !== mirror) return
+      this.#mirrorUnparsedBytes -= bytes.length
+      this.#applyGate(this.#gate.noteFlushed(bytes.length))
+    })
   }
 
   #onPtyExit(exitCode: number, signal: number | undefined): void {
@@ -458,6 +521,13 @@ export class TerminalSession {
     }
     this.#error = exitCode === 0 ? undefined : `The shell exited with code ${exitCode}`
     this.#setState('exited')
+  }
+
+  /** Answers a terminal query from the mirror only when no viewer's terminal will. */
+  #answerQuery(reply: string): void {
+    if (this.#subscribers.size > 0 || !this.#pty) return
+    this.#pty.write(reply)
+    this.#mirrorAnsweredOffset = this.#buffer.endOffset
   }
 
   #applyGate(transition: FlowTransition): void {
@@ -482,6 +552,11 @@ export class TerminalSession {
       }
     }
     this.#pending = []
+    this.#mirror?.dispose()
+    this.#mirror = null
+    // A discarded mirror never reports its queued chunks; release them from flow control.
+    this.#gate.noteFlushed(this.#mirrorUnparsedBytes)
+    this.#mirrorUnparsedBytes = 0
   }
 
   #setState(state: TerminalSessionState): void {

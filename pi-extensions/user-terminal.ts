@@ -1,14 +1,15 @@
 import { StringEnum } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { formatTerminalScreen, terminalKeySequence } from '../shared/terminal-agent.ts'
+import { formatTerminalScreen } from '../shared/terminal-agent.ts'
 import type { TerminalScreen } from '../shared/types.ts'
 
 /**
  * `user_terminal` lets an agent read and type into the shell in Livecraft's Terminal tab, the
  * one PTY per workspace that every session in that workspace shares. The backend owns the PTY
- * and renders the screen (`server/features/terminal/screen.ts`); this tool only calls its
- * loopback routes. It never starts a shell: an unopened terminal is reported to the agent.
+ * and its emulator mirror, renders the screen, and encodes text and key names for the running
+ * program's modes (`server/features/terminal/screen.ts`); this tool only calls its loopback
+ * routes. It never starts a shell: an unopened terminal is reported to the agent.
  *
  * Kept to one tool with no prompt snippet or guideline, so it costs sessions that never use
  * it only its declaration. The description carries the "when not bash" rule.
@@ -59,7 +60,9 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
         description:
           'read: return the screen. send: type, wait for output to settle, return the screen.',
       }),
-      text: Type.Optional(Type.String({ description: 'Literal text to type (send).' })),
+      text: Type.Optional(Type.String({
+        description: 'Literal text to type (send). Multi-line text is sent as one paste.',
+      })),
       keys: Type.Optional(
         Type.Array(Type.String(), {
           description:
@@ -95,14 +98,13 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
         screen = await requestScreen(url, { signal: requestSignal })
         if (screen.state === 'off') throw new Error(notRunning)
       } else {
-        const data = (params.text ?? '') + (params.keys ?? []).map(terminalKeySequence).join('')
-        if (!data) throw new Error('send needs text or keys.')
         screen = await requestScreen(backendUrl(`${path}/input`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             workspacePath: ctx.cwd,
-            data,
+            text: params.text ?? '',
+            keys: params.keys ?? [],
             waitMs,
             scrollback: params.scrollback ?? 0,
           }),

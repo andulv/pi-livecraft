@@ -1687,7 +1687,7 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       const body = await readJsonBody(request)
       const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
       const input = parseTerminalAgentInput(body)
-      if (!input) throw new HttpError(400, 'Invalid terminal input')
+      if (typeof input === 'string') throw new HttpError(400, input)
       const terminalSession = terminals.session(workspacePath, terminalId)
       if (!terminalSession) {
         throw new HttpError(429, 'Too many terminal sessions for this workspace')
