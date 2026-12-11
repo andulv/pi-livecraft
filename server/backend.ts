@@ -100,6 +100,12 @@ import {
   WorkspaceFileError,
 } from './workspace-file.ts'
 import { DiagramRenderError, renderWorkspaceDiagram } from './features/diagram/render.ts'
+import {
+  atlasContentType,
+  AtlasFileError,
+  readAtlasFile,
+  readAtlasStatus,
+} from './features/atlas/atlas.ts'
 import { getPlan } from './features/plans/plans.ts'
 import { LiveSessionEvents, sliceSnapshotDelta, snapshotCursor } from './session-snapshot.ts'
 import { SessionHistoryCache } from './session-history.ts'
@@ -1031,6 +1037,29 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     } catch (error) {
       if (error instanceof WorkspaceFileError || error instanceof DiagramRenderError)
         throw new HttpError(error.status, error.message)
+      throw error
+    }
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/atlas/status') {
+    const cwd = await resolveWorkingDirectory(url.searchParams.get('cwd') ?? '')
+    sendJson(response, 200, await readAtlasStatus(cwd))
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/atlas/file') {
+    const cwd = await resolveWorkingDirectory(url.searchParams.get('cwd') ?? '')
+    try {
+      const file = await readAtlasFile(cwd, url.searchParams.get('name'))
+      response.writeHead(200, {
+        'Content-Type': atlasContentType(file.name),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      response.end(file.text)
+    } catch (error) {
+      if (error instanceof AtlasFileError) throw new HttpError(error.status, error.message)
       throw error
     }
     return

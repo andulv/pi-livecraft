@@ -4,6 +4,7 @@ This directory contains local product capabilities used by `server/backend.ts`. 
 
 - [`agent-processes/`](/server/features/agent-processes/README.md) finds the processes Pi sessions launched by their inherited session marker and terminates one process tree on request, never Livecraft's own runtime.
 - [`app-log/`](/server/features/app-log/README.md) owns the persistent JSONL app log for post-hoc stability analysis and the client error reporting endpoint contract.
+- [`atlas/`](/server/features/atlas/atlas.ts) reads a workspace's generated Atlas files (`.atlas/atlas.html`, `diffs.json`, `source.json`, by allow-listed name) and their status for the viewer's Atlas tab; the Atlas Pi extension builds them.
 - [`basalt/`](/server/features/basalt/README.md) reads Basalt server details on demand through a Pi session's Basalt extension for the quota card's live line and details dialog.
 - [`browser/`](/server/features/browser/README.md) discovers workspace-scoped Playwright CLI browsers and observes selected pages without owning the browser processes.
 - [`diagram/`](/server/features/diagram/README.md) renders workspace `.reladraw` diagrams to SVG for the file viewer.

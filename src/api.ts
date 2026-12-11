@@ -528,6 +528,41 @@ export async function getWorkspaceFileRaw(
  * Fetches the rendered SVG for a workspace `.reladraw` file. The spawn it can
  * trigger is attributed to `files:diagram-preview` in the operation ledger.
  */
+/** Whether the workspace has an Atlas model and a built page (two `stat` calls on the server). */
+export async function getAtlasStatus(
+  cwd: string,
+  cause: RequestCause,
+  signal?: AbortSignal,
+): Promise<import('../shared/atlas.ts').AtlasStatus> {
+  return request(`/api/atlas/status?cwd=${encodeURIComponent(cwd)}`, {
+    headers: causeHeaders(cause),
+    signal,
+  })
+}
+
+/** The text of one generated Atlas file (`atlas.html`, `diffs.json`, or `source.json`). */
+export async function getAtlasFile(
+  cwd: string,
+  name: import('../shared/atlas.ts').AtlasFileName,
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await fetch(
+    `/api/atlas/file?cwd=${encodeURIComponent(cwd)}&name=${encodeURIComponent(name)}`,
+    { headers: causeHeaders('atlas:file'), signal },
+  )
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const value: unknown = await response.json()
+      if (isObject(value) && typeof value.error === 'string') message = value.error
+    } catch {
+      // An error body without JSON keeps the status-based message.
+    }
+    throw new Error(message)
+  }
+  return response.text()
+}
+
 export async function getWorkspaceDiagram(
   cwd: string,
   path: string,
