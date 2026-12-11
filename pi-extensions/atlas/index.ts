@@ -61,8 +61,12 @@ export default function atlas(pi: ExtensionAPI): void {
 
   pi.registerCommand('atlas', {
     description: 'Map this codebase as nested boxes you open in place, with what changed (Atlas)',
+    // Claude Code runs a skill's slash command as a request to act. Pi appends the arguments of `/skill:<name>` as
+    // the request, so a bare `/atlas` needs one, or the model only reads the instructions.
     handler: async (args) => {
-      pi.sendUserMessage(`/skill:atlas ${args ?? ''}`.trim(), { expandPromptTemplates: true })
+      const request = args?.trim()
+        || 'Map the repository in the current directory, or refresh its atlas.'
+      pi.sendUserMessage(`/skill:atlas ${request}`, { expandPromptTemplates: true })
     },
   })
 

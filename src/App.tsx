@@ -1791,6 +1791,22 @@ function LivecraftProjectApp(
   // Commands and keyboard shortcuts
   /** Executes a productivity command in the context of the active session. */
   const { handleOpenAtlas } = viewerState
+  /** A mapping run is a new session here, switched to the chosen model before `/atlas` is sent. */
+  const startAtlasMapping = useCallback(
+    async (model: { provider: string; modelId: string }): Promise<boolean> => {
+      const session = await startAndSelectSession(async () => {
+        const created = await createSession(workspacePath)
+        await sendPiCommand(created.id, {
+          type: 'set_model',
+          provider: model.provider,
+          modelId: model.modelId,
+        })
+        return created
+      }, '/atlas')
+      return session !== null
+    },
+    [startAndSelectSession, workspacePath],
+  )
   const executeCommand = useCallback((id: CommandId): void => {
     // Read-only shub-agent child sessions have no composer or session selects;
     // their shortcuts and palette entries would be silent no-ops.
@@ -2423,6 +2439,8 @@ function LivecraftProjectApp(
             content: (
               <AtlasPane
                 askSessionId={atlasAskSessionId}
+                models={snapshot.models}
+                onStartMapping={startAtlasMapping}
                 visible={viewerState.activeView?.kind === 'atlas'}
                 workspacePath={workspacePath}
               />

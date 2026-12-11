@@ -15,6 +15,10 @@ The viewer pane's Atlas tab shows the workspace's Atlas map: the upstream viewer
 - Ask runs each question as an isolated prompt (`runPrompt`) with `anthropic/claude-sonnet-5-5`, no tools or
   context files, borrowing a live session's id. Answers arrive whole; a follow-up quotes the earlier turns.
 - `atlas-storage.ts` keeps the viewer's storage (box positions, theme) per workspace in Livecraft's own storage.
+- `AtlasMappingForm.tsx` starts a mapping run: without an atlas it fills the pane (Initialize); with a map, the
+  header's Update map opens it as a strip. `App.tsx` starts a new session in the workspace, sends `set_model` with
+  the chosen `provider/model` (suggested `anthropic/claude-opus-5-5`, parsed by `atlas-mapping.ts`), then `/atlas`.
+  The tab keeps checking the status and loads the first built page by itself.
 
 Registration seams: `PaneView` `atlas` and `atlasOpen` in `workspace/workspace-viewer-state.ts`, the `atlasTab`
 slot of `files/FileContentPane.tsx` filled in `App.tsx`, and the `open-atlas` palette command.

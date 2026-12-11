@@ -8,6 +8,7 @@ import {
   parseAtlasFrameMessage,
 } from '../src/features/atlas/atlas-document.ts'
 import { readAtlasStorage, writeAtlasStorage } from '../src/features/atlas/atlas-storage.ts'
+import { parseAtlasModelChoice } from '../src/features/atlas/atlas-mapping.ts'
 
 const envelope = { protocol: atlasBridgeProtocol, version: atlasBridgeVersion }
 
@@ -83,4 +84,18 @@ test('viewer storage is kept per workspace and removed keys disappear', () => {
   assert.deepEqual(readAtlasStorage(raw, '/a'), {})
   assert.deepEqual(readAtlasStorage(raw, '/b'), { 'atlas:theme': 'light' })
   assert.deepEqual(readAtlasStorage('not json', '/a'), {})
+})
+
+test('a mapping model is provider/model, and the model id may contain slashes', () => {
+  assert.deepEqual(parseAtlasModelChoice(' anthropic/claude-opus-5-5 '), {
+    provider: 'anthropic',
+    modelId: 'claude-opus-5-5',
+  })
+  assert.deepEqual(parseAtlasModelChoice('openrouter/anthropic/claude-sonnet-5'), {
+    provider: 'openrouter',
+    modelId: 'anthropic/claude-sonnet-5',
+  })
+  for (const invalid of ['', 'claude', '/claude', 'anthropic/']) {
+    assert.equal(parseAtlasModelChoice(invalid), undefined, invalid)
+  }
 })

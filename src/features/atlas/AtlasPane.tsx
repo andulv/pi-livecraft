@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AtlasStatus } from '../../../shared/atlas.ts'
+import type { JsonObject } from '../../../shared/types.ts'
 import { getAtlasFile, getAtlasStatus, runPrompt } from '../../api.ts'
 import {
   atlasAskModel,
@@ -12,6 +13,8 @@ import {
   type AtlasHostReply,
 } from './atlas-document.ts'
 import { ATLAS_STORAGE_KEY, readAtlasStorage, writeAtlasStorage } from './atlas-storage.ts'
+import { AtlasMappingForm } from './AtlasMappingForm.tsx'
+import type { AtlasModelChoice } from './atlas-mapping.ts'
 
 /** Status checks while the tab is visible: two `stat` calls each, so a rebuild shows within seconds. */
 const statusIntervalMs = 5_000
@@ -27,12 +30,17 @@ interface LoadedPage {
  * The workspace's Atlas map in the viewer pane. It stays mounted while its tab is open, so the map keeps its open
  * boxes when the reader switches tabs; status checks run only while it is visible.
  */
-export function AtlasPane({ askSessionId, visible, workspacePath }: {
+export function AtlasPane({ askSessionId, models, onStartMapping, visible, workspacePath }: {
   /** A live session whose isolated prompts answer in-page questions; absent disables Ask. */
   askSessionId?: string
+  /** The selected session's available models, suggested for a mapping run. */
+  models: readonly JsonObject[]
+  /** Starts a new session in this workspace with the model, running `/atlas`; resolves true once started. */
+  onStartMapping: (model: AtlasModelChoice) => Promise<boolean>
   visible: boolean
   workspacePath: string
 }) {
+  const [updating, setUpdating] = useState(false)
   const [status, setStatus] = useState<AtlasStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [page, setPage] = useState<LoadedPage | null>(null)
@@ -161,6 +169,15 @@ export function AtlasPane({ askSessionId, visible, workspacePath }: {
         </span>
         <div className='atlas-header-actions'>
           {rebuilt && <span className='atlas-updated'>Map updated</span>}
+          {page && !updating && (
+            <button
+              onClick={() => setUpdating(true)}
+              title='Reread the code in a new session and update the groups'
+              type='button'
+            >
+              Update map
+            </button>
+          )}
           {page && (
             <button
               className={rebuilt ? 'primary' : undefined}
@@ -174,6 +191,19 @@ export function AtlasPane({ askSessionId, visible, workspacePath }: {
           )}
         </div>
       </div>
+      {page && updating && (
+        <AtlasMappingForm
+          layout='strip'
+          mode='update'
+          models={models}
+          onCancel={() => setUpdating(false)}
+          onStart={(model) =>
+            onStartMapping(model).then((started) => {
+              if (started) setUpdating(false)
+              return started
+            })}
+        />
+      )}
       {page
         ? (
           <iframe
@@ -205,12 +235,12 @@ export function AtlasPane({ askSessionId, visible, workspacePath }: {
         : status === null || loadingPage
         ? <p className='file-content-status'>Loading Atlas…</p>
         : (
-          <div className='atlas-empty'>
-            <p>No atlas for this workspace yet.</p>
-            <p>
-              Run <code>/atlas</code> in a session here to map it.
-            </p>
-          </div>
+          <AtlasMappingForm
+            layout='panel'
+            mode={status.model ? 'update' : 'initialize'}
+            models={models}
+            onStart={onStartMapping}
+          />
         )}
     </div>
   )
