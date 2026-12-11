@@ -107,6 +107,14 @@ Ranked by expected effect. None has an owner or a date.
    `StrictMode` and costs 3.7 times the production build under the same stream (2026-11-27,
    Firefox). `pi-livecraft` now runs the production build; use `pi-livecraft --dev` only while
    developing Livecraft, or `npm run dev:second` beside daily use.
+9. **The browser tab inventory can stall or churn.** A busy or dialog-blocked page never answers
+   the `title()` RPC; that wait is now bounded at two seconds, so one hung tab no longer freezes
+   the inventory (the shared sample used to stay pending forever and show "Loading tabs…"
+   indefinitely). Still open, measured 2026-12-11: the two-second discovery cache is shorter than
+   the three-second tab poll, so nearly every poll spawns a fresh `playwright-cli list` (~0.5 s);
+   an unreachable browser makes every poll wait the full five-second connect timeout with no
+   negative caching; the frontend inventory reads have no request timeout; and the tab picker
+   refetches from scratch on every open.
 
 ## Suspected, not proven
 

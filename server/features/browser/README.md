@@ -32,6 +32,10 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   browser shared across surfaces and viewers. Tabs get
   backend-local opaque IDs; closure removes only that page. A browser disconnect
   drops the observer so refresh can reconnect. Tab reads share a one-second cache.
+  Each tab's title is read through a bounded RPC (two seconds by default, injectable for
+  tests): a busy or dialog-blocked renderer never answers `title()`, and an unbounded wait
+  would leave the shared sample — and every read that reuses it — pending forever, so the
+  inventory would show "Loading tabs…" indefinitely. A timed-out tab reports an empty title.
   Registry refresh drops disappeared-browser connections without killing browsers.
 - `browser-session.ts` observes one page. A public Playwright CDP session captures
   JPEG frames at quality 60, with acknowledgements paced to roughly 12 fps. Capture
@@ -124,8 +128,8 @@ an agent can override it with `-s`. Shub children load the identity extension to
 
 ## Validation
 
-`test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity,
-global grouping from the same discovery sample, closure, observer cleanup, capture lifecycle, and teardown during attachment, dialog
+`test/browser-service.test.ts` covers scoped discovery, shared reads, tab identity, unresponsive-tab
+bounding, global grouping from the same discovery sample, closure, observer cleanup, capture lifecycle, and teardown during attachment, dialog
 following and answer matching, main-frame loading, and picker probing (debounce, recheck,
 world recreation, no probe during a dialog), plus the
 UI lifecycle path: CLI-named create with the workspace marker, refusal to replace an
