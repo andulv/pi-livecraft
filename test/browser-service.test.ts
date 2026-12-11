@@ -194,6 +194,24 @@ test('scope is checked before connection, concurrent tab reads share work, and t
   assert.equal(browser.pages[0].closed, false)
 })
 
+test('one unresponsive tab cannot stall the whole tab inventory', async () => {
+  const browser = new FakeBrowser()
+  const service = new BrowserService({
+    readListing: async () => ({ servers: [descriptor('a')] }),
+    canonicalize: async (path) => path,
+    connect: async () => browser,
+    titleTimeoutMs: 50,
+  })
+  const [{ id }] = await service.list('/workspace/a')
+  // A busy or dialog-blocked renderer never answers the title RPC; the inventory must
+  // still settle, with the unresponsive tab's title empty and the healthy tab intact.
+  browser.pages[0].title = async () => new Promise<string>(() => {})
+  const tabs = await service.tabs('/workspace/a', id)
+  assert.equal(tabs.length, 2)
+  assert.equal(tabs[0].title, '')
+  assert.equal(tabs[1].title, 'Example')
+})
+
 test('disappearing browsers release observers and failed discovery is bounded', async () => {
   let now = 0
   let exists = true

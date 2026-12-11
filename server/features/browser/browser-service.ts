@@ -114,6 +114,23 @@ async function markWorkspace(workspacePath: string): Promise<void> {
   await mkdir(join(workspacePath, '.playwright'), { recursive: true })
 }
 
+/**
+ * Bounds a page RPC so one unresponsive tab cannot stall the whole inventory. A busy or
+ * dialog-blocked renderer never answers `title()`; after `ms` the fallback stands in and a
+ * late settlement is ignored. The race attaches a handler to `promise`, so a late rejection
+ * is never unhandled.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const race = Promise.race([
+    promise,
+    new Promise<T>((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms)
+    }),
+  ])
+  return race.finally(() => clearTimeout(timer))
+}
+
 interface ConnectedBrowser {
   browser: PlaywrightBrowser
   pages: Map<string, { page: PlaywrightPage; session?: BrowserSession }>
@@ -128,6 +145,7 @@ interface BrowserServiceOptions {
   runCli?: (workspacePath: string, args: string[]) => Promise<void>
   markWorkspace?: (workspacePath: string) => Promise<void>
   delay?: (ms: number) => Promise<void>
+  titleTimeoutMs?: number
 }
 
 /** Discovers browsers and starts or stops them through `playwright-cli`. */
@@ -139,6 +157,7 @@ export class BrowserService {
   readonly #runCli: (workspacePath: string, args: string[]) => Promise<void>
   readonly #markWorkspace: (workspacePath: string) => Promise<void>
   readonly #delay: (ms: number) => Promise<void>
+  readonly #titleTimeoutMs: number
   readonly #connections = new Map<string, Promise<ConnectedBrowser>>()
   /** One create per workspace and name: a second `open` would replace the browser. */
   readonly #creating = new Map<string, Promise<BrowserCreatedPage>>()
@@ -152,6 +171,7 @@ export class BrowserService {
     this.#runCli = options.runCli ?? runCli
     this.#markWorkspace = options.markWorkspace ?? markWorkspace
     this.#delay = options.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+    this.#titleTimeoutMs = options.titleTimeoutMs ?? 2_000
   }
 
   /**
@@ -298,7 +318,10 @@ export class BrowserService {
         Promise.all(
           [...connection.pages].map(async ([id, { page }]) => ({
             id,
-            title: await page.title().catch(() => ''),
+            // Bound the title RPC: a busy or dialog-blocked renderer never answers, and an
+            // unbounded wait would leave this sample (and every read that reuses it) pending
+            // forever, so the inventory would show "Loading tabs…" indefinitely.
+            title: await withTimeout(page.title(), this.#titleTimeoutMs, '').catch(() => ''),
             url: page.url(),
           })),
         )),
