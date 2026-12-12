@@ -3,6 +3,7 @@ export interface Toast {
   kind: 'notice' | 'error'
   message: string
   sessionId: string | null
+  persistent?: boolean
   dismissing?: boolean
 }
 

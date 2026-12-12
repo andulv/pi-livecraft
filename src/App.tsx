@@ -492,15 +492,22 @@ function LivecraftProjectApp(
   }, [])
 
   const showToast = useCallback(
-    (kind: Toast['kind'], message: string, sessionId: string | null = selectedIdRef.current) => {
-      const toast = { id: crypto.randomUUID(), kind, message, sessionId }
+    (
+      kind: Toast['kind'],
+      message: string,
+      sessionId: string | null = selectedIdRef.current,
+      persistent = false,
+    ) => {
+      const toast = { id: crypto.randomUUID(), kind, message, sessionId, persistent }
       const publish = () => {
         pendingManagerUnavailableToastsRef.current.delete(toast.id)
         setToasts((current) => [...current, toast])
-        window.setTimeout(
-          () => startDismissal(toast.id),
-          kind === 'error' ? 5000 : 3000,
-        )
+        if (!persistent) {
+          window.setTimeout(
+            () => startDismissal(toast.id),
+            kind === 'error' ? 5000 : 3000,
+          )
+        }
       }
       if (kind === 'error' && message === managerUnavailableMessage) {
         const timer = window.setTimeout(publish, managerUnavailableToastDelayMs)
@@ -1298,7 +1305,12 @@ function LivecraftProjectApp(
           event.method === 'notify' || (event.method === 'setStatus' && event.statusKey === 'agent')
         ) selectCreatedSession(sessionId)
         if (event.method === 'notify' && typeof event.message === 'string')
-          showToast(event.notifyType === 'error' ? 'error' : 'notice', event.message, sessionId)
+          showToast(
+            event.notifyType === 'error' ? 'error' : 'notice',
+            event.message,
+            sessionId,
+            true,
+          )
         // Intercept agent selector silently when Livecraft requested the options list.
         if (isAgentSelector(event) && agentOptionsLoadingRef.current[sessionId]) {
           const options = event.options.filter((o): o is string => typeof o === 'string')

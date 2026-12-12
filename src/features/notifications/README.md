@@ -6,9 +6,10 @@ Features report failures through callbacks such as `onError`; they do not create
 notification store.
 
 Each toast has a stable id, a `notice` or `error` kind, a message, and an optional session identity.
-`App.tsx` filters visibility for the selected session and coordinates dismissal timing.
-`ToastStack` owns only accessible rendering: notices use status semantics, errors use alert
-semantics, and every item remains explicitly dismissible.
+`App.tsx` filters visibility for the selected session and coordinates dismissal timing. Pi extension
+notifications are persistent command output and remain until explicitly dismissed; application
+feedback remains transient. `ToastStack` owns only accessible rendering: notices use status
+semantics, errors use alert semantics, and every item remains explicitly dismissible.
 
 Keep notification state and cross-feature policy in `App.tsx`. Keep presentation and colocated
 styles in this directory.
