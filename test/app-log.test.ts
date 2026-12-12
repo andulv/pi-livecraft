@@ -123,15 +123,18 @@ test('client entries are capped per run with a single marker', () => {
   assert.equal(capLines.length, 1)
 })
 
-test('uncaught entries carry truncated message and stack', () => {
+test('uncaught entries carry safe stack coordinates, not exception or path contents', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
   const log = new AppLog(path)
-  const error = new Error('x'.repeat(500))
+  const error = new TypeError('secret')
+  error.stack = 'TypeError: secret\n at call (/private/file.ts:123:4)'
   log.uncaught('unhandledRejection', error)
 
-  const line = JSON.parse(readFileSync(path, 'utf8').trim()) as { message: string; stack?: string }
-  assert.equal(line.message.length, 301) // 300 chars plus the ellipsis
-  assert.ok((line.stack?.length ?? 0) > 0)
+  const raw = readFileSync(path, 'utf8')
+  assert.doesNotMatch(raw, /secret|private/)
+  const line = JSON.parse(raw)
+  assert.equal(line.framesAt, '123:4')
+  assert.equal(line.fault, 'type')
 })
 
 test('performance summaries record baselines and the cost of logging', () => {

@@ -129,6 +129,7 @@ import { externalWorkspacePath, openPath } from './system-integration.ts'
 import { expandHomePath } from './home-path.ts'
 import {
   requestCauseHeader,
+  requestIdHeader,
   type ClientLogRequestBody,
   type ManagerEventFocusMessage,
   type DirectoryListing,
@@ -209,7 +210,11 @@ function recordSnapshot(stage: SnapshotStageMeasurement): void {
   diagnostics.snapshot(stage)
   performanceRecorder.count(`snapshot-${stage.mode}`)
   performanceRecorder.count(`snapshot-${stage.mode}-bytes`, stage.bytes)
-  if (stage.totalMs >= slowSnapshotThresholdMs) appLog.slowSnapshot(stage)
+  if (stage.totalMs >= slowSnapshotThresholdMs)
+    appLog.slowSnapshot(
+      stage,
+      operationLedger.currentOrigin(),
+    )
 }
 const metadata = new MetadataCache()
 const basaltDetails = new BasaltDetailsService(manager, async (sessionId, name) => {
@@ -330,6 +335,7 @@ const server = createServer((request, response) => {
     // Every image has a path of its own; one template keeps the route counters bounded.
     operationRouteTemplate(pathname.startsWith('/api/images/') ? '/api/images/:hash' : pathname),
     request.headers[requestCauseHeader],
+    request.headers[requestIdHeader],
   )
   void operationLedger
     .runInRequest(operations, () => route(request, response))
@@ -341,7 +347,14 @@ const server = createServer((request, response) => {
       diagnostics.error(operations.route)
       // 4xx is user-visible validation, not instability (for example input forwarded while
       // an observed browser disconnects); only server failures reach the persistent log.
-      if (status >= 500) appLog.requestError(operations.route, status)
+      if (status >= 500)
+        appLog.requestError(operations.route, status, {
+          requestId: operations.requestId,
+          cause: operations.cause,
+          method: request.method,
+          durationMs: Math.round(performance.now() - operations.startedAt),
+          error,
+        })
       if (!response.headersSent) sendJson(response, status, { error: errorMessage(error) })
       else response.end()
     })
@@ -1341,6 +1354,8 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
         rpcMeasurement.failedCommand,
         Math.round(performance.now() - snapshotStartedAt),
         sameSessionInFlight,
+        operationLedger.currentOrigin(),
+        error,
       )
       throw error
     } finally {

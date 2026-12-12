@@ -14,8 +14,8 @@ and work from that evidence instead of simulating heavy usage.
 |---|---|---|
 | `boot` | backend start | `pid`, `schemaVersion` (log format, bumped when entry shapes change), `previousRun` (`{uptimeMs, clean}` or `'unknown'`) |
 | `shutdown` | run ends; first write wins | `reason` (`exit` / `crash`), `uptimeMs` |
-| `uncaught` | `uncaughtException` / `unhandledRejection` | `source`, `message`, `stack` |
-| `request-error` | failed HTTP request with status ≥ 500 | `route` (template, e.g. `sessions/:id/snapshot`; fixed routes like `sessions/recent` stay whole), `status`. 4xx validation failures are counted in diagnostics only |
+| `uncaught` | `uncaughtException` / `unhandledRejection` | `source`, `fault`, `fingerprint`, numeric `framesAt` when available |
+| `request-error` | failed HTTP request with status ≥ 500 (and guard/socket rejections) | `route` (template, e.g. `sessions/:id/snapshot`; fixed routes like `sessions/recent` stay whole), `status`. 4xx validation failures are counted in diagnostics only |
 | `manager` | one disconnect per outage, a retry summary per minute and recovery | `state`, `durationMs` and `failedRetries` on retry/recovery |
 | `sse-open` | a manager event stream opened (loads and reconnects) | — |
 | `slow-snapshot` | successful snapshot ≥ 1000 ms | `mode`, `rpcMs`, `buildMs`, `templatesMs`, `totalMs`, `bytes` (wire bytes, compressed when the client accepts gzip), `rpcWaitMs`, `sameSessionInFlight`, `totalInFlight` |
@@ -28,14 +28,16 @@ and work from that evidence instead of simulating heavy usage.
 | `browser-activity` | once per minute with any viewer or captured frame | `live`, `maxViewers`, `frames`, `bytes`, `fps`, `durationMs` |
 | `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
 | `snapshot-failure` | one failed Pi snapshot load | first failing RPC name (`rpc`), `durationMs`, `sameSessionInFlight` — no error text |
-| `provider-failure` | Pi provider request failed | `model`, `message` (truncated) |
-| `client` | client POST `/api/client-log` | `source`, `message`, `suppressed` (reports the tab dropped before this one, when any) |
+| `provider-failure` | Pi provider request failed | `model`, `fault`, `fingerprint` (no raw provider text) |
+| `client` | client POST `/api/client-log` | `source`, `message`, `view`, optional structured `fields`, `suppressed` (reports the tab dropped before this one, when any) |
 | `client-cap` | client cap reached | `note`, `windowMs` (once per minute) |
 
 The `sse-` names predate the manager event stream's move from SSE to a WebSocket on 2026-11-28 and
 are kept so the log stays comparable across it.
 
-Client sources: `window-error`, `unhandled-rejection`, `fetch-failure` (network errors
+New client exceptions are classified locally, with up to four numeric line:column pairs and a grouping fingerprint (not a message hash). A repeat report includes the first occurrence in its count. JSON fetch failures distinguish network, HTTP and response decoding and carry a masked route, trigger, method, status, duration and 16-hex `requestId`. The same ID on backend errors, snapshot anomalies and slow operations links nested work including forwarded Pi operations without logging request data. It is not an identity or a metric label.
+
+Client sources: `page-start`, `window-error`, `unhandled-rejection`, `fetch-failure` (network errors
 and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse-drop`,
 `sse-reopen`, `session-reconcile`, `connection-stall`, `fetch-stall`, and `client-performance`. `sse-drop`, `sse-reopen`,
 `connection-stall`, and `fetch-stall` end with the tab's connection load:
@@ -61,8 +63,7 @@ least ten seconds in an existing view, including a background tab. It distinguis
 a session still starting and includes the event socket's state, session status (not ID),
 visibility, and stream silence. The timer is not a heartbeat and says nothing about Pi work.
 
-A fetch failure while the backend is unreachable cannot be reported until a later successful
-request; a page reload loses the old page's token and pending report.
+Unreachable log posts are dropped, not queued. A page reload starts a new view token.
 
 `rpcWaitMs` records individual waits for state, entries, stats, models, commands, fork messages,
 and thinking levels. These waits overlap and include queueing/cache lookup; **do not sum them**
@@ -78,15 +79,14 @@ loads at the beginning of the RPC phase; they do not identify a session or tab.
   on boot (keep `app.log` and one `app.log.1`, compress neither), which preserves the crash-analysis tail
   without a rotation daemon. Not yet implemented.
 - **Bounds per entry:** client messages ≤ 300 chars (client truncates at 500 first),
-  stacks ≤ 2000 chars. Client reporting is bounded on both ends: the browser
+  structured fields validated separately. Client reporting is bounded on both ends: the browser
   ([`client-log-limit.ts`](/src/features/diagnostics/client-log-limit.ts)) holds at most two
-  reports in flight, sends at most twenty per minute, drops duplicates, and attaches the
+  reports in flight and twenty per minute **per lane** (faults separate from routine reports), drops duplicates, and attaches the
   `suppressed` count it dropped; the backend caps 500 stored entries **per minute** (not per
   run) with one `client-cap` marker, so an error storm cannot blind the log for the rest of
   the run. Suppressed counts also surface in `performance-summary.clientSuppressed`.
 - **Content-free discipline:** no prompts, payloads, project paths, or Pi session identifiers
-  in new diagnostic fields. The view token is random and never persisted across reloads. Client
-  exception text is truncated but otherwise verbatim; it may mention file names.
+  in new diagnostic fields. The view token is random and never persisted across reloads. Older clients may still send truncated exception text with file names.
 - **Writes are synchronous appends** so the `exit` and crash handlers complete them;
   volume is low (errors, lifecycle, slow snapshots, one summary per active minute). Append
   failures are swallowed, and the append cost is itself measured and reported in each

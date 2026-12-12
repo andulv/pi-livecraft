@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getBrowserTabs, getGitProject, getQuotas, getWorkspaceFile } from '../src/api.ts'
-import { requestCauseHeader } from '../shared/types.ts'
+import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
 
 /** Replaces the global fetch for one test and restores it afterwards. */
 function withFetch(
@@ -16,6 +16,28 @@ function withFetch(
     globalThis.fetch = original
   })
 }
+
+test('failed JSON requests link to their backend trace without sending details', async () => {
+  let requestId: string | null = null
+  let log = ''
+  await withFetch(async (url, init) => {
+    if (url === '/api/client-log') {
+      log = String(init?.body)
+      return new Response('{}')
+    }
+    requestId = new Headers(init?.headers).get(requestIdHeader)
+    return new Response('private failure', { status: 502 })
+  }, async () => {
+    await assert.rejects(getGitProject('/private/folder', 'test:failure'))
+    assert.match(requestId ?? '', /^[0-9a-f]{16}$/)
+    const { fields } = JSON.parse(log)
+    assert.equal(fields.requestId, requestId)
+    assert.equal(fields.route, 'git/project')
+    assert.equal(fields.fault, 'decode')
+    assert.equal(fields.status, 502)
+    assert.ok(!log.includes('private'))
+  })
+})
 
 test('shares concurrent identical GET requests and refetches after they settle', async () => {
   let calls = 0

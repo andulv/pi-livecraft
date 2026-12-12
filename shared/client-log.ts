@@ -60,7 +60,7 @@ const labels = {
   route: /^[a-zA-Z0-9:/_-]{1,120}$/,
   cause: /^[a-zA-Z0-9:_-]{1,64}$/,
   fault:
-    /^(network|http|decode|manager-unavailable|timeout|aborted|permission|missing|syntax|type|reference|range|unexpected)$/,
+    /^(network|http|decode|manager-unavailable|rate-limit|quota|timeout|aborted|permission|missing|syntax|type|reference|range|unexpected)$/,
   fingerprint: /^[0-9a-f]{8}$/,
   framesAt: /^\d{1,8}:\d{1,8}(,\d{1,8}:\d{1,8}){0,3}$/,
 }

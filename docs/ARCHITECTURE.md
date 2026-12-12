@@ -44,7 +44,7 @@ Use the [`src/features/` map](/src/features/README.md) to locate frontend owners
 
 `server/manager-runtime-monitor.ts` runs in the backend. It compares the running revision with the current declared files, emits `manager_status` on the event stream, and coordinates the guarded restart. The manager reconciles live Pi state and rejects the restart while work is active; the monitor rejects concurrent restart requests. Once accepted, the manager closes its Pi children before the supervisor starts the replacement; closed idle sessions remain available in history. The focused [manager lifecycle guide](/docs/MANAGER-LIFECYCLE.md) documents this contract and its validation.
 
-Client diagnostics use `POST /api/client-log` via `src/api.ts`; structured fields are validated by `shared/client-log.ts`. Diagnostic counters are page-local and do not subscribe the application root to rendering updates.
+Client diagnostics use `POST /api/client-log` via `src/api.ts`; structured fields are validated by `shared/client-log.ts`. JSON API calls carry an optional random `x-livecraft-request-id` (16 hex digits), forwarded in the existing manager origin for diagnostic correlation only. Diagnostic counters are page-local and do not subscribe the application root to rendering updates.
 
 ## Shared contracts
 

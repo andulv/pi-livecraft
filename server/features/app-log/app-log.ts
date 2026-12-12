@@ -1,9 +1,11 @@
 import type {
   ClientLogRequestBody,
   ClientLogSource,
+  OperationOrigin,
   SnapshotRpcWaits,
 } from '../../../shared/types.ts'
 
+import { diagnosticError } from '../../../shared/diagnostic-error.ts'
 import type { OperationAnomaly } from '../diagnostics/operations.ts'
 import type { StabilityLogKind } from '../diagnostics/stability.ts'
 import type { PerformanceSummary } from '../diagnostics/performance.ts'
@@ -18,7 +20,6 @@ export const appLogClientEntryCap = 500
 const clientWindowMs = 60_000
 
 export const appLogMaxMessageLength = 300
-export const appLogMaxStackLength = 2000
 
 /** Snapshots slower than this are logged as slow-snapshot entries. */
 export const slowSnapshotThresholdMs = 1000
@@ -104,22 +105,24 @@ export class AppLog {
 
   /** Records an uncaught exception or unhandled rejection. */
   uncaught(source: 'uncaughtException' | 'unhandledRejection', error: unknown): void {
-    this.#write('uncaught', {
-      source,
-      message: truncate(
-        error instanceof Error ? error.message : String(error),
-        appLogMaxMessageLength,
-      ),
-      stack: truncate(
-        error instanceof Error && error.stack ? error.stack : '',
-        appLogMaxStackLength,
-      ),
-    })
+    this.#write('uncaught', { source, ...diagnosticError(error) })
   }
 
   /** Records one failed HTTP request; the route stays a template without identifiers. */
-  requestError(route: string, status: number): void {
-    this.#write('request-error', { route, status })
+  requestError(route: string, status: number, context?: {
+    method?: string
+    requestId?: string
+    cause: string
+    durationMs: number
+    error: unknown
+  }): void {
+    const { error, ...details } = context ?? {}
+    this.#write('request-error', {
+      route,
+      status,
+      ...details,
+      ...(context ? diagnosticError(error) : {}),
+    })
   }
 
   /** Records a manager connection state change. */
@@ -137,15 +140,15 @@ export class AppLog {
 
   /**
    * Records a Pi provider request failure (the usual cause of silent stalls that show
-   * as "getting things moving"). No session identifier; error text is truncated.
+   * as "getting things moving"). No session identifier or raw provider text.
    */
   providerFailure(model: string, message: string): void {
-    this.#write('provider-failure', { model, message: truncate(message, appLogMaxMessageLength) })
+    this.#write('provider-failure', { model, ...diagnosticError(message) })
   }
 
   /** Records the existing stage measurements for one slow snapshot. */
-  slowSnapshot(measurement: SlowSnapshotMeasurement): void {
-    this.#write('slow-snapshot', { ...measurement })
+  slowSnapshot(measurement: SlowSnapshotMeasurement, origin?: OperationOrigin): void {
+    this.#write('slow-snapshot', { ...measurement, ...origin })
   }
 
   /**
@@ -187,8 +190,16 @@ export class AppLog {
     rpc: keyof SnapshotRpcWaits | undefined,
     durationMs: number,
     sameSessionInFlight: number,
+    origin?: OperationOrigin,
+    error?: unknown,
   ): void {
-    this.#write('snapshot-failure', { rpc: rpc ?? 'unknown', durationMs, sameSessionInFlight })
+    this.#write('snapshot-failure', {
+      rpc: rpc ?? 'unknown',
+      durationMs,
+      sameSessionInFlight,
+      ...origin,
+      ...(error ? diagnosticError(error) : {}),
+    })
   }
 
   /**

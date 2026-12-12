@@ -62,7 +62,7 @@ import type {
   WorkspaceFileListing,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
-import { requestCauseHeader } from '../shared/types.ts'
+import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
 import type { ClientLogFields } from '../shared/client-log.ts'
 import { workload } from './features/diagnostics/workload.ts'
 import { ClientLogLimit } from './features/diagnostics/client-log-limit.ts'
@@ -125,6 +125,7 @@ function requestRouteTemplate(path: string): string {
     .replace(/^\/api\//, '')
     .replace(/sessions\/[^/]+(?=\/)/, 'sessions/:id')
     .replace(/instances\/[^/]+/, 'instances/:id')
+    .replace(/(tabs|compaction-inputs)\/[^/]+/, '$1/:id')
 }
 
 /** This tab's manager event socket state, not the backend-to-manager connection state. */
@@ -1579,40 +1580,55 @@ const inflightGet = new Map<string, Promise<unknown>>()
 
 async function performRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const token = {}
-  pendingRequests.set(token, Date.now())
+  const startedAt = Date.now()
+  const requestId = crypto.randomUUID().replaceAll('-', '').slice(0, 16)
+  const headers = new Headers(init?.headers)
+  headers.set(requestIdHeader, requestId)
+  if (typeof init?.body === 'string' && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json')
+  pendingRequests.set(token, startedAt)
   // Only GETs: the routes that are legitimately slow (prompt runs, quota refreshes, push and
   // pull) are POSTs, while a stalled GET is what leaves a view waiting indefinitely.
   const method = init?.method?.toUpperCase() ?? 'GET'
+  const failure = (fault: string, status = 0): void => {
+    if (init?.signal?.aborted) return
+    void postClientLog('fetch-failure', {
+      requestId,
+      route: requestRouteTemplate(path),
+      method,
+      status,
+      fault,
+      cause: headers.get(requestCauseHeader) ?? 'unspecified',
+      durationMs: Math.max(0, Date.now() - startedAt),
+    })
+  }
   const stallTimer = method === 'GET'
     ? setTimeout(() => {
       void postClientLog(
         'fetch-stall',
-        `route=${requestRouteTemplate(path)}; pendingMs=${fetchStallMs}; ${connectionLoad()}`,
+        `route=${requestRouteTemplate(path)}; requestId=${requestId}; pendingMs=${
+          Date.now() - startedAt
+        }; ${connectionLoad()}`,
       )
     }, fetchStallMs)
     : undefined
   try {
     let response: Response
     try {
-      response = await fetch(path, {
-        ...init,
-        headers: typeof init?.body === 'string'
-          ? { 'Content-Type': 'application/json', ...init.headers }
-          : init?.headers,
-      })
+      response = await fetch(path, { ...init, headers })
     } catch (error) {
-      // Intentional cancellation is not backend instability.
-      if (!init?.signal?.aborted)
-        void postClientLog(
-          'fetch-failure',
-          `network error: ${error instanceof Error ? error.message : String(error)}`,
-        )
+      failure('network')
       throw error
     }
-    const value: unknown = await response.json()
+    let value: unknown
+    try {
+      value = await response.json()
+    } catch (error) {
+      failure('decode', response.status)
+      throw error
+    }
     if (!response.ok) {
-      // Only unexpected server failures are instability; 4xx is user-visible validation.
-      if (response.status >= 500) void postClientLog('fetch-failure', `HTTP ${response.status}`)
+      if (response.status >= 500) failure('http', response.status)
       const message = isObject(value) && typeof value.error === 'string'
         ? value.error
         : `Request failed (${response.status})`

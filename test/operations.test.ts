@@ -94,6 +94,24 @@ test('exposes the current request as an origin to forward to the manager', async
   assert.equal(parseOperationOrigin('git'), undefined)
 })
 
+test('correlation survives forwarding but never contributes to trigger keys', async () => {
+  const { ledger } = ledgerWithClock()
+  const requestId = '1234567890abcdef'
+  const context = ledger.openRequest('sessions', 'sessions:manual', requestId)
+  await ledger.runInRequest(context, async () => {
+    assert.equal(parseOperationOrigin(ledger.currentOrigin())?.requestId, requestId)
+    await ledger.measure('pi-rpc', 'get_state', async () => {})
+  })
+  const snapshot = ledger.snapshotState()
+  assert.equal(snapshot.recent[0]?.requestId, requestId)
+  assert.ok(!JSON.stringify(snapshot.triggers).includes(requestId))
+  assert.equal(ledger.openRequest('git', 'git:manual', '/secret').requestId, undefined)
+  assert.equal(
+    operationRouteTemplate('/api/sessions/abc/compaction-inputs/xyz'),
+    'sessions/:id/compaction-inputs/:id',
+  )
+})
+
 test('accepts forwarded anomalies only from known fields', () => {
   const slow = parseOperationAnomaly({
     type: 'slow-operation',

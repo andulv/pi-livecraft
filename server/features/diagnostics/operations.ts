@@ -53,7 +53,12 @@ export const operationBurstThresholds: Readonly<Record<OperationKind, number>> =
 }
 
 /** Attribution for every operation started while one request is being handled. */
+function correlation(value: unknown): { requestId?: string } {
+  return typeof value === 'string' && /^[0-9a-f]{16}$/.test(value) ? { requestId: value } : {}
+}
+
 export interface RequestOperationContext {
+  readonly requestId?: string
   readonly route: string
   readonly cause: string
   readonly startedAt: number
@@ -63,6 +68,7 @@ export interface RequestOperationContext {
 
 /** Anomaly reports name the family `operation` because log lines reserve `kind`. */
 export interface SlowOperationReport {
+  requestId?: string
   operation: OperationKind
   detail: string
   route: string
@@ -81,6 +87,7 @@ export interface OperationBurstReport {
 }
 
 export interface RequestFanoutReport {
+  requestId?: string
   route: string
   cause: string
   operations: number
@@ -151,8 +158,13 @@ export class OperationLedger {
   }
 
   /** Creates the attribution for one request; unusable values become labels. */
-  openRequest(route: string, causeHeader: string | string[] | undefined): RequestOperationContext {
+  openRequest(
+    route: string,
+    causeHeader: string | string[] | undefined,
+    requestId?: unknown,
+  ): RequestOperationContext {
     return {
+      ...correlation(requestId),
       route: routePattern.test(route) ? route : 'invalid',
       cause: normalizeCause(causeHeader),
       startedAt: this.#now(),
@@ -169,7 +181,9 @@ export class OperationLedger {
   /** The request attribution to forward across a process boundary, if any. */
   currentOrigin(): OperationOrigin | undefined {
     const context = this.#context.getStore()
-    return context ? { route: context.route, cause: context.cause } : undefined
+    return context
+      ? { ...correlation(context.requestId), route: context.route, cause: context.cause }
+      : undefined
   }
 
   /** Counts the finished request under its trigger and reports an excessive fan-out. */
@@ -184,6 +198,7 @@ export class OperationLedger {
     this.#sink?.({
       type: 'request-fanout',
       report: {
+        ...correlation(context.requestId),
         route: context.route,
         cause: context.cause,
         operations: context.operations,
@@ -221,6 +236,7 @@ export class OperationLedger {
     } finally {
       this.#inFlight.set(kind, (this.#inFlight.get(kind) ?? 1) - 1)
       this.#record({
+        ...(context?.requestId ? { requestId: context.requestId } : {}),
         kind,
         detail,
         route,
@@ -269,6 +285,7 @@ export class OperationLedger {
       this.#sink?.({
         type: 'slow-operation',
         report: {
+          ...correlation(entry.requestId),
           operation: entry.kind,
           detail: entry.detail,
           route: entry.route,
@@ -332,6 +349,8 @@ export function operationRouteTemplate(pathname: string): string {
     .replace(/^\/api\//, '')
     .replace(/sessions\/(?!recent$|resolve$|rename$|move$|activity$)[^/]+/, 'sessions/:id')
     .replace(/instances\/[^/]+/, 'instances/:id')
+    .replace(/(tabs|compaction-inputs)\/[^/]+/, '$1/:id')
+    .replace(/^files\/site\/.*/, 'files/site/:id')
 }
 
 /**
@@ -345,7 +364,7 @@ export function safeOperationDetail(value: unknown): string {
 /** Reads a forwarded request origin; anything malformed is treated as absent. */
 export function parseOperationOrigin(value: unknown): OperationOrigin | undefined {
   return isObject(value) && typeof value.route === 'string' && typeof value.cause === 'string'
-    ? { route: value.route, cause: value.cause }
+    ? { ...correlation(value.requestId), route: value.route, cause: value.cause }
     : undefined
 }
 
@@ -365,6 +384,7 @@ export function parseOperationAnomaly(value: unknown): OperationAnomaly | undefi
     return {
       type: value.type,
       report: {
+        ...correlation(report.requestId),
         operation: report.operation,
         detail: report.detail,
         route: report.route,
@@ -408,6 +428,7 @@ export function parseOperationAnomaly(value: unknown): OperationAnomaly | undefi
     return {
       type: value.type,
       report: {
+        ...correlation(report.requestId),
         route: report.route,
         cause: report.cause,
         operations: report.operations,

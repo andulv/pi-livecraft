@@ -169,6 +169,7 @@ async function handleRequest(socket: Socket, value: unknown): Promise<void> {
   const operations = operationLedger.openRequest(
     origin?.route ?? 'background',
     origin?.cause ?? 'background',
+    origin?.requestId,
   )
   try {
     await operationLedger.runInRequest(operations, () => executeRequest(socket, value))

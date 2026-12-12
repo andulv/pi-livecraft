@@ -13,7 +13,7 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
 - **Retention:** ring buffers in memory only — 100 recent events, 50 recent snapshot
   stages, monotonic counters. Nothing is persisted; a backend restart starts empty. Its persistent companion is the [app log](/server/features/app-log/README.md), which survives restarts.
 - **Correlation:** each event and stage carries a monotonic `sequence` and wall-clock `t`.
-  No cross-request correlation ids beyond that; concurrent loads are counted without
+  The optional per-fetch `requestId` links an originating client failure or stall to backend and manager operations (including Pi RPCs), never a metric key; concurrent loads are counted without
   retaining session identifiers in diagnostic entries.
 - **Overhead:** one `Date.now()` plus counter arithmetic per request, and one
   `AsyncLocalStorage` context per request plus map updates per measured operation;
@@ -84,7 +84,7 @@ large operation count.
   session and instance ids masked) and its **cause**. Work outside any request, such as
   manager-event handlers, is labelled `background`. Work started by one request and awaited
   by another (shared in-flight promises) counts for the request that started it.
-- **Manager attribution:** `ManagerClient` forwards the current route and cause as the
+- **Manager attribution:** `ManagerClient` forwards the current request ID, route and cause as the
   manager request's `origin`; the manager runs each request in its own context with that
   origin, so `sessions ← sessions:session_created` names the same trigger in both ledgers.
   Requests from backend background work, and Pi work outside any request, are `background`.

@@ -520,6 +520,7 @@ export interface StabilitySnapshot {
  * to that cause; values outside `[A-Za-z0-9:_-]{1,64}` are recorded as `invalid`.
  */
 export const requestCauseHeader = 'x-livecraft-cause'
+export const requestIdHeader = 'x-livecraft-request-id'
 
 /** Expensive backend operation families measured by the operation ledger. */
 export type OperationKind =
@@ -537,6 +538,7 @@ export type OperationKind =
 
 /** Request attribution the backend forwards to the manager so both ledgers share triggers. */
 export interface OperationOrigin {
+  requestId?: string
   route: string
   cause: string
 }
@@ -547,6 +549,7 @@ export interface OperationOrigin {
  * or both `background` when no HTTP request started the work.
  */
 export interface OperationEntry {
+  requestId?: string
   sequence: number
   t: number
   kind: OperationKind
