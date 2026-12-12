@@ -12,6 +12,14 @@ export default defineConfig({
     // shifted port would surface as 403s far from the cause.
     port: Number(frontendPort),
     strictPort: true,
+    // Formatters and agent file edits can replace files transiently. Wait for a stable
+    // write before transforming modules so HMR cannot cache an intermediate empty file.
+    watch: {
+      awaitWriteFinish: {
+        stabilityThreshold: 100,
+        pollInterval: 20,
+      },
+    },
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${backendPort}`,
