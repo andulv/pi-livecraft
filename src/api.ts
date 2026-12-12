@@ -1428,7 +1428,7 @@ export function subscribeTerminalOutput(
 
   const location = (globalThis as { location?: { protocol: string; host: string } }).location
   const open = (): void => {
-    if (disposed || !location) return
+    if (disposed || socket || !location || globalThis.document?.hidden) return
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
     const query = lastSeenId === undefined
       ? `workspacePath=${encodeURIComponent(target.workspacePath)}`
@@ -1439,11 +1439,12 @@ export function subscribeTerminalOutput(
     socket = ws
     trackedStreams.set(ws, 'terminal')
     ws.onopen = () => {
+      if (disposed || socket !== ws) return
       retryMs = 500
       flush()
     }
     ws.onmessage = ({ data }) => {
-      if (disposed || typeof data !== 'string') return
+      if (disposed || socket !== ws || typeof data !== 'string') return
       let value: unknown
       try {
         value = JSON.parse(data)
@@ -1463,7 +1464,7 @@ export function subscribeTerminalOutput(
     }
     ws.onclose = ({ code }) => {
       trackedStreams.delete(ws)
-      if (disposed) return
+      if (disposed || socket !== ws) return
       void postClientLog(
         'sse-drop',
         `terminal socket closed (code ${code}); ${connectionLoad()}`,
@@ -1474,13 +1475,23 @@ export function subscribeTerminalOutput(
       reopenTimer = setTimeout(open, delay)
     }
   }
+  // The backend mirror continues running without a viewer. Keep our byte cursor and
+  // input queue; a late close from the old socket must not tear down a resumed one.
+  const pause = (): void => {
+    if (reopenTimer !== undefined) clearTimeout(reopenTimer)
+    const previous = socket
+    socket = undefined
+    previous?.close()
+  }
+  const visibilityChanged = (): void => document.hidden ? pause() : open()
+  globalThis.document?.addEventListener('visibilitychange', visibilityChanged)
   open()
 
   return () => {
     disposed = true
-    if (reopenTimer !== undefined) clearTimeout(reopenTimer)
+    globalThis.document?.removeEventListener('visibilitychange', visibilityChanged)
     terminalSocketSenders.delete(key)
-    socket?.close()
+    pause()
   }
 }
 

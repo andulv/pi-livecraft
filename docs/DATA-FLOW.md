@@ -129,7 +129,7 @@ requests (snapshots, Git, input, client logs), whatever the number of open tabs.
 |---|---|---|
 | Manager events, and the session the tab shows | one WebSocket per tab (`/api/events`) | every open tab, always |
 | Browser frames and input | one WebSocket per selected-page viewer (`/api/browser/sessions/:id/tabs/:pageId/socket`) | every visible tab showing the Browser pane; hidden tabs close it |
-| Terminal output, input, and resize | one WebSocket per viewer (`.../socket`) | every tab showing an embedded terminal |
+| Terminal output, input, and resize | one WebSocket per viewer (`.../socket`) | every visible tab showing an embedded terminal; hidden tabs disconnect and resume by byte offset |
 
 Until 2026-11-28 the manager event stream was SSE: one HTTP connection per tab, so six open tabs held
 the whole pool and a seventh never finished loading. A new long-lived stream belongs on a

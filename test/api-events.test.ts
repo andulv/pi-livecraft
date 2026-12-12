@@ -389,6 +389,9 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
   }
   globalThis.fetch = (async () => new Response(null, { status: 202 })) as typeof fetch
 
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: page })
   try {
     const outputs: string[] = []
     const target = { terminalId: 'main', workspacePath: '/workspace' }
@@ -430,8 +433,25 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
       /lastEventId=41$/,
       'the reconnect resumes after the last seen output id',
     )
+    page.hidden = true
+    page.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(second.readyState, 3)
+    second.onmessage?.({ data: JSON.stringify({ type: 'output', id: 42, data: 'YQ==' }) })
+    assert.deepEqual(outputs, ['aGk='])
+    page.hidden = false
+    page.dispatchEvent(new Event('visibilitychange'))
+    const resumed = FakeWebSocket.latest!
+    assert.notEqual(resumed, second)
+    assert.match(resumed.url, /lastEventId=41$/)
+    second.onclose?.({ code: 1000 })
+    resumed.onmessage?.({ data: JSON.stringify({ type: 'output', id: 42, data: 'YQ==' }) })
+    assert.deepEqual(outputs, ['aGk=', 'YQ=='])
     unsubscribe()
+    page.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(FakeWebSocket.latest, resumed)
   } finally {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument)
+    else Reflect.deleteProperty(globalThis, 'document')
     ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket
     ;(globalThis as { location?: unknown }).location = originalLocation
     globalThis.fetch = originalFetch
