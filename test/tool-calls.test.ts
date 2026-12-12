@@ -379,11 +379,14 @@ test('does not touch executions that are not running', () => {
     result: { toolCallId: 'call_1', toolName: 'bash', content: 'done', isError: false },
     status: 'running',
   }
-  const updated = applyToolExecutionUpdate([settled], {
+  const executions = [settled]
+  assert.equal(interruptToolCallGeneration(executions), executions)
+  const updated = applyToolExecutionUpdate(executions, {
     toolCallId: 'call_1',
     toolName: 'bash',
     partialResult: { toolCallId: 'call_1', toolName: 'bash', content: 'partial', isError: false },
   })
+  assert.equal(updated, executions)
   assert.equal(toolContentText(updated[0]?.result?.content), 'done')
   assert.equal(updated[0]?.partialResult, undefined)
 })

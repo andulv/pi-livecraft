@@ -137,7 +137,9 @@ export function useConversationRuntime(
   const queueLiveMessage = useCallback((message: JsonObject) => {
     const index = liveMessageIndexRef.current
     if (index < 0) return
-    const next = [...(pendingLiveMessagesRef.current ?? stream.getSnapshot().liveMessages)]
+    // Only the first delta after a flush needs a copy. The pending array is private
+    // until flushLiveUpdates releases it to the stream and clears the ref.
+    const next = pendingLiveMessagesRef.current ?? [...stream.getSnapshot().liveMessages]
     next[index] = { ...next[index], message }
     pendingLiveMessagesRef.current = next
     scheduleLiveUpdate()
@@ -146,9 +148,10 @@ export function useConversationRuntime(
   /** Queues tool state beside its streamed message so both commit in one frame. */
   const queueToolExecutions = useCallback(
     (update: (current: ToolExecution[]) => ToolExecution[]) => {
-      pendingToolExecutionsRef.current = update(
-        pendingToolExecutionsRef.current ?? stream.getTools(),
-      )
+      const current = pendingToolExecutionsRef.current ?? stream.getTools()
+      const next = update(current)
+      if (next === current) return
+      pendingToolExecutionsRef.current = next
       scheduleLiveUpdate()
     },
     [scheduleLiveUpdate, stream],
@@ -382,9 +385,7 @@ export function useConversationRuntime(
       if (event.type === 'agent_start') requestStartedAtRef.current = performance.now()
       const streamedToolCall = toolCallInUpdate(event)
       if (streamedToolCall)
-        queueToolExecutions((current) =>
-          applyToolCallUpdate(current, streamedToolCall, crypto.randomUUID())
-        )
+        queueToolExecutions((current) => applyToolCallUpdate(current, streamedToolCall))
       const toolExecutionUpdate = toolExecutionUpdateInEvent(event)
       if (toolExecutionUpdate)
         queueToolExecutions((current) => applyToolExecutionUpdate(current, toolExecutionUpdate))

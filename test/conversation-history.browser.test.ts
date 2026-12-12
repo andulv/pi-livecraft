@@ -107,7 +107,12 @@ test('scrolling into older history keeps the current message in place as the bat
       await send(' more');
       await conversation.getByText('Streaming more', {exact: true}).waitFor();
       const before = await page.evaluate(() => window.shellRenders);
-      await send(' text');
+      await page.evaluate(() => {
+        for (const delta of [' t', 'e', 'x', 't']) window.emitPi({
+          type: 'message_update',
+          assistantMessageEvent: {type: 'text_delta', contentIndex: 0, delta},
+        });
+      });
       await conversation.getByText('Streaming more text', {exact: true}).waitFor();
       const renders = await page.evaluate(() => window.shellRenders) - before;
       return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders };

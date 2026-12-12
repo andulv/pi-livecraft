@@ -100,7 +100,7 @@ export function toolCallInUpdate(event: JsonObject): ToolCallUpdate | null {
 export function applyToolCallUpdate(
   executions: ToolExecution[],
   update: ToolCallUpdate,
-  draftId: string,
+  draftId?: string,
 ): ToolExecution[] {
   if (update.phase === 'start') {
     const previousInterrupted = executions.map((execution) =>
@@ -111,7 +111,7 @@ export function applyToolCallUpdate(
     return [...previousInterrupted, {
       ...update.call,
       contentIndex: update.contentIndex,
-      id: update.call.id || draftId,
+      id: update.call.id || draftId || crypto.randomUUID(),
       status: 'generating',
       startedAt: Date.now(),
     }]
@@ -147,7 +147,7 @@ export function applyToolCallUpdate(
     ...update.call,
     args: rawArguments ? parseToolArguments(rawArguments) ?? update.call.args : update.call.args,
     contentIndex: update.contentIndex,
-    id: update.call.id || draftId,
+    id: update.call.id || draftId || crypto.randomUUID(),
     rawArguments,
     status: update.phase === 'end' ? 'running' : 'generating',
     startedAt: Date.now(),
@@ -156,6 +156,7 @@ export function applyToolCallUpdate(
 
 /** Freezes calls whose generation produced no end event. */
 export function interruptToolCallGeneration(executions: ToolExecution[]): ToolExecution[] {
+  if (!executions.some((execution) => execution.status === 'generating')) return executions
   return executions.map((execution) =>
     execution.status === 'generating'
       ? { ...execution, status: 'interrupted' }
@@ -207,11 +208,10 @@ export function applyToolExecutionUpdate(
   executions: ToolExecution[],
   update: ToolExecutionUpdate,
 ): ToolExecution[] {
-  return executions.map((execution) => {
-    if (execution.id !== update.toolCallId || execution.status !== 'running' || execution.result)
-      return execution
-    return { ...execution, partialResult: update.partialResult }
-  })
+  const index = executions.findIndex((execution) => execution.id === update.toolCallId)
+  const execution = executions[index]
+  if (!execution || execution.status !== 'running' || execution.result) return executions
+  return executions.with(index, { ...execution, partialResult: update.partialResult })
 }
 
 /** Reads Pi's authoritative monotonic execution duration when the tool actually ran. */
