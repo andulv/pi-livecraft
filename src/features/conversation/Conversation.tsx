@@ -26,7 +26,7 @@ import { CompactionCard } from './CompactionCard.tsx'
 import { turnUsageByMessage, type MessageUsage } from './message-usage.ts'
 import {
   assistantTurnParts,
-  conversationMessageEntries,
+  indexConversationHistory,
   type ConversationMessageEntry,
   type LiveMessage,
 } from './message-reconciliation.ts'
@@ -227,18 +227,29 @@ export const Conversation = memo(function Conversation(
       compactionMessageMatchesOperation(message, compaction ?? null) ? compaction : undefined,
     [compaction],
   )
-  const messageEntries = useMemo(() => conversationMessageEntries(allMessages, liveMessages), [
-    allMessages,
-    liveMessages,
-  ])
+  const initialHistoryStart = useMemo(
+    () => conversationHistoryStart(allMessages, allMessages.length),
+    [allMessages],
+  )
+  const [historyStart, setHistoryStart] = useState(initialHistoryStart)
+  const renderedHistoryStart = Math.min(historyStart, initialHistoryStart)
+  const reconcile = useMemo(() => indexConversationHistory(allMessages), [allMessages])
+  const renderedMessageEntries = useMemo(
+    () => reconcile(liveMessages, renderedHistoryStart),
+    [reconcile, liveMessages, renderedHistoryStart],
+  )
+  const renderedMessages = useMemo(
+    () => renderedMessageEntries.map(({ message }) => message),
+    [renderedMessageEntries],
+  )
   const supersededFailures = useMemo(
-    () => supersededProviderFailures(messageEntries.map(({ message }) => message)),
-    [messageEntries],
+    () => supersededProviderFailures(renderedMessages),
+    [renderedMessages],
   )
   const active = activity !== null
   const responseNotices = useMemo(
-    () => assistantResponseNotices(messageEntries.map(({ message }) => message), active),
-    [messageEntries, active],
+    () => assistantResponseNotices(renderedMessages, active),
+    [renderedMessages, active],
   )
   const isRenderableMessage = useCallback(
     (message: JsonObject): boolean =>
@@ -252,21 +263,19 @@ export const Conversation = memo(function Conversation(
       !responseNotices.has(message) && reasoningOnlyMessageText(message) !== undefined,
     [responseNotices],
   )
-  const { visibleMessages, historyCallsById, resultsByCallId } = useMemo(
+  const { historyCallsById, resultsByCallId } = useMemo(
     () => {
-      const visible = allMessages.filter(isRenderableMessage)
       const calls = allMessages.flatMap(toolCallsInMessage)
       const results = new Map(allMessages.flatMap((message) => {
         const result = toolResultInMessage(message)
         return result ? [[result.toolCallId, result] as const] : []
       }))
       return {
-        visibleMessages: visible,
         historyCallsById: new Map(calls.map((call) => [call.id, call])),
         resultsByCallId: results,
       }
     },
-    [allMessages, isRenderableMessage],
+    [allMessages],
   )
   const executionsByCallId = useMemo(
     () => new Map(toolExecutions.map((execution) => [execution.id, execution])),
@@ -317,11 +326,21 @@ export const Conversation = memo(function Conversation(
     [executionsByCallId, historyCallsById, liveCallsById],
   )
   /** Retry handler per failed assistant message, bound to the prompt it should resend. */
+  // A long turn can be split at the mount boundary. Retry still needs its original prompt.
+  const precedingPrompt = useMemo(() => {
+    for (let i = renderedHistoryStart - 1; i >= 0; i--) {
+      const message = allMessages[i]
+      if (!message) continue
+      const prompt = userPromptText(message)
+      if (prompt !== undefined) return prompt
+    }
+    return undefined
+  }, [allMessages, renderedHistoryStart])
   const retryByMessage = useMemo(() => {
     const bound = new WeakMap<JsonObject, () => Promise<void>>()
     if (!onRetry) return bound
-    let lastUserPrompt: string | undefined
-    for (const { message } of messageEntries) {
+    let lastUserPrompt = precedingPrompt
+    for (const message of renderedMessages) {
       const prompt = userPromptText(message)
       if (prompt !== undefined) lastUserPrompt = prompt
       if (
@@ -333,31 +352,12 @@ export const Conversation = memo(function Conversation(
       }
     }
     return bound
-  }, [messageEntries, onRetry, supersededFailures])
-  const initialHistoryStart = useMemo(
-    () => conversationHistoryStart(allMessages, allMessages.length),
-    [allMessages],
-  )
-  const [historyStart, setHistoryStart] = useState(initialHistoryStart)
-  const renderedHistoryStart = Math.min(historyStart, initialHistoryStart)
+  }, [renderedMessages, onRetry, precedingPrompt, supersededFailures])
   // The newest assistant reply is the only one a generated form can still submit from; earlier
   // replies have had the conversation move on, so their submit buttons stay disabled.
-  const latestAssistantKey = useMemo(() => {
-    for (let index = allMessages.length - 1; index >= 0; index--) {
-      if (allMessages[index]?.role === 'assistant') {
-        const entry = messageEntries.find((candidate) => candidate.message === allMessages[index])
-        return entry?.key
-      }
-    }
-    return undefined
-  }, [allMessages, messageEntries])
-  const renderedMessageEntries = useMemo(
-    () =>
-      messageEntries.filter((entry) =>
-        entry.source === 'live' || entry.historyIndex >= renderedHistoryStart
-      ),
-    [messageEntries, renderedHistoryStart],
-  )
+  const latestAssistantKey = renderedMessageEntries
+    .findLast((entry) => entry.source === 'history' && entry.message.role === 'assistant')
+    ?.key
   const renderedItems = useMemo<ConversationRenderItem[]>(() => {
     if (turnView === 'show')
       return renderedMessageEntries.map((entry) => ({ kind: 'entry', entry }))
@@ -394,9 +394,7 @@ export const Conversation = memo(function Conversation(
     showToolCalls,
     turnView,
   ])
-  const visibleLiveMessages = messageEntries.filter(
-    (entry) => entry.source === 'live' && isRenderableMessage(entry.message),
-  )
+  const hasVisibleMessages = renderedMessages.some(isRenderableMessage)
   const conversationRef = useRef<HTMLElement>(null)
   const conversationContentRef = useRef<HTMLDivElement>(null)
   const autoScrollRef = useRef(true)
@@ -477,7 +475,7 @@ export const Conversation = memo(function Conversation(
     pendingSteering.length,
     scrollToLiveBottom,
     toolExecutions,
-    visibleMessages.length,
+    allMessages.length,
   ])
 
   useEffect(() => {
@@ -938,7 +936,7 @@ export const Conversation = memo(function Conversation(
             </span>
           </article>
         ))}
-        {visibleMessages.length === 0 && visibleLiveMessages.length === 0 && pendingSteering
+        {!hasVisibleMessages && pendingSteering
               .length === 0
           && !transientCompaction
           && (

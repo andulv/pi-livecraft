@@ -92,43 +92,47 @@ export function sameMessage(left: JsonObject, right: JsonObject): boolean {
     && sameIndexedMessage(left, right)
 }
 
-/** Merges history and streamed messages while retaining each streamed message's React identity. */
-export function conversationMessageEntries(
-  historyMessages: JsonObject[],
-  liveMessages: LiveMessage[],
-): ConversationMessageEntry[] {
-  const liveByKey = new Map<string, LiveMessage[]>()
-  for (const live of liveMessages) {
-    const key = messageMatchKey(live.message)
-    if (key === null) continue
-    const bucket = liveByKey.get(key)
-    if (bucket) bucket.push(live)
-    else liveByKey.set(key, [live])
-  }
-  const matchedLiveIds = new Set<string>()
-  const historyEntries = historyMessages.map((message, historyIndex): ConversationMessageEntry => {
+/**
+ * Build once per snapshot, not per token. Match against the entire history (an optimistic
+ * message can already be offscreen) but only allocate rows for the mounted window.
+ */
+export function indexConversationHistory(history: JsonObject[]) {
+  const byKey = new Map<string, number[]>()
+  history.forEach((message, index) => {
     const key = messageMatchKey(message)
-    const candidates = key === null ? undefined : liveByKey.get(key)
-    const candidateIndex = candidates
-      ?.findIndex((live) => sameIndexedMessage(message, live.message)) ?? -1
-    const live = candidateIndex >= 0 ? candidates?.[candidateIndex] : undefined
-    if (live) {
-      matchedLiveIds.add(live.id)
-      candidates?.splice(candidateIndex, 1)
-    }
-    return {
-      key: live?.id ?? `history-${String(message.timestamp ?? '')}-${historyIndex}`,
-      message,
-      source: 'history',
-      historyIndex,
-    }
+    if (key === null) return
+    const bucket = byKey.get(key)
+    if (bucket) bucket.push(index)
+    else byKey.set(key, [index])
   })
-  return [
-    ...historyEntries,
-    ...liveMessages
-      .filter(({ id }) => !matchedLiveIds.has(id))
-      .map(({ id, message }) => ({ key: id, message, source: 'live' as const })),
-  ]
+
+  return (liveMessages: LiveMessage[], start = 0): ConversationMessageEntry[] => {
+    const matched = new Map<number, string>()
+    const unmatched: ConversationMessageEntry[] = []
+    for (const { id, message } of liveMessages) {
+      const key = messageMatchKey(message)
+      const index = key === null ? undefined : byKey.get(key)?.find((candidate) => {
+        const stored = history[candidate]
+        return stored && !matched.has(candidate) && sameIndexedMessage(stored, message)
+      })
+      if (index === undefined) unmatched.push({ key: id, message, source: 'live' })
+      else matched.set(index, id)
+    }
+
+    const entries: ConversationMessageEntry[] = []
+    for (let historyIndex = start; historyIndex < history.length; historyIndex++) {
+      const message = history[historyIndex]
+      if (!message) continue
+      entries.push({
+        key: matched.get(historyIndex)
+          ?? `history-${String(message.timestamp ?? '')}-${historyIndex}`,
+        message,
+        source: 'history',
+        historyIndex,
+      })
+    }
+    return entries.concat(unmatched)
+  }
 }
 
 /** Returns assistant content before the tool calls belonging to that message. */
