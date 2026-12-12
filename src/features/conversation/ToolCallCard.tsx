@@ -264,7 +264,7 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
     ? parseAskUserQuestionDetails(resultDetails)
     : null
   const answeredQuestion = answeredDetails && isObject(args) && typeof args.ui === 'string'
-    ? { details: answeredDetails, ui: args.ui }
+    ? { details: answeredDetails, output, ui: args.ui }
     : null
   const hasBody = streaming || interrupted || settled || Boolean(partialOutput)
     || nestedCalls.length > 0 || Boolean(active && expandedInput)

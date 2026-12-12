@@ -69,7 +69,7 @@ export default function OpenUiSummary(
   }: {
     source: string
     fallback: ReactNode
-    /** Render the controls inert, e.g. an answered form; the corner toolbar stays usable. */
+    /** Disable every control, e.g. an answered form; text stays selectable and the toolbar usable. */
     readOnly?: boolean
     /** OpenUI form state to hydrate, e.g. the values of an answered `ask_user_question` form. */
     initialState?: Record<string, unknown>
@@ -139,6 +139,7 @@ function OpenUiCard(
       <div
         className='openui-summary'
         data-source={showSource ? 'shown' : 'hidden'}
+        data-readonly={readOnly ? 'true' : undefined}
         data-submit={submitEnabled ? 'enabled' : 'superseded'}
       >
         <div className='openui-corner'>
@@ -184,12 +185,16 @@ function OpenUiCard(
         </div>
         {/* The renderer stays mounted while the source is shown, so toggling never discards entered values. */}
         <OpenUiSubmitContext.Provider value={submitState}>
-          <div hidden={showSource} inert={readOnly}>
+          <div hidden={showSource}>
             <Renderer
               response={source}
               initialState={initialState}
               library={renderLibrary}
-              isStreaming={streamEnabled}
+              // Streaming is OpenUI's own "interactions disabled" mode: every control renders disabled
+              // and no action fires. A read-only card relies on it for one more reason: default values
+              // are not written while streaming, so they cannot race `initialState` (applied in the
+              // Renderer's effect, after its children's) and overwrite the answered values.
+              isStreaming={streamEnabled || readOnly}
               publishObservability={false}
               onError={setErrors}
               // The only output channel a generated card has. A form's button row submits (it sends its

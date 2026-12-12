@@ -372,9 +372,15 @@
   opacity: 1;
 }
 /* A no-resubmit button that has sent once is locked; the badge keeps the send visible. */
+/* A submit that can no longer act (sent, cooling down, or a read-only card) reads plainly grey. */
 .openui-summary .openui-submit-wrap .openui-button-base:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  box-shadow: none;
+  color: var(--muted);
   cursor: not-allowed;
+  transform: none;
 }
 /* The send-count badge: a small pill inside the button. */
 .openui-summary .openui-submit-wrap {

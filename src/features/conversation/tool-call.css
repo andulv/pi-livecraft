@@ -736,6 +736,8 @@
   gap: 6px;
   padding: 0 10px 10px;
   color: var(--ink);
+  /* The message font, so the card reads exactly like one in a reply rather than the card's monospace. */
+  font: 14px/1.7 ui-sans-serif, system-ui, sans-serif;
 }
 .ask-user-question-inline-actions {
   display: flex;
@@ -766,18 +768,58 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.ask-user-question-answered-comment {
-  display: flex;
-  gap: 8px;
-  margin: 0;
+.ask-user-question-status {
+  margin-left: auto;
+  color: var(--muted);
+  font: 12px/26px ui-sans-serif, system-ui, sans-serif;
+}
+/* What the settled call sent: the submit label, then one row per answered field. */
+.ask-user-question-sent {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
   color: var(--ink);
   font: 12px/1.45 ui-sans-serif, system-ui, sans-serif;
-  overflow-wrap: anywhere;
 }
-.ask-user-question-answered-comment span {
-  flex: 0 0 auto;
+.ask-user-question-sent header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.ask-user-question-sent header strong {
+  color: var(--success);
+  font-weight: 700;
+}
+.ask-user-question-sent[data-cancelled] header strong {
+  color: var(--muted);
+}
+.ask-user-question-sent header span {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-user-question-sent dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+}
+.ask-user-question-sent dl > div {
+  display: contents;
+}
+.ask-user-question-sent dt {
   color: var(--muted);
   font-weight: 650;
+}
+.ask-user-question-sent dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 @media (prefers-reduced-motion: reduce) {
   .ask-user-question-comment {

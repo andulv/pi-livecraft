@@ -22,8 +22,11 @@
   ], true),
   Question("checks", "How much should I verify?", ["Focused", "Full"], false, true)
 ], "Refactor setup", "Start refactor")`
-  const tool =
-    'root = Questions([Question("env", "Where should it run first?", ["Staging", "Production"])])'
+  // Recommended options preselect; the answered card must still show what was sent, not the defaults.
+  const tool = `root = Questions([
+  Question("env", "Where should it run first?", [QuestionOption("staging", "Staging", "Safe rehearsal", true), "Production"]),
+  Question("areas", "Which areas?", [QuestionOption("ui", "Conversation", null, true), "Extension", "Dialogs"], true, true)
+], "Rollout", "Send answers")`
   const sent = []
   const answers = []
   window.__sent = sent
@@ -40,10 +43,10 @@
       }],
     },
   })
-  const card = (id, result) =>
+  const card = (id, result, ui = tool) =>
     React.createElement(ToolCallCard, {
       key: id,
-      args: { ui: tool },
+      args: { ui },
       hasResult: Boolean(result),
       id,
       name: 'ask_user_question',
@@ -82,9 +85,16 @@
           reply,
           card('call_1'),
           settled && card('call_2', settled),
+          recorded && card('call_3', recorded, recorded.ui),
         ),
       ),
     )
+  // Renders a settled call exactly as recorded in a session: { ui, text, details }.
+  let recorded = null
+  window.__renderSettled = (call) => {
+    recorded = call
+    render()
+  }
   render()
   </script>
 </html>
