@@ -5,6 +5,8 @@ declare const __LIVECRAFT_BUILD__: string
 
 /** Monotonic page counters. Sampling deltas avoids subscriptions or render-time state updates. */
 export const workload = {
+  emptyVisible: 0,
+  emptyReconnect: 0,
   appCommits: 0,
   composerCommits: 0,
   conversationCommits: 0,

@@ -49,7 +49,7 @@ test('stays hidden through a visibility report that keeps the page hidden', () =
   assert.equal(gate.schedule(), 'deferred')
 })
 
-test('logs long or incomplete reconciliation but not a brief unchanged tab switch', () => {
+test('aggregates empty recoveries but logs slow, full, changed, settled or failed snapshots', () => {
   const short = {
     reason: 'visible' as const,
     outcome: 'applied' as const,
@@ -69,12 +69,12 @@ test('logs long or incomplete reconciliation but not a brief unchanged tab switc
     /hiddenPiEvents=0; hiddenSettles=0/,
   )
   assert.match(reconciliationLogMessage({ ...short, messages: 2 }) ?? '', /messages=2/)
-  assert.match(reconciliationLogMessage({ ...short, hiddenMs: 12000 }) ?? '', /hiddenMs=12000/)
+  assert.equal(reconciliationLogMessage({ ...short, hiddenMs: 12000 }), undefined)
+  assert.match(reconciliationLogMessage({ ...short, durationMs: 1200 }) ?? '', /durationMs=1200/)
+  assert.match(reconciliationLogMessage({ ...short, mode: 'full' }) ?? '', /mode=full/)
+  assert.match(reconciliationLogMessage({ ...short, hiddenSettles: 2 }) ?? '', /hiddenSettles=2/)
   assert.match(reconciliationLogMessage({ ...short, outcome: 'failed' }) ?? '', /outcome=failed/)
-  assert.match(
-    reconciliationLogMessage({ ...short, reason: 'reconnect' }) ?? '',
-    /reason=reconnect/,
-  )
+  assert.equal(reconciliationLogMessage({ ...short, reason: 'reconnect' }), undefined)
 })
 
 const snapshotBase = {

@@ -30,6 +30,8 @@ const counters = [
   'paintMs',
   'maxTimerLagMs',
   'mountedRows',
+  'emptyVisible',
+  'emptyReconnect',
   'appCommits',
   'composerCommits',
   'conversationCommits',

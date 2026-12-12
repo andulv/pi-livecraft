@@ -12,7 +12,7 @@ export interface ReconciliationMeasurement {
   streaming?: boolean
 }
 
-/** Keep successful brief tab switches out of the capped persistent client log. */
+/** Routine empty deltas contribute to per-window counters rather than individual posts. */
 export function reconciliationLogMessage(
   measurement: ReconciliationMeasurement,
 ): string | undefined {
@@ -30,8 +30,8 @@ export function reconciliationLogMessage(
     streaming,
   } = measurement
   if (
-    reason === 'visible' && (hiddenMs ?? 0) < 10_000 && outcome === 'applied'
-    && (mode !== 'delta' || (messages ?? 0) === 0)
+    outcome === 'applied' && mode === 'delta' && messages === 0 && durationMs < 1000
+    && !hiddenSettles
   ) return undefined
   return `reason=${reason}; outcome=${outcome}; hiddenMs=${hiddenMs ?? 0}; hiddenPiEvents=${
     hiddenPiEvents ?? 'none'

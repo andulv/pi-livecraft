@@ -53,9 +53,9 @@ workspace, or Pi session. `page-start` reports browser family/major, Event Timin
 of a broken connection. The recovery duration uses wall-clock time, so laptop suspension counts.
 Reopen attempts during the same outage stay silent.
 
-`session-reconcile` reports one selected-session recovery on a detected reconnect, or on
-returning to a tab that was hidden for at least 10 seconds, received appended messages, or
-could not apply its snapshot. It includes reason, elapsed hidden and snapshot times, counts of selected Pi events and settle
+Successful empty deltas under one second without hidden settles are counted as
+`emptyVisible` and `emptyReconnect` in client performance windows. `session-reconcile`
+reports each other selected-session recovery. It includes reason, elapsed hidden and snapshot times, counts of selected Pi events and settle
 events handled while hidden (which can include snapshot replay), time since the last selected Pi
 event and manager event, result (`applied`, `failed`, or `stale`), message count (appended messages for delta, returned history for full), and Pi streaming status.
 `connection-stall` is sent once when the in-conversation cable label remains current for at

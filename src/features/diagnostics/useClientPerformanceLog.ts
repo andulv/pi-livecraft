@@ -40,7 +40,7 @@ export function useClientPerformanceLog(
         delta[key] -= previous[key]
       }
       previous = { ...workload }
-      const summary = recorder.drain(true)
+      const summary = recorder.drain(true, delta.emptyVisible + delta.emptyReconnect > 0)
       started = now
       if (summary) {
         void postClientLog('client-performance', {

@@ -20,7 +20,7 @@ import { advanceEventSequence } from './event-sequence.ts'
 import { addMessageUsage, messageUsage } from './message-usage.ts'
 import { mergeSnapshotResponse } from './snapshot-merge.ts'
 import { reconciliationLogMessage } from './reconciliation-log.ts'
-import { maxima } from '../diagnostics/workload.ts'
+import { maxima, workload } from '../diagnostics/workload.ts'
 import { ConversationStream } from './conversation-stream.ts'
 import { LiveUpdateScheduler } from './live-update-scheduler.ts'
 import { SnapshotGate } from './snapshot-gate.ts'
@@ -317,6 +317,8 @@ export function useConversationRuntime(
         : undefined,
     })
     if (message) void postClientLog('session-reconcile', message)
+    else if (reason === 'visible') workload.emptyVisible++
+    else workload.emptyReconnect++
   }, [refreshSnapshot])
 
   /** Runs an automatic snapshot now, or defers it while the page is hidden. */
