@@ -3,6 +3,7 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { validClientFields } from '../shared/client-log.ts'
 import { EventScope, streamResume } from './event-scope.ts'
 import { ManagerClient } from './manager-client.ts'
 import { ManagerRuntimeMonitor } from './manager-runtime-monitor.ts'
@@ -2015,6 +2016,7 @@ function isEventFocusMessage(message: unknown): message is ManagerEventFocusMess
 function isClientLogBody(body: unknown): body is ClientLogRequestBody {
   if (!isObject(body)) return false
   const knownSources = [
+    'page-start',
     'window-error',
     'unhandled-rejection',
     'fetch-failure',
@@ -2030,6 +2032,7 @@ function isClientLogBody(body: unknown): body is ClientLogRequestBody {
     && typeof body.message === 'string'
     && body.message.trim() !== ''
     && body.message.length <= 500
+    && (body.fields === undefined || validClientFields(body.fields))
     && (body.suppressed === undefined
       || (Number.isSafeInteger(body.suppressed) && (body.suppressed as number) >= 0))
 }

@@ -11,6 +11,18 @@ const maxHiddenSpans = 64
  * separated from our per-event render cost.
  */
 export interface ClientPerformanceSummary {
+  windowMs: number
+  composerKeys: number
+  timedKeys: number
+  keysUnder50: number
+  keysUnder200: number
+  keysUnder1000: number
+  keysOver1000: number
+  worstKeyMs: number
+  queueMs: number
+  handlerMs: number
+  paintMs: number
+  maxTimerLagMs: number
   longTasks: number
   blockedMs: number
   maxTaskMs: number
@@ -45,6 +57,8 @@ export interface ClientPerformanceSummary {
 export class ClientPerformanceRecorder {
   readonly #now: () => number
   #windowStartedAt: number
+  #keys = emptyKeys()
+  #maxTimerLagMs = 0
   #longTasks = 0
   #blockedMs = 0
   #maxTaskMs = 0
@@ -89,6 +103,41 @@ export class ClientPerformanceRecorder {
     this.#worstInteractionMs = Math.max(this.#worstInteractionMs, durationMs)
   }
 
+  /** Counts all visible composer keydowns, even below Event Timing's 16 ms minimum. */
+  recordKey(): void {
+    if (this.#hiddenSince === undefined) this.#keys.composerKeys++
+  }
+
+  recordKeyTiming(
+    entry: Pick<
+      PerformanceEventTiming,
+      'startTime' | 'processingStart' | 'processingEnd' | 'duration'
+    >,
+  ): void {
+    const { startTime, processingStart, processingEnd, duration } = entry
+    if (
+      this.#wasHiddenAt(startTime) || this.#hiddenSince !== undefined
+      || this.#hiddenSpans.some(([start]) => start >= startTime && start < startTime + duration)
+    ) return
+    const keys = this.#keys
+    keys.timedKeys++
+    if (duration < 50) keys.keysUnder50++
+    else if (duration < 200) keys.keysUnder200++
+    else if (duration < 1000) keys.keysUnder1000++
+    else keys.keysOver1000++
+    if (duration <= keys.worstKeyMs) return
+    keys.worstKeyMs = Math.round(duration)
+    keys.queueMs = Math.max(0, Math.round(processingStart - startTime))
+    keys.handlerMs = Math.max(0, Math.round(processingEnd - processingStart))
+    // Event Timing rounds duration independently of its processing timestamps.
+    keys.paintMs = Math.max(0, Math.round(duration - (processingEnd - startTime)))
+  }
+
+  recordTimerLag(ms: number): void {
+    if (this.#hiddenSince === undefined)
+      this.#maxTimerLagMs = Math.max(this.#maxTimerLagMs, Math.round(ms))
+  }
+
   /** Adds manager events delivered since the previous call. */
   recordEvents(count: number): void {
     this.#events += count
@@ -131,11 +180,7 @@ export class ClientPerformanceRecorder {
     return this.#hiddenSpans.some(([start, end]) => at >= start && at <= end)
   }
 
-  /**
-   * Returns a summary and resets the window. Without `force` it waits for the full window
-   * and stays silent when nothing janked, so idle minutes produce no entries; `force`
-   * (tab hide, unmount) flushes a partial window that still had jank.
-   */
+  /** Active minutes include healthy typing and streaming. Idle windows stay silent. */
   drain(force = false): ClientPerformanceSummary | undefined {
     const now = this.#now()
     if (!force && now - this.#windowStartedAt < windowMs) return undefined
@@ -145,8 +190,12 @@ export class ClientPerformanceRecorder {
       this.#closeHiddenSpan(now)
       this.#hiddenSince = now
     }
-    const had = this.#longTasks > 0 || this.#slowInteractions > 0
+    const had = this.#longTasks > 0 || this.#slowInteractions > 0 || this.#keys.composerKeys > 0
+      || this.#keys.timedKeys > 0 || this.#events > 0 || this.#maxTimerLagMs >= 200
     const summary: ClientPerformanceSummary = {
+      ...this.#keys,
+      windowMs: Math.round(now - this.#windowStartedAt),
+      maxTimerLagMs: this.#maxTimerLagMs,
       longTasks: this.#longTasks,
       blockedMs: Math.round(this.#blockedMs),
       maxTaskMs: Math.round(this.#maxTaskMs),
@@ -161,6 +210,8 @@ export class ClientPerformanceRecorder {
       dom: this.#dom,
     }
     this.#windowStartedAt = now
+    this.#keys = emptyKeys()
+    this.#maxTimerLagMs = 0
     this.#longTasks = 0
     this.#blockedMs = 0
     this.#maxTaskMs = 0
@@ -172,18 +223,23 @@ export class ClientPerformanceRecorder {
     this.#tools = 0
     this.#hiddenMs = 0
     this.#hiddenInteractions = 0
-    this.#hiddenSpans = []
+    // Keep the bounded span history: delayed paint entries can cross a drain.
     this.#dom = 0
     return had ? summary : undefined
   }
 }
 
-/** Formats a summary as one content-free `key=value` line, matching the other client reports. */
-export function formatClientPerformance(summary: ClientPerformanceSummary): string {
-  return `longTasks=${summary.longTasks}; blockedMs=${summary.blockedMs}; `
-    + `maxTaskMs=${summary.maxTaskMs}; slowInteractions=${summary.slowInteractions}; `
-    + `worstInteractionMs=${summary.worstInteractionMs}; `
-    + `streamingBlockedMs=${summary.streamingBlockedMs}; events=${summary.events}; `
-    + `msgs=${summary.messages}; tools=${summary.tools}; hiddenMs=${summary.hiddenMs}; `
-    + `hiddenInteractions=${summary.hiddenInteractions}; dom=${summary.dom}`
+function emptyKeys() {
+  return {
+    composerKeys: 0,
+    timedKeys: 0,
+    keysUnder50: 0,
+    keysUnder200: 0,
+    keysUnder1000: 0,
+    keysOver1000: 0,
+    worstKeyMs: 0,
+    queueMs: 0,
+    handlerMs: 0,
+    paintMs: 0,
+  }
 }

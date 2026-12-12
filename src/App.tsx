@@ -106,6 +106,7 @@ import {
   type TurnView,
 } from './features/conversation/message-display.ts'
 import { useConversationRuntime } from './features/conversation/useConversationRuntime.ts'
+import { workload } from './features/diagnostics/workload.ts'
 import { useClientErrorLog } from './features/diagnostics/useClientErrorLog.ts'
 import {
   useClientPerformanceLog,
@@ -771,11 +772,23 @@ function LivecraftProjectApp(
     streaming: false,
     events: 0,
     historyMessages: 0,
+    panel: 'closed',
+    viewer: 'closed',
   })
   // Measure client UI responsiveness; the `activity` connection states are not agent streaming.
   performanceScope.current.streaming = activity !== null && activity.kind !== 'connecting'
     && activity.kind !== 'disconnected' && activity.kind !== 'exited'
   performanceScope.current.historyMessages = deferredMessages.length
+  performanceScope.current.panel = activeRightWidget ?? 'closed'
+  const viewerKind = viewerState.activeView?.kind
+  performanceScope.current.viewer = !viewerKind
+    ? 'closed'
+    : ['browser', 'terminal', 'file', 'atlas'].includes(viewerKind)
+    ? viewerKind
+    : 'other'
+  useEffect(() => {
+    workload.appCommits++
+  })
   useClientPerformanceLog(performanceScope, stream)
   /** Forks from a prompt; `selectAll` marks the seeded draft so delete's text can be removed in one keystroke. */
   const forkConversationFrom = useCallback(

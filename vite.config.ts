@@ -1,11 +1,28 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const backendPort = process.env.PI_LIVECRAFT_BACKEND_PORT ?? '43121'
 const frontendPort = process.env.PI_LIVECRAFT_FRONTEND_PORT ?? '5173'
 
-// https://vite.dev/config/
-export default defineConfig({
+// Stamp the bundle, not the backend: an open page may outlive several deployments.
+function revision(): string {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1500,
+    })
+      .trim()
+  } catch {
+    return 'unknown'
+  }
+}
+export default defineConfig(({ command }) => ({
+  define: {
+    __LIVECRAFT_REVISION__: JSON.stringify(revision()),
+    __LIVECRAFT_BUILD__: JSON.stringify(command === 'build' ? 'production' : 'development'),
+  },
   plugins: [react()],
   server: {
     // Pinned: the backend's request guard allows exactly this origin, so a silently
@@ -27,4 +44,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

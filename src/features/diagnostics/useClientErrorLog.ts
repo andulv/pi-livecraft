@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 
 import { postClientLog } from '../../api.ts'
+import { pageInfo } from './workload.ts'
+
+let announced = false
 
 /**
  * Registers window-level error capture and posts bounded, truncated entries to the
@@ -9,6 +12,13 @@ import { postClientLog } from '../../api.ts'
  */
 export function useClientErrorLog(): void {
   useEffect(() => {
+    if (!announced) {
+      announced = true
+      void postClientLog(
+        'page-start',
+        pageInfo(navigator.userAgent, globalThis.PerformanceObserver?.supportedEntryTypes ?? []),
+      )
+    }
     const onError = (event: ErrorEvent): void => {
       postClientLog('window-error', event.message)
     }

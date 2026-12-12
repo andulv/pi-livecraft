@@ -3,8 +3,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   useMemo,
   useSyncExternalStore,
+  useEffect,
   useDeferredValue,
 } from 'react'
+import { workload } from '../diagnostics/workload.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type {
   BrowserSessionInfo,
@@ -109,6 +111,9 @@ export function RightSidebar({
   onBasaltDetails?: BasaltDetailsReader
   onWidgetSelect: (widget: RightWidget) => void
 }) {
+  useEffect(() => {
+    workload.sidebarCommits++
+  })
   // Text deltas never invalidate the rail. Partial tool output is only relevant to the open report.
   const toolSummary = useSyncExternalStore(stream.subscribe, stream.getToolSummary)
   const tools = useSyncExternalStore(

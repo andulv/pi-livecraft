@@ -1,3 +1,4 @@
+import { workload } from '../diagnostics/workload.ts'
 import {
   memo,
   useCallback,
@@ -124,6 +125,9 @@ export const Composer = memo(function Composer({
   shubContextTokens?: number
 }) {
   const draftStorageKey = composerDraftKey(session.id)
+  useEffect(() => {
+    workload.composerCommits++
+  })
   const [message, setMessage] = useState(() =>
     persistDrafts ? readComposerDraft(draftStorageKey) : ''
   )

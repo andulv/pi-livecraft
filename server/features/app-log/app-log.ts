@@ -87,7 +87,7 @@ export class AppLog {
   boot(pid: number): void {
     this.#write('boot', {
       pid,
-      schemaVersion: 2,
+      schemaVersion: 3,
       previousRun: this.#readPreviousRun() ?? 'unknown',
     })
   }
@@ -216,6 +216,8 @@ export class AppLog {
     this.#clientEntries += 1
     this.#write('client', {
       source: body.source,
+      view: /^view=([0-9a-f]{8})\b/.exec(body.message)?.[1],
+      fields: body.fields,
       message: truncate(body.message, appLogMaxMessageLength),
       ...(body.suppressed ? { suppressed: body.suppressed } : {}),
     })

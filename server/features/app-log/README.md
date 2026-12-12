@@ -45,20 +45,8 @@ and HTTP ≥ 500 only — 4xx is user-visible validation, not instability), `sse
 pull are legitimately slow. A report is itself a request, so while connections are exhausted
 it arrives late rather than not at all. Every client message begins with a random, page-lifetime
 `view=<8 hex digits>` token to correlate reports across open tabs without identifying a project,
-workspace, or Pi session. `client-performance` is the browser counterpart of the backend
-`performance-summary`: once per active minute (and on tab hide) it reports main-thread jank
-measured by the browser's own `PerformanceObserver`, together with the scale and event volume
-that make the jank interpretable —
-`longTasks=<count>; blockedMs=<total>; maxTaskMs=<worst>; slowInteractions=<count>; worstInteractionMs=<worst input-to-paint>; streamingBlockedMs=<blocked ms while the agent streamed>; events=<manager events delivered>; msgs=<conversation messages rendered>; tools=<live tool executions rendered>; hiddenMs=<ms the tab was hidden>; hiddenInteractions=<slow interactions that began while hidden>; dom=<elements in the document>` —
-so UI freezes (for example composer typing lag during streaming) are visible without any
-payload or identifier. `blockedMs` against `events` separates the volume Pi streams from our
-per-event render cost, and `msgs`/`tools` are the denominator that lets one blocked minute be
-compared with another window or with a measured baseline, and `dom` is the element count that every
-style and layout pass scales with. Rendering is throttled while a tab
-is hidden, so an interaction that began hidden counts as `hiddenInteractions` and is excluded
-from `slowInteractions`; its input-to-paint latency reflects the browser, not the app. Idle
-minutes with no jank produce nothing, and a window whose only interactions were hidden stays
-silent. Manager-stream drops and recoveries include browser visibility, the event socket's state
+workspace, or Pi session. `page-start` reports browser family/major, Event Timing and Long Tasks capabilities, build mode and bundle revision. Schema 3 adds a separate `view` and structured `fields` to client entries. Old string entries remain readable. New reports include client wall time (`observedAt`) and monotonic `pageAgeMs`. The server validates fields against [a fixed allowlist](/shared/client-log.ts).
+`client-performance` reports visible activity windows and partial windows on hide. Fields include duration, manager events/chars, history + live messages (not mounted rows), mounted history rows, tool count, DOM size, hidden time, panel/viewer, commits by subtree, stream publications, viewer frames/bytes, terminal bytes, peak snapshot merge and window reconciliation times, and maximum drift of a visible one-second timer. Slow Event Timing entries start at 200 ms. `composerKeys` counts all visible composer keydowns, not typed characters. `timedKeys` counts only delivered keydown timings (minimum threshold 16 ms); buckets end at 50, 200 and 1000 ms, with the last bucket ≥1000. `queueMs`, `handlerMs`, and approximate `paintMs` describe the *same worst timed key*. Counts may cross a window as painting completes. No key value or text is recorded. Manager-stream drops and recoveries include browser visibility, the event socket's state
 (`connecting`, `open`, or `closed`), and time since the last valid event. That interval can also mean an idle stream; it is not proof
 of a broken connection. The recovery duration uses wall-clock time, so laptop suspension counts.
 Reopen attempts during the same outage stay silent.

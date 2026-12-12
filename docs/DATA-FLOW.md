@@ -116,6 +116,8 @@ What runs when something happens. "Per tab" work is repeated by every open Livec
 | Page selected in viewer | `browser:tabs` | Tab list on selection and every 3 s after completion while visible, for closed-page reconciliation. Selected page opens one viewer socket; hidden document or offscreen page surface releases capture and reports read-only to the local inventory. |
 | Viewer input other than pointer movement | — (socket input) | Shared per page: one picker probe 150 ms after the burst; while a picker is open, one probe per second until it closes or capture stops. None during a dialog. |
 
+The Vite config reads the short Git revision once when loaded (`git rev-parse`, bounded to 1.5 s, unknown outside Git); no page or backend request spawns Git for version information. Client diagnostics report once at page initialization, then active performance windows and anomalies through the existing bounded client log. A visible-only timer measures drift without polling the server.
+
 ## Long-lived connections
 
 Connections are a shared resource too. The app is served over HTTP/1.1, by the Vite proxy in

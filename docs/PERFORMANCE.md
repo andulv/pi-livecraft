@@ -98,10 +98,9 @@ Ranked by expected effect. None has an owner or a date.
 6. **One backend event loop** serves the HTTP API, the event streams, the screencast relay (one base64 decode per
    frame, capped near 12 fps), terminal I/O, and session scans. Windows with a worst delay of
    1.5–2.9 s were recorded on 2026-11-27.
-7. **Telemetry cannot see inside Firefox.** Firefox has no Long Tasks API, so `longTasks`,
-   `blockedMs`, and `streamingBlockedMs` are always 0 there. Only interactions of 200 ms or more
-   are counted, without their queue, processing, and presentation parts, and the log never records
-   which session a tab was showing.
+7. **Firefox lacks Long Tasks in the measured build.** Use `page-start` capabilities, visible
+   timer drift and the worst composer key's queue/handler/paint breakdown instead. Healthy
+   key and stream windows are included. See the [app log](/server/features/app-log/README.md).
 8. **`npm run dev` is still the development entry point.** It deliberately runs Vite with
    `StrictMode` and costs 3.7 times the production build under the same stream (2026-11-27,
    Firefox). `pi-livecraft` now runs the production build; use `pi-livecraft --dev` only while
@@ -152,8 +151,8 @@ Ranked by expected effect. None has an owner or a date.
 
 ## Measuring
 
-1. **Start with the log.** Views that never report a long task are Firefox. Per view, tab age,
-   `dom`, `msgs`, `events`, `hiddenMs`, and `worstInteractionMs` answer how large, how busy, and how
+1. **Start with the log.** Join by `view` to `page-start`; zero long tasks alone does not identify Firefox. Per view, tab age,
+   `dom`, `messages` (formerly `msgs`), `events`, `hiddenMs`, and `worstInteractionMs` answer how large, how busy, and how
    laggy; `event-loop-lag`, `slow-snapshot`, and `sse-drop` answer what the
    server was doing.
 2. **Reproduce in the person's browser and build**, with at least as many tabs as they keep. Use

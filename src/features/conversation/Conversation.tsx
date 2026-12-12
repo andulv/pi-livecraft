@@ -19,6 +19,7 @@ import {
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import type { JsonObject } from '../../../shared/types.ts'
+import { maxima, workload } from '../diagnostics/workload.ts'
 import type { ConversationStream } from './conversation-stream.ts'
 import type { Activity } from './activity.ts'
 import {
@@ -230,6 +231,9 @@ export const Conversation = memo(function Conversation(
       onRetractSteering: (index: number, message: string) => Promise<void>
     }),
 ) {
+  useEffect(() => {
+    workload.conversationCommits++
+  })
   const showToolCalls = conversationView === 'show'
   const allMessages = messages
   const persistedCompaction = useMemo(() => {
@@ -255,7 +259,12 @@ export const Conversation = memo(function Conversation(
   const renderedHistoryStart = Math.min(historyStart, initialHistoryStart)
   const reconcile = useMemo(() => indexConversationHistory(allMessages), [allMessages])
   const renderedMessageEntries = useMemo(
-    () => reconcile(liveMessages, renderedHistoryStart),
+    () => {
+      const start = performance.now()
+      const entries = reconcile(liveMessages, renderedHistoryStart)
+      maxima.maxReconcileMs = Math.max(maxima.maxReconcileMs, Math.round(performance.now() - start))
+      return entries
+    },
     [reconcile, liveMessages, renderedHistoryStart],
   )
   const renderedMessages = useMemo(

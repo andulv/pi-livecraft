@@ -1,106 +1,114 @@
 import { useEffect, type RefObject } from 'react'
-
 import type { ConversationStream } from '../conversation/conversation-stream.ts'
 import { postClientLog } from '../../api.ts'
-import { ClientPerformanceRecorder, formatClientPerformance } from './client-performance.ts'
+import { ClientPerformanceRecorder } from './client-performance.ts'
+import { maxima, workload } from './workload.ts'
 
-/** How often the timer checks whether the window elapsed. */
-const checkIntervalMs = 10_000
-/** Only interactions slower than this (input to next paint) are counted as jank. */
-const slowInteractionMs = 200
-
-/**
- * The scale and stream state a client performance window is reported against. The caller
- * owns one ref and mutates it, so the observers read the current values at drain time
- * without re-subscribing, and a main thread blocked by the very jank being measured cannot
- * make the report stale.
- */
 export interface ClientPerformanceScope {
-  /** True while Pi is streaming into the selected session. */
   streaming: boolean
-  /** Manager events delivered since the page loaded; monotonic. */
   events: number
-  /** Deferred history length; live counts are read directly at drain time. */
   historyMessages: number
+  panel: string
+  viewer: string
 }
 
-/**
- * Observes main-thread long tasks and slow interactions with the browser's own
- * `PerformanceObserver`, then posts one bounded summary per active minute to the app log.
- * The observers are passive (the browser collects the entries; this only sums deltas), fire
- * only when something janks, and pause while the tab is hidden. `streaming` tags blocking
- * that coincided with agent streaming — the composer-freeze case we want to measure — while
- * the scope's event count and rendered scale separate Pi's output volume from our per-event
- * render cost.
- */
+const tickMs = 1000
+
+/** A single visible-only clock detects main-thread stalls even without the Long Tasks API.
+ * No animation loop, key contents, component state updates or per-event network writes. */
 export function useClientPerformanceLog(
   scope: RefObject<ClientPerformanceScope>,
   stream: ConversationStream,
 ): void {
   useEffect(() => {
-    if (typeof PerformanceObserver === 'undefined') return
     const recorder = new ClientPerformanceRecorder()
     let seenEvents = scope.current.events
-    recorder.setHidden(document.hidden)
-
+    let previous = { ...workload }
+    let lastTick = performance.now()
+    let started = lastTick
+    let timer: number | undefined
     const report = (force: boolean): void => {
-      const { events, historyMessages } = scope.current
+      const now = performance.now()
+      if (!force && now - started < 60_000) return
+      const { events, historyMessages, panel, viewer } = scope.current
       const { liveMessages, toolExecutions } = stream.getSnapshot()
-      if (events > seenEvents) recorder.recordEvents(events - seenEvents)
+      recorder.recordEvents(events - seenEvents)
       seenEvents = events
       recorder.recordScope(historyMessages + liveMessages.length, toolExecutions.length)
-      recorder.recordDom(document.getElementsByTagName('*').length)
-      const summary = recorder.drain(force)
-      if (summary) void postClientLog('client-performance', formatClientPerformance(summary))
+      const delta = { ...workload }
+      for (const key of Object.keys(delta) as Array<keyof typeof workload>) {
+        delta[key] -= previous[key]
+      }
+      previous = { ...workload }
+      const summary = recorder.drain(true)
+      started = now
+      if (summary) {
+        void postClientLog('client-performance', {
+          ...summary,
+          ...delta,
+          ...maxima,
+          panel,
+          viewer,
+          dom: document.getElementsByTagName('*').length,
+          mountedRows: document.getElementsByClassName('conversation-history-entry').length,
+        })
+      }
+      maxima.maxMergeMs = maxima.maxReconcileMs = 0
     }
 
-    const supported = PerformanceObserver.supportedEntryTypes ?? []
+    const supported = globalThis.PerformanceObserver?.supportedEntryTypes ?? []
     const observers: PerformanceObserver[] = []
-    if (supported.includes('longtask')) {
-      const observer = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          recorder.recordLongTask(entry.duration, scope.current.streaming)
-        }
+    const observe = (type: string, record: (entry: PerformanceEntry) => void): void => {
+      if (!supported.includes(type)) return
+      const observer = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) record(entry)
       })
       try {
-        observer.observe({ entryTypes: ['longtask'] })
+        const options = type === 'event' ? { type, durationThreshold: 16 } : { type }
+        observer.observe(options)
         observers.push(observer)
       } catch {
-        // An unsupported entry type simply yields no data.
+        observer.disconnect()
       }
     }
-    if (supported.includes('event')) {
-      const observer = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          recorder.recordInteraction(entry.duration, entry.startTime)
-        }
-      })
-      const eventObserverInit: PerformanceObserverInit & { durationThreshold: number } = {
-        type: 'event',
-        durationThreshold: slowInteractionMs,
-      }
-      try {
-        observer.observe(eventObserverInit)
-        observers.push(observer)
-      } catch {
-        // An unsupported option simply yields no data.
-      }
+    observe('longtask', entry => recorder.recordLongTask(entry.duration, scope.current.streaming))
+    observe('event', entry => {
+      if (entry.duration >= 200) recorder.recordInteraction(entry.duration, entry.startTime)
+      const timing = entry as PerformanceEventTiming
+      if (entry.name === 'keydown' && isComposer(timing.target)) recorder.recordKeyTiming(timing)
+    })
+    const onKey = (event: KeyboardEvent) => {
+      if (isComposer(event.target)) recorder.recordKey()
     }
-
-    const timer = window.setInterval(() => {
-      if (!document.hidden) report(false)
-    }, checkIntervalMs)
-    const onVisibilityChange = (): void => {
+    const visibility = (): void => {
+      window.clearInterval(timer)
       recorder.setHidden(document.hidden)
-      if (document.hidden) report(true)
+      if (document.hidden) {
+        report(true)
+        return
+      }
+      lastTick = performance.now()
+      timer = window.setInterval(() => {
+        if (document.hidden) return
+        const now = performance.now()
+        recorder.recordTimerLag(now - lastTick - tickMs)
+        lastTick = now
+        report(false)
+      }, tickMs)
     }
-    document.addEventListener('visibilitychange', onVisibilityChange)
-
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('visibilitychange', visibility)
+    visibility()
     return () => {
       window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('visibilitychange', visibility)
       for (const observer of observers) observer.disconnect()
       report(true)
     }
   }, [scope, stream])
+}
+
+function isComposer(target: EventTarget | null): boolean {
+  return target instanceof HTMLTextAreaElement && target.closest('.composer') !== null
 }

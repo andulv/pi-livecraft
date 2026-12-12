@@ -1,3 +1,4 @@
+import { workload } from '../diagnostics/workload.ts'
 import type { LiveMessage } from './message-reconciliation.ts'
 import type { ToolExecution } from './tool-protocol.ts'
 
@@ -37,6 +38,7 @@ export class ConversationStream {
           const before = previous.toolSummary[index]
           return before?.id === tool.id && before.result === tool.result
         }))
+    workload.frames++
     this.#frame = {
       liveMessages,
       toolExecutions,

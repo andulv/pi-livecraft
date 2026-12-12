@@ -444,6 +444,7 @@ export interface SnapshotStageEntry {
 /** Bounded backend diagnostics served by `GET /api/diagnostics`. */
 /** Sources of client-reported entries in the persistent app log. */
 export type ClientLogSource =
+  | 'page-start'
   | 'window-error'
   | 'unhandled-rejection'
   | 'fetch-failure'
@@ -457,6 +458,7 @@ export type ClientLogSource =
 export interface ClientLogRequestBody {
   source: ClientLogSource
   message: string
+  fields?: import('./client-log.ts').ClientLogFields
   /** Reports locally suppressed since the previous send attempt; no queued payloads. */
   suppressed?: number
 }

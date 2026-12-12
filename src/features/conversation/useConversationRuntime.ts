@@ -20,6 +20,7 @@ import { advanceEventSequence } from './event-sequence.ts'
 import { addMessageUsage, messageUsage } from './message-usage.ts'
 import { mergeSnapshotResponse } from './snapshot-merge.ts'
 import { reconciliationLogMessage } from './reconciliation-log.ts'
+import { maxima } from '../diagnostics/workload.ts'
 import { ConversationStream } from './conversation-stream.ts'
 import { LiveUpdateScheduler } from './live-update-scheduler.ts'
 import { SnapshotGate } from './snapshot-gate.ts'
@@ -222,7 +223,12 @@ export function useConversationRuntime(
           flushLiveUpdates()
           snapshotSessionIdRef.current = sessionId
           const response = nextSnapshot
-          setSnapshot((current) => mergeSnapshotResponse(current, response))
+          setSnapshot((current) => {
+            const start = performance.now()
+            const merged = mergeSnapshotResponse(current, response)
+            maxima.maxMergeMs = Math.max(maxima.maxMergeMs, Math.round(performance.now() - start))
+            return merged
+          })
           snapshotCursorRef.current = response.cursor ?? ''
           setSnapshotSessionId(sessionId)
           appliedSnapshotsRef.current += 1

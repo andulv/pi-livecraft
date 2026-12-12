@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  ClientPerformanceRecorder,
-  formatClientPerformance,
-} from '../src/features/diagnostics/client-performance.ts'
+import { ClientPerformanceRecorder } from '../src/features/diagnostics/client-performance.ts'
 
 test('summarizes jank per window with its scale, tagging streaming blocking', () => {
   let now = 0
@@ -21,6 +18,18 @@ test('summarizes jank per window with its scale, tagging streaming blocking', ()
   now = 60_000
   const summary = recorder.drain()!
   assert.deepEqual(summary, {
+    windowMs: 60000,
+    composerKeys: 0,
+    timedKeys: 0,
+    keysUnder50: 0,
+    keysUnder200: 0,
+    keysUnder1000: 0,
+    keysOver1000: 0,
+    worstKeyMs: 0,
+    queueMs: 0,
+    handlerMs: 0,
+    paintMs: 0,
+    maxTimerLagMs: 0,
     longTasks: 3,
     blockedMs: 390,
     maxTaskMs: 210,
@@ -34,13 +43,47 @@ test('summarizes jank per window with its scale, tagging streaming blocking', ()
     hiddenInteractions: 0,
     dom: 0,
   })
-  assert.equal(
-    formatClientPerformance(summary),
-    'longTasks=3; blockedMs=390; maxTaskMs=210; slowInteractions=2; '
-      + 'worstInteractionMs=1200; streamingBlockedMs=330; events=40; msgs=286; tools=61; '
-      + 'hiddenMs=0; hiddenInteractions=0; dom=0',
-  )
-  assert.ok(formatClientPerformance(summary).length < 300, 'stays within the client-log bound')
+})
+
+test('records healthy key windows, event timing bins and phases for the worst composer key', () => {
+  const recorder = new ClientPerformanceRecorder(() => 0)
+  recorder.recordKey()
+  assert.equal(recorder.drain(true)?.composerKeys, 1)
+  for (const duration of [24, 88, 208, 12000]) {
+    recorder.recordKey()
+    recorder.recordKeyTiming({ duration, startTime: 100, processingStart: 110, processingEnd: 120 })
+  }
+  const summary = recorder.drain(true)!
+  assert.equal(summary.timedKeys, 4)
+  assert.deepEqual([
+    summary.keysUnder50,
+    summary.keysUnder200,
+    summary.keysUnder1000,
+    summary.keysOver1000,
+  ], [1, 1, 1, 1])
+  assert.deepEqual([summary.queueMs, summary.handlerMs, summary.paintMs], [10, 10, 11980])
+  assert.equal(recorder.drain(true), undefined)
+})
+
+test('hidden spans cannot inflate typing times or timer drift across a drain', () => {
+  let now = 100
+  const recorder = new ClientPerformanceRecorder(() => now)
+  recorder.setHidden(true)
+  recorder.recordTimerLag(12000)
+  assert.equal(recorder.drain(true), undefined)
+  now = 2000
+  recorder.setHidden(false)
+  recorder.recordKeyTiming({
+    duration: 2100,
+    startTime: 90,
+    processingStart: 91,
+    processingEnd: 93,
+  })
+  assert.equal(recorder.drain(true), undefined)
+  recorder.recordTimerLag(721)
+  assert.equal(recorder.drain(true)?.maxTimerLagMs, 721)
+  recorder.recordEvents(5)
+  assert.equal(recorder.drain(true)?.events, 5)
 })
 
 test('stays silent on an idle window and resets between windows', () => {

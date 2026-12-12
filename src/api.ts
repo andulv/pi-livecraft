@@ -63,6 +63,8 @@ import type {
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { requestCauseHeader } from '../shared/types.ts'
+import type { ClientLogFields } from '../shared/client-log.ts'
+import { workload } from './features/diagnostics/workload.ts'
 import { ClientLogLimit } from './features/diagnostics/client-log-limit.ts'
 
 /**
@@ -78,6 +80,7 @@ function causeHeaders(cause: RequestCause): Record<string, string> {
 
 const viewId = crypto.randomUUID().slice(0, 8)
 const clientLogLimit = new ClientLogLimit()
+const errorLogLimit = new ClientLogLimit()
 let lastManagerMessageAt: number | undefined
 let managerStream: EventSocket | undefined
 
@@ -276,6 +279,7 @@ export function subscribeManagerEvents(
       )
     }
     stream.onmessage = ({ data }) => {
+      if (typeof data === 'string') workload.managerChars += data.length
       const event = parseManagerEvent(String(data))
       if (event) {
         lastManagerMessageAt = Date.now()
@@ -1276,6 +1280,8 @@ function subscribeBrowserSocket(
     ws.onmessage = ({ data }) => {
       if (disposed) return
       if (typeof data !== 'string') {
+        workload.browserFrames++
+        if (data instanceof ArrayBuffer) workload.browserBytes += data.byteLength
         const objectUrls = globalThis as unknown as {
           URL: { createObjectURL(blob: Blob): string; revokeObjectURL(url: string): void }
         }
@@ -1458,6 +1464,8 @@ export function subscribeTerminalOutput(
       }
       const output = parseTerminalOutputMessage(value)
       if (output) {
+        const padding = output.data.endsWith('==') ? 2 : output.data.endsWith('=') ? 1 : 0
+        workload.terminalBytes += Math.max(0, Math.floor(output.data.length * 3 / 4) - padding)
         lastSeenId = output.id
         handlers.onOutput(output.data)
       }
@@ -1618,9 +1626,22 @@ async function performRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** Posts one bounded client entry to the backend app log; failures are silent by design. */
-export async function postClientLog(source: ClientLogSource, message: string): Promise<void> {
-  const boundedMessage = `view=${viewId} ${message}`.slice(0, 500)
-  const suppressed = clientLogLimit.start(source, boundedMessage)
+export async function postClientLog(
+  source: ClientLogSource,
+  report: string | ClientLogFields,
+): Promise<void> {
+  const boundedMessage = `view=${viewId} ${typeof report === 'string' ? report : source}`.slice(
+    0,
+    500,
+  )
+  const limit =
+    source === 'window-error' || source === 'unhandled-rejection' || source === 'fetch-failure'
+      ? errorLogLimit
+      : clientLogLimit
+  const suppressed = limit.start(
+    source,
+    typeof report === 'string' ? boundedMessage : JSON.stringify(report),
+  )
   if (suppressed === undefined) return
   try {
     // Raw fetch, not request(): reporting must not recurse through failure reporting.
@@ -1632,6 +1653,11 @@ export async function postClientLog(source: ClientLogSource, message: string): P
         {
           source,
           message: boundedMessage,
+          fields: {
+            ...(typeof report === 'string' ? {} : report),
+            pageAgeMs: Math.round(performance.now()),
+            observedAt: Date.now(),
+          },
           ...(suppressed > 0 ? { suppressed } : {}),
         } satisfies ClientLogRequestBody,
       ),
@@ -1639,7 +1665,7 @@ export async function postClientLog(source: ClientLogSource, message: string): P
   } catch {
     // An unreachable backend drops the entry; it is never queued or replayed.
   } finally {
-    clientLogLimit.finish()
+    limit.finish()
   }
 }
 
