@@ -22,6 +22,8 @@ export function BrowserTabPicker(
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const newTabPending = lifecycle.action === `tab:${target.browserId}`
+  const closeTabPending = lifecycle.action === `close-tab:${target.pageId}`
 
   useEffect(() => {
     if (!open) return
@@ -69,6 +71,34 @@ export function BrowserTabPicker(
           role='dialog'
           aria-label='Choose browser tab'
         >
+          <div className='browser-picker-actions'>
+            <button
+              className='browser-control'
+              type='button'
+              disabled={newTabPending}
+              onClick={() => {
+                setOpen(false)
+                void lifecycle.addTab(target.browserId)
+              }}
+              title='Open a new tab in this browser'
+              aria-label='Open a new tab in this browser'
+            >
+              {newTabPending ? '…' : 'New tab'}
+            </button>
+            <button
+              className='browser-control browser-close-control'
+              type='button'
+              disabled={closeTabPending}
+              onClick={() => {
+                setOpen(false)
+                void lifecycle.closeTab(target)
+              }}
+              title='Close this tab'
+              aria-label='Close this tab'
+            >
+              {closeTabPending ? '…' : 'Close tab'}
+            </button>
+          </div>
           <button
             className='browser-control browser-picker-session-list'
             type='button'

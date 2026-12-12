@@ -50,8 +50,8 @@ diagnostics panel.
   document or the page surface (including the app's existing small-screen pane
   breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
-  a lock against simultaneous agent input: coordinate with the agent. The toolbar also
-  opens a tab (**+**) and closes the viewed one (**✕**).
+  a lock against simultaneous agent input: coordinate with the agent. The tab picker menu also
+  opens a tab (**New tab**) and closes the viewed one (**Close tab**).
   A **viewport size** selector mirrors the page's actual viewport, so an agent's resize
   is visible: a size matching a named device preset (desktop, tablet, mobile) selects it, any other
   size shows a read-only **Custom W×H** entry. Picking a preset is an explicit action
@@ -86,8 +86,8 @@ diagnostics panel.
   unmount. Switching pages starts read-only. That panel never opens a screencast of its own.
 
 Beyond viewing, the pane can start and stop CLI-owned browsers: **Open a browser** (session
-header and empty state), **Open a new tab** (session row and viewer toolbar), **Close tab**
-(tab row and viewer toolbar), and **Close this browser** (session row). There are no process
+header and empty state), **Open a new tab** (session row and viewer menu), **Close tab**
+(tab row and viewer menu), and **Close this browser** (session row). There are no process
 metrics, grid thumbnails, recording, annotations, debugger, or agent-follow mode. Agents use
 ordinary `playwright-cli` commands for the same lifecycle, and a browser started in the UI is
 addressable by them under the same name.

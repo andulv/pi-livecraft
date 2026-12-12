@@ -30,6 +30,15 @@
   background: var(--surface);
   box-shadow: var(--shadow-soft);
 }
+.browser-picker-actions {
+  display: flex;
+  gap: 4px;
+  margin: 4px 4px 0;
+}
+.browser-picker-actions .browser-control {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .browser-picker-session-list {
   margin: 4px;
   text-align: left;
@@ -292,12 +301,17 @@
   height: 30px;
   border: 1px solid var(--line-strong);
   border-radius: 7px;
-  padding: 0 4px;
+  padding: 0 3px;
   background: var(--surface);
   color: var(--muted);
-  font: 600 11px ui-sans-serif, system-ui, sans-serif;
+  font: 600 10px ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
   transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+/* The viewport selector stays compact: dimensions lead each label, so the
+   resolution remains readable even when a device name is clipped. */
+.browser-viewport-select {
+  max-width: 150px;
 }
 .browser-bar-select:hover {
   border-color: var(--accent);

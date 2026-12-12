@@ -58,33 +58,33 @@ const viewportPresets: Array<{
     group: 'Tablet',
     entries: [
       {
-        label: 'iPad Pro 12.9″ · 1024 × 1366',
+        label: '1024 × 1366 · iPad Pro 12.9″',
         viewport: { width: 1024, height: 1366, mobile: true },
       },
-      { label: 'iPad Pro 11″ · 834 × 1194', viewport: { width: 834, height: 1194, mobile: true } },
-      { label: 'iPad Air · 820 × 1180', viewport: { width: 820, height: 1180, mobile: true } },
-      { label: 'iPad Mini · 768 × 1024', viewport: { width: 768, height: 1024, mobile: true } },
+      { label: '834 × 1194 · iPad Pro 11″', viewport: { width: 834, height: 1194, mobile: true } },
+      { label: '820 × 1180 · iPad Air', viewport: { width: 820, height: 1180, mobile: true } },
+      { label: '768 × 1024 · iPad Mini', viewport: { width: 768, height: 1024, mobile: true } },
     ],
   },
   {
     group: 'Mobile',
     entries: [
       {
-        label: 'iPhone 16 Pro Max · 440 × 956',
+        label: '440 × 956 · iPhone 16 Pro Max',
         viewport: { width: 440, height: 956, mobile: true },
       },
       {
-        label: 'iPhone 15/16 Plus · 430 × 932',
+        label: '430 × 932 · iPhone 15/16 Plus',
         viewport: { width: 430, height: 932, mobile: true },
       },
-      { label: 'Pixel 8 · 412 × 915', viewport: { width: 412, height: 915, mobile: true } },
+      { label: '412 × 915 · Pixel 8', viewport: { width: 412, height: 915, mobile: true } },
       {
-        label: 'iPhone 14/15/16 Pro · 393 × 852',
+        label: '393 × 852 · iPhone 14/15/16 Pro',
         viewport: { width: 393, height: 852, mobile: true },
       },
-      { label: 'iPhone 14/15/16 · 390 × 844', viewport: { width: 390, height: 844, mobile: true } },
-      { label: 'iPhone SE · 375 × 667', viewport: { width: 375, height: 667, mobile: true } },
-      { label: 'Galaxy S9+ · 360 × 740', viewport: { width: 360, height: 740, mobile: true } },
+      { label: '390 × 844 · iPhone 14/15/16', viewport: { width: 390, height: 844, mobile: true } },
+      { label: '375 × 667 · iPhone SE', viewport: { width: 375, height: 667, mobile: true } },
+      { label: '360 × 740 · Galaxy S9+', viewport: { width: 360, height: 740, mobile: true } },
     ],
   },
 ]
@@ -170,8 +170,6 @@ export function BrowserPageView(
   const waitingForDialog = streamOpen && !connected && ui.dialog !== undefined
   const browserInteractive = connected && interactive
   interactiveRef.current = browserInteractive
-  const newTabPending = lifecycle.action === `tab:${target.browserId}`
-  const closeTabPending = lifecycle.action === `close-tab:${target.pageId}`
 
   useEffect(() => {
     onInteractionChange(
@@ -500,30 +498,10 @@ export function BrowserPageView(
           onSelect={onSelectBrowser}
           onShowSessions={onChooseTab}
         />
-        <button
-          className='browser-control browser-icon-control'
-          disabled={newTabPending}
-          onClick={() => void lifecycle.addTab(target.browserId)}
-          title='Open a new tab in this browser'
-          type='button'
-          aria-label='Open a new tab in this browser'
-        >
-          {newTabPending ? '…' : '+'}
-        </button>
-        <button
-          className='browser-control browser-icon-control browser-close-control'
-          disabled={closeTabPending}
-          onClick={() => void lifecycle.closeTab(target)}
-          title='Close this tab'
-          type='button'
-          aria-label='Close this tab'
-        >
-          {closeTabPending ? '…' : '✕'}
-        </button>
         <select
           aria-label='Browser viewport size'
           disabled={!connected}
-          className='browser-bar-select'
+          className='browser-bar-select browser-viewport-select'
           onChange={(event) => selectViewport(event.target.value)}
           title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
           value={displayedViewport}
