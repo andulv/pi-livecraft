@@ -94,17 +94,21 @@ async function listEntries(
 }
 
 /** Selects the cheapest usable model with the same deterministic ordering as pi-auto-title. */
-export function cheapestAvailableModel(
-  response: JsonObject,
-): { id: string; provider: string } | undefined {
-  if (!isObject(response.data) || !Array.isArray(response.data.models)) return undefined
+/** Listed models ordered by the price a request pays: output, then input, then reasoning support. */
+export function cheapestModelsSorted(response: JsonObject): {
+  id: string
+  provider: string
+  reasoning: boolean
+  cost: { input: number; output: number }
+}[] {
+  if (!isObject(response.data) || !Array.isArray(response.data.models)) return []
   const models = response.data.models.filter(isModel)
   models.sort((left, right) =>
     left.cost.output - right.cost.output
     || left.cost.input - right.cost.input
     || Number(left.reasoning) - Number(right.reasoning)
   )
-  return models[0]
+  return models
 }
 
 /** Returns the last assistant text from a completed disposable Pi session. */

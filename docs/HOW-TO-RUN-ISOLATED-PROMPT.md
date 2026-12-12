@@ -10,6 +10,11 @@ into the current conversation.
 > `C:\Users\Ada\.pi\livecraft-isolated` on Windows). Pi may persist its model and
 > thinking defaults there, but those writes never reach your main Pi configuration.
 > The defaults you see in new sessions stay exactly as you left them.
+> `auth.json` and `models.json` are links to your main profile instead of copies:
+> OAuth refresh tokens rotate with every refresh, so a copied profile would hold a
+> token the provider already rejected. Where the platform refuses symlinks, the
+> credentials are re-copied from the main profile before each run and any token the
+> isolated process rotated is copied back afterwards.
 
 Use it when you need a quick Pi query from a widget, command, or UI element
 without side effects on the session.
@@ -64,9 +69,11 @@ When `model` and `modelProvider` are omitted, the disposable process uses the de
 (`settings.json` → `defaultProvider`/`defaultModel`), and falls back to the cheapest listed model
 only when that default is unavailable. `modelProvider` is useful for internal maintenance work
 such as quota-period activation, where the cheapest model on a specific subscription plan is
-required. An explicit provider request never falls back to another provider. Point the isolated
-profile's default at a cheap local model to keep ordinary auxiliary work off the model you are
-conversing with.
+required. An explicit provider request never falls back to another provider. A cheapest pick may
+still be a model the account cannot use (for example a plan-gated free tier); the runner then
+tries the next cheapest model in the same family, up to three models, and reports the provider
+error if none replies. Point the isolated profile's default at a cheap local model to keep
+ordinary auxiliary work off the model you are conversing with.
 
 Pi registers extension-provided providers, such as the llama.cpp provider that publishes a running
 router's models, only some seconds after the process starts. The runner therefore polls

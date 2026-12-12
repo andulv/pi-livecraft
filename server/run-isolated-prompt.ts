@@ -1,9 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  readlink,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ISOLATED_AGENT_DIR, PiProcess } from './pi-process.ts'
-import { assistantText, cheapestAvailableModel } from './prompt-improvement.ts'
+import { assistantText, cheapestModelsSorted } from './prompt-improvement.ts'
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 
@@ -15,33 +26,119 @@ import { isObject } from '../shared/is-object.ts'
 const modelDiscoveryTimeoutMs = 20_000
 const modelDiscoveryIntervalMs = 400
 
+/** Attempts a cheapest-selected model may make before the run gives up, one per model. */
+const cheapestModelAttempts = 3
+
 /** Lazy-init promise so concurrent isolated prompts share a single directory setup. */
 let isolatedDirReady: Promise<void> | undefined
+/** Whether the isolated profile's auth.json links to the main profile's file. */
+let sharedAuthFile = false
+/** When the no-symlink fallback last copied main credentials into the isolated profile. */
+let authCopyAt: number | undefined
+
+/** The profile the user's own `pi` command reads, which the isolated profile shares files with. */
+function mainAgentDir(): string {
+  return process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')
+}
 
 /**
- * Creates the dedicated isolated Pi profile directory and copies auth/models from the
- * user's main config so the isolated process can authenticate and list models without
- * sharing the default-settings write target.
+ * Creates the dedicated isolated Pi profile directory and links its credential and model
+ * files to the user's main config so the isolated process authenticates with the current
+ * tokens and sees custom models without sharing the default-settings write target.
  */
 async function ensureIsolatedAgentDir(): Promise<void> {
   if (isolatedDirReady) return isolatedDirReady
   isolatedDirReady = (async () => {
     await mkdir(ISOLATED_AGENT_DIR, { recursive: true })
-    const mainDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')
-    for (const file of ['auth.json', 'models.json']) {
-      const dest = join(ISOLATED_AGENT_DIR, file)
+    const mainDir = mainAgentDir()
+    sharedAuthFile = await linkProfileFile(
+      join(mainDir, 'auth.json'),
+      join(ISOLATED_AGENT_DIR, 'auth.json'),
+    )
+    if (
+      !await linkProfileFile(join(mainDir, 'models.json'), join(ISOLATED_AGENT_DIR, 'models.json'))
+    ) {
       try {
-        await stat(dest)
+        await copyFile(join(mainDir, 'models.json'), join(ISOLATED_AGENT_DIR, 'models.json'))
       } catch {
-        try {
-          await copyFile(join(mainDir, file), dest)
-        } catch {
-          // File may not exist (e.g. no custom models.json) — that's fine.
-        }
+        // File may not exist (e.g. no custom models.json) — that's fine.
       }
     }
   })()
   return isolatedDirReady
+}
+
+/**
+ * Points one isolated-profile file at the main profile's file and reports whether the link
+ * exists. Pi rotates OAuth refresh tokens in place under a lock taken on the canonical
+ * path, so a copied `auth.json` ends up holding a refresh token the provider already
+ * invalidated; a copied `models.json` misses models the user adds later. When the platform
+ * refuses symlinks, the caller falls back to copying.
+ */
+export async function linkProfileFile(mainPath: string, isolatedPath: string): Promise<boolean> {
+  try {
+    const isolatedInfo = await lstat(isolatedPath).catch((): undefined => undefined)
+    if (isolatedInfo?.isSymbolicLink()) {
+      if (await readlink(isolatedPath) === mainPath) return true
+      await rm(isolatedPath, { force: true })
+    } else if (isolatedInfo) {
+      await migrateProfileCopy(mainPath, isolatedPath, isolatedInfo)
+    }
+    await symlink(mainPath, isolatedPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Replaces a copied profile file before it becomes a link. OAuth refresh tokens rotate, so
+ * when both copies exist the newer one holds the only valid token and is moved to the main
+ * profile first.
+ */
+async function migrateProfileCopy(
+  mainPath: string,
+  isolatedPath: string,
+  isolatedInfo: Stats,
+): Promise<void> {
+  const mainInfo = await stat(mainPath).catch((): undefined => undefined)
+  if (!mainInfo) await rename(isolatedPath, mainPath).catch(() => undefined)
+  else if (isolatedInfo.mtimeMs > mainInfo.mtimeMs)
+    await copyFile(isolatedPath, mainPath).catch(() => undefined)
+  await rm(isolatedPath, { force: true })
+}
+
+/**
+ * Fallback when the platform refused the auth link: start each isolated run from the main
+ * profile's current credentials, because a token copied once may already have been rotated
+ * away by the main profile.
+ */
+async function syncIsolatedCredentials(): Promise<void> {
+  if (sharedAuthFile) return
+  const isolatedAuth = join(ISOLATED_AGENT_DIR, 'auth.json')
+  try {
+    await copyFile(join(mainAgentDir(), 'auth.json'), isolatedAuth)
+    authCopyAt = (await stat(isolatedAuth)).mtimeMs
+  } catch {
+    // Without main credentials the isolated profile keeps whatever it has.
+  }
+}
+
+/**
+ * Returns credentials the isolated process rotated during the run, unless the main profile
+ * wrote its own newer ones in the meantime, which would make the isolated rotation stale.
+ */
+async function returnRotatedCredentials(): Promise<void> {
+  if (sharedAuthFile || authCopyAt === undefined) return
+  const mainAuth = join(mainAgentDir(), 'auth.json')
+  const isolatedAuth = join(ISOLATED_AGENT_DIR, 'auth.json')
+  try {
+    const [isolated, main] = await Promise.all([stat(isolatedAuth), stat(mainAuth)])
+    if (isolated.mtimeMs > authCopyAt && main.mtimeMs <= authCopyAt)
+      await copyFile(isolatedAuth, mainAuth)
+  } catch {
+    // Best effort; the next run re-syncs from the main profile.
+  }
 }
 
 /** Configuration for an isolated, disposable Pi prompt execution. */
@@ -84,6 +181,7 @@ export async function runIsolatedPrompt(
   options: RunIsolatedPromptOptions,
 ): Promise<IsolatedPromptResult> {
   await ensureIsolatedAgentDir()
+  await syncIsolatedCredentials()
   const pi = new PiProcess(options.cwd, randomUUID(), undefined, {
     isolated: true,
     systemPrompt: options.systemPrompt,
@@ -101,32 +199,53 @@ export async function runIsolatedPrompt(
         ? undefined
         : await isolatedProfileDefaultModel(),
     })
-    await pi.request({
-      type: 'set_model',
-      provider: choice.provider,
-      modelId: choice.modelId,
-    })
+    const tried = new Set<string>()
+    let current: IsolatedModelChoice = choice
+    for (;;) {
+      await pi.request({
+        type: 'set_model',
+        provider: current.provider,
+        modelId: current.modelId,
+      })
+      tried.add(`${current.provider}/${current.modelId}`)
 
-    const settled = waitForPiEvent(pi, 'agent_settled')
-    await Promise.all([
-      pi.request({ type: 'prompt', message: options.prompt }),
-      settled,
-    ])
+      const settled = waitForPiEvent(pi, 'agent_settled')
+      await Promise.all([
+        pi.request({ type: 'prompt', message: options.prompt }),
+        settled,
+      ])
 
-    const text = assistantText(await pi.request({ type: 'get_messages' }))
-    if (!text) throw new Error('The model returned no text')
+      const messages = await pi.request({ type: 'get_messages' })
+      const text = assistantText(messages)
+      if (text) {
+        let cost: number | undefined
+        try {
+          const stats = await pi.request({ type: 'get_session_stats' })
+          if (isObject(stats.data) && typeof stats.data.cost === 'number') cost = stats.data.cost
+        } catch {
+          // Stats unavailable on this Pi version; cost stays undefined.
+        }
+        return { text, cost }
+      }
 
-    let cost: number | undefined
-    try {
-      const stats = await pi.request({ type: 'get_session_stats' })
-      if (isObject(stats.data) && typeof stats.data.cost === 'number') cost = stats.data.cost
-    } catch {
-      // Stats unavailable on this Pi version; cost stays undefined.
+      // A cheapest pick may be a model the account cannot use (a plan-gated free tier);
+      // fall through to the next cheapest instead of failing the maintenance run.
+      const failure = assistantModelError(messages)
+      const next = current.source === 'cheapest' && tried.size < cheapestModelAttempts
+        ? await nextCheapestModel(pi, options.modelProvider, tried)
+        : undefined
+      if (!next) {
+        throw new Error(
+          failure
+            ? `The model returned no text: ${current.provider}/${current.modelId}: ${failure}`
+            : 'The model returned no text',
+        )
+      }
+      current = { ...next, source: 'cheapest' }
     }
-
-    return { text, cost }
   } finally {
     await pi.terminate()
+    await returnRotatedCredentials()
   }
 }
 
@@ -175,17 +294,7 @@ export function selectIsolatedModel(
     return listed ? { ...target, source: wanted.requested ? 'requested' : 'profile' } : undefined
   }
 
-  const listed = isObject(response?.data) && Array.isArray(response.data.models)
-    ? response.data.models
-    : []
-  const requestedProvider = wanted.requestedProvider
-  const eligible = requestedProvider
-    ? listed.filter((model) =>
-      isObject(model) && typeof model.provider === 'string'
-      && providerMatches(model.provider, requestedProvider)
-    )
-    : listed
-  const choice = cheapestAvailableModel({ data: { models: eligible } })
+  const choice = cheapestEligibleModel(response, wanted.requestedProvider)
   return choice
     ? { provider: choice.provider, modelId: choice.id, source: 'cheapest' }
     : undefined
@@ -193,6 +302,52 @@ export function selectIsolatedModel(
 
 function providerMatches(candidate: string, requested: string): boolean {
   return candidate === requested || candidate.startsWith(`${requested}-`)
+}
+
+/** The cheapest listed model in the requested provider family, or the whole listing. */
+function cheapestEligibleModel(
+  response: JsonObject | undefined,
+  requestedProvider: string | undefined,
+) {
+  const listed = isObject(response?.data) && Array.isArray(response.data.models)
+    ? response.data.models
+    : []
+  const eligible = requestedProvider
+    ? listed.filter((model) =>
+      isObject(model) && typeof model.provider === 'string'
+      && providerMatches(model.provider, requestedProvider)
+    )
+    : listed
+  return cheapestModelsSorted({ data: { models: eligible } })[0]
+}
+
+/** The next untried cheapest model in the family a cheapest selection may fall back to. */
+async function nextCheapestModel(
+  pi: PiProcess,
+  requestedProvider: string | undefined,
+  tried: Set<string>,
+): Promise<AvailableModel | undefined> {
+  const response = await pi.request({ type: 'get_available_models' })
+  const listed = isObject(response.data) && Array.isArray(response.data.models)
+    ? response.data.models
+    : []
+  const next = cheapestModelsSorted({ data: { models: listed } })
+    .find((model) =>
+      !tried.has(`${model.provider}/${model.id}`)
+      && (!requestedProvider || providerMatches(model.provider, requestedProvider))
+    )
+  return next ? { provider: next.provider, modelId: next.id } : undefined
+}
+
+/** The provider error the last assistant message carries, which explains an empty reply. */
+function assistantModelError(response: JsonObject): string | undefined {
+  if (!isObject(response.data) || !Array.isArray(response.data.messages)) return undefined
+  for (let index = response.data.messages.length - 1; index >= 0; index -= 1) {
+    const message = response.data.messages[index]
+    if (isObject(message) && message.role === 'assistant')
+      return typeof message.errorMessage === 'string' ? message.errorMessage : undefined
+  }
+  return undefined
 }
 
 /** Reads the isolated profile's default model so auxiliary work uses what the user configured for it. */
