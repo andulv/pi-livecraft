@@ -1,4 +1,5 @@
-import type { StabilityWindow } from '../../../shared/types.ts'
+import { readFileSync } from 'node:fs'
+import type { OperationKind, StabilityWindow } from '../../../shared/types.ts'
 
 const summaryIntervalMs = 60_000
 const maxKeys = 50
@@ -36,7 +37,30 @@ type WorkCounter =
   | 'sse-broadcast-chars'
   | 'sse-client-writes'
 
+/** /proc reports KiB. Missing or inaccessible counters are unknown, not zero. */
+export function memoryPressure(info: string): { availableBytes?: number; swapUsedBytes?: number } {
+  const available = /^MemAvailable:\s+(\d+) kB$/m.exec(info)?.[1]
+  const total = /^SwapTotal:\s+(\d+) kB$/m.exec(info)?.[1]
+  const free = /^SwapFree:\s+(\d+) kB$/m.exec(info)?.[1]
+  return {
+    ...(available && { availableBytes: Number(available) * 1024 }),
+    ...(total && free && { swapUsedBytes: Math.max(0, Number(total) - Number(free)) * 1024 }),
+  }
+}
+
+function systemMemory() {
+  if (process.platform !== 'linux') return
+  try {
+    return memoryPressure(readFileSync('/proc/meminfo', 'utf8'))
+  } catch {
+    return
+  }
+}
+
 export interface PerformanceSummary {
+  cpuMs?: number
+  peakInFlight?: Partial<Record<OperationKind, number>>
+  memory?: ReturnType<typeof memoryPressure>
   windowMs: number
   requests: Record<string, TimingTotals>
   operations: Record<string, TimingTotals>
@@ -56,6 +80,8 @@ export class PerformanceRecorder {
   #operations = new Map<string, TimingTotals>()
   #work: Partial<Record<WorkCounter, number>> = {}
   #loopMaxMs = 0
+  #cpu = process.cpuUsage()
+  #peakInFlight: Partial<Record<OperationKind, number>> = {}
 
   constructor(now: () => number = () => performance.now()) {
     this.#now = now
@@ -67,13 +93,17 @@ export class PerformanceRecorder {
   }
 
   operation(entry: {
-    kind: string
+    kind: OperationKind
+    inFlight?: number
     detail: string
     route: string
     cause: string
     durationMs: number
     ok: boolean
   }): void {
+    if (entry.inFlight !== undefined) {
+      this.#peakInFlight[entry.kind] = Math.max(this.#peakInFlight[entry.kind] ?? 0, entry.inFlight)
+    }
     record(
       this.#operations,
       `${entry.kind}:${entry.detail} ← ${entry.route} ← ${entry.cause}`,
@@ -92,7 +122,10 @@ export class PerformanceRecorder {
     const now = this.#now()
     const windowMs = now - this.#startedAt
     if (windowMs < summaryIntervalMs) return undefined
+    const cpu = process.cpuUsage()
     const summary: PerformanceSummary = {
+      cpuMs: Math.round((cpu.user - this.#cpu.user + cpu.system - this.#cpu.system) / 1000),
+      peakInFlight: this.#peakInFlight,
       windowMs: Math.round(windowMs),
       requests: serialize(this.#requests),
       operations: serialize(this.#operations),
@@ -101,12 +134,16 @@ export class PerformanceRecorder {
     }
     const active = this.#requests.size > 0 || this.#operations.size > 0
       || Object.keys(this.#work).length > 0 || this.#loopMaxMs >= 200
+    this.#cpu = cpu
+    this.#peakInFlight = {}
     this.#startedAt = now
     this.#requests = new Map()
     this.#operations = new Map()
     this.#work = {}
     this.#loopMaxMs = 0
-    return active ? summary : undefined
+    if (!active) return
+    summary.memory = systemMemory()
+    return summary
   }
 }
 

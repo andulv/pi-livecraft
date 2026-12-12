@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PerformanceRecorder } from '../server/features/diagnostics/performance.ts'
+import { memoryPressure, PerformanceRecorder } from '../server/features/diagnostics/performance.ts'
 
 function fixture() {
   let now = 0
@@ -13,11 +13,24 @@ function fixture() {
   }
 }
 
+test('pressure uses available rather than free memory and distinguishes absent swap counters', () => {
+  assert.deepEqual(
+    memoryPressure('MemFree: 4 kB\nMemAvailable:  1024 kB\nSwapTotal: 100 kB\nSwapFree: 80 kB\n'),
+    {
+      availableBytes: 1048576,
+      swapUsedBytes: 20480,
+    },
+  )
+  assert.deepEqual(memoryPressure('SwapTotal: 0 kB\nSwapFree: 0 kB'), { swapUsedBytes: 0 })
+  assert.deepEqual(memoryPressure('MemFree: 88 kB'), {})
+})
+
 test('performance summaries retain fast work, latency buckets, failures, and attribution', () => {
   const { recorder, advance } = fixture()
   for (const durationMs of [0.25, 0.25, 100, 999, 1000, 9999, 10000]) {
     recorder.operation({
       kind: 'git',
+      inFlight: durationMs === 100 ? 6 : 1,
       detail: 'status',
       route: 'git',
       cause: 'git:tool-end',
@@ -31,6 +44,8 @@ test('performance summaries retain fast work, latency buckets, failures, and att
   advance(65_000)
   const summary = recorder.sample({ loopMaxMs: 20 })!
   assert.equal(summary.windowMs, 65_000)
+  assert.ok((summary.cpuMs ?? -1) >= 0)
+  assert.deepEqual(summary.peakInFlight, { git: 6 })
   assert.equal(summary.loopMaxMs, 300)
   assert.deepEqual(summary.operations['git:status ← git ← git:tool-end'], {
     count: 7,

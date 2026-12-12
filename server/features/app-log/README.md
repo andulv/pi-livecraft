@@ -27,7 +27,7 @@ and work from that evidence instead of simulating heavy usage.
 | `sse-close` | a manager event stream closed | `lifetimeMs`, `reason` (`transport-closed`; a WebSocket is never finished by the server), `open` (remaining streams by kind) |
 | `browser-state` | a shared-browser instance changed state between samples | `from`, `to` |
 | `browser-activity` | once per minute with any viewer or captured frame | `live`, `maxViewers`, `frames`, `bytes`, `fps`, `durationMs` |
-| `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
+| `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, backend `cpuMs`, optional host `memory` (`availableBytes`, `swapUsedBytes`; occupancy, not paging rate), `peakInFlight` by operation kind, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
 | `snapshot-failure` | one failed Pi snapshot load | first failing RPC name (`rpc`), `durationMs`, `sameSessionInFlight` — no error text |
 | `provider-failure` | Pi provider request failed | `model`, `fault`, `fingerprint` (no raw provider text) |
 | `client` | client POST `/api/client-log` | `source`, `message`, `view`, optional structured `fields`, `suppressed` (reports the tab dropped before this one, when any) |

@@ -20,7 +20,7 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
   serialization only happens when `/api/diagnostics` is polled. Each finished operation and
   API request also feeds the [performance recorder](performance.ts) — bounded map updates,
   drained by the existing stability timer, so no extra timer runs. No logging framework; the
-  only I/O is the app-log append for an anomaly or the once-a-minute performance summary.
+  only I/O is the app-log append and a best-effort Linux `/proc/meminfo` read per active summary.
 - **Content safety:** routes are stored as caller-provided templates (session identifiers
   replaced before recording). Entries carry counts, durations, byte totals, modes, and ok
   flags — never request bodies, tool output, prompts, or file paths.
@@ -46,7 +46,7 @@ the open-stream counts describe load, not a connection limit; see
 The sampler also drains the [performance recorder](performance.ts) once a minute. When the
 minute had any work (or event-loop delay of at least 200 ms) it writes one
 `performance-summary` to the app log: per-trigger request and operation latency, work
-counters, worst event-loop delay, resident and heap bytes, the cost of logging itself, and
+counters, worst event-loop delay, resident and heap bytes, backend CPU time, host memory and swap use where available, peak same-kind concurrency at operation start (grouped by completion window), the cost of logging itself, and
 suppressed client reports. Unlike the anomaly signals it is a baseline — the denominator for
 the slow outliers — rather than a threshold crossing.
 
