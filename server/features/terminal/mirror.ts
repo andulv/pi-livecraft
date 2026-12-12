@@ -90,7 +90,7 @@ export class TerminalMirror {
   }
 
   /** Plain-text screen plus up to `scrollback` lines above it, as of the last parsed chunk. */
-  screen(scrollback: number): Omit<TerminalScreen, 'state'> {
+  screen(scrollback: number): Omit<TerminalScreen, 'name' | 'state'> {
     const buffer = this.#terminal.buffer.active
     const lineText = (y: number) => buffer.getLine(y)?.translateToString(true).trimEnd() ?? ''
     const lines: string[] = []

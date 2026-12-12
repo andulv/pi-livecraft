@@ -189,16 +189,63 @@
 .file-pane-resize-handle {
   left: -5px;
 }
-.file-tabs {
+/* One strip for every viewer tab, with the + launcher pinned outside its scroll area. */
+.viewer-tabbar {
   display: flex;
-  min-height: 35px;
-  overflow-x: auto;
+  align-items: stretch;
+  min-width: 0;
   border-bottom: 1px solid var(--line);
   background: var(--sidebar);
 }
+.file-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 35px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.viewer-tabbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 5px;
+}
+.viewer-tab-add {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.viewer-tab-add:hover:not(:disabled),
+.viewer-tab-add[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.viewer-tab-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.viewer-tab-add:active:not(:disabled) {
+  transform: scale(0.97);
+}
 .file-tab {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  max-width: 220px;
   min-width: 0;
   border-right: 1px solid var(--line);
   background: transparent;
@@ -224,40 +271,63 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.file-tab > button:first-child svg {
-  flex: 0 0 auto;
+.file-tab > button:first-child:hover {
+  color: var(--ink);
 }
-/* Opens the pane's browser tab; hidden once the tab exists. */
-.file-tab-open-browser {
-  display: grid;
+.file-tab-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
   place-items: center;
+  width: 14px;
+  color: var(--subtle);
+}
+.file-tab.active .file-tab-icon {
+  color: var(--accent);
+}
+.file-tab-glyph {
+  font: 700 9.5px ui-monospace, monospace;
+}
+.file-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-tab-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--subtle);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A terminal shared with agents. */
+.file-tab-shared {
   flex: 0 0 auto;
-  width: 27px;
-  height: 27px;
-  margin: 0 6px auto 4px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition:
-    border-color 180ms ease,
-    background 180ms ease,
-    color 180ms ease,
-    transform 180ms ease;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
-.file-tab-open-browser:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  border-style: solid;
-  background: var(--accent-soft);
-  color: var(--accent-hover);
+.file-tab-rename {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 35px;
+  padding: 0 4px 0 10px;
 }
-.file-tab-open-browser:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.file-tab-open-browser:active:not(:disabled) {
-  transform: scale(0.97);
+.file-tab-rename input {
+  height: 24px;
+  min-width: 0;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  padding: 0 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 11px ui-monospace, monospace;
+  outline: 0;
 }
 .file-tab.active > button:first-child {
   color: var(--ink);
@@ -286,6 +356,174 @@
 }
 .file-tab-close:active:not(:disabled) {
   transform: scale(0.97);
+}
+/* Close buttons recede on inactive tabs until the tab is hovered. */
+.file-tab:not(.active):not(:hover) .file-tab-close {
+  opacity: 0.45;
+}
+
+/* The + launcher and tab context menu. */
+.viewer-menu {
+  position: fixed;
+  z-index: 45;
+  display: grid;
+  min-width: 200px;
+  max-width: 280px;
+  gap: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.viewer-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.viewer-menu button svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.viewer-menu button:hover:not(:disabled),
+.viewer-menu button:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  outline: 0;
+}
+.viewer-menu button:hover:not(:disabled) svg,
+.viewer-menu button:focus-visible svg {
+  color: currentColor;
+}
+.viewer-menu button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.viewer-menu button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.viewer-menu-heading {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding: 7px 9px 3px;
+  color: var(--subtle);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.viewer-menu-separator {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--line);
+}
+.viewer-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-menu-tag {
+  flex: 0 0 auto;
+  color: var(--accent-hover);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.viewer-menu-check {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Nothing open: the same choices as the + menu, as buttons. */
+.viewer-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: auto;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.viewer-empty p {
+  margin: 0;
+  max-width: 260px;
+  line-height: 1.5;
+}
+.viewer-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.viewer-empty-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.viewer-empty-actions button svg {
+  color: var(--muted);
+}
+.viewer-empty-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.viewer-empty-actions button:hover:not(:disabled) svg {
+  color: currentColor;
+}
+.viewer-empty-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.viewer-empty-actions button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.viewer-empty-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewer-tab-add,
+  .viewer-menu button,
+  .viewer-empty-actions button {
+    transition: none;
+  }
 }
 .file-content {
   display: flex;
@@ -682,17 +920,12 @@
   background: var(--accent-soft);
   font-weight: 650;
 }
-.file-content-status, .file-content-empty {
+.file-content-status {
   margin: 0;
   padding: 12px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
-}
-.file-content-empty {
-  margin: auto;
-  max-width: 230px;
-  text-align: center;
 }
 
 @media (max-width: 900px) {

@@ -1,5 +1,10 @@
 import { spawn as spawnPtyProcess } from '@lydell/node-pty'
-import type { TerminalSessionState, TerminalSessionStatus } from '../../../shared/types.ts'
+import type {
+  TerminalAgentActivity,
+  TerminalInstanceInfo,
+  TerminalSessionState,
+  TerminalSessionStatus,
+} from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import { TerminalMirror } from './mirror.ts'
 
@@ -17,14 +22,25 @@ const maxInputLength = 10_000
 /** Upper bounds that keep a resize request from wedging the PTY. */
 const maxCols = 1000
 const maxRows = 1000
-/** Concurrent sessions allowed per workspace; the pane uses a single one. */
-const maxSessionsPerWorkspace = 4
+/** Concurrent sessions allowed per workspace, one per terminal tab. */
+const maxSessionsPerWorkspace = 8
+const maxNameLength = 40
 
 const terminalIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
 
 /** Validates the opaque terminal ID used in scoped API routes. */
 export function parseTerminalId(value: unknown): string | null {
   return typeof value === 'string' && terminalIdPattern.test(value) ? value : null
+}
+
+/** Validates an untrusted terminal name: trimmed, 1–40 characters, no control characters. */
+export function parseTerminalName(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const name = value.trim()
+  // oxlint-disable-next-line no-control-regex
+  return name.length > 0 && name.length <= maxNameLength && !/[\u0000-\u001f\u007f]/.test(name)
+    ? name
+    : null
 }
 
 /** Validates an untrusted input payload into a bounded string. */
@@ -288,10 +304,18 @@ export class TerminalSession {
   /** Flushed bytes the mirror has not parsed yet; still counted as pending by the gate. */
   #mirrorUnparsedBytes = 0
 
+  #name: string
+  /** Agents may use this terminal only after the user shares it. */
+  #shared = false
+  #agentActivity: TerminalAgentActivity | undefined
+
   constructor(
-    options: { workspacePath: string; spawnPty?: PtySpawner } = { workspacePath: '' },
+    options: { workspacePath: string; name?: string; spawnPty?: PtySpawner } = {
+      workspacePath: '',
+    },
   ) {
     this.#workspacePath = options.workspacePath
+    this.#name = options.name ?? 'Terminal'
     this.#spawnPty = options.spawnPty ?? defaultPtySpawner
   }
 
@@ -302,6 +326,46 @@ export class TerminalSession {
       rows: this.#rows,
       ...(this.#shell === undefined ? {} : { shell: this.#shell }),
       ...(this.#error === undefined ? {} : { error: this.#error }),
+      name: this.#name,
+      shared: this.#shared,
+      ...(this.#agentActivity === undefined ? {} : { agentActivity: this.#agentActivity }),
+    }
+  }
+
+  get name(): string {
+    return this.#name
+  }
+
+  get shared(): boolean {
+    return this.#shared
+  }
+
+  /** Renames the terminal and tells every viewer. */
+  setName(name: string): void {
+    this.#name = name
+    this.#emitStatus()
+  }
+
+  /** Shares the terminal with agents or withdraws it, and tells every viewer. */
+  setShared(shared: boolean): void {
+    this.#shared = shared
+    this.#emitStatus()
+  }
+
+  /** Records an agent read or input so viewers can show it. */
+  noteAgentActivity(action: TerminalAgentActivity['action'], sessionId?: string): void {
+    this.#agentActivity = { action, at: Date.now(), ...(sessionId ? { sessionId } : {}) }
+    this.#emitStatus()
+  }
+
+  /** The foreground program when it is not the shell itself; undefined while idle or not live. */
+  foregroundProcess(): string | undefined {
+    if (this.#state !== 'live' || !this.#pty) return undefined
+    try {
+      const current = this.#pty.process
+      return current && current !== this.#shell ? current : undefined
+    } catch {
+      return undefined
     }
   }
 
@@ -571,26 +635,50 @@ export class TerminalSession {
   }
 }
 
-/** Owns terminal sessions grouped by canonical workspace path. */
+/** Owns terminal sessions grouped by canonical workspace path, in creation order. */
 export class TerminalService {
   readonly #workspaces = new Map<string, Map<string, TerminalSession>>()
 
   /**
-   * Returns the stable session object for one workspace and terminal ID,
-   * or null when the workspace already holds the session cap.
+   * Returns the stable session object for one workspace and terminal ID, creating it
+   * (with the next free default name) on first use, or null at the workspace's session cap.
    */
   session(workspacePath: string, terminalId: string): TerminalSession | null {
-    let workspace = this.#workspaces.get(workspacePath)
-    if (!workspace) {
-      workspace = new Map()
-      this.#workspaces.set(workspacePath, workspace)
-    }
+    const workspace = this.#workspace(workspacePath)
     const existing = workspace.get(terminalId)
     if (existing) return existing
     if (workspace.size >= maxSessionsPerWorkspace) return null
-    const session = new TerminalSession({ workspacePath })
+    const session = new TerminalSession({ workspacePath, name: nextDefaultName(workspace) })
     workspace.set(terminalId, session)
     return session
+  }
+
+  /** The session for an ID without creating one. */
+  existing(workspacePath: string, terminalId: string): TerminalSession | undefined {
+    return this.#workspaces.get(workspacePath)?.get(terminalId)
+  }
+
+  /** Registers a new terminal under a fresh ID; null at the workspace's session cap. */
+  create(workspacePath: string): TerminalInstanceInfo | null {
+    const workspace = this.#workspace(workspacePath)
+    let id: string
+    do {
+      id = `t${Math.random().toString(36).slice(2, 10)}`
+    } while (workspace.has(id))
+    const session = this.session(workspacePath, id)
+    return session ? instanceInfo(id, session) : null
+  }
+
+  list(workspacePath: string): TerminalInstanceInfo[] {
+    return [...(this.#workspaces.get(workspacePath) ?? new Map<string, TerminalSession>())]
+      .map(([id, session]) => instanceInfo(id, session))
+  }
+
+  /** Ends the shell and forgets the terminal, freeing its name and slot. */
+  remove(workspacePath: string, terminalId: string): void {
+    const workspace = this.#workspaces.get(workspacePath)
+    workspace?.get(terminalId)?.stop()
+    workspace?.delete(terminalId)
   }
 
   /** Synchronous last-resort cleanup for backend exit. */
@@ -599,6 +687,27 @@ export class TerminalService {
       for (const session of workspace.values()) session.killSync()
     }
   }
+
+  #workspace(workspacePath: string): Map<string, TerminalSession> {
+    let workspace = this.#workspaces.get(workspacePath)
+    if (!workspace) {
+      workspace = new Map()
+      this.#workspaces.set(workspacePath, workspace)
+    }
+    return workspace
+  }
+}
+
+function instanceInfo(id: string, session: TerminalSession): TerminalInstanceInfo {
+  return { id, name: session.name, state: session.status().state, shared: session.shared }
+}
+
+/** `Terminal N` with the lowest N no terminal of the workspace is named. */
+function nextDefaultName(workspace: Map<string, TerminalSession>): string {
+  const taken = new Set([...workspace.values()].map((session) => session.name))
+  let index = 1
+  while (taken.has(`Terminal ${index}`)) index++
+  return `Terminal ${index}`
 }
 
 function errorMessage(error: unknown): string {

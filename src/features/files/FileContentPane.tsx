@@ -28,7 +28,26 @@ import {
 } from './FilePreview.tsx'
 import { maxFilePaneShare, minFilePaneShare } from './file-pane-width.ts'
 import { parseGitDiff } from '../git/git-diff.ts'
-import type { GitDiffTab } from '../workspace/workspace-viewer-state.ts'
+import {
+  atlasTabId,
+  browserTabId,
+  type GitDiffTab,
+  paneViewOf,
+  terminalTabId,
+} from '../workspace/workspace-viewer-state.ts'
+import type { ViewerTerminals } from '../terminal/use-viewer-terminals.ts'
+import { fileIcon } from './file-icon.ts'
+import {
+  DiffGlyph,
+  GlobeGlyph,
+  TerminalGlyph,
+  type ViewerLauncher,
+  type ViewerTabItem,
+  ViewerTabStrip,
+} from './ViewerTabStrip.tsx'
+
+/** Matches the backend's per-workspace terminal cap. */
+const maxTerminalsPerWorkspace = 8
 
 interface FileState {
   path: string | null
@@ -61,63 +80,48 @@ const previewZoomChoices: readonly number[] = [
 ]
 
 /**
- * A singleton tab another feature contributes to the viewer pane. `App` decides whether it exists, so this pane
- * never imports that feature. Its content stays mounted while the tab is open and is only hidden behind other
- * tabs, so a document inside it keeps its state when the reader switches away and back.
+ * The Atlas tab, contributed by `App` so this pane never imports that feature. Its content
+ * stays mounted while the tab is open and is only hidden behind other tabs, so the map keeps
+ * its state when the reader switches away and back.
  */
-export interface PaneTabSlot {
+export interface AtlasSlot {
   label: string
   icon: ReactNode
-  open: boolean
-  active: boolean
-  onOpen: () => void
-  onActivate: () => void
-  onClose: () => void
   content: ReactNode
 }
 
+/**
+ * The viewer pane: one ordered tab strip (files, diffs, terminals, the browser, and Atlas)
+ * over the active tab's content. Tab state lives in `useWorkspaceViewerState`; terminals
+ * come from the backend through `useViewerTerminals`.
+ */
 export function FileContentPane({
-  activeGitDiffId,
-  atlasTab,
-  activePath,
-  browserActive,
-  browserOpen,
+  activeTabId,
+  atlas,
   browserSelection,
   browserSessionNames,
   browserSessionId,
   browserProvisional,
   browserPageAttention,
-  onSelectBrowser,
+  describeSession,
+  gitDiffTabs,
+  onActivateTab,
   onBrowserInteractionChange,
   onBrowserPageCreated,
-  gitDiffTabs,
-  onActivate,
-  onActivateGitDiff,
-  onActivateBrowser,
-  onActivateTerminal,
-  onClose,
-  onCloseGitDiff,
-  onCloseBrowser,
-  onCloseTerminal,
-  onOpenBrowser,
-  onOpenTerminal,
+  onCloseTabs,
+  onOpenTab,
   onPinTab,
   onResize,
-  openPaths,
+  onSelectBrowser,
   previewTabId,
   share,
-  terminalActive,
-  terminalId,
-  terminalOpen,
+  tabIds,
+  terminals,
   workspacePath,
 }: {
-  activeGitDiffId: string | null
+  activeTabId: string | null
   /** The workspace's Atlas map; absent when Atlas is not part of this build. */
-  atlasTab?: PaneTabSlot
-  activePath: string | null
-  browserActive: boolean
-  gitDiffTabs: readonly GitDiffTab[]
-  browserOpen: boolean
+  atlas?: AtlasSlot
   browserSelection?: BrowserSelection
   browserSessionNames: ReadonlyMap<string, string>
   /** The Pi session a new browser is named after; absent when none is selected. */
@@ -126,29 +130,28 @@ export function FileContentPane({
   browserProvisional?: BrowserSessionInfo
   /** A page the user opened: it starts interactive with its address selected. */
   browserPageAttention?: BrowserSelection
-  onSelectBrowser: (selection: BrowserSelection | undefined) => void
+  /** Title of a Pi session, for agent activity in terminals. */
+  describeSession: (sessionId: string) => string | undefined
+  gitDiffTabs: readonly GitDiffTab[]
+  onActivateTab: (tabId: string) => void
   onBrowserInteractionChange: (selection: BrowserSelection | undefined) => void
   onBrowserPageCreated: (selection: BrowserSelection) => void
-  onActivate: (path: string) => void
-  onActivateGitDiff: (id: string) => void
-  onActivateBrowser: () => void
-  onActivateTerminal: () => void
-  onClose: (path: string) => void
-  onCloseGitDiff: (id: string) => void
-  onCloseBrowser: () => void
-  onCloseTerminal: () => void
-  onOpenBrowser: () => void
-  onOpenTerminal: () => void
+  /** Closes non-terminal tabs; terminal tabs close through `terminals`. */
+  onCloseTabs: (tabIds: readonly string[]) => void
+  onOpenTab: (tabId: string) => void
   onPinTab: (id: string) => void
   onResize: (share: number) => void
-  openPaths: readonly string[]
+  onSelectBrowser: (selection: BrowserSelection | undefined) => void
   previewTabId: string | null
   share: number
-  terminalActive: boolean
-  terminalId: string
-  terminalOpen: boolean
+  tabIds: readonly string[]
+  terminals: ViewerTerminals
   workspacePath: string
 }) {
+  const activeView = activeTabId ? paneViewOf(activeTabId) : null
+  const activePath = activeView?.kind === 'file' ? activeView.path : null
+  const activeTerminalId = activeView?.kind === 'terminal' ? activeView.terminalId : null
+  const atlasOpen = Boolean(atlas) && tabIds.includes(atlasTabId)
   const [file, setFile] = useState<FileState>({
     path: null,
     content: null,
@@ -255,7 +258,84 @@ export function FileContentPane({
   }, [file.url])
 
   const activeFile = activePath && file.path === activePath ? file : undefined
-  const activeGitDiff = gitDiffTabs.find((tab) => tab.id === activeGitDiffId)
+  const activeGitDiff = activeView?.kind === 'git-diff'
+    ? gitDiffTabs.find((tab) => tab.id === activeView.id)
+    : undefined
+  const terminalsById = new Map(terminals.instances.map((instance) => [instance.id, instance]))
+  // Same-named files (README.md twice) show their folder after the name.
+  const fileNameCounts = new Map<string, number>()
+  for (const tabId of tabIds) {
+    const view = paneViewOf(tabId)
+    if (view?.kind !== 'file') continue
+    const name = baseName(view.path)
+    fileNameCounts.set(name, (fileNameCounts.get(name) ?? 0) + 1)
+  }
+  const tabs = tabIds.flatMap((tabId): ViewerTabItem[] => {
+    const view = paneViewOf(tabId)
+    if (!view) return []
+    if (view.kind === 'file') {
+      const name = baseName(view.path)
+      const folder = view.path.split(/[\\/]/).slice(0, -1).at(-1)
+      return [{
+        id: tabId,
+        label: name,
+        ...((fileNameCounts.get(name) ?? 0) > 1 && folder ? { detail: folder } : {}),
+        title: view.path,
+        icon: <span className='file-tab-glyph'>{fileIcon(name)}</span>,
+      }]
+    }
+    if (view.kind === 'git-diff') {
+      const diff = gitDiffTabs.find((tab) => tab.id === tabId)
+      if (!diff) return []
+      return [{
+        id: tabId,
+        label: `${baseName(diff.path)} · Diff`,
+        title: `${diff.path}${diff.commitHash ? ` (${diff.commitHash.slice(0, 7)})` : ''} diff`,
+        icon: <DiffGlyph />,
+      }]
+    }
+    if (view.kind === 'terminal') {
+      const instance = terminalsById.get(view.terminalId)
+      const name = instance?.name ?? 'Terminal'
+      const shared = instance?.shared ?? false
+      return [{
+        id: tabId,
+        label: name,
+        title: shared ? `${name} · shared with agents` : name,
+        icon: <TerminalGlyph />,
+        terminal: { id: view.terminalId, shared },
+      }]
+    }
+    if (view.kind === 'browser') {
+      return [{ id: tabId, label: 'Browser', title: 'Browser', icon: <GlobeGlyph /> }]
+    }
+    return atlas ? [{ id: tabId, label: atlas.label, title: atlas.label, icon: atlas.icon }] : []
+  })
+  const openTerminalIds = new Set(
+    tabs.flatMap((tab) => tab.terminal ? [tab.terminal.id] : []),
+  )
+  const launcher: ViewerLauncher = {
+    onNewTerminal: () => void terminals.createTerminal(),
+    canCreateTerminal: terminals.instances.length < maxTerminalsPerWorkspace,
+    onOpenBrowser: () => onOpenTab(browserTabId),
+    ...(atlas
+      ? { atlas: { label: atlas.label, icon: atlas.icon, onOpen: () => onOpenTab(atlasTabId) } }
+      : {}),
+    runningTerminals: terminals.instances.filter((instance) => !openTerminalIds.has(instance.id)),
+    onReopenTerminal: (terminalId) => onOpenTab(terminalTabId(terminalId)),
+    onMenuOpen: terminals.refresh,
+  }
+
+  /** Terminal tabs end their shell (asking first when busy); other tabs just close. */
+  async function closeTabs(closing: readonly string[]): Promise<void> {
+    const plain = closing.filter((tabId) => paneViewOf(tabId)?.kind !== 'terminal')
+    if (plain.length > 0) onCloseTabs(plain)
+    for (const tabId of closing) {
+      const view = paneViewOf(tabId)
+      if (view?.kind !== 'terminal') continue
+      if (!(await terminals.closeTerminal(view.terminalId))) return
+    }
+  }
   // Kinds with a header toggle between a rendered view and the source text,
   // and srcDoc markup kinds whose rendered view the zoom controls scale.
   const togglesRenderedView = hasRenderedPreview(previewKind)
@@ -344,187 +424,43 @@ export function FileContentPane({
         role='separator'
         tabIndex={0}
       />
-      <div className='file-tabs' role='tablist' aria-label='Open files'>
-        {openPaths.map((path) => (
-          <div
-            className={`file-tab${path === activePath ? ' active' : ''}${
-              previewTabId === `file:${path}` ? ' preview' : ''
-            }`}
-            key={path}
-          >
-            <button
-              aria-selected={path === activePath}
-              onClick={() => onActivate(path)}
-              onDoubleClick={() => onPinTab(`file:${path}`)}
-              role='tab'
-              title={path}
-              type='button'
-            >
-              {path
-                .split(/[\\/]/)
-                .at(-1)}
-            </button>
-            <button
-              aria-label={`Close ${
-                path
-                  .split(/[\\/]/)
-                  .at(-1)
-              }`}
-              className='file-tab-close'
-              onClick={() => onClose(path)}
-              type='button'
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {gitDiffTabs.map((tab) => (
-          <div
-            className={`file-tab${
-              activeGitDiff?.id === tab.id
-                ? ' active'
-                : ''
-            }${
-              previewTabId === tab.id
-                ? ' preview'
-                : ''
-            }`}
-            key={tab.id}
-          >
-            <button
-              aria-selected={activeGitDiff?.id === tab.id}
-              onClick={() => onActivateGitDiff(tab.id)}
-              onDoubleClick={() => onPinTab(tab.id)}
-              role='tab'
-              title={`${tab.path}${tab.commitHash ? ` (${tab.commitHash.slice(0, 7)})` : ''} diff`}
-              type='button'
-            >
-              {tab.path.split(/[\\/]/).at(-1)} · Diff
-            </button>
-            <button
-              aria-label={`Close ${tab.path} diff`}
-              className='file-tab-close'
-              onClick={() => onCloseGitDiff(tab.id)}
-              type='button'
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {browserOpen && (
-          <div className={`file-tab${browserActive ? ' active' : ''}`}>
-            <button
-              aria-selected={browserActive}
-              onClick={onActivateBrowser}
-              role='tab'
-              type='button'
-            >
-              <GlobeIcon />
-              Browser
-            </button>
-            <button
-              aria-label='Close browser'
-              className='file-tab-close'
-              onClick={onCloseBrowser}
-              type='button'
-            >
-              ×
-            </button>
-          </div>
-        )}
-        {!browserOpen && (
-          <button
-            aria-label='Open browser'
-            className='file-tab-open-browser'
-            onClick={onOpenBrowser}
-            title='Open browser'
-            type='button'
-          >
-            <GlobeIcon />
-          </button>
-        )}
-        {terminalOpen && (
-          <div className={`file-tab${terminalActive ? ' active' : ''}`}>
-            <button
-              aria-selected={terminalActive}
-              onClick={onActivateTerminal}
-              role='tab'
-              type='button'
-            >
-              <TerminalIcon />
-              Terminal
-            </button>
-            <button
-              aria-label='Close terminal'
-              className='file-tab-close'
-              onClick={onCloseTerminal}
-              type='button'
-            >
-              ×
-            </button>
-          </div>
-        )}
-        {!terminalOpen && (
-          <button
-            aria-label='Open terminal'
-            className='file-tab-open-browser'
-            onClick={onOpenTerminal}
-            title='Open terminal'
-            type='button'
-          >
-            <TerminalIcon />
-          </button>
-        )}
-        {atlasTab?.open && (
-          <div className={`file-tab${atlasTab.active ? ' active' : ''}`}>
-            <button
-              aria-selected={atlasTab.active}
-              onClick={atlasTab.onActivate}
-              role='tab'
-              type='button'
-            >
-              {atlasTab.icon}
-              {atlasTab.label}
-            </button>
-            <button
-              aria-label={`Close ${atlasTab.label}`}
-              className='file-tab-close'
-              onClick={atlasTab.onClose}
-              type='button'
-            >
-              ×
-            </button>
-          </div>
-        )}
-        {atlasTab && !atlasTab.open && (
-          <button
-            aria-label={`Open ${atlasTab.label}`}
-            className='file-tab-open-browser'
-            onClick={atlasTab.onOpen}
-            title={`Open ${atlasTab.label}`}
-            type='button'
-          >
-            {atlasTab.icon}
-          </button>
-        )}
-      </div>
-      {atlasTab?.open && (
-        <div className='file-content' hidden={!atlasTab.active}>
-          {atlasTab.content}
+      <ViewerTabStrip
+        activeTabId={activeTabId}
+        launcher={launcher}
+        onActivate={onActivateTab}
+        onCloseTabs={(closing) => void closeTabs(closing)}
+        onPin={onPinTab}
+        previewTabId={previewTabId}
+        tabs={tabs}
+        terminalActions={{
+          onRename: (terminalId, name) => void terminals.renameTerminal(terminalId, name),
+          onSharedChange: (terminalId, shared) =>
+            void terminals.setTerminalShared(terminalId, shared),
+          onRestart: (terminalId) => void terminals.restartTerminal(terminalId),
+        }}
+      />
+      {atlas && atlasOpen && (
+        <div className='file-content' hidden={activeView?.kind !== 'atlas'}>
+          {atlas.content}
         </div>
       )}
-      {atlasTab?.active
+      {activeView?.kind === 'atlas' && atlasOpen
         ? null
-        : terminalActive
+        : activeTerminalId
         ? (
           <div className='file-content'>
             <TerminalView
-              terminalId={terminalId}
+              describeSession={describeSession}
+              key={activeTerminalId}
+              onSharedChange={(shared) =>
+                void terminals.setTerminalShared(activeTerminalId, shared)}
+              onStatus={(status) => terminals.noteStatus(activeTerminalId, status)}
+              terminalId={activeTerminalId}
               workspacePath={workspacePath}
             />
           </div>
         )
-        : browserActive
+        : activeView?.kind === 'browser'
         ? (
           <div className='file-content'>
             <BrowserView
@@ -730,9 +666,29 @@ export function FileContentPane({
           </div>
         )
         : (
-          <p className='file-content-empty'>
-            Open a file from the explorer, or open the browser or terminal.
-          </p>
+          <div className='viewer-empty'>
+            <p>Open a file from the explorer, or start something here.</p>
+            <div className='viewer-empty-actions'>
+              <button
+                disabled={!launcher.canCreateTerminal}
+                onClick={launcher.onNewTerminal}
+                type='button'
+              >
+                <TerminalGlyph />
+                New terminal
+              </button>
+              <button onClick={launcher.onOpenBrowser} type='button'>
+                <GlobeGlyph />
+                Browser
+              </button>
+              {launcher.atlas && (
+                <button onClick={launcher.atlas.onOpen} type='button'>
+                  {launcher.atlas.icon}
+                  {launcher.atlas.label}
+                </button>
+              )}
+            </div>
+          </div>
         )}
     </aside>
   )
@@ -808,42 +764,6 @@ function FileVersionView({ content, path }: { content: string; path: string }) {
     : <textarea aria-label={`${path} ${'version'}`} readOnly spellCheck={false} value={content} />
 }
 
-function GlobeIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='13'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.6'
-      viewBox='0 0 24 24'
-      width='13'
-    >
-      <circle cx='12' cy='12' r='9' />
-      <path d='M3 12h18' />
-      <path d='M12 3c2.5 2.5 4 5.6 4 9s-1.5 6.5-4 9c-2.5-2.5-4-5.6-4-9s1.5-6.5 4-9z' />
-    </svg>
-  )
-}
-
-/** Compact prompt glyph marking the embedded terminal tab. */
-function TerminalIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='13'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.6'
-      viewBox='0 0 24 24'
-      width='13'
-    >
-      <polyline points='4 17 10 11 4 5' />
-      <line x1='12' x2='20' y1='19' y2='19' />
-    </svg>
-  )
+function baseName(path: string): string {
+  return path.split(/[\\/]/).at(-1) ?? path
 }

@@ -8,15 +8,29 @@ import {
   startTerminalSession,
   subscribeTerminalOutput,
 } from '../../api.ts'
-import type { TerminalSessionStatus } from '../../../shared/types.ts'
+import type { TerminalAgentActivity, TerminalSessionStatus } from '../../../shared/types.ts'
 import { cwdFromOsc3008, cwdFromOsc7, cwdFromTerminalTitle } from './terminal-cwd.ts'
 import { terminalKeyAction } from './terminal-key.ts'
 
 /** Client-side scrollback lines; the server keeps only the bounded replay buffer. */
 const scrollbackLines = 5000
 
-/** Human-driven embedded shell backed by a backend PTY and its output socket. */
-export function TerminalView({ terminalId, workspacePath }: {
+/**
+ * Human-driven embedded shell backed by a backend PTY and its output socket. Its status line
+ * shows the working directory, the latest agent use, and the switch that shares it with agents.
+ */
+export function TerminalView({
+  describeSession,
+  onSharedChange,
+  onStatus,
+  terminalId,
+  workspacePath,
+}: {
+  /** Title of the Pi session an agent activity names, when known. */
+  describeSession?: (sessionId: string) => string | undefined
+  onSharedChange: (shared: boolean) => void
+  /** Every status the backend pushes, so the tab strip can follow names and sharing. */
+  onStatus?: (status: TerminalSessionStatus) => void
   terminalId: string
   workspacePath: string
 }) {
@@ -28,6 +42,9 @@ export function TerminalView({ terminalId, workspacePath }: {
   const fitRef = useRef<FitAddon | null>(null)
   const previousStateRef = useRef<TerminalSessionStatus['state']>('starting')
   const live = status.state === 'live'
+  const shared = status.shared === true
+  const onStatusRef = useRef(onStatus)
+  onStatusRef.current = onStatus
 
   // Reset the pane only when the target instance changes.
   const previousTargetRef = useRef(target)
@@ -119,11 +136,13 @@ export function TerminalView({ terminalId, workspacePath }: {
       onStatus: (next) => {
         if (!active) return
         if (
-          (previousStateRef.current === 'exited' || previousStateRef.current === 'crashed')
+          (previousStateRef.current === 'exited' || previousStateRef.current === 'crashed'
+            || previousStateRef.current === 'off')
           && next.state === 'starting'
         ) terminalRef.current?.reset()
         previousStateRef.current = next.state
         setStatus(next)
+        onStatusRef.current?.(next)
       },
     })
     void startTerminalSession(target)
@@ -131,6 +150,7 @@ export function TerminalView({ terminalId, workspacePath }: {
         if (!active) return
         previousStateRef.current = next.state
         setStatus(next)
+        onStatusRef.current?.(next)
       })
       .catch(() => {
         if (!active) return
@@ -165,13 +185,34 @@ export function TerminalView({ terminalId, workspacePath }: {
         onClick={() => terminalRef.current?.focus()}
         ref={hostRef}
       />
-      <div
-        aria-label={`Current terminal directory: ${currentDirectory}`}
-        className='terminal-statusline'
-        title={currentDirectory}
-      >
+      <div className='terminal-statusline'>
         <span>pwd</span>
-        <code>{currentDirectory}</code>
+        <code
+          aria-label={`Current terminal directory: ${currentDirectory}`}
+          title={currentDirectory}
+        >
+          {currentDirectory}
+        </code>
+        {shared && status.agentActivity && (
+          <AgentActivity activity={status.agentActivity} describeSession={describeSession} />
+        )}
+        <label
+          className='terminal-share-switch'
+          title={shared
+            ? 'Agents in this workspace can read this terminal and type into it'
+            : 'Let agents in this workspace read this terminal and type into it'}
+        >
+          <input
+            checked={shared}
+            onChange={(event) => onSharedChange(event.target.checked)}
+            role='switch'
+            type='checkbox'
+          />
+          <span aria-hidden='true' className='terminal-share-switch-track'>
+            <span className='terminal-share-switch-thumb' />
+          </span>
+          <span>Share with agents</span>
+        </label>
       </div>
       {!live && (
         <div aria-live='polite' className='terminal-veil'>
@@ -192,6 +233,39 @@ export function TerminalView({ terminalId, workspacePath }: {
         </div>
       )}
     </div>
+  )
+}
+
+/** "Agent ‹session› typed · 4s ago": relative for the first minute, then the clock time. */
+function AgentActivity({ activity, describeSession }: {
+  activity: TerminalAgentActivity
+  describeSession?: (sessionId: string) => string | undefined
+}) {
+  const [now, setNow] = useState(() => Date.now())
+  const ageMs = now - activity.at
+  useEffect(() => {
+    setNow(Date.now())
+    const timer = setInterval(() => {
+      const current = Date.now()
+      setNow(current)
+      if (current - activity.at > 60_000) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [activity.at])
+  const who = activity.sessionId ? describeSession?.(activity.sessionId) : undefined
+  const when = ageMs < 5000
+    ? 'just now'
+    : ageMs < 60_000
+    ? `${Math.floor(ageMs / 1000)}s ago`
+    : new Date(activity.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return (
+    <span
+      aria-live='polite'
+      className={`terminal-agent-activity${ageMs < 5000 ? ' recent' : ''}`}
+      title={who ? `Pi session: ${who}` : undefined}
+    >
+      {who ? `${who} ${activity.action}` : `Agent ${activity.action}`} · {when}
+    </span>
   )
 }
 

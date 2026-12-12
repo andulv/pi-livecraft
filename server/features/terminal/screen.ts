@@ -112,6 +112,7 @@ export function parseTerminalAgentInput(value: unknown): TerminalAgentInput | st
 const offScreen = (session: TerminalSession): TerminalScreen => {
   const status = session.status()
   return {
+    name: session.name,
     state: status.state,
     cols: status.cols ?? 80,
     rows: status.rows ?? 24,
@@ -129,7 +130,7 @@ export async function readTerminalScreen(
 ): Promise<TerminalScreen> {
   const mirror = await session.settledMirror()
   if (!mirror) return offScreen(session)
-  return { state: session.status().state, ...mirror.screen(request.scrollback) }
+  return { name: session.name, state: session.status().state, ...mirror.screen(request.scrollback) }
 }
 
 /** Serializes agent exchanges per session so one agent's result never shows another's input. */

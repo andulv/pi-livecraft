@@ -1,32 +1,31 @@
 import { StringEnum } from '@earendil-works/pi-ai'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { formatTerminalScreen } from '../shared/terminal-agent.ts'
-import type { TerminalScreen } from '../shared/types.ts'
+import { formatTerminalScreen, pickSharedTerminal } from '../shared/terminal-agent.ts'
+import type { TerminalInstanceInfo, TerminalScreen } from '../shared/types.ts'
 
 /**
- * `user_terminal` lets an agent read and type into the shell in Livecraft's Terminal tab, the
- * one PTY per workspace that every session in that workspace shares. The backend owns the PTY
- * and its emulator mirror, renders the screen, and encodes text and key names for the running
- * program's modes (`server/features/terminal/screen.ts`); this tool only calls its loopback
- * routes. It never starts a shell: an unopened terminal is reported to the agent.
+ * `user_terminal` lets an agent read and type into the workspace terminals the user shared
+ * with agents in Livecraft's Terminal tabs (sharing is off by default). The backend owns each
+ * PTY and its emulator mirror, renders the screen, encodes text and key names for the running
+ * program's modes, and refuses unshared terminals (`server/features/terminal/`); this tool
+ * only picks a shared terminal and calls the loopback routes. It never starts a shell.
  *
  * Kept to one tool with no prompt snippet or guideline, so it costs sessions that never use
  * it only its declaration. The description carries the "when not bash" rule.
  */
 
-/** The pane's single terminal (`terminalId` in `src/App.tsx`). */
-const terminalId = 'main'
 const requestMarginMs = 10_000
+const listTimeoutMs = 5000
 
 function backendUrl(path: string): URL {
   return new URL(path, `http://127.0.0.1:${process.env.PI_LIVECRAFT_BACKEND_PORT ?? '43121'}`)
 }
 
 const notRunning =
-  'The shared terminal is not running. Ask the user to open the Terminal tab in Livecraft.'
+  'The shared terminal is not running. Ask the user to open or restart it in Livecraft.'
 
-async function requestScreen(url: URL, init: RequestInit): Promise<TerminalScreen> {
+async function requestJson(url: URL, init: RequestInit): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(url, init)
@@ -42,7 +41,7 @@ async function requestScreen(url: URL, init: RequestInit): Promise<TerminalScree
       `Terminal request failed (HTTP ${response.status})${message ? `: ${message}` : ''}`,
     )
   }
-  return body as TerminalScreen
+  return body
 }
 
 export default function registerUserTerminal(pi: ExtensionAPI): void {
@@ -50,8 +49,8 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
     name: 'user_terminal',
     label: 'User Terminal',
     description: [
-      'Read or type into the user\'s interactive terminal in Livecraft\'s Terminal tab, shared by all sessions in this',
-      'workspace. Use only when the user refers to that terminal or you must interact with a program running in it',
+      'Read or type into an interactive terminal the user shared with agents in a Livecraft Terminal tab.',
+      'Use only when the user refers to such a terminal or you must interact with a program running in it',
       '(REPL, ssh, TUI, dev server). Run your own commands with bash instead. The user sees everything you type.',
     ]
       .join(' '),
@@ -60,6 +59,9 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
         description:
           'read: return the screen. send: type, wait for output to settle, return the screen.',
       }),
+      terminal: Type.Optional(Type.String({
+        description: 'Terminal name; needed only when several are shared.',
+      })),
       text: Type.Optional(Type.String({
         description: 'Literal text to type (send). Multi-line text is sent as one paste.',
       })),
@@ -86,7 +88,19 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
       ),
     }),
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const path = `/api/terminal/instances/${terminalId}`
+      const listUrl = backendUrl('/api/terminal/instances')
+      listUrl.searchParams.set('workspacePath', ctx.cwd)
+      const listSignal = signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(listTimeoutMs)])
+        : AbortSignal.timeout(listTimeoutMs)
+      const listed = await requestJson(listUrl, { signal: listSignal }) as {
+        terminals: TerminalInstanceInfo[]
+      }
+      const target = pickSharedTerminal(listed.terminals, params.terminal)
+      if (typeof target === 'string') throw new Error(target)
+
+      const path = `/api/terminal/instances/${encodeURIComponent(target.id)}`
+      const sessionId = ctx.sessionManager.getSessionId()
       const waitMs = params.waitMs ?? 2000
       const timeout = AbortSignal.timeout(waitMs + requestMarginMs)
       const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -95,21 +109,23 @@ export default function registerUserTerminal(pi: ExtensionAPI): void {
         const url = backendUrl(`${path}/screen`)
         url.searchParams.set('workspacePath', ctx.cwd)
         url.searchParams.set('scrollback', String(params.scrollback ?? 0))
-        screen = await requestScreen(url, { signal: requestSignal })
+        url.searchParams.set('sessionId', sessionId)
+        screen = await requestJson(url, { signal: requestSignal }) as TerminalScreen
         if (screen.state === 'off') throw new Error(notRunning)
       } else {
-        screen = await requestScreen(backendUrl(`${path}/input`), {
+        screen = await requestJson(backendUrl(`${path}/input`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             workspacePath: ctx.cwd,
+            sessionId,
             text: params.text ?? '',
             keys: params.keys ?? [],
             waitMs,
             scrollback: params.scrollback ?? 0,
           }),
           signal: requestSignal,
-        })
+        }) as TerminalScreen
       }
       return { content: [{ type: 'text', text: formatTerminalScreen(screen) }], details: screen }
     },

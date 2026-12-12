@@ -22,6 +22,7 @@ type CoreCommandId =
   | 'toggle-conversation-view'
   | 'open-explorer'
   | 'open-atlas'
+  | 'new-terminal-tab'
 export type WidgetCommandId = `open-widget-${RightWidget}`
 export type CommandId = CoreCommandId | WidgetCommandId
 
@@ -63,6 +64,11 @@ export const commandDefinitions: CommandDefinition[] = [
     id: 'open-atlas',
     label: 'Open Atlas',
     description: 'Map of this workspace: boxes, connections, and what changed',
+  },
+  {
+    id: 'new-terminal-tab',
+    label: 'New terminal tab',
+    description: 'Open a shell in the viewer pane; share it with agents from its status line',
   },
   ...rightWidgetDefinitions.map(({ id, label }) => ({
     id: rightWidgetCommandId(id),

@@ -1,14 +1,44 @@
 import { isObject } from '../../../shared/is-object.ts'
 
-/** The viewer pane shows an open file, Git diff, browser, terminal, or the workspace's Atlas map. */
+/**
+ * The viewer pane is one ordered strip of tabs. Each tab has a stable string ID that also
+ * says what it shows:
+ *
+ * - `file:<relative path>` — a workspace file
+ * - `git:<commit|working-tree>:<path>` — a Git diff, runtime-only because it goes stale
+ * - `terminal:<terminal id>` — one embedded shell; several may be open
+ * - `browser` — the workspace's browser viewer
+ * - `atlas` — the workspace's Atlas map
+ */
 export type PaneView =
   | { kind: 'file'; path: string }
   | { kind: 'git-diff'; id: string }
-  | { kind: 'browser'; browserId: string }
+  | { kind: 'browser' }
   | { kind: 'terminal'; terminalId: string }
   | { kind: 'atlas' }
 
-/** A Git diff tab is deliberately runtime-only: diffs can be stale after reload. */
+export const browserTabId = 'browser'
+export const atlasTabId = 'atlas'
+
+export function fileTabId(path: string): string {
+  return `file:${path}`
+}
+
+export function terminalTabId(terminalId: string): string {
+  return `terminal:${terminalId}`
+}
+
+/** What a tab ID shows; null for an unknown kind. */
+export function paneViewOf(tabId: string): PaneView | null {
+  if (tabId.startsWith('file:')) return { kind: 'file', path: tabId.slice(5) }
+  if (tabId.startsWith('git:')) return { kind: 'git-diff', id: tabId }
+  if (tabId.startsWith('terminal:')) return { kind: 'terminal', terminalId: tabId.slice(9) }
+  if (tabId === browserTabId) return { kind: 'browser' }
+  if (tabId === atlasTabId) return { kind: 'atlas' }
+  return null
+}
+
+/** A Git diff tab's content is deliberately runtime-only: diffs can be stale after reload. */
 export interface GitDiffTab {
   id: string
   path: string
@@ -21,46 +51,49 @@ export interface GitDiffTab {
 }
 
 export interface WorkspaceViewerState {
-  openFilePaths: string[]
+  /** Every open tab, in strip order. */
+  tabIds: string[]
+  /** Content of the open `git:` tabs. */
   gitDiffTabs: GitDiffTab[]
-  /** The unpinned tab that the next single-clicked file replaces. */
+  /** The unpinned file or diff tab that the next single-clicked file replaces. */
   previewTabId: string | null
-  activeView: PaneView | null
-  browserOpen: boolean
-  terminalOpen: boolean
-  atlasOpen: boolean
+  activeTabId: string | null
   touchedAt: number
 }
 
 interface PersistedDocument {
-  version: 1
+  version: 2
   workspaces: Record<string, PersistedWorkspaceEntry>
 }
 
 interface PersistedWorkspaceEntry {
+  tabIds: string[]
+  previewTabId: string | null
+  activeTabId: string | null
+  touchedAt: number
+}
+
+/** Version 1 kept files and the singleton tool tabs apart; read once to migrate. */
+interface LegacyWorkspaceEntry {
   openFilePaths: string[]
   previewTabId?: string | null
-  activeView: PaneView | null
+  activeView: { kind?: unknown; path?: unknown; terminalId?: unknown } | null
   browserOpen: boolean
   terminalOpen: boolean
-  /** Absent in entries written before the Atlas tab existed. */
   atlasOpen?: boolean
   touchedAt: number
 }
 
 export const STORAGE_KEY = 'pi-livecraft.workspace-viewer-state'
 const MAX_WORKSPACES = 24
-const MAX_OPEN_FILES = 50
+const MAX_TABS = 60
 
 export function defaultViewerState(): WorkspaceViewerState {
   return {
-    openFilePaths: [],
+    tabIds: [],
     gitDiffTabs: [],
     previewTabId: null,
-    activeView: null,
-    browserOpen: false,
-    terminalOpen: false,
-    atlasOpen: false,
+    activeTabId: null,
     touchedAt: Date.now(),
   }
 }
@@ -72,22 +105,30 @@ function touch(
   return { ...state, ...changes, touchedAt: Date.now() }
 }
 
+/** The active tab's view, or null when nothing is open. */
+export function activeViewOf(state: WorkspaceViewerState): PaneView | null {
+  return state.activeTabId ? paneViewOf(state.activeTabId) : null
+}
+
+/**
+ * Puts a file or diff tab in the strip as the single replaceable preview: it takes the
+ * current preview tab's place, or goes at the end.
+ */
+function placePreview(state: WorkspaceViewerState, tabId: string): string[] {
+  const previewIndex = state.previewTabId ? state.tabIds.indexOf(state.previewTabId) : -1
+  if (previewIndex < 0) return [...state.tabIds, tabId]
+  return state.tabIds.map((candidate, index) => index === previewIndex ? tabId : candidate)
+}
+
 /** Opens a file as the single replaceable preview unless it is already open. */
 export function openFile(state: WorkspaceViewerState, path: string): WorkspaceViewerState {
-  if (state.openFilePaths.includes(path))
-    return touch(state, { activeView: { kind: 'file', path } })
-  const previewPath = state.previewTabId?.startsWith('file:') ? state.previewTabId.slice(5) : null
-  const openFilePaths = previewPath && state.openFilePaths.includes(previewPath)
-    ? state.openFilePaths.map((candidate) => candidate === previewPath ? path : candidate)
-    : [...state.openFilePaths, path]
-  const gitDiffTabs = state.previewTabId?.startsWith('git:')
-    ? state.gitDiffTabs.filter((tab) => tab.id !== state.previewTabId)
-    : state.gitDiffTabs
+  const tabId = fileTabId(path)
+  if (state.tabIds.includes(tabId)) return touch(state, { activeTabId: tabId })
   return touch(state, {
-    openFilePaths,
-    gitDiffTabs,
-    previewTabId: `file:${path}`,
-    activeView: { kind: 'file', path },
+    tabIds: placePreview(state, tabId),
+    gitDiffTabs: state.gitDiffTabs.filter((tab) => tab.id !== state.previewTabId),
+    previewTabId: tabId,
+    activeTabId: tabId,
   })
 }
 
@@ -103,21 +144,15 @@ export function openGitDiff(
   commitHash?: string,
 ): WorkspaceViewerState {
   const id = `git:${commitHash ?? 'working-tree'}:${path}`
-  if (state.gitDiffTabs.some((tab) => tab.id === id))
-    return touch(state, { activeView: { kind: 'git-diff', id } })
-  const previewPath = state.previewTabId?.startsWith('file:') ? state.previewTabId.slice(5) : null
-  const openFilePaths = previewPath
-    ? state.openFilePaths.filter((candidate) => candidate !== previewPath)
-    : state.openFilePaths
-  const gitDiffTabs = [
-    ...state.gitDiffTabs.filter((tab) => tab.id !== state.previewTabId),
-    { id, path, commitHash, diff, before, beforeAvailable, after, afterAvailable },
-  ]
+  if (state.tabIds.includes(id)) return touch(state, { activeTabId: id })
   return touch(state, {
-    openFilePaths,
-    gitDiffTabs,
+    tabIds: placePreview(state, id),
+    gitDiffTabs: [
+      ...state.gitDiffTabs.filter((tab) => tab.id !== state.previewTabId),
+      { id, path, commitHash, diff, before, beforeAvailable, after, afterAvailable },
+    ],
     previewTabId: id,
-    activeView: { kind: 'git-diff', id },
+    activeTabId: id,
   })
 }
 
@@ -125,188 +160,76 @@ export function pinTab(state: WorkspaceViewerState, id: string): WorkspaceViewer
   return state.previewTabId === id ? touch(state, { previewTabId: null }) : state
 }
 
-export function activateFile(state: WorkspaceViewerState, path: string): WorkspaceViewerState {
-  if (!state.openFilePaths.includes(path)) return state
-  return touch(state, { activeView: { kind: 'file', path } })
+/** Opens a terminal, browser, or Atlas tab at the end of the strip, or switches to it. */
+export function openTab(state: WorkspaceViewerState, tabId: string): WorkspaceViewerState {
+  if (state.tabIds.includes(tabId)) return touch(state, { activeTabId: tabId })
+  return touch(state, { tabIds: [...state.tabIds, tabId], activeTabId: tabId })
 }
 
-export function activateGitDiff(state: WorkspaceViewerState, id: string): WorkspaceViewerState {
-  if (!state.gitDiffTabs.some((tab) => tab.id === id)) return state
-  return touch(state, { activeView: { kind: 'git-diff', id } })
+export function activateTab(state: WorkspaceViewerState, tabId: string): WorkspaceViewerState {
+  if (!state.tabIds.includes(tabId) || state.activeTabId === tabId) return state
+  return touch(state, { activeTabId: tabId })
 }
 
-export function closeFile(
+/**
+ * Closes tabs. When the active tab goes, its right-hand neighbour takes over, else the
+ * nearest one to its left, the way editors behave.
+ */
+export function closeTabs(
   state: WorkspaceViewerState,
-  path: string,
-  browserId: string,
-  terminalId: string,
+  closing: readonly string[],
 ): WorkspaceViewerState {
-  const openFilePaths = state.openFilePaths.filter((candidate) => candidate !== path)
-  if (openFilePaths.length === state.openFilePaths.length) return state
-  const activeView = state.activeView?.kind === 'file' && state.activeView.path === path
-    ? fallbackView(
-      openFilePaths,
-      state.gitDiffTabs,
-      state.browserOpen,
-      state.terminalOpen,
-      browserId,
-      terminalId,
-      state.atlasOpen,
-    )
-    : state.activeView
+  const closed = new Set(closing.filter((tabId) => state.tabIds.includes(tabId)))
+  if (closed.size === 0) return state
+  const tabIds = state.tabIds.filter((tabId) => !closed.has(tabId))
+  let activeTabId = state.activeTabId
+  if (activeTabId !== null && closed.has(activeTabId)) {
+    const index = state.tabIds.indexOf(activeTabId)
+    activeTabId = state.tabIds.slice(index + 1).find((tabId) => !closed.has(tabId))
+      ?? state.tabIds.slice(0, index).reverse().find((tabId) => !closed.has(tabId))
+      ?? null
+  }
   return touch(state, {
-    openFilePaths,
-    previewTabId: state.previewTabId === `file:${path}` ? null : state.previewTabId,
-    activeView,
+    tabIds,
+    gitDiffTabs: state.gitDiffTabs.filter((tab) => !closed.has(tab.id)),
+    previewTabId: state.previewTabId && closed.has(state.previewTabId) ? null : state.previewTabId,
+    activeTabId,
   })
 }
 
-export function closeGitDiff(
-  state: WorkspaceViewerState,
-  id: string,
-  browserId: string,
-  terminalId: string,
-): WorkspaceViewerState {
-  const gitDiffTabs = state.gitDiffTabs.filter((tab) => tab.id !== id)
-  if (gitDiffTabs.length === state.gitDiffTabs.length) return state
-  const activeView = state.activeView?.kind === 'git-diff' && state.activeView.id === id
-    ? fallbackView(
-      state.openFilePaths,
-      gitDiffTabs,
-      state.browserOpen,
-      state.terminalOpen,
-      browserId,
-      terminalId,
-      state.atlasOpen,
-    )
-    : state.activeView
-  return touch(state, {
-    gitDiffTabs,
-    previewTabId: state.previewTabId === id ? null : state.previewTabId,
-    activeView,
-  })
+export function closeTab(state: WorkspaceViewerState, tabId: string): WorkspaceViewerState {
+  return closeTabs(state, [tabId])
 }
 
-export function openBrowser(state: WorkspaceViewerState, browserId: string): WorkspaceViewerState {
-  return touch(state, { browserOpen: true, activeView: { kind: 'browser', browserId } })
-}
-export function activateBrowser(
-  state: WorkspaceViewerState,
-  browserId: string,
-): WorkspaceViewerState {
-  return state.browserOpen ? touch(state, { activeView: { kind: 'browser', browserId } }) : state
-}
-export function closeBrowser(
-  state: WorkspaceViewerState,
-  browserId: string,
-  terminalId: string,
-): WorkspaceViewerState {
-  if (!state.browserOpen) return state
-  return touch(state, {
-    browserOpen: false,
-    activeView: state.activeView?.kind === 'browser'
-      ? fallbackView(
-        state.openFilePaths,
-        state.gitDiffTabs,
-        false,
-        state.terminalOpen,
-        browserId,
-        terminalId,
-        state.atlasOpen,
-      )
-      : state.activeView,
-  })
-}
-export function openTerminal(
-  state: WorkspaceViewerState,
-  terminalId: string,
-): WorkspaceViewerState {
-  return touch(state, { terminalOpen: true, activeView: { kind: 'terminal', terminalId } })
-}
-export function activateTerminal(
-  state: WorkspaceViewerState,
-  terminalId: string,
-): WorkspaceViewerState {
-  return state.terminalOpen ? touch(state, { activeView: { kind: 'terminal', terminalId } }) : state
-}
-export function closeTerminal(
-  state: WorkspaceViewerState,
-  browserId: string,
-  terminalId: string,
-): WorkspaceViewerState {
-  if (!state.terminalOpen) return state
-  return touch(state, {
-    terminalOpen: false,
-    activeView: state.activeView?.kind === 'terminal'
-      ? fallbackView(
-        state.openFilePaths,
-        state.gitDiffTabs,
-        state.browserOpen,
-        false,
-        browserId,
-        terminalId,
-        state.atlasOpen,
-      )
-      : state.activeView,
-  })
-}
-export function openAtlas(state: WorkspaceViewerState): WorkspaceViewerState {
-  return touch(state, { atlasOpen: true, activeView: { kind: 'atlas' } })
-}
-export function activateAtlas(state: WorkspaceViewerState): WorkspaceViewerState {
-  return state.atlasOpen ? touch(state, { activeView: { kind: 'atlas' } }) : state
-}
-export function closeAtlas(
-  state: WorkspaceViewerState,
-  browserId: string,
-  terminalId: string,
-): WorkspaceViewerState {
-  if (!state.atlasOpen) return state
-  return touch(state, {
-    atlasOpen: false,
-    activeView: state.activeView?.kind === 'atlas'
-      ? fallbackView(
-        state.openFilePaths,
-        state.gitDiffTabs,
-        state.browserOpen,
-        state.terminalOpen,
-        browserId,
-        terminalId,
-      )
-      : state.activeView,
-  })
+/** Every tab except `tabId`; `tabId` becomes active. */
+export function closeOtherTabs(state: WorkspaceViewerState, tabId: string): WorkspaceViewerState {
+  return activateTab(
+    closeTabs(state, state.tabIds.filter((candidate) => candidate !== tabId)),
+    tabId,
+  )
 }
 
-export function fallbackView(
-  openFilePaths: readonly string[],
-  gitDiffTabs: readonly GitDiffTab[],
-  browserOpen: boolean,
-  terminalOpen: boolean,
-  browserId: string,
-  terminalId: string,
-  atlasOpen = false,
-): PaneView | null {
-  const lastFile = openFilePaths.at(-1)
-  if (lastFile !== undefined) return { kind: 'file', path: lastFile }
-  const lastDiff = gitDiffTabs.at(-1)
-  if (lastDiff) return { kind: 'git-diff', id: lastDiff.id }
-  if (browserOpen) return { kind: 'browser', browserId }
-  if (terminalOpen) return { kind: 'terminal', terminalId }
-  if (atlasOpen) return { kind: 'atlas' }
-  return null
+/** Every tab after `tabId` in strip order. */
+export function tabsToTheRight(state: WorkspaceViewerState, tabId: string): string[] {
+  const index = state.tabIds.indexOf(tabId)
+  return index < 0 ? [] : state.tabIds.slice(index + 1)
 }
 
 export function readPersistedStates(raw: string | null): Record<string, WorkspaceViewerState> {
   if (raw === null) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!isObject(parsed)) return {}
-    const doc = parsed as unknown as PersistedDocument
-    if (doc.version !== 1 || !isObject(doc.workspaces)) return {}
+    if (!isObject(parsed) || !isObject(parsed.workspaces)) return {}
+    const restore = parsed.version === 2
+      ? restoreEntry
+      : parsed.version === 1
+      ? restoreLegacyEntry
+      : null
+    if (!restore) return {}
     return Object.fromEntries(
       Object
-        .entries(doc.workspaces as Record<string, unknown>)
-        .map(([key, entry]) => [key, restoreEntry(entry)] as const)
+        .entries(parsed.workspaces as Record<string, unknown>)
+        .map(([key, entry]) => [key, restore(entry)] as const)
         .filter((entry): entry is readonly [string, WorkspaceViewerState] => entry[1] !== null)
         .sort(([, left], [, right]) => right.touchedAt - left.touchedAt)
         .slice(0, MAX_WORKSPACES),
@@ -315,56 +238,59 @@ export function readPersistedStates(raw: string | null): Record<string, Workspac
     return {}
   }
 }
+
 function restoreEntry(raw: unknown): WorkspaceViewerState | null {
   if (!isObject(raw)) return null
   const entry = raw as Partial<PersistedWorkspaceEntry>
-  if (!Array.isArray(entry.openFilePaths)) return null
-  const openFilePaths = deduplicateAndBound(
-    entry.openFilePaths.filter(isValidRelativePath),
-    MAX_OPEN_FILES,
-  )
-  const browserOpen = entry.browserOpen === true
-  const terminalOpen = entry.terminalOpen === true
-  const atlasOpen = entry.atlasOpen === true
-  const previewTabId =
-    typeof entry.previewTabId === 'string' && entry.previewTabId.startsWith('file:')
-      && openFilePaths.includes(entry.previewTabId.slice(5))
-      ? entry.previewTabId
-      : null
-  const activeView = restoreActiveView(
-    entry.activeView,
-    openFilePaths,
-    browserOpen,
-    terminalOpen,
-    atlasOpen,
-  )
+  if (!Array.isArray(entry.tabIds)) return null
+  const tabIds = [...new Set(entry.tabIds.filter(isRestorableTabId))].slice(0, MAX_TABS)
   return {
-    openFilePaths,
+    tabIds,
     gitDiffTabs: [],
-    previewTabId,
-    activeView,
-    browserOpen,
-    terminalOpen,
-    atlasOpen,
-    touchedAt: typeof entry.touchedAt === 'number' && entry.touchedAt > 0 ? entry.touchedAt : 0,
+    previewTabId: typeof entry.previewTabId === 'string' && tabIds.includes(entry.previewTabId)
+      ? entry.previewTabId
+      : null,
+    activeTabId: typeof entry.activeTabId === 'string' && tabIds.includes(entry.activeTabId)
+      ? entry.activeTabId
+      : null,
+    touchedAt: validTime(entry.touchedAt),
   }
 }
-function restoreActiveView(
-  raw: unknown,
-  openFilePaths: string[],
-  browserOpen: boolean,
-  terminalOpen: boolean,
-  atlasOpen: boolean,
-): PaneView | null {
+
+/** Version 1: files first, then browser, the single `main` terminal, and Atlas. */
+function restoreLegacyEntry(raw: unknown): WorkspaceViewerState | null {
   if (!isObject(raw)) return null
-  const view = raw as PaneView
-  if (view.kind === 'file' && typeof view.path === 'string' && openFilePaths.includes(view.path))
-    return view
-  if (view.kind === 'browser' && typeof view.browserId === 'string' && browserOpen) return view
-  if (view.kind === 'terminal' && typeof view.terminalId === 'string' && terminalOpen) return view
-  if (view.kind === 'atlas' && atlasOpen) return { kind: 'atlas' }
-  return null
+  const entry = raw as Partial<LegacyWorkspaceEntry>
+  if (!Array.isArray(entry.openFilePaths)) return null
+  const terminalId = isObject(entry.activeView) && typeof entry.activeView.terminalId === 'string'
+    ? entry.activeView.terminalId
+    : 'main'
+  const tabIds = [
+    ...entry.openFilePaths.filter(isValidRelativePath).map(fileTabId),
+    ...(entry.browserOpen === true ? [browserTabId] : []),
+    ...(entry.terminalOpen === true ? [terminalTabId(terminalId)] : []),
+    ...(entry.atlasOpen === true ? [atlasTabId] : []),
+  ]
+  const view = entry.activeView
+  const activeTabId = !isObject(view)
+    ? null
+    : view.kind === 'file' && typeof view.path === 'string'
+    ? fileTabId(view.path)
+    : view.kind === 'browser'
+    ? browserTabId
+    : view.kind === 'terminal'
+    ? terminalTabId(terminalId)
+    : view.kind === 'atlas'
+    ? atlasTabId
+    : null
+  return restoreEntry({
+    tabIds,
+    previewTabId: entry.previewTabId ?? null,
+    activeTabId,
+    touchedAt: entry.touchedAt,
+  })
 }
+
 export function writePersistedStates(states: Record<string, WorkspaceViewerState>): string {
   const workspaces: Record<string, PersistedWorkspaceEntry> = {}
   for (
@@ -373,24 +299,38 @@ export function writePersistedStates(states: Record<string, WorkspaceViewerState
       .sort(([, a], [, b]) => b.touchedAt - a.touchedAt)
       .slice(0, MAX_WORKSPACES)
   ) {
+    const tabIds = state.tabIds.filter(isRestorableTabId).slice(0, MAX_TABS)
     workspaces[key] = {
-      openFilePaths: state.openFilePaths.slice(0, MAX_OPEN_FILES),
-      previewTabId: state.previewTabId?.startsWith('file:') ? state.previewTabId : null,
-      activeView: state.activeView?.kind === 'git-diff' ? null : state.activeView,
-      browserOpen: state.browserOpen,
-      terminalOpen: state.terminalOpen,
-      atlasOpen: state.atlasOpen,
+      tabIds,
+      previewTabId: state.previewTabId && tabIds.includes(state.previewTabId)
+        ? state.previewTabId
+        : null,
+      activeTabId: state.activeTabId && tabIds.includes(state.activeTabId)
+        ? state.activeTabId
+        : null,
       touchedAt: state.touchedAt,
     }
   }
-  return JSON.stringify({ version: 1, workspaces } satisfies PersistedDocument)
+  return JSON.stringify({ version: 2, workspaces } satisfies PersistedDocument)
 }
+
+/** Diffs are runtime-only; everything else survives a reload. */
+function isRestorableTabId(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const view = paneViewOf(value)
+  if (!view || view.kind === 'git-diff') return false
+  if (view.kind === 'file') return isValidRelativePath(view.path)
+  if (view.kind === 'terminal') return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(view.terminalId)
+  return true
+}
+
+function validTime(value: unknown): number {
+  return typeof value === 'number' && value > 0 ? value : 0
+}
+
 function isValidRelativePath(value: unknown): value is string {
   if (typeof value !== 'string') return false
   const trimmed = value.trim()
   return trimmed !== '' && !trimmed.startsWith('/') && !trimmed.startsWith('\\')
     && !trimmed.split(/[\\/]/).some((segment) => segment === '..' || segment === '.')
-}
-function deduplicateAndBound(values: string[], limit: number): string[] {
-  return [...new Set(values)].slice(0, limit)
 }

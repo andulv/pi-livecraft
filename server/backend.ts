@@ -63,7 +63,7 @@ import {
   readTerminalScreen,
   sendTerminalInput,
 } from './features/terminal/screen.ts'
-import { parseTerminalId, TerminalService } from './features/terminal/session.ts'
+import { parseTerminalId, parseTerminalName, TerminalService } from './features/terminal/session.ts'
 import {
   DiagnosticsRecorder,
   type SnapshotStageMeasurement,
@@ -1648,8 +1648,24 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     throw new HttpError(404, 'Browser route not found')
   }
 
+  if (url.pathname === '/api/terminal/instances') {
+    if (method === 'GET') {
+      const workspacePath = await resolveBrowserWorkspace(url.searchParams.get('workspacePath'))
+      sendJson(response, 200, { terminals: terminals.list(workspacePath) })
+      return
+    }
+    if (method === 'POST') {
+      const body = await readJsonBody(request)
+      const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+      const created = terminals.create(workspacePath)
+      if (!created) throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      sendJson(response, 200, created)
+      return
+    }
+  }
+
   const terminalInstanceMatch = url.pathname.match(
-    /^\/api\/terminal\/instances\/([^/]+)\/(status|start|stop|screen|input)$/,
+    /^\/api\/terminal\/instances\/([^/]+)\/(status|start|stop|close|settings|screen|input)$/,
   )
   if (terminalInstanceMatch) {
     const terminalId = parseTerminalId(decodeURIComponent(terminalInstanceMatch[1]))
@@ -1664,46 +1680,78 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
       if (!terminalSession) {
         throw new HttpError(429, 'Too many terminal sessions for this workspace')
       }
-      sendJson(response, 200, terminalSession.status())
+      const foreground = terminalSession.foregroundProcess()
+      sendJson(response, 200, {
+        ...terminalSession.status(),
+        ...(foreground ? { foreground } : {}),
+      })
       return
     }
 
-    // Agent access: Pi tools read the rendered screen and type into the same shell the pane shows.
-    if (method === 'GET' && action === 'screen') {
+    // Agent access: Pi tools read the rendered screen and type into a terminal the user
+    // shared. These routes never create a terminal.
+    if (action === 'screen' || action === 'input') {
+      const body = method === 'POST' ? await readJsonBody(request) : undefined
       const workspacePath = await resolveBrowserWorkspace(
-        url.searchParams.get('workspacePath'),
+        body ? body.workspacePath : url.searchParams.get('workspacePath'),
       )
-      const scrollback = parseScreenScrollback(url.searchParams.get('scrollback'))
-      if (scrollback === null) throw new HttpError(400, 'scrollback must be a non-negative integer')
-      const terminalSession = terminals.session(workspacePath, terminalId)
-      if (!terminalSession) {
-        throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      const terminalSession = terminals.existing(workspacePath, terminalId)
+      if (!terminalSession) throw new HttpError(404, 'No such terminal')
+      if (!terminalSession.shared)
+        throw new HttpError(403, 'This terminal is not shared with agents')
+      const agentSessionId = parseAgentSessionId(
+        body ? body.sessionId : url.searchParams.get('sessionId'),
+      )
+      if (method === 'GET' && action === 'screen') {
+        const scrollback = parseScreenScrollback(url.searchParams.get('scrollback'))
+        if (scrollback === null)
+          throw new HttpError(400, 'scrollback must be a non-negative integer')
+        const screen = await readTerminalScreen(terminalSession, { scrollback })
+        terminalSession.noteAgentActivity('read', agentSessionId)
+        sendJson(response, 200, screen)
+        return
       }
-      sendJson(response, 200, await readTerminalScreen(terminalSession, { scrollback }))
-      return
-    }
-
-    if (method === 'POST' && action === 'input') {
-      const body = await readJsonBody(request)
-      const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
-      const input = parseTerminalAgentInput(body)
-      if (typeof input === 'string') throw new HttpError(400, input)
-      const terminalSession = terminals.session(workspacePath, terminalId)
-      if (!terminalSession) {
-        throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      if (method === 'POST' && action === 'input') {
+        const input = parseTerminalAgentInput(body)
+        if (typeof input === 'string') throw new HttpError(400, input)
+        terminalSession.noteAgentActivity('typed', agentSessionId)
+        const screen = await sendTerminalInput(terminalSession, input)
+        if (!screen) throw new HttpError(409, 'The terminal is not running')
+        sendJson(response, 200, screen)
+        return
       }
-      const screen = await sendTerminalInput(terminalSession, input)
-      if (!screen) throw new HttpError(409, 'The terminal is not running')
-      sendJson(response, 200, screen)
-      return
     }
 
     if (method === 'POST') {
       const body = await readJsonBody(request)
       const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+      if (action === 'close') {
+        terminals.remove(workspacePath, terminalId)
+        sendJson(response, 200, { ok: true })
+        return
+      }
       const terminalSession = terminals.session(workspacePath, terminalId)
       if (!terminalSession) {
         throw new HttpError(429, 'Too many terminal sessions for this workspace')
+      }
+      if (action === 'settings') {
+        // Sharing is the user's consent, so only the Livecraft page may change it. The request
+        // guard already requires an allowed Origin whenever one is sent; this also refuses
+        // the Origin-less requests local tools make. Origin is not authentication.
+        if (headerValue(request.headers.origin) === undefined) {
+          throw new HttpError(403, 'Terminal settings can only be changed from the Livecraft page')
+        }
+        if (body.name !== undefined) {
+          const name = parseTerminalName(body.name)
+          if (name === null) throw new HttpError(400, 'A terminal name is 1–40 characters')
+          terminalSession.setName(name)
+        }
+        if (body.shared !== undefined) {
+          if (typeof body.shared !== 'boolean') throw new HttpError(400, 'shared must be a boolean')
+          terminalSession.setShared(body.shared)
+        }
+        sendJson(response, 200, terminalSession.status())
+        return
       }
       if (action === 'start') {
         try {
@@ -1733,6 +1781,11 @@ async function piCommand(sessionId: string, command: JsonObject): Promise<JsonOb
   const response = await manager.request({ action: 'command', sessionId, command })
   if (!isObject(response)) throw new Error('Invalid response from Pi manager')
   return response
+}
+
+/** A Pi session ID an agent reports with its terminal use; anything else is dropped. */
+function parseAgentSessionId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[\w-]{1,128}$/.test(value) ? value : undefined
 }
 
 /** Reads and canonicalizes the workspace key used by browser and terminal instance routes. */

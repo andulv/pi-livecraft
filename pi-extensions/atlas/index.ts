@@ -94,7 +94,7 @@ export default function atlas(pi: ExtensionAPI): void {
           type: 'text',
           text: [
             `Built ${page} (${built}).`,
-            'To see it: open the Atlas tab in Livecraft\'s viewer pane (the map icon in its tab strip, or "Open Atlas" in',
+            'To see it: open the Atlas tab in Livecraft\'s viewer pane (the + menu at the end of its tab strip, or "Open Atlas" in',
             'the command palette). An open tab offers Reload when the page is rebuilt.',
           ]
             .join(' '),

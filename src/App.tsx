@@ -151,6 +151,8 @@ import { FileContentPane } from './features/files/FileContentPane.tsx'
 import { AtlasIcon, AtlasPane } from './features/atlas/AtlasPane.tsx'
 import { clampFilePaneShare, readFilePaneShare } from './features/files/file-pane-width.ts'
 import { useWorkspaceViewerState } from './features/workspace/useWorkspaceViewerState.ts'
+import { atlasTabId, browserTabId } from './features/workspace/workspace-viewer-state.ts'
+import { useViewerTerminals } from './features/terminal/use-viewer-terminals.ts'
 import {
   clampWorkspaceSidebarWidth,
   readWorkspaceSidebarCollapsed,
@@ -328,8 +330,6 @@ function LivecraftProjectApp(
   },
 ) {
   // Stable viewer-pane identity, independent of the selected CLI browser.
-  const browserId = 'main'
-  const terminalId = 'main'
 
   // Workspace and sessions
   const [compactingSessionIds, setCompactingSessionIds] = useState<ReadonlySet<string>>(new Set())
@@ -632,7 +632,13 @@ function LivecraftProjectApp(
 
   for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
 
-  const viewerState = useWorkspaceViewerState(workspacePath, browserId, terminalId)
+  const viewerState = useWorkspaceViewerState(workspacePath)
+  const reportTerminalError = useCallback(
+    (message: string) => showToast('error', message),
+    [showToast],
+  )
+  const viewerTerminals = useViewerTerminals(workspacePath, viewerState, reportTerminalError)
+  const createViewerTerminal = viewerTerminals.createTerminal
   const currentProjectWorkspaces = projectWorkspaces[project.root]?.workspaces
   const browserProjects = useMemo(
     () =>
@@ -648,6 +654,10 @@ function LivecraftProjectApp(
     recentSessions,
     sessions,
   ])
+  const describeSession = useCallback(
+    (sessionId: string) => browserNames.get(sessionId),
+    [browserNames],
+  )
 
   useEffect(() => {
     setBrowserSelection(undefined)
@@ -1438,7 +1448,7 @@ function LivecraftProjectApp(
       setCreatedBrowser({ id: selection.browserId, name: selectedBrowserIdentity.name })
     setBrowserSelection(selection)
     setBrowserPageAttention(selection)
-    viewerState.handleOpenBrowser()
+    viewerState.handleOpenTab(browserTabId)
   }
   // Only while it is the page being viewed: a closed browser must not reappear as a ghost.
   const browserProvisional = createdBrowser && browserSelection?.browserId === createdBrowser.id
@@ -1790,7 +1800,7 @@ function LivecraftProjectApp(
 
   // Commands and keyboard shortcuts
   /** Executes a productivity command in the context of the active session. */
-  const { handleOpenAtlas } = viewerState
+  const { handleOpenTab } = viewerState
   /** A mapping run is a new session here, switched to the chosen model before `/atlas` is sent. */
   const startAtlasMapping = useCallback(
     async (model: { provider: string; modelId: string }): Promise<boolean> => {
@@ -1822,7 +1832,11 @@ function LivecraftProjectApp(
       return
     }
     if (id === 'open-atlas') {
-      handleOpenAtlas()
+      handleOpenTab(atlasTabId)
+      return
+    }
+    if (id === 'new-terminal-tab') {
+      void createViewerTerminal()
       return
     }
     if (id === 'open-settings') {
@@ -1928,7 +1942,8 @@ function LivecraftProjectApp(
     workspacePath,
     project.name,
     vscodeColor,
-    handleOpenAtlas,
+    handleOpenTab,
+    createViewerTerminal,
   ])
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
@@ -2425,17 +2440,10 @@ function LivecraftProjectApp(
             </>
           )}
         <FileContentPane
-          activeGitDiffId={viewerState.activeView?.kind === 'git-diff'
-            ? viewerState.activeView.id
-            : null}
-          atlasTab={{
+          activeTabId={viewerState.activeTabId}
+          atlas={{
             label: 'Atlas',
             icon: <AtlasIcon />,
-            open: viewerState.atlasOpen,
-            active: viewerState.activeView?.kind === 'atlas',
-            onOpen: viewerState.handleOpenAtlas,
-            onActivate: viewerState.handleActivateAtlas,
-            onClose: viewerState.handleCloseAtlas,
             content: (
               <AtlasPane
                 askSessionId={atlasAskSessionId}
@@ -2446,41 +2454,26 @@ function LivecraftProjectApp(
               />
             ),
           }}
-          activePath={viewerState.activeView?.kind === 'file'
-            ? viewerState.activeView.path
-            : null}
-          browserActive={viewerState.activeView?.kind === 'browser'
-            && viewerState.activeView.browserId === browserId}
-          browserOpen={viewerState.browserOpen}
           browserSelection={browserSelection}
           browserSessionNames={browserNames}
           browserSessionId={selectedBrowserIdentity?.sessionId}
           browserProvisional={browserProvisional}
           browserPageAttention={browserPageAttention}
-          onSelectBrowser={setBrowserSelection}
-          onBrowserInteractionChange={setInteractiveBrowserPage}
-          onBrowserPageCreated={handleBrowserPageCreated}
+          describeSession={describeSession}
           gitDiffTabs={viewerState.gitDiffTabs}
           key={workspacePath}
-          onActivate={viewerState.handleActivateFile}
-          onActivateGitDiff={viewerState.handleActivateGitDiff}
-          onActivateBrowser={viewerState.handleActivateBrowser}
-          onActivateTerminal={viewerState.handleActivateTerminal}
-          onOpenBrowser={viewerState.handleOpenBrowser}
-          onOpenTerminal={viewerState.handleOpenTerminal}
+          onActivateTab={viewerState.handleActivateTab}
+          onBrowserInteractionChange={setInteractiveBrowserPage}
+          onBrowserPageCreated={handleBrowserPageCreated}
+          onCloseTabs={viewerState.handleCloseTabs}
+          onOpenTab={viewerState.handleOpenTab}
           onPinTab={viewerState.handlePinTab}
           onResize={updateFilePaneShare}
-          share={filePaneShare}
-          terminalActive={viewerState.activeView?.kind === 'terminal'
-            && viewerState.activeView.terminalId === terminalId}
-          terminalId={terminalId}
-          terminalOpen={viewerState.terminalOpen}
-          onClose={viewerState.handleCloseFile}
-          onCloseGitDiff={viewerState.handleCloseGitDiff}
-          onCloseBrowser={viewerState.handleCloseBrowser}
-          onCloseTerminal={viewerState.handleCloseTerminal}
-          openPaths={viewerState.openFilePaths}
+          onSelectBrowser={setBrowserSelection}
           previewTabId={viewerState.previewTabId}
+          share={filePaneShare}
+          tabIds={viewerState.tabIds}
+          terminals={viewerTerminals}
           workspacePath={workspacePath}
         />
       </main>
@@ -2502,7 +2495,7 @@ function LivecraftProjectApp(
         onBrowserPageCreated={handleBrowserPageCreated}
         onOpenBrowser={(selection) => {
           setBrowserSelection(selection)
-          viewerState.handleOpenBrowser()
+          viewerState.handleOpenTab(browserTabId)
         }}
         onOpenSettings={openSettings}
         onResize={updateRightSidebarWidth}

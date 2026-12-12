@@ -14,6 +14,7 @@ import {
   type DirectoryState,
   type ExplorerNode,
 } from './file-tree-data.ts'
+import { fileIcon } from './file-icon.ts'
 
 const PinFileContext = createContext<(path: string) => void>(() => {})
 const AddFolderContext = createContext<((path: string) => void) | null>(null)
@@ -304,14 +305,4 @@ function FileTreeRow({ node, style }: NodeRendererProps<ExplorerNode>) {
       )}
     </div>
   )
-}
-
-function fileIcon(name: string): string {
-  const extension = name.split('.').at(-1)?.toLowerCase()
-  if (extension === 'md' || extension === 'mdx') return 'M'
-  if (extension === 'json' || extension === 'yaml' || extension === 'yml') return '{}'
-  if (extension === 'xml' || extension === 'html') return '<>'
-  if (extension === 'ts' || extension === 'tsx' || extension === 'js' || extension === 'jsx')
-    return '◇'
-  return '·'
 }

@@ -7,29 +7,21 @@
  * no reset callback, no intermediate blank state.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   type PaneView,
   type WorkspaceViewerState,
-  STORAGE_KEY,
-  activateAtlas,
-  activateBrowser,
-  activateFile,
-  activateGitDiff,
-  activateTerminal,
-  closeAtlas,
-  closeBrowser,
-  closeFile,
-  closeGitDiff,
-  closeTerminal,
+  activateTab,
+  activeViewOf,
+  closeOtherTabs,
+  closeTabs,
   defaultViewerState,
-  openAtlas,
-  openBrowser,
   openFile,
   openGitDiff,
-  openTerminal,
+  openTab,
   pinTab,
   readPersistedStates,
+  STORAGE_KEY,
   writePersistedStates,
 } from './workspace-viewer-state.ts'
 
@@ -47,20 +39,12 @@ export interface WorkspaceViewerActions {
     afterAvailable: boolean,
     commitHash?: string,
   ) => void
-  handleActivateFile: (path: string) => void
-  handleActivateGitDiff: (id: string) => void
-  handleCloseFile: (path: string) => void
-  handleCloseGitDiff: (id: string) => void
   handlePinTab: (id: string) => void
-  handleOpenBrowser: () => void
-  handleActivateBrowser: () => void
-  handleCloseBrowser: () => void
-  handleOpenTerminal: () => void
-  handleActivateTerminal: () => void
-  handleCloseTerminal: () => void
-  handleOpenAtlas: () => void
-  handleActivateAtlas: () => void
-  handleCloseAtlas: () => void
+  /** Opens a terminal, browser, or Atlas tab, or switches to it when already open. */
+  handleOpenTab: (tabId: string) => void
+  handleActivateTab: (tabId: string) => void
+  handleCloseTabs: (tabIds: readonly string[]) => void
+  handleCloseOtherTabs: (tabId: string) => void
 }
 
 /**
@@ -73,22 +57,17 @@ export interface WorkspaceViewerActions {
  */
 export function useWorkspaceViewerState(
   workspacePath: string,
-  browserId: string,
-  terminalId: string,
-): WorkspaceViewerState & WorkspaceViewerActions {
+): WorkspaceViewerState & WorkspaceViewerActions & { activeView: PaneView | null } {
   const [states, setStates] = useState<Record<string, WorkspaceViewerState>>(() =>
     readPersistedStates(window.localStorage.getItem(STORAGE_KEY))
   )
 
-  // Persist on every change. The payload is small (≤48 KB worst case) and
-  // writes happen on user actions (tab open/close), not on every render.
-  const statesRef = useRef(states)
-  statesRef.current = states
+  // Persist on every change. The payload is small and writes happen on user
+  // actions (tab open/close), not on every render.
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, writePersistedStates(states))
   }, [states])
 
-  // Derive the current workspace's state from the map.
   const current = states[workspacePath] ?? defaultViewerState()
 
   /** Applies a pure transition to the current workspace entry in the map. */
@@ -103,8 +82,6 @@ export function useWorkspaceViewerState(
     },
     [workspacePath],
   )
-
-  // --- File actions ---
 
   const handleOpenFile = useCallback(
     (path: string) => update((state) => openFile(state, path)),
@@ -125,84 +102,36 @@ export function useWorkspaceViewerState(
       ),
     [update],
   )
-  const handleActivateFile = useCallback(
-    (path: string) => update((state) => activateFile(state, path)),
-    [update],
-  )
-  const handleActivateGitDiff = useCallback(
-    (id: string) => update((state) => activateGitDiff(state, id)),
-    [update],
-  )
   const handlePinTab = useCallback(
     (id: string) => update((state) => pinTab(state, id)),
     [update],
   )
-  const handleCloseFile = useCallback(
-    (path: string) => update((state) => closeFile(state, path, browserId, terminalId)),
-    [browserId, terminalId, update],
+  const handleOpenTab = useCallback(
+    (tabId: string) => update((state) => openTab(state, tabId)),
+    [update],
   )
-
-  const handleCloseGitDiff = useCallback(
-    (id: string) => update((state) => closeGitDiff(state, id, browserId, terminalId)),
-    [browserId, terminalId, update],
+  const handleActivateTab = useCallback(
+    (tabId: string) => update((state) => activateTab(state, tabId)),
+    [update],
   )
-
-  // --- Browser actions ---
-
-  const handleOpenBrowser = useCallback(
-    () => update((state) => openBrowser(state, browserId)),
-    [browserId, update],
+  const handleCloseTabs = useCallback(
+    (tabIds: readonly string[]) => update((state) => closeTabs(state, tabIds)),
+    [update],
   )
-  const handleActivateBrowser = useCallback(
-    () => update((state) => activateBrowser(state, browserId)),
-    [browserId, update],
-  )
-  const handleCloseBrowser = useCallback(
-    () => update((state) => closeBrowser(state, browserId, terminalId)),
-    [browserId, terminalId, update],
-  )
-
-  // --- Terminal actions ---
-
-  const handleOpenTerminal = useCallback(
-    () => update((state) => openTerminal(state, terminalId)),
-    [terminalId, update],
-  )
-  const handleActivateTerminal = useCallback(
-    () => update((state) => activateTerminal(state, terminalId)),
-    [terminalId, update],
-  )
-  const handleCloseTerminal = useCallback(
-    () => update((state) => closeTerminal(state, browserId, terminalId)),
-    [browserId, terminalId, update],
-  )
-
-  // --- Atlas actions ---
-
-  const handleOpenAtlas = useCallback(() => update(openAtlas), [update])
-  const handleActivateAtlas = useCallback(() => update(activateAtlas), [update])
-  const handleCloseAtlas = useCallback(
-    () => update((state) => closeAtlas(state, browserId, terminalId)),
-    [browserId, terminalId, update],
+  const handleCloseOtherTabs = useCallback(
+    (tabId: string) => update((state) => closeOtherTabs(state, tabId)),
+    [update],
   )
 
   return {
     ...current,
+    activeView: activeViewOf(current),
     handleOpenFile,
     handleOpenGitDiff,
-    handleActivateFile,
-    handleActivateGitDiff,
-    handleCloseFile,
-    handleCloseGitDiff,
     handlePinTab,
-    handleOpenBrowser,
-    handleActivateBrowser,
-    handleCloseBrowser,
-    handleOpenTerminal,
-    handleActivateTerminal,
-    handleCloseTerminal,
-    handleOpenAtlas,
-    handleActivateAtlas,
-    handleCloseAtlas,
+    handleOpenTab,
+    handleActivateTab,
+    handleCloseTabs,
+    handleCloseOtherTabs,
   }
 }

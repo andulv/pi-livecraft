@@ -54,6 +54,7 @@ import type {
   SessionSnapshot,
   SessionSnapshotDelta,
   SessionSummary,
+  TerminalInstanceInfo,
   TerminalInstanceTarget,
   TerminalSessionStatus,
   WorkspaceActivity,
@@ -1109,6 +1110,56 @@ export function sendBrowserHover(
   y: number,
 ): void {
   browserSocketSenders.get(browserSenderKey(target))?.hover(x, y)
+}
+
+/** Lists the workspace's embedded terminals, in creation order. */
+export async function listTerminalInstances(
+  workspacePath: string,
+  signal?: AbortSignal,
+): Promise<TerminalInstanceInfo[]> {
+  const result = await request<{ terminals: TerminalInstanceInfo[] }>(
+    `/api/terminal/instances?workspacePath=${encodeURIComponent(workspacePath)}`,
+    { signal },
+  )
+  return result.terminals
+}
+
+/** Registers a new terminal with the next free default name; its shell starts when a tab shows it. */
+export async function createTerminalInstance(workspacePath: string): Promise<TerminalInstanceInfo> {
+  return request<TerminalInstanceInfo>('/api/terminal/instances', {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath }),
+  })
+}
+
+/** Current status, including the foreground program when it is not the shell. */
+export async function getTerminalStatus(
+  target: TerminalInstanceTarget,
+): Promise<TerminalSessionStatus> {
+  return request<TerminalSessionStatus>(
+    `${terminalInstanceUrl(target, 'status')}?workspacePath=${
+      encodeURIComponent(target.workspacePath)
+    }`,
+  )
+}
+
+/** Ends the terminal's shell and forgets the terminal. */
+export async function closeTerminalInstance(target: TerminalInstanceTarget): Promise<void> {
+  await request<void>(terminalInstanceUrl(target, 'close'), {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath: target.workspacePath }),
+  })
+}
+
+/** Renames a terminal or shares it with agents; every viewer receives the new status. */
+export async function updateTerminalSettings(
+  target: TerminalInstanceTarget,
+  settings: { name?: string; shared?: boolean },
+): Promise<TerminalSessionStatus> {
+  return request<TerminalSessionStatus>(terminalInstanceUrl(target, 'settings'), {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath: target.workspacePath, ...settings }),
+  })
 }
 
 export async function stopTerminalSession(target: TerminalInstanceTarget): Promise<void> {

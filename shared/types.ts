@@ -1240,6 +1240,15 @@ export interface TerminalInstanceTarget {
   terminalId: string
 }
 
+/** The latest agent use of a shared terminal, pushed so viewers can show it. */
+export interface TerminalAgentActivity {
+  action: 'read' | 'typed'
+  /** Pi session that used the terminal, when the tool reported it. */
+  sessionId?: string
+  /** Epoch milliseconds. */
+  at: number
+}
+
 /** Status payload for one embedded terminal session. */
 export interface TerminalSessionStatus {
   state: TerminalSessionState
@@ -1247,6 +1256,24 @@ export interface TerminalSessionStatus {
   rows?: number
   shell?: string
   error?: string
+  /** Display name shared by every window and agent, such as `Terminal 2`. */
+  name?: string
+  /** Whether agents may read and type into this terminal; off until the user turns it on. */
+  shared?: boolean
+  agentActivity?: TerminalAgentActivity
+  /**
+   * The program in the foreground when it is not the shell itself (`mc`, `npm`); only on
+   * `GET .../status`, so closing a busy terminal can ask first.
+   */
+  foreground?: string
+}
+
+/** One embedded terminal of a workspace, as listed for tabs and agents. */
+export interface TerminalInstanceInfo {
+  id: string
+  name: string
+  state: TerminalSessionState
+  shared: boolean
 }
 
 /**
@@ -1255,6 +1282,7 @@ export interface TerminalSessionStatus {
  * programs read as the user sees them.
  */
 export interface TerminalScreen {
+  name: string
   state: TerminalSessionState
   cols: number
   rows: number

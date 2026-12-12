@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseSseLastEventId } from '../server/sse-response.ts'
+import type { TerminalSessionStatus } from '../shared/types.ts'
 import {
   parseTerminalId,
+  parseTerminalName,
   parseTerminalInput,
   parseTerminalResize,
   TerminalChunkBuffer,
+  TerminalService,
   TerminalSession,
   wireOutputChunk,
   WatermarkGate,
@@ -418,4 +421,59 @@ test('agent input is validated, typed, and answered once output settles', async 
   pty.emitData('\x1b[?1h')
   await sendTerminalInput(session, { ...input, text: '', keys: ['Up'], waitMs: 0 })
   assert.equal(pty.written.at(-1), '\x1bOA')
+})
+
+test('terminals get free default names, list in creation order, and close for good', () => {
+  const service = new TerminalService()
+  const first = service.create('/w')
+  const second = service.create('/w')
+  assert.equal(first?.name, 'Terminal 1')
+  assert.equal(second?.name, 'Terminal 2')
+  assert.equal(first?.shared, false, 'agents get no access until the user shares a terminal')
+  assert.equal(
+    service.session('/w', 'main')?.name,
+    'Terminal 3',
+    'a terminal opened by ID is named too',
+  )
+
+  service.remove('/w', first!.id)
+  assert.deepEqual(service.list('/w').map((terminal) => terminal.name), [
+    'Terminal 2',
+    'Terminal 3',
+  ])
+  assert.equal(service.existing('/w', first!.id), undefined)
+  assert.equal(service.create('/w')?.name, 'Terminal 1', 'a freed name is reused')
+  assert.deepEqual(service.list('/other'), [])
+
+  for (let index = 0; index < 5; index++) service.create('/w')
+  assert.equal(service.create('/w'), null, 'eight terminals per workspace at most')
+})
+
+test('names, sharing, and agent activity reach every viewer', async () => {
+  const { session } = sessionWithFake()
+  await session.start()
+  const viewer = collect()
+  viewer.subscription(session)
+  session.setName('Dev server')
+  session.setShared(true)
+  session.noteAgentActivity('typed', 'session-1')
+  const last = JSON.parse(viewer.statuses.at(-1) ?? '{}') as TerminalSessionStatus
+  assert.equal(last.name, 'Dev server')
+  assert.equal(last.shared, true)
+  assert.equal(last.agentActivity?.action, 'typed')
+  assert.equal(last.agentActivity?.sessionId, 'session-1')
+
+  assert.equal(parseTerminalName('  Dev server  '), 'Dev server')
+  assert.equal(parseTerminalName(''), null)
+  assert.equal(parseTerminalName('x'.repeat(41)), null)
+  assert.equal(parseTerminalName('bad\u001b[31m'), null)
+})
+
+test('the foreground program is reported only when it is not the shell', async () => {
+  const { pty, session } = sessionWithFake()
+  assert.equal(session.foregroundProcess(), undefined)
+  await session.start()
+  assert.equal(session.foregroundProcess(), undefined)
+  Object.defineProperty(pty, 'process', { value: 'mc' })
+  assert.equal(session.foregroundProcess(), 'mc')
 })
