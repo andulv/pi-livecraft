@@ -53,7 +53,11 @@ import {
   savePiSettingsDocument,
 } from './api.ts'
 import type { QuotaResetTarget, RequestCause } from './api.ts'
-import { toolMayChangeGitState } from './features/git/git-refresh.ts'
+import {
+  GitRefreshQueue,
+  sameGitSnapshot,
+  toolMayChangeGitState,
+} from './features/git/git-refresh.ts'
 import { createSessionRefreshBatcher } from './features/workspace/session-refresh-batch.ts'
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import { quotaRefreshAllowed } from '../shared/quota-refresh.ts'
@@ -194,7 +198,6 @@ import type { ConversationNavigationTarget } from './features/conversation/conve
 import './features/commands/commands.css'
 
 const emptyAgentOptions: string[] = []
-const gitRefreshDelayMs = 250
 const managerUnavailableMessage = 'Pi manager is unavailable'
 const managerUnavailableToastDelayMs = 1_000
 
@@ -463,7 +466,7 @@ function LivecraftProjectApp(
   // UI and capability synchronization
   const loadingTimerRef = useRef<number>(0)
   const gitRefreshVersionsRef = useRef(new Map<string, number>())
-  const gitRefreshTimerRef = useRef<number | undefined>(undefined)
+  const gitRefreshQueueRef = useRef<GitRefreshQueue | undefined>(undefined)
   const sessionCwdRef = useRef(new Map<string, string>())
   const agentResponsesSentRef = useRef(new Set<string>())
 
@@ -915,31 +918,22 @@ function LivecraftProjectApp(
     notifyOnError = false,
   ) => {
     if (project.kind === 'folder') return
-    if (gitRefreshTimerRef.current !== undefined) {
-      window.clearTimeout(gitRefreshTimerRef.current)
-      gitRefreshTimerRef.current = undefined
-    }
+    gitRefreshQueueRef.current?.cancel(cwd)
     const version = (gitRefreshVersionsRef.current.get(cwd) ?? 0) + 1
     gitRefreshVersionsRef.current.set(cwd, version)
     try {
       const nextSnapshot = await getGitSnapshot(cwd, cause)
       if (gitRefreshVersionsRef.current.get(cwd) === version) {
-        setWorkspaceGit((current) => ({ ...current, [cwd]: nextSnapshot }))
+        setWorkspaceGit((current) =>
+          sameGitSnapshot(current[cwd], nextSnapshot)
+            ? current
+            : { ...current, [cwd]: nextSnapshot }
+        )
       }
     } catch (cause) {
       if (notifyOnError && gitRefreshVersionsRef.current.get(cwd) === version) throw cause
     }
   }, [project.kind, workspacePath])
-  /** Schedules one Git refresh for a burst of completed tools. */
-  const scheduleGitRefresh = useCallback((cwd = workspacePath): void => {
-    if (project.kind === 'folder') return
-    if (gitRefreshTimerRef.current !== undefined)
-      window.clearTimeout(gitRefreshTimerRef.current)
-    gitRefreshTimerRef.current = window.setTimeout(() => {
-      gitRefreshTimerRef.current = undefined
-      void refreshGit('git:tool-end', cwd)
-    }, gitRefreshDelayMs)
-  }, [project.kind, refreshGit, workspacePath])
 
   /** Refreshes quotas, allowing manual clicks to bypass automatic throttling. */
   const refreshSessionQuotas = useCallback(
@@ -1119,14 +1113,19 @@ function LivecraftProjectApp(
         return next
       })
     }
+    if (project.kind === 'folder') return
     for (const path of paths) void refreshGit('git:workspace-paths', path)
-  }, [gitWorkspacePaths, refreshGit, workspacePath])
-  useEffect(() => () => {
-    if (gitRefreshTimerRef.current !== undefined) {
-      window.clearTimeout(gitRefreshTimerRef.current)
-      gitRefreshTimerRef.current = undefined
+    const queue = new GitRefreshQueue(paths, (cwd) => void refreshGit('git:tool-end', cwd))
+    gitRefreshQueueRef.current = queue
+    const visibilityChanged = () => queue.setHidden(document.hidden)
+    visibilityChanged()
+    document.addEventListener('visibilitychange', visibilityChanged)
+    return () => {
+      document.removeEventListener('visibilitychange', visibilityChanged)
+      queue.clear()
+      gitRefreshQueueRef.current = undefined
     }
-  }, [])
+  }, [gitWorkspacePaths, project.kind, refreshGit, workspacePath])
 
   useEffect(() => {
     void getQuotas('quotas:mount').then(setQuotas).catch(() => undefined)
@@ -1250,8 +1249,10 @@ function LivecraftProjectApp(
         )
       }
       if (event.type === 'auto_retry_end' && event.success === true) clearSessionFailure(sessionId)
-      if (event.type === 'tool_execution_end' && toolMayChangeGitState(event.toolName))
-        scheduleGitRefresh(sessionCwdRef.current.get(sessionId))
+      if (event.type === 'tool_execution_end' && toolMayChangeGitState(event.toolName)) {
+        const cwd = sessionCwdRef.current.get(sessionId)
+        if (cwd) gitRefreshQueueRef.current?.schedule(cwd)
+      }
       if (
         event.type === 'extension_ui_request' && event.method === 'setStatus'
         && event.statusKey === 'agent'
@@ -1342,7 +1343,6 @@ function LivecraftProjectApp(
       markSessionCompleted,
       clearSessionFailure,
       refreshSessionQuotas,
-      scheduleGitRefresh,
       renameSession,
       selectCreatedSession,
       showToast,
