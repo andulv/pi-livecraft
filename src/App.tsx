@@ -465,6 +465,8 @@ function LivecraftProjectApp(
   const gitRefreshQueueRef = useRef<GitRefreshQueue | undefined>(undefined)
   const sessionCwdRef = useRef(new Map<string, string>())
   const agentResponsesSentRef = useRef(new Set<string>())
+  /** Last slash command submitted from this client, used to label Pi's fire-and-forget output. */
+  const submittedSlashCommandRef = useRef(new Map<string, string>())
 
   // Conversation timing and quotas
   const quotaAutoRefreshAtRef = useRef(new Map<string, number>())
@@ -496,13 +498,13 @@ function LivecraftProjectApp(
       kind: Toast['kind'],
       message: string,
       sessionId: string | null = selectedIdRef.current,
-      persistent = false,
+      options: { command?: string; persistent?: boolean } = {},
     ) => {
-      const toast = { id: crypto.randomUUID(), kind, message, sessionId, persistent }
+      const toast = { id: crypto.randomUUID(), kind, message, sessionId, ...options }
       const publish = () => {
         pendingManagerUnavailableToastsRef.current.delete(toast.id)
         setToasts((current) => [...current, toast])
-        if (!persistent) {
+        if (!options.persistent) {
           window.setTimeout(
             () => startDismissal(toast.id),
             kind === 'error' ? 5000 : 3000,
@@ -1305,12 +1307,10 @@ function LivecraftProjectApp(
           event.method === 'notify' || (event.method === 'setStatus' && event.statusKey === 'agent')
         ) selectCreatedSession(sessionId)
         if (event.method === 'notify' && typeof event.message === 'string')
-          showToast(
-            event.notifyType === 'error' ? 'error' : 'notice',
-            event.message,
-            sessionId,
-            true,
-          )
+          showToast(event.notifyType === 'error' ? 'error' : 'notice', event.message, sessionId, {
+            command: submittedSlashCommandRef.current.get(sessionId),
+            persistent: true,
+          })
         // Intercept agent selector silently when Livecraft requested the options list.
         if (isAgentSelector(event) && agentOptionsLoadingRef.current[sessionId]) {
           const options = event.options.filter((o): o is string => typeof o === 'string')
@@ -1642,6 +1642,9 @@ function LivecraftProjectApp(
       isCommand: boolean,
     ) => {
       if (selectedSessionIsShubAgent) return
+      const slashCommand = isCommand ? /^\/[^\s]+/.exec(message.trim())?.[0] : undefined
+      if (slashCommand) submittedSlashCommandRef.current.set(selectedId, slashCommand)
+      else submittedSlashCommandRef.current.delete(selectedId)
       const command: JsonObject = { type: 'prompt', message, images }
       const isSteering = !isCommand && selectedSessionStatus === 'running' && behavior === 'steer'
       if (selectedSessionStatus === 'running') command.streamingBehavior = behavior

@@ -3,6 +3,7 @@ export interface Toast {
   kind: 'notice' | 'error'
   message: string
   sessionId: string | null
+  command?: string
   persistent?: boolean
   dismissing?: boolean
 }
@@ -36,7 +37,10 @@ function ToastItem({ onDismiss, toast }: { onDismiss: (id: string) => void; toas
         ? 'alert'
         : 'status'}
     >
-      <span className='toast-message'>{toast.message}</span>
+      <div className='toast-content'>
+        {toast.command && <div className='toast-command'>{toast.command}</div>}
+        <span className='toast-message'>{toast.message}</span>
+      </div>
       <button
         aria-label='Dismiss notification'
         className='toast-dismiss'
