@@ -308,10 +308,24 @@
   cursor: pointer;
   transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
 }
-/* The viewport selector stays compact: dimensions lead each label, so the
-   resolution remains readable even when a device name is clipped. */
+/* Compact viewport control: a small kind caption above a narrow select. Resolution
+   leads each label so it stays readable; device names remain in the rows. */
+.browser-viewport {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+.browser-viewport-kind {
+  color: var(--subtle);
+  font: 600 8px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
 .browser-viewport-select {
-  max-width: 150px;
+  max-width: 130px;
 }
 .browser-bar-select:hover {
   border-color: var(--accent);

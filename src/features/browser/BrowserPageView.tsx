@@ -225,6 +225,13 @@ export function BrowserPageView(
     : matchesPreset
     ? actualKey
     : 'custom'
+  const viewportKindLabel = displayedViewport === 'custom'
+    ? 'Custom'
+    : viewportPresets
+      .find(({ entries }) =>
+        entries.some(({ viewport }) => viewportKey(viewport) === displayedViewport)
+      )
+      ?.group ?? ''
 
   // A page the user opened themselves is theirs to drive: focus its address once the
   // stream enables the field, so typing a URL and pressing Enter is all that is needed.
@@ -498,27 +505,30 @@ export function BrowserPageView(
           onSelect={onSelectBrowser}
           onShowSessions={onChooseTab}
         />
-        <select
-          aria-label='Browser viewport size'
-          disabled={!connected}
-          className='browser-bar-select browser-viewport-select'
-          onChange={(event) => selectViewport(event.target.value)}
-          title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
-          value={displayedViewport}
-        >
-          {actualViewport && !matchesPreset && (
-            <option value='custom'>
-              Custom {actualViewport.width} × {actualViewport.height}
-            </option>
-          )}
-          {viewportPresets.map(({ group, entries }) => (
-            <optgroup key={group} label={group}>
-              {entries.map(({ label, viewport }) => (
-                <option key={label} value={viewportKey(viewport)}>{label}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <div className='browser-viewport'>
+          <span className='browser-viewport-kind'>{viewportKindLabel}</span>
+          <select
+            aria-label='Browser viewport size'
+            disabled={!connected}
+            className='browser-bar-select browser-viewport-select'
+            onChange={(event) => selectViewport(event.target.value)}
+            title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
+            value={displayedViewport}
+          >
+            {actualViewport && !matchesPreset && (
+              <option value='custom'>
+                {actualViewport.width} × {actualViewport.height}
+              </option>
+            )}
+            {viewportPresets.map(({ group, entries }) => (
+              <optgroup key={group} label={group}>
+                {entries.map(({ label, viewport }) => (
+                  <option key={label} value={viewportKey(viewport)}>{label}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         <select
           aria-label='Frame zoom mode'
           className='browser-bar-select'
