@@ -27,6 +27,7 @@ Every panel uses `useDebugSnapshot(load, { intervalMs, errorMessage })`:
   because their cost differs; the header states the interval in its title tooltip.
 - Polling stops while the document is hidden (`useDocumentVisible`) or while the user pauses the
   panel. Pausing keeps the last snapshot on screen so a state can be inspected.
+- Automatic ticks are skipped while a cycle is in flight, even when the interval is shorter than a read.
 - A response is discarded when a newer request has already started, so a slow read cannot overwrite
   a fresher one.
 - The header subtitle always says how current the numbers are: `sampled Ns ago`, or `paused`.

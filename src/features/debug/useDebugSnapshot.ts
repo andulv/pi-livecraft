@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentVisible } from '../browser/use-document-visible.ts'
+import { PanelPoll } from './panel-poll.ts'
 
 export interface DebugSnapshotState<T> {
   /** Last successfully loaded snapshot; kept while a later poll fails or is paused. */
@@ -27,7 +28,7 @@ export function useDebugSnapshot<T>(
   const [refreshing, setRefreshing] = useState(false)
   const [paused, setPaused] = useState(false)
   const [sampledAt, setSampledAt] = useState<number | null>(null)
-  const sequenceRef = useRef(0)
+  const [poll] = useState(() => new PanelPoll())
   const documentVisible = useDocumentVisible()
   // The loader identity changes with props such as the selected workspace; holding it in a ref
   // keeps one interval instead of restarting the poll on every render.
@@ -35,21 +36,21 @@ export function useDebugSnapshot<T>(
   loadRef.current = load
 
   const refresh = useCallback(async (showProgress = false): Promise<void> => {
-    const sequence = ++sequenceRef.current
+    const cycle = poll.start(showProgress)
+    if (!cycle) return
     if (showProgress) setRefreshing(true)
     try {
       const next = await loadRef.current()
-      if (sequence !== sequenceRef.current) return
+      if (!poll.finish(cycle)) return
       setData(next)
       setSampledAt(Date.now())
       setError(null)
     } catch (cause) {
-      if (sequence !== sequenceRef.current) return
+      if (!poll.finish(cycle)) return
       setError(cause instanceof Error ? cause.message : errorMessage)
-    } finally {
-      if (sequence === sequenceRef.current) setRefreshing(false)
     }
-  }, [errorMessage])
+    setRefreshing(false)
+  }, [errorMessage, poll])
 
   useEffect(() => {
     if (!documentVisible || paused) return

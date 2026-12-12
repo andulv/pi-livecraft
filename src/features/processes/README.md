@@ -17,12 +17,13 @@ no source is re-derived:
 |---|---|---|
 | Pi processes, their memory, CPU, RPC totals, and Livecraft's own runtime | `GET /api/pi-processes` — see [server pi-processes](/server/features/pi-processes/README.md) | 1 manager RPC plus `/proc` reads per pid |
 | The processes agents launched, with current CPU | `GET /api/agent-processes` — see [server agent-processes](/server/features/agent-processes/README.md) | one `/proc` walk and a 1 s CPU window, measured at ~1.1 s |
-| Browser sessions per workspace | `GET /api/browser/workspaces` — see [server browser](/server/features/browser/README.md) | one `playwright-cli list` process, shared and cached for 2 s |
+| Browser sessions per workspace | `GET /api/browser/workspaces` — see [server browser](/server/features/browser/README.md) | one `playwright-cli list` process, shared and cached for 5 s |
 
 `useProcessPanelData.ts` runs the cycle: once when the panel opens, then on the interval the
 **Auto** checkbox and seconds field in the control row set (default 5 s, clamped 1–300 s, stored in
 `pi-livecraft.processes-auto-refresh` and `pi-livecraft.processes-scan-seconds`), never while the
-document is hidden, and a response from a superseded cycle is dropped. Unchecking **Auto** leaves
+document is hidden. Ticks during a pending cycle are skipped. An explicit refresh can supersede
+a cycle, dropping its older response. Unchecking **Auto** leaves
 exactly one read — the one that opened the panel — and the ↻ button in the header is then the only
 refresh. Each source keeps its own error slot and its last good value, so a missing Playwright CLI
 or a manager on an older revision cannot empty the panel.

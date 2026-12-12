@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/types.ts'
 import { getBrowserWorkspaceSessions, getPiProcessSnapshot, scanAgentProcesses } from '../../api.ts'
 import { useDocumentVisible } from '../browser/use-document-visible.ts'
+import { PanelPoll } from '../debug/panel-poll.ts'
 import { withoutProcesses } from './agent-process-groups.ts'
 import {
   autoRefreshStorageKey,
@@ -73,20 +74,21 @@ export function useProcessPanelData(): ProcessPanelState {
     readScanSeconds(localStorage.getItem(scanSecondsStorageKey))
   )
   const documentVisible = useDocumentVisible()
-  const sequenceRef = useRef(0)
+  const [poll] = useState(() => new PanelPoll())
   // Current CPU needs the same pid in two samples; keyed by session, so a reassigned process
   // starts over instead of reporting the previous process's share.
   const samplesRef = useRef(new Map<string, CpuSample>())
 
   const refresh = useCallback(async (showProgress = false): Promise<void> => {
-    const sequence = ++sequenceRef.current
+    const cycle = poll.start(showProgress)
+    if (!cycle) return
     if (showProgress) setRefreshing(true)
     const [piRead, scanRead, browserRead] = await Promise.allSettled([
       getPiProcessSnapshot(),
       scanAgentProcesses(scanCause),
       getBrowserWorkspaceSessions(browserCause),
     ])
-    if (sequence !== sequenceRef.current) return
+    if (!poll.finish(cycle)) return
     const nextErrors: { snapshot?: string; scan?: string; browsers?: string } = {}
     if (piRead.status === 'fulfilled') {
       const previous = samplesRef.current
@@ -132,7 +134,7 @@ export function useProcessPanelData(): ProcessPanelState {
       )
     setErrors(nextErrors)
     setRefreshing(false)
-  }, [])
+  }, [poll])
 
   useEffect(() => {
     if (!documentVisible) return
