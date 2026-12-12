@@ -305,6 +305,8 @@ export interface ManagerEvent {
     | 'manager_status'
     | 'operation_anomaly'
     | 'provider_failure'
+    /** Backend to tab only: current streamed state precedes subsequent socket deltas. */
+    | 'stream_resume'
     | 'pi'
   sessionId: string
   data?: unknown
@@ -465,8 +467,10 @@ export interface ClientLogRequestBody {
  */
 export interface ManagerEventFocusMessage {
   type: 'focus'
-  /** Session ids; empty while the tab shows no session. */
+  /** Empty while the tab is hidden or shows no session. */
   sessionIds: string[]
+  /** Restore one visible session's in-progress output on this same ordered socket. */
+  resume?: boolean
 }
 
 export interface DiagnosticsSnapshot {

@@ -630,7 +630,14 @@ function LivecraftProjectApp(
   // Stream deltas of other sessions are of no use to this tab. Declared before the runtime's own
   // selection effects so the backend learns the new focus first.
   useEffect(() => {
-    setManagerEventFocus(selectedId ? [selectedId] : [])
+    const updateFocus = (resume: boolean): void => {
+      if (document.hidden || !selectedId) setManagerEventFocus([])
+      else setManagerEventFocus([selectedId], resume)
+    }
+    const onVisibilityChange = () => updateFocus(true)
+    updateFocus(false)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [selectedId])
 
   for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
@@ -717,6 +724,7 @@ function LivecraftProjectApp(
     removeLiveMessage,
     removePendingSteering,
     resetEventSequence,
+    restoreStream,
     snapshot,
     snapshotSessionId,
     toolExecutions,
@@ -1402,6 +1410,11 @@ function LivecraftProjectApp(
           continuingAfterCompactionRef.current.delete(managerEvent.sessionId)
         sessionEventRefresh.schedule(`sessions:${managerEvent.event}`)
       }
+      if (
+        managerEvent.event === 'stream_resume' && Array.isArray(managerEvent.data)
+        && managerEvent.sequence !== undefined
+      )
+        restoreStream(managerEvent.sessionId, managerEvent.data, managerEvent.sequence)
       if (managerEvent.event === 'pi' && isObject(managerEvent.data))
         replayPiEventRef.current(
           managerEvent.sessionId,
@@ -1424,6 +1437,7 @@ function LivecraftProjectApp(
     clearManagerUnavailableToasts,
     clearSessionCaches,
     resetEventSequence,
+    restoreStream,
     sessionEventRefresh,
     showToast,
   ])

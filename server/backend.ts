@@ -3,7 +3,7 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { EventScope } from './event-scope.ts'
+import { EventScope, streamResume } from './event-scope.ts'
 import { ManagerClient } from './manager-client.ts'
 import { ManagerRuntimeMonitor } from './manager-runtime-monitor.ts'
 import {
@@ -1903,7 +1903,14 @@ function attachEventStream(ws: WebSocket): void {
     } catch {
       return
     }
-    if (isEventFocusMessage(message)) eventScope.focus(ws, message.sessionIds)
+    if (!isEventFocusMessage(message)) return
+    eventScope.focus(ws, message.sessionIds)
+    const [id] = message.sessionIds
+    if (message.resume === true && message.sessionIds.length === 1 && id) {
+      // No await: the baseline must be queued before the next streamed event can arrive.
+      const events = liveSessionEvents.get(id)?.snapshot() ?? []
+      ws.send(JSON.stringify(streamResume(id, piEventSequence, events)))
+    }
   })
   ws.on('close', () => eventClients.delete(ws))
   ws.send(

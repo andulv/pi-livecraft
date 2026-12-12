@@ -212,6 +212,19 @@ test('names the sessions the tab shows, on change and whenever its stream opens'
     second.readyState = 1
     second.onopen?.(new Event('open'))
     assert.deepEqual(second.sent, [JSON.stringify({ type: 'focus', sessionIds: [] })])
+    setManagerEventFocus(['session-1'], true)
+    assert.deepEqual(JSON.parse(second.sent[1]!), {
+      type: 'focus',
+      sessionIds: ['session-1'],
+      resume: true,
+    })
+    const frame = { kind: 'event', event: 'stream_resume', sessionId: 'session-1', data: [] }
+    assert.equal(parseManagerEvent(JSON.stringify(frame)), null)
+    assert.equal(parseManagerEvent(JSON.stringify({ ...frame, sequence: 3, data: [3] })), null)
+    assert.deepEqual(parseManagerEvent(JSON.stringify({ ...frame, sequence: 3 })), {
+      ...frame,
+      sequence: 3,
+    })
     unsubscribe()
     unsubscribe = undefined
   } finally {

@@ -508,6 +508,24 @@ export function useConversationRuntime(
     [flushLiveUpdates, queueLiveMessage, queueToolExecutions, refreshSnapshot, scheduleSnapshot],
   )
 
+  // A hidden tab skipped the message prefix. Restore it before applying any new deltas.
+  // Lifecycle events were never suspended, so do not replay their cross-feature effects.
+  const restoreStream = useCallback((sessionId: string, events: JsonObject[], sequence: number) => {
+    if (
+      sessionId !== selectedIdRef.current || document.hidden
+      || sequence < appliedPiEventSequenceRef.current
+    ) return
+    const optimistic = liveMessagesRef.current.filter(({ message }) => message.role === 'user')
+    clearLiveUpdates()
+    if (optimistic.length) {
+      liveMessagesRef.current = optimistic
+      setLiveMessages(optimistic)
+    }
+    appliedPiEventSequenceRef.current = sequence
+    for (const event of events) handlePiEvent(sessionId, event)
+    flushLiveUpdates()
+  }, [clearLiveUpdates, flushLiveUpdates, handlePiEvent])
+
   useEffect(() => {
     snapshotCursorRef.current = ''
     clearLiveUpdates()
@@ -599,6 +617,7 @@ export function useConversationRuntime(
     removeLiveMessage,
     removePendingSteering,
     resetEventSequence,
+    restoreStream,
     snapshot,
     snapshotSessionId,
     toolExecutions,

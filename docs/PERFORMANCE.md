@@ -43,7 +43,7 @@ belongs in the browser until a measurement says otherwise.
   [data flow](/docs/DATA-FLOW.md)).
 - **Event streams are WebSockets, and their deltas are scoped.** No long-lived stream holds one of
   the browser's six HTTP/1.1 connections per origin, so any number of tabs loads and requests never
-  queue behind streams. A tab receives the stream of the session it shows and lifecycle events for
+  queue behind streams. Only visible tabs subscribe to selected-session output. Every tab receives lifecycle events for
   all sessions (`server/event-scope.ts`); with several sessions working, that is most of what Pi
   emits.
 - **A production daily driver and a separate development instance** are scripted: `npm start`

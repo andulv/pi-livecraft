@@ -1,3 +1,5 @@
+import type { ManagerEvent, SessionSnapshot } from '../shared/types.ts'
+
 /**
  * Pi event types that stream one session's output. They are the bulk of what Pi emits and are of
  * use only to a tab that shows that session. Every other event goes to every tab, including
@@ -38,6 +40,24 @@ export class EventScope {
     if (event.event !== 'pi' || !isStreamedType(event.data)) return true
     const sessions = this.#sessions.get(stream)
     return sessions === undefined || sessions.has(event.sessionId)
+  }
+}
+
+/**
+ * Rebase only transient output, never lifecycle effects or dialogs. An HTTP catch-up alone
+ * can race a newer delta and leave that delta appended to the pre-hide message.
+ */
+export function streamResume(
+  sessionId: string,
+  sequence: number,
+  events: SessionSnapshot['liveEvents'],
+): ManagerEvent {
+  return {
+    kind: 'event',
+    event: 'stream_resume',
+    sessionId,
+    sequence,
+    data: events.filter(({ data }) => isStreamedType(data)).map(({ data }) => data),
   }
 }
 

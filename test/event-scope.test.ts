@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EventScope } from '../server/event-scope.ts'
+import { EventScope, streamResume } from '../server/event-scope.ts'
+import { LiveSessionEvents } from '../server/session-snapshot.ts'
+import { assistantMessageAfterEvent } from '../shared/assistant-message-stream.ts'
+
+test('resume provides the skipped prefix before new deltas, without repeating lifecycle effects', () => {
+  const live = new LiveSessionEvents()
+  const delta = (text: string) => ({
+    type: 'message_update',
+    assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
+  })
+  live.receive({ type: 'agent_start' }, 1)
+  live.receive({ type: 'message_start', message: { role: 'assistant', content: [] } }, 2)
+  live.receive(delta('before'), 3)
+  live.receive(delta(' hidden'), 4)
+  live.receive({ type: 'queue_update', steering: ['next'] }, 5)
+  const frame = streamResume('s', 5, live.snapshot())
+  assert.equal(frame.sequence, 5)
+  assert.ok(Array.isArray(frame.data))
+  assert.deepEqual(frame.data.map((event) => event.type), ['message_start', 'message_update'])
+  const prefix = assistantMessageAfterEvent(null, frame.data[1])
+  assert.deepEqual(assistantMessageAfterEvent(prefix, delta(' visible'))?.content, [
+    { type: 'text', text: 'before hidden visible' },
+  ])
+  live.receive({ type: 'agent_settled' }, 6)
+  assert.deepEqual(streamResume('s', 6, live.snapshot()).data, [])
+})
 
 test('a stream receives everything until it names the sessions its tab shows', () => {
   const scope = new EventScope()

@@ -147,6 +147,7 @@ const managerEventNames: readonly ManagerEvent['event'][] = [
   'manager_disconnected',
   'manager_status',
   'provider_failure',
+  'stream_resume',
   'pi',
 ]
 
@@ -163,6 +164,11 @@ export function parseManagerEvent(data: string): ManagerEvent | null {
       value.sequence !== undefined
       && (!Number.isSafeInteger(value.sequence) || (value.sequence as number) < 0)
     ) return null
+    if (
+      value.event === 'stream_resume' && (
+        value.sequence === undefined || !Array.isArray(value.data) || !value.data.every(isObject)
+      )
+    ) return null
     return value as unknown as ManagerEvent
   } catch {
     return null
@@ -170,6 +176,7 @@ export function parseManagerEvent(data: string): ManagerEvent | null {
 }
 
 let focusedSessionIds: readonly string[] | undefined
+let resumeOnFocus = false
 /** Retry interval for the manager event socket while an outage is still short. */
 const managerStreamQuickRetryMs = 500
 /** How long an outage may last before the manager event socket backs off. */
@@ -204,12 +211,13 @@ function openManagerEventSocket(): ManagerEventSocket | undefined {
  * the stream opens, because a restarted backend starts without it. Never queued or retried: an
  * unreachable backend simply keeps delivering everything until the next open.
  */
-export function setManagerEventFocus(sessionIds: readonly string[]): void {
+export function setManagerEventFocus(sessionIds: readonly string[], resume = false): void {
   if (
     focusedSessionIds !== undefined && focusedSessionIds.length === sessionIds.length
     && focusedSessionIds.every((id, index) => id === sessionIds[index])
   ) return
   focusedSessionIds = sessionIds
+  resumeOnFocus = resume
   sendManagerEventFocus(managerStream)
 }
 
@@ -220,9 +228,11 @@ function sendManagerEventFocus(socket: EventSocket | undefined): void {
       {
         type: 'focus',
         sessionIds: [...focusedSessionIds],
+        resume: resumeOnFocus || undefined,
       } satisfies ManagerEventFocusMessage,
     ),
   )
+  resumeOnFocus = false
 }
 
 /**
