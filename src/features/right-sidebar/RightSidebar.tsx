@@ -2,6 +2,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useMemo,
+  useSyncExternalStore,
+  useDeferredValue,
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type {
@@ -19,7 +21,8 @@ import type { QuotaResetTarget } from '../../api.ts'
 import { formatSessionStats } from '../composer/composer-utils.ts'
 import type { ConversationNavigationTarget } from '../conversation/conversation-navigation.ts'
 import { SessionAnalysisWidget } from '../session-analysis/SessionAnalysisWidget.tsx'
-import type { SessionAnalysis } from '../session-analysis/session-analysis.ts'
+import { analyzeSession, countFailedToolCalls } from '../session-analysis/session-analysis.ts'
+import type { ConversationStream } from '../conversation/conversation-stream.ts'
 import type { BrowserSelection } from '../browser/BrowserSessions.tsx'
 import type { BrowserInventoryProject } from '../browser/browser-inventory.ts'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
@@ -32,7 +35,11 @@ import { WidgetLayout } from './WidgetLayout.tsx'
 export function RightSidebar({
   activeSessionId,
   activeWidget,
-  analysis,
+  messages,
+  stream,
+  running,
+  requestDurations,
+  toolDurations,
   analysisAvailable,
   currentQuotaProvider,
   environment,
@@ -51,7 +58,6 @@ export function RightSidebar({
   sessionCommands,
   sessionState,
   sessionStats,
-  sessionToolFailures,
   quotas,
   shubAgentName,
   width,
@@ -66,7 +72,11 @@ export function RightSidebar({
 }: {
   activeSessionId: string
   activeWidget: RightWidget | null
-  analysis: SessionAnalysis | null
+  messages: JsonObject[]
+  stream: ConversationStream
+  running: boolean
+  requestDurations: ReadonlyMap<number, number>
+  toolDurations: ReadonlyMap<string, number>
   analysisAvailable: boolean
   currentQuotaProvider: QuotaProvider | undefined
   environment: SessionEnvironmentSnapshot | null
@@ -87,7 +97,6 @@ export function RightSidebar({
   sessionCommands: readonly JsonObject[]
   sessionState: JsonObject | null
   sessionStats: SessionStats | null
-  sessionToolFailures: number
   quotas: QuotaSnapshot | null
   shubAgentName?: string
   width: number
@@ -100,6 +109,35 @@ export function RightSidebar({
   onBasaltDetails?: BasaltDetailsReader
   onWidgetSelect: (widget: RightWidget) => void
 }) {
+  // Text deltas never invalidate the rail. Partial tool output is only relevant to the open report.
+  const toolSummary = useSyncExternalStore(stream.subscribe, stream.getToolSummary)
+  const tools = useSyncExternalStore(
+    stream.subscribe,
+    activeWidget === 'analysis' ? stream.getTools : stream.getToolSummary,
+  )
+  const toolExecutions = useDeferredValue(tools)
+  const sessionToolFailures = useMemo(
+    () => analysisAvailable ? countFailedToolCalls(messages, toolSummary) : 0,
+    [analysisAvailable, messages, toolSummary],
+  )
+  const analysis = useMemo(() =>
+    !analysisAvailable || activeWidget !== 'analysis'
+      ? null
+      : analyzeSession(messages, sessionStats, running, {
+        requestDurations,
+        toolDurations,
+        toolExecutions,
+      }), [
+    activeWidget,
+    analysisAvailable,
+    messages,
+    sessionStats,
+    running,
+    requestDurations,
+    toolDurations,
+    toolExecutions,
+  ])
+
   // The analysis panel stays open with a loading or empty body while its data is absent.
   const collapsed = activeWidget === null
   const extensionWorkspaces = useMemo(

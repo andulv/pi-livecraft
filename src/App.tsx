@@ -86,7 +86,7 @@ import {
   sessionStatusAfterSnapshot,
   type PiConnection,
 } from './features/conversation/activity.ts'
-import { Conversation } from './features/conversation/Conversation.tsx'
+import { LiveConversation } from './features/conversation/Conversation.tsx'
 import { OpenUiDraftContext } from './features/conversation/openui-draft.ts'
 import {
   PendingQuestionsContext,
@@ -190,10 +190,6 @@ import {
   updateThemeColor,
   type ThemeVariable,
 } from './features/settings/themes.ts'
-import {
-  analyzeSession,
-  countFailedToolCalls,
-} from './features/session-analysis/session-analysis.ts'
 import type { ConversationNavigationTarget } from './features/conversation/conversation-navigation.ts'
 import './features/commands/commands.css'
 
@@ -715,7 +711,6 @@ function LivecraftProjectApp(
     failManualCompaction,
     flushLiveUpdates,
     handlePiEvent,
-    liveMessages,
     observedRequestDurations,
     observedToolDurations,
     pendingSteering,
@@ -727,7 +722,7 @@ function LivecraftProjectApp(
     restoreStream,
     snapshot,
     snapshotSessionId,
-    toolExecutions,
+    stream,
   } = useConversationRuntime(
     selectedId,
     handleWorkspaceError,
@@ -748,12 +743,8 @@ function LivecraftProjectApp(
         })
     },
   )
-  // Rendering the whole conversation is the app's most expensive work. Feeding it deferred
-  // copies of the streaming inputs lets React keep that reconciliation interruptible, so
-  // keystrokes in the composer are not starved while a large session streams or a snapshot
-  // arrives. The composer and other consumers keep the live values.
+  // Defer history reconciliation. Live frames are deferred inside LiveConversation itself.
   const deferredMessages = useDeferredValue(snapshot.messages)
-  const deferredLiveMessages = useDeferredValue(liveMessages)
   const mediaAttachments = useMemo(
     () => countMediaAttachments(snapshot.messages),
     [snapshot.messages],
@@ -762,7 +753,6 @@ function LivecraftProjectApp(
     () => countCompactions(snapshot.messages),
     [snapshot.messages],
   )
-  const deferredToolExecutions = useDeferredValue(toolExecutions)
   /**
    * Scale and stream state the client performance window is reported against. Mutated in
    * place so the observers read current values at drain time; `events` is counted by the
@@ -771,15 +761,13 @@ function LivecraftProjectApp(
   const performanceScope = useRef<ClientPerformanceScope>({
     streaming: false,
     events: 0,
-    messages: 0,
-    tools: 0,
+    historyMessages: 0,
   })
   // Measure client UI responsiveness; the `activity` connection states are not agent streaming.
   performanceScope.current.streaming = activity !== null && activity.kind !== 'connecting'
     && activity.kind !== 'disconnected' && activity.kind !== 'exited'
-  performanceScope.current.messages = deferredMessages.length + deferredLiveMessages.length
-  performanceScope.current.tools = deferredToolExecutions.length
-  useClientPerformanceLog(performanceScope)
+  performanceScope.current.historyMessages = deferredMessages.length
+  useClientPerformanceLog(performanceScope, stream)
   /** Forks from a prompt; `selectAll` marks the seeded draft so delete's text can be removed in one keystroke. */
   const forkConversationFrom = useCallback(
     async (entryId: string, selectAll: boolean): Promise<boolean> => {
@@ -1491,7 +1479,6 @@ function LivecraftProjectApp(
     setConversationPainted(false)
   }, [selectedSessionId])
   const deferredCaughtUp = deferredMessages === snapshot.messages
-    && deferredToolExecutions === toolExecutions
   useEffect(() => {
     if (
       !conversationPainted && selectedSessionId && snapshotSessionId === selectedSessionId
@@ -1783,28 +1770,6 @@ function LivecraftProjectApp(
   )
   const analysisAvailable = selectedSession !== undefined
     && snapshotSessionId === selectedSession.id
-  // The rail badge stays current without the analysis panel's full pass over the snapshot.
-  const sessionToolFailures = useMemo(
-    () => analysisAvailable ? countFailedToolCalls(snapshot.messages, toolExecutions) : 0,
-    [analysisAvailable, snapshot.messages, toolExecutions],
-  )
-  const sessionAnalysis = useMemo(() =>
-    !analysisAvailable || activeRightWidget !== 'analysis'
-      ? null
-      : analyzeSession(snapshot.messages, snapshot.stats, selectedSession.status === 'running', {
-        requestDurations: observedRequestDurations,
-        toolDurations: observedToolDurations,
-        toolExecutions,
-      }), [
-    activeRightWidget,
-    analysisAvailable,
-    observedRequestDurations,
-    observedToolDurations,
-    selectedSession,
-    snapshot.messages,
-    snapshot.stats,
-    toolExecutions,
-  ])
   const pendingDialog = pendingDialogForSession(sessions, selectedId)
   const visibleDialog = pendingDialog ?? visibleDialogForSession(dialog, selectedId)
 
@@ -2260,7 +2225,7 @@ function LivecraftProjectApp(
                           ? null
                           : pendingQuestions}
                       >
-                        <Conversation
+                        <LiveConversation
                           activity={displayedActivity}
                           agentName={selectedSession.activeAgent}
                           activityDetail={selectedSession.extensionStatuses?.[
@@ -2278,7 +2243,7 @@ function LivecraftProjectApp(
                           reasoningView={reasoningView}
                           turnView={turnView}
                           key={selectedSession.id}
-                          liveMessages={deferredLiveMessages}
+                          stream={stream}
                           messages={deferredMessages}
                           navigationRequest={conversationNavigation}
                           onError={handleConversationError}
@@ -2299,7 +2264,6 @@ function LivecraftProjectApp(
                           scrollToBottomRequest={scrollToBottomRequest}
                           workingDirectory={selectedSession.cwd}
                           toolDurations={observedToolDurations}
-                          toolExecutions={deferredToolExecutions}
                         />
                       </PendingQuestionsContext.Provider>
                     </OpenUiDraftContext.Provider>
@@ -2495,7 +2459,11 @@ function LivecraftProjectApp(
       <RightSidebar
         activeSessionId={selectedId}
         activeWidget={activeRightWidget}
-        analysis={sessionAnalysis}
+        messages={snapshot.messages}
+        running={selectedSessionStatus === 'running'}
+        requestDurations={observedRequestDurations}
+        toolDurations={observedToolDurations}
+        stream={stream}
         analysisAvailable={analysisAvailable}
         currentQuotaProvider={currentQuotaProvider}
         onConversationNavigate={navigateToConversationTarget}
@@ -2519,7 +2487,6 @@ function LivecraftProjectApp(
         sessionCommands={snapshot.commands}
         sessionState={snapshot.state}
         sessionStats={snapshot.stats}
-        sessionToolFailures={sessionToolFailures}
         width={rightSidebarWidth}
         workspacePath={workspacePath}
         onEnvironmentRefresh={() => refreshSessionEnvironment(selectedId)}

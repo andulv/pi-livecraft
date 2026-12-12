@@ -94,10 +94,27 @@ test('scrolling into older history keeps the current message in place as the bat
           && viewport.scrollHeight > viewport.clientHeight
           && Math.abs(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) <= 1;
       });
-      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp };
+      await page.evaluate(() => window.emitPi({
+        type: 'message_start', message: {role: 'assistant', content: []},
+      }));
+      // Let the activity change to writing before measuring steady-state text updates.
+      const send = async delta => page.evaluate(delta => window.emitPi({
+        type: 'message_update',
+        assistantMessageEvent: {type: 'text_delta', contentIndex: 0, delta},
+      }), delta);
+      await send('Streaming');
+      await conversation.getByText('Streaming', {exact: true}).waitFor();
+      await send(' more');
+      await conversation.getByText('Streaming more', {exact: true}).waitFor();
+      const before = await page.evaluate(() => window.shellRenders);
+      await send(' text');
+      await conversation.getByText('Streaming more text', {exact: true}).waitFor();
+      const renders = await page.evaluate(() => window.shellRenders) - before;
+      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders };
     }`,
     )
     const result = JSON.parse(String(raw))
+    assert.equal(result.renders, 0, 'text deltas should render without rerendering the shell')
     assert.equal(result.atBottom, true, 'existing history should open at the latest message')
     assert.equal(result.initialCount, 50, 'only the recent window should mount initially')
     assert.equal(result.count, 100, 'only one earlier batch should mount')

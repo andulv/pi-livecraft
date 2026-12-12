@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 
+import type { ConversationStream } from '../conversation/conversation-stream.ts'
 import { postClientLog } from '../../api.ts'
 import { ClientPerformanceRecorder, formatClientPerformance } from './client-performance.ts'
 
@@ -19,10 +20,8 @@ export interface ClientPerformanceScope {
   streaming: boolean
   /** Manager events delivered since the page loaded; monotonic. */
   events: number
-  /** Conversation messages rendered for the selected session. */
-  messages: number
-  /** Live tool executions rendered for the selected session. */
-  tools: number
+  /** Deferred history length; live counts are read directly at drain time. */
+  historyMessages: number
 }
 
 /**
@@ -34,11 +33,10 @@ export interface ClientPerformanceScope {
  * the scope's event count and rendered scale separate Pi's output volume from our per-event
  * render cost.
  */
-export function useClientPerformanceLog(scope: RefObject<ClientPerformanceScope>): void {
-  // Subscribes once: `scope` is a stable ref the caller mutates in place, so the observers read
-  // current values at drain time and a main thread blocked by the jank being measured cannot
-  // make the report stale.
-  // oxlint-disable react-hooks/exhaustive-deps
+export function useClientPerformanceLog(
+  scope: RefObject<ClientPerformanceScope>,
+  stream: ConversationStream,
+): void {
   useEffect(() => {
     if (typeof PerformanceObserver === 'undefined') return
     const recorder = new ClientPerformanceRecorder()
@@ -46,10 +44,11 @@ export function useClientPerformanceLog(scope: RefObject<ClientPerformanceScope>
     recorder.setHidden(document.hidden)
 
     const report = (force: boolean): void => {
-      const { events, messages, tools } = scope.current
+      const { events, historyMessages } = scope.current
+      const { liveMessages, toolExecutions } = stream.getSnapshot()
       if (events > seenEvents) recorder.recordEvents(events - seenEvents)
       seenEvents = events
-      recorder.recordScope(messages, tools)
+      recorder.recordScope(historyMessages + liveMessages.length, toolExecutions.length)
       recorder.recordDom(document.getElementsByTagName('*').length)
       const summary = recorder.drain(force)
       if (summary) void postClientLog('client-performance', formatClientPerformance(summary))
@@ -103,5 +102,5 @@ export function useClientPerformanceLog(scope: RefObject<ClientPerformanceScope>
       for (const observer of observers) observer.disconnect()
       report(true)
     }
-  }, [])
+  }, [scope, stream])
 }

@@ -37,8 +37,10 @@ belongs in the browser until a measurement says otherwise.
   The initial implementation, which also skipped offscreen layout, was measured 2026-11-27 in
   Firefox 156 on the production build, 11.4 MB session: 541 → 37 mounted messages,
   48,109 → 3,129 elements, about 230 MB per tab.
-- **Streamed commits are batched** to one commit per animation frame at most and never more than
-  one per 100 ms, snapshots are deferred while the tab is hidden, and a warm snapshot is a delta
+- **Streamed text and tools publish locally** to the conversation, not through root React state.
+  Scheduled publications are spaced 100 ms apart; message boundaries can flush immediately.
+  The rail reads IDs and results, not partial outputs, unless analysis is open. Automatic
+  snapshots are deferred while hidden, and a warm snapshot is a delta
   behind an entry cursor ([conversation](/src/features/conversation/README.md),
   [data flow](/docs/DATA-FLOW.md)).
 - **Event streams are WebSockets, and their deltas are scoped.** No long-lived stream holds one of
@@ -70,13 +72,10 @@ belongs in the browser until a measurement says otherwise.
 
 Ranked by expected effect. None has an owner or a date.
 
-1. **Each streamed commit still costs more than the change it carries.** `useConversationRuntime`
-   is called in `src/App.tsx`, so every commit re-renders `App`; the workspace sidebar is not
-   memoized; and each completed tool call creates new `observedToolDurations` and
-   `observedRequestDurations` maps, which re-render the conversation, the session analysis, and the
-   session index. Commits are now capped at ten per second, which bounds the damage; the cost of
-   each is still proportional to the whole application. Next: narrow the blast radius. An earlier
-   plan declined that refactor because layout dominated; that reason is gone.
+1. **Long-lived pages still need verification in Firefox.** The [December input-lag investigation](/plans/investigations/firefox-input-lag-2026-12.md)
+   found multi-second delays even without a busy selected stream. Ordinary stream frames no
+   longer update the application root. Snapshots, activity transitions and completed duration
+   maps still do. Check the remaining cost of those commits and layout on an affected page.
 2. **Cold opens of large sessions still read all entries from Pi.** This protocol has no backward
    pagination command, so the backend reads the whole entry set once after a cold start and caches
    it. The catherder session was 29.9 MB on disk; with images externalized it sent a 7.65 MiB JSON

@@ -13,7 +13,8 @@
   <script type="module">
   import React from 'react'
   import { createRoot } from 'react-dom/client'
-  import { Conversation } from '/src/features/conversation/Conversation.tsx'
+  import { LiveConversation } from '/src/features/conversation/Conversation.tsx'
+  import { useConversationRuntime } from '/src/features/conversation/useConversationRuntime.ts'
   import '/src/App.css'
 
   // Put a tall response directly before the first initially mounted row.
@@ -33,24 +34,36 @@
   const fixture = document.getElementById('scroll-fixture')
   if (new URLSearchParams(location.search).has('short'))
     fixture.style.height = '8000px'
-  createRoot(fixture).render(
-    React.createElement(Conversation, {
-      activity: null,
+  const noop = () => {}
+  const onError = (cause) => {
+    throw cause
+  }
+  window.shellRenders = 0
+  function Shell() {
+    // No selected ID: exercise real event application and rendering without a Pi backend.
+    const { activity, handlePiEvent, stream } = useConversationRuntime(
+      '',
+      onError,
+      noop,
+      noop,
+    )
+    window.shellRenders++
+    window.emitPi = event => handlePiEvent('', event)
+    return React.createElement(LiveConversation, {
+      activity,
       conversationView: 'show',
-      liveMessages: [],
+      stream,
       messages,
-      onError: (cause) => {
-        throw cause
-      },
+      onError,
       pendingSteering: [],
       reasoningView: 'collapsed',
       requestDurations: new Map(),
       scrollToBottomRequest: 0,
       toolDurations: new Map(),
-      toolExecutions: [],
       turnView: 'hide',
       workingDirectory: '/fixture',
-    }),
-  )
+    })
+  }
+  createRoot(fixture).render(React.createElement(Shell))
   </script>
 </html>

@@ -3,6 +3,9 @@ import {
   memo,
   startTransition,
   useCallback,
+  useDeferredValue,
+  useSyncExternalStore,
+  type ComponentProps,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -16,6 +19,7 @@ import {
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import type { JsonObject } from '../../../shared/types.ts'
+import type { ConversationStream } from './conversation-stream.ts'
 import type { Activity } from './activity.ts'
 import {
   compactionMessageMatchesOperation,
@@ -126,6 +130,20 @@ class HistoryContent extends Component<HistoryContentProps, Record<string, never
   }
 }
 
+/** The subscription is local: a new frame only schedules this subtree. Deferring the
+ * immutable frame lets React interrupt the expensive child render for composer input. */
+export function LiveConversation({ stream, ...props }:
+  & Omit<
+    Extract<ComponentProps<typeof Conversation>, { readOnly?: false }>,
+    'liveMessages' | 'toolExecutions' | 'toolSummary'
+  >
+  & { stream: ConversationStream })
+{
+  const frame = useSyncExternalStore(stream.subscribe, stream.getSnapshot)
+  const deferred = useDeferredValue(frame)
+  return <Conversation {...props} {...deferred} />
+}
+
 /** Assembles history, the live stream, and tool executions for the selected display policies. */
 export const Conversation = memo(function Conversation(
   {
@@ -153,6 +171,7 @@ export const Conversation = memo(function Conversation(
     requestDurations,
     toolDurations,
     toolExecutions,
+    toolSummary = toolExecutions,
     workingDirectory,
     onError,
     onFork,
@@ -187,6 +206,7 @@ export const Conversation = memo(function Conversation(
       scrollToBottomRequest: number
       toolDurations: ReadonlyMap<string, number>
       toolExecutions: ToolExecution[]
+      toolSummary?: ToolExecution[]
       onError: (cause: unknown) => void
     }
     & ({
@@ -292,7 +312,7 @@ export const Conversation = memo(function Conversation(
       /** Call IDs whose result has arrived, either from history or a live tool_execution_end. */
       const resolvedCallIds = new Set([
         ...resultsByCallId.keys(),
-        ...toolExecutions.filter((execution) => execution.result !== undefined).map((execution) =>
+        ...toolSummary.filter((execution) => execution.result !== undefined).map((execution) =>
           execution.id
         ),
       ])
@@ -310,7 +330,7 @@ export const Conversation = memo(function Conversation(
       }
       return { usagesByMessage, turnNumbers }
     },
-    [allMessages, resultsByCallId, toolExecutions, turnView],
+    [allMessages, resultsByCallId, toolSummary, turnView],
   )
   const liveCallsById = useMemo(
     () =>
