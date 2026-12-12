@@ -19,8 +19,9 @@ and work from that evidence instead of simulating heavy usage.
 | `manager` | one disconnect per outage, a retry summary per minute and recovery | `state`, `durationMs` and `failedRetries` on retry/recovery |
 | `sse-open` | a manager event stream opened (loads and reconnects) | — |
 | `slow-snapshot` | successful snapshot ≥ 1000 ms | `mode`, `rpcMs`, `buildMs`, `templatesMs`, `totalMs`, `bytes` (wire bytes, compressed when the client accepts gzip), `rpcWaitMs`, `sameSessionInFlight`, `totalInFlight` |
-| `slow-operation` | one measured operation ≥ 1000 ms | `process` (`backend`/`manager`), `operation` (kind), `detail`, `route`, `cause`, `durationMs`, `ok`, `inFlight` |
-| `operation-burst` | one operation kind reaches its threshold within 10 s (once per window) | `process`, `operation` (kind), `count`, `windowMs`, `topTriggers` (`route ← cause` with operation counts) |
+| `slow-operation` | one measured operation ≥ 1000 ms except successes included in `operation-summary` | `process` (`backend`/`manager`), `operation` (kind), `detail`, `route`, `cause`, `durationMs`, `ok`, `inFlight` |
+| `operation-summary` | on the minute tick or shutdown, only when nonempty | successful backend browser list/tabs reads ≥1 s and <5 s by trigger (count/total/max ms, peak concurrency, slowest request ID), backend Git burst count and summed top-three trigger contributions at threshold crossing (not all Git operations) |
+| `operation-burst` | one operation kind other than backend Git reaches its threshold within 10 s (once per window) | `process`, `operation` (kind), `count`, `windowMs`, `topTriggers` (`route ← cause` with operation counts) |
 | `request-fanout` | one request performed ≥ 20 operations | `process`, `route`, `cause`, `operations`, `byKind`, `durationMs` |
 | `event-loop-lag` | a 10 s window whose worst backend event-loop delay is ≥ 200 ms | `p50Ms`, `p99Ms`, `maxMs`, `windowMs`, `streams` (open by kind), `browserFrames` |
 | `sse-close` | a manager event stream closed | `lifetimeMs`, `reason` (`transport-closed`; a WebSocket is never finished by the server), `open` (remaining streams by kind) |

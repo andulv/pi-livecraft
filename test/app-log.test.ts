@@ -190,6 +190,54 @@ test('client cap resets each minute instead of blinding the run, and records sup
   })
 })
 
+test('folds slow browser discovery and Git threshold crossings but retains failures and severe reads', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
+  const log = new AppLog(path)
+  for (const durationMs of [1200, 1500, 1700, 5000]) {
+    log.operationAnomaly({
+      type: 'slow-operation',
+      report: {
+        operation: 'browser-sessions',
+        detail: 'list',
+        route: 'browser/sessions',
+        cause: 'browser:poll',
+        durationMs,
+        ok: durationMs !== 1500,
+        inFlight: durationMs === 1200 ? 4 : 2,
+      },
+    })
+  }
+  for (let i = 0; i < 2; i++) {
+    log.operationAnomaly({
+      type: 'operation-burst',
+      report: {
+        operation: 'git',
+        count: 40,
+        windowMs: 10000,
+        topTriggers: [{ trigger: 'git ← git:poll', operations: 30 }],
+      },
+    })
+  }
+  log.flushAnomalies()
+  log.flushAnomalies()
+  const lines = readFileSync(path, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  assert.deepEqual(lines.map(line => line.kind), [
+    'slow-operation',
+    'slow-operation',
+    'operation-summary',
+  ])
+  assert.equal(lines[0].ok, false)
+  assert.equal(lines[1].durationMs, 5000)
+  assert.equal(lines[2].gitBursts, 2)
+  assert.equal(lines[2].gitBurstTriggers['git ← git:poll'], 60)
+  assert.deepEqual(Object.values(lines[2].slowBrowserReads), [{
+    count: 2,
+    totalMs: 2900,
+    maxMs: 1700,
+    peakInFlight: 4,
+  }])
+})
+
 test('operation anomalies keep their log kind and name the operation family separately', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
   const log = new AppLog(path)

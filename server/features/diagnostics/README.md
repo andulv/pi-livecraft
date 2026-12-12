@@ -111,7 +111,9 @@ large operation count.
   operations). Each line carries `process` (`backend` or `manager`). The manager sends its
   anomalies as `operation_anomaly` events; the backend validates them, keeps only known
   fields, writes them as the app log's single writer, and never broadcasts them to tabs.
-  Manager anomalies raised while no backend is connected are lost. Thresholds are
+  The app log folds backend Git burst notifications and successful browser discovery
+  reads below five seconds into a minute-level `operation-summary`. Baseline totals are
+  unaffected. Manager anomalies raised while no backend is connected are lost. Thresholds are
   heuristics for finding regressions; adjust them in `operations.ts` when real usage shows
   they are noisy.
 - **Manager runtime:** `operations.ts` is declared in `server/manager-runtime-files.json`, so

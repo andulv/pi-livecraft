@@ -242,6 +242,7 @@ const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
   sampleBrowsers: () => browsers.captureSamples(),
   onSample: (window) => {
+    appLog.flushAnomalies()
     const summary = performanceRecorder.sample(window)
     if (summary) appLog.performance(summary)
   },

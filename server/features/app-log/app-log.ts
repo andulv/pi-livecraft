@@ -75,6 +75,15 @@ export class AppLog {
   #clientWindowStartedAt: number
   #clientSuppressed = 0
   #shutdownWritten = false
+  readonly #browserReads = new Map<string, {
+    count: number
+    totalMs: number
+    maxMs: number
+    peakInFlight: number
+    slowestId?: string
+  }>()
+  #gitBursts = 0
+  readonly #gitTriggers = new Map<string, number>()
   readonly #now: () => number
   #writes = { count: 0, failures: 0, totalMs: 0, maxMs: 0 }
 
@@ -100,6 +109,7 @@ export class AppLog {
   shutdown(reason: 'exit' | 'crash'): void {
     if (this.#shutdownWritten) return
     this.#shutdownWritten = true
+    this.flushAnomalies()
     this.#write('shutdown', { reason, uptimeMs: Date.now() - this.#startedAt })
   }
 
@@ -156,7 +166,60 @@ export class AppLog {
    * backend's own ledger or forwarded by the manager; `process` tells them apart.
    */
   operationAnomaly(anomaly: OperationAnomaly, process: 'backend' | 'manager' = 'backend'): void {
+    // Only fold known high-volume background work. Manager, failure, user action and
+    // severe records retain their original timestamps and per-request context.
+    if (process === 'backend' && anomaly.type === 'slow-operation') {
+      const { operation, ok, durationMs, detail, route, cause, inFlight, requestId } = anomaly
+        .report
+      if (
+        operation === 'browser-sessions' && (detail === 'list' || detail === 'tabs')
+        && ok && durationMs < 5000
+      ) {
+        const trigger = `${detail} ← ${route} ← ${cause}`
+        const key = this.#browserReads.size < 32 || this.#browserReads.has(trigger)
+          ? trigger
+          : 'other'
+        const group = this.#browserReads.get(key)
+          ?? { count: 0, totalMs: 0, maxMs: 0, peakInFlight: 0 }
+        group.count++
+        group.totalMs += durationMs
+        group.peakInFlight = Math.max(group.peakInFlight, inFlight)
+        if (durationMs > group.maxMs) {
+          group.maxMs = durationMs
+          group.slowestId = requestId
+        }
+        this.#browserReads.set(key, group)
+        return
+      }
+    }
+    if (
+      process === 'backend' && anomaly.type === 'operation-burst'
+      && anomaly.report.operation === 'git'
+    ) {
+      this.#gitBursts++
+      for (const { trigger, operations } of anomaly.report.topTriggers) {
+        const key = this.#gitTriggers.size < 32 || this.#gitTriggers.has(trigger)
+          ? trigger
+          : 'other'
+        this.#gitTriggers.set(key, (this.#gitTriggers.get(key) ?? 0) + operations)
+      }
+      return
+    }
     this.#write(anomaly.type, { process, ...anomaly.report })
+  }
+
+  /** The existing stability tick bounds the window even if no performance baseline is due. */
+  flushAnomalies(): void {
+    if (!this.#browserReads.size && !this.#gitBursts) return
+    this.#write('operation-summary', {
+      process: 'backend',
+      slowBrowserReads: Object.fromEntries(this.#browserReads),
+      gitBursts: this.#gitBursts,
+      gitBurstTriggers: Object.fromEntries(this.#gitTriggers),
+    })
+    this.#browserReads.clear()
+    this.#gitTriggers.clear()
+    this.#gitBursts = 0
   }
 
   /** Keeps fast-work baselines and the cost of logging itself, without another process read. */
