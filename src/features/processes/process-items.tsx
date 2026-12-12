@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   AgentProcessKillResult,
   LivecraftProcessRecord,
   ManagerRuntimeStatus,
   PiChildRecord,
 } from '../../../shared/types.ts'
+import { restartManager } from '../../api.ts'
 import {
   DebugItem,
   DebugList,
@@ -383,12 +384,31 @@ export function LivecraftRuntimeSection({ copiedKey, group, managerRuntime, now,
   now: number
   onCopy: CopyHandler
 }) {
+  const [requesting, setRequesting] = useState(false)
+  const [restartError, setRestartError] = useState<string | null>(null)
+  useEffect(() => {
+    if (managerRuntime?.state !== 'stale') setRequesting(false)
+  }, [managerRuntime?.state])
+  const restarting = requesting || managerRuntime?.state === 'restarting'
+
+  /** Keeps the action disabled through the HTTP acknowledgement and reports request errors. */
+  async function restart(): Promise<void> {
+    setRestartError(null)
+    setRequesting(true)
+    try {
+      await restartManager()
+    } catch (cause) {
+      setRequesting(false)
+      setRestartError(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+
   return (
     <DebugItem
       current={false}
       meta={`${plural(group.records.length, 'process', 'processes')} · ${
         formatCpuTime(group.cpuSeconds)
-      } CPU · read only`}
+      } CPU · measured read only`}
       metric={group.rssBytes === 0 ? '—' : formatBytes(group.rssBytes)}
       metricHint='Manager, supervisor, backend, watcher, and dev server of this checkout, measured like the rows below'
       state={managerRuntime?.state === 'disconnected' ? 'failed' : 'live'}
@@ -397,9 +417,25 @@ export function LivecraftRuntimeSection({ copiedKey, group, managerRuntime, now,
     >
       <p className='debug-empty'>
         What this application holds open itself. It stays out of the counts and the process list
-        below, and no process here is signaled from this panel: the manager owns its own guarded
-        restart.
+        below, and no process here is signaled from this panel: the only action is the guarded
+        manager restart, which the manager itself refuses while any Pi process is active.
       </p>
+      {managerRuntime?.canRestart || restarting
+        ? (
+          <div className='debug-actions process-item-actions'>
+            <button
+              aria-busy={restarting}
+              disabled={restarting}
+              onClick={() => void restart()}
+              title='Ask the manager to replace itself once no Pi process holds work; idle sessions close and reopen from history'
+              type='button'
+            >
+              {restarting ? 'Restarting…' : 'Restart manager'}
+            </button>
+          </div>
+        )
+        : null}
+      {restartError ? <p className='debug-warning'>Restart failed: {restartError}</p> : null}
       <div className='debug-items'>
         {group.records.map((record) => (
           <LivecraftProcessItem

@@ -42,7 +42,8 @@ second `/proc` sample. The first poll of a process reports nothing.
   **Open workspace** link.
 - `process-items.tsx` — the **Livecraft runtime** section and its rows, one row per Pi session (its
   own process plus the trees it launched) and per unclaimed Pi child, with the close and per-tree
-  kill actions.
+  kill actions. The expanded runtime section also carries the guarded **Restart manager** button
+  (`POST /api/manager/restart`) whenever the backend reports `canRestart`.
 - `process-tree.ts` — joins the three sources into workspaces → sessions → processes, sums memory and
   CPU at every level, flattens to rows and sorts them, and derives Pi CPU between polls.
   `busyGroupCpuPercent` (100) and `spinningGroupCpuPercent` (200) judge a workspace's combined CPU.
@@ -101,8 +102,10 @@ direction, so an unknown never outranks a heavy process.
   only its memory and CPU fields.
 - The panel closes only Pi processes, through `POST /api/sessions/:id/close`, and kills only
   agent-launched trees, through `POST /api/agent-processes/kill`. It never signals Livecraft's own
-  processes: the backend serving the request is one of them, and the manager owns its guarded
-  restart.
+  processes: the backend serving the request is one of them. The runtime section's only action is
+  the guarded manager restart through `POST /api/manager/restart`, which the manager itself
+  refuses while any Pi process holds work (see
+  [MANAGER-LIFECYCLE.md](/docs/MANAGER-LIFECYCLE.md#guarded-restart)).
 - A kill removes the ended pids from the scan as displayed; nothing rescans implicitly, and
   survivors are reported on the row.
 - Browser rows are listed, not measured: the browser inventory reports names, not pids, so the flat
