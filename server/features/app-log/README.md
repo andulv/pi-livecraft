@@ -16,7 +16,7 @@ and work from that evidence instead of simulating heavy usage.
 | `shutdown` | run ends; first write wins | `reason` (`exit` / `crash`), `uptimeMs` |
 | `uncaught` | `uncaughtException` / `unhandledRejection` | `source`, `message`, `stack` |
 | `request-error` | failed HTTP request with status ≥ 500 | `route` (template, e.g. `sessions/:id/snapshot`; fixed routes like `sessions/recent` stay whole), `status`. 4xx validation failures are counted in diagnostics only |
-| `manager` | manager connect/disconnect | `state` |
+| `manager` | one disconnect per outage, a retry summary per minute and recovery | `state`, `durationMs` and `failedRetries` on retry/recovery |
 | `sse-open` | a manager event stream opened (loads and reconnects) | — |
 | `slow-snapshot` | successful snapshot ≥ 1000 ms | `mode`, `rpcMs`, `buildMs`, `templatesMs`, `totalMs`, `bytes` (wire bytes, compressed when the client accepts gzip), `rpcWaitMs`, `sameSessionInFlight`, `totalInFlight` |
 | `slow-operation` | one measured operation ≥ 1000 ms | `process` (`backend`/`manager`), `operation` (kind), `detail`, `route`, `cause`, `durationMs`, `ok`, `inFlight` |

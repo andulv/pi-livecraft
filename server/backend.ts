@@ -279,8 +279,9 @@ manager.on('event', (event: ManagerEvent) => {
   }
   broadcast(event)
 })
-manager.on('connected', () => {
-  appLog.manager('connected')
+manager.on('retrying', (summary) => appLog.manager('retrying', summary))
+manager.on('connected', (summary) => {
+  appLog.manager('connected', summary)
   managerRuntime.connected()
   metadata.clear()
   histories.clear()

@@ -123,8 +123,11 @@ export class AppLog {
   }
 
   /** Records a manager connection state change. */
-  manager(state: 'connected' | 'disconnected'): void {
-    this.#write('manager', { state })
+  manager(
+    state: 'connected' | 'disconnected' | 'retrying',
+    outage?: { durationMs: number; failedRetries: number },
+  ): void {
+    this.#write('manager', { state, ...outage })
   }
 
   /** Records a manager event stream opening (page loads and reconnects). */

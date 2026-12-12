@@ -17,7 +17,39 @@ interface PendingRequest {
 
 const connectionGracePeriodMs = 1_000
 
+/** A failed retry is not another transition to disconnected. Keep retry cadence independent
+ * from cache invalidation, UI notification and the one-minute outage heartbeat. */
+export class ManagerOutage {
+  #started?: number
+  #reported = 0
+  #retries = 0
+
+  closed(now: number): 'disconnected' | 'retrying' | undefined {
+    if (this.#started === undefined) {
+      this.#started = this.#reported = now
+      return 'disconnected'
+    }
+    this.#retries++
+    if (now - this.#reported < 60_000) return undefined
+    this.#reported = now
+    return 'retrying'
+  }
+
+  progress(now: number): { durationMs: number; failedRetries: number } | undefined {
+    if (this.#started === undefined) return undefined
+    return { durationMs: Math.round(now - this.#started), failedRetries: this.#retries }
+  }
+
+  recovered(now: number) {
+    const summary = this.progress(now)
+    this.#started = undefined
+    this.#retries = 0
+    return summary
+  }
+}
+
 export class ManagerClient extends EventEmitter {
+  readonly #outage = new ManagerOutage()
   readonly #host: string
   readonly #port: number
   readonly #pending = new Map<string, PendingRequest>()
@@ -77,7 +109,7 @@ export class ManagerClient extends EventEmitter {
     socket.on('connect', () => {
       this.connected = true
       this.#resolveConnectionWaiters()
-      this.emit('connected')
+      this.emit('connected', this.#outage.recovered(performance.now()))
     })
     socket.on('data', (chunk) => {
       try {
@@ -92,7 +124,10 @@ export class ManagerClient extends EventEmitter {
       this.connected = false
       this.#socket = null
       this.#rejectPending(new Error('Connection to Pi manager closed'))
-      this.emit('disconnected')
+      const now = performance.now()
+      const transition = this.#outage.closed(now)
+      if (transition === 'disconnected') this.emit(transition)
+      if (transition === 'retrying') this.emit(transition, this.#outage.progress(now))
       this.#scheduleReconnect()
     })
   }
