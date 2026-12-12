@@ -5,6 +5,7 @@ import type {
   SnapshotRpcWaits,
 } from '../../../shared/types.ts'
 
+import { isClientFault } from '../../../shared/client-log.ts'
 import { diagnosticError } from '../../../shared/diagnostic-error.ts'
 import type { OperationAnomaly } from '../diagnostics/operations.ts'
 import type { StabilityLogKind } from '../diagnostics/stability.ts'
@@ -17,6 +18,7 @@ const previousRunTailBytes = 4096
 
 /** Client entries retained per minute across all tabs; the cap resets without a restart. */
 export const appLogClientEntryCap = 500
+const reservedFaultEntries = 50
 const clientWindowMs = 60_000
 
 export const appLogMaxMessageLength = 300
@@ -71,6 +73,7 @@ export class AppLog {
   readonly #path: string
   readonly #startedAt = Date.now()
   #clientEntries = 0
+  #routineEntries = 0
   #clientCapReported = false
   #clientWindowStartedAt: number
   #clientSuppressed = 0
@@ -274,20 +277,27 @@ export class AppLog {
     if (now - this.#clientWindowStartedAt >= clientWindowMs) {
       this.#clientWindowStartedAt = now
       this.#clientEntries = 0
+      this.#routineEntries = 0
       this.#clientCapReported = false
     }
-    if (this.#clientEntries >= appLogClientEntryCap) {
+    const routine = !isClientFault(body.source)
+    if (
+      this.#clientEntries >= appLogClientEntryCap
+      || (routine && this.#routineEntries >= appLogClientEntryCap - reservedFaultEntries)
+    ) {
       this.#clientSuppressed += 1
       if (!this.#clientCapReported) {
         this.#clientCapReported = true
         this.#write('client-cap', {
-          note: 'client entry cap reached; further entries suppressed this minute',
+          note: 'client entry budget reached; suppressing excess reports this minute',
+          reservedFaultEntries,
           windowMs: clientWindowMs,
         })
       }
       return false
     }
     this.#clientEntries += 1
+    if (routine) this.#routineEntries++
     this.#write('client', {
       source: body.source,
       view: /^view=([0-9a-f]{8})\b/.exec(body.message)?.[1],

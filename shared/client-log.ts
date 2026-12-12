@@ -1,3 +1,9 @@
+import type { ClientLogSource } from './types.ts'
+
+export function isClientFault(source: ClientLogSource): boolean {
+  return source === 'window-error' || source === 'unhandled-rejection' || source === 'fetch-failure'
+}
+
 /** The server accepts only fixed dimensions and nonnegative, finite counters. */
 const counters = [
   'pageAgeMs',

@@ -63,7 +63,7 @@ import type {
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
-import type { ClientLogFields } from '../shared/client-log.ts'
+import { isClientFault, type ClientLogFields } from '../shared/client-log.ts'
 import { workload } from './features/diagnostics/workload.ts'
 import { ClientLogLimit } from './features/diagnostics/client-log-limit.ts'
 
@@ -1650,10 +1650,7 @@ export async function postClientLog(
     0,
     500,
   )
-  const limit =
-    source === 'window-error' || source === 'unhandled-rejection' || source === 'fetch-failure'
-      ? errorLogLimit
-      : clientLogLimit
+  const limit = isClientFault(source) ? errorLogLimit : clientLogLimit
   const suppressed = limit.start(
     source,
     typeof report === 'string' ? boundedMessage : JSON.stringify(report),

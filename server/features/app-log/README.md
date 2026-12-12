@@ -84,7 +84,7 @@ loads at the beginning of the RPC phase; they do not identify a session or tab.
   ([`client-log-limit.ts`](/src/features/diagnostics/client-log-limit.ts)) holds at most two
   reports in flight and twenty per minute **per lane** (faults separate from routine reports), drops duplicates, and attaches the
   `suppressed` count it dropped; the backend caps 500 stored entries **per minute** (not per
-  run) with one `client-cap` marker, so an error storm cannot blind the log for the rest of
+  run), reserving 50 of those entries for faults, with one `client-cap` marker, so an error storm cannot blind the log for the rest of
   the run. Suppressed counts also surface in `performance-summary.clientSuppressed`.
 - **Content-free discipline:** no prompts, payloads, project paths, or Pi session identifiers
   in new diagnostic fields. The view token is random and never persisted across reloads. Older clients may still send truncated exception text with file names.

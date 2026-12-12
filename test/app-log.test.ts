@@ -106,7 +106,17 @@ test('failed snapshots report the first failing RPC without session content', ()
   })
 })
 
-test('client entries are capped per run with a single marker', () => {
+test('a busy fleet of tabs cannot spend the backend fault reserve on routine metrics', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
+  const log = new AppLog(path, () => 0)
+  for (let i = 0; i < appLogClientEntryCap; i++) {
+    log.client({ source: 'client-performance', message: 'metrics' })
+  }
+  assert.equal(log.client({ source: 'client-performance', message: 'overflow' }), false)
+  assert.equal(log.client({ source: 'unhandled-rejection', message: 'fault' }), true)
+})
+
+test('client entries are capped per minute with a single marker', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'app-log-')), 'app.log')
   const log = new AppLog(path)
   log.boot(1)

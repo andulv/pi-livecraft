@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getBrowserTabs, getGitProject, getQuotas, getWorkspaceFile } from '../src/api.ts'
+import {
+  getBrowserTabs,
+  getGitProject,
+  getQuotas,
+  getWorkspaceFile,
+  postClientLog,
+} from '../src/api.ts'
 import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
 
 /** Replaces the global fetch for one test and restores it afterwards. */
@@ -36,6 +42,26 @@ test('failed JSON requests link to their backend trace without sending details',
     assert.equal(fields.fault, 'decode')
     assert.equal(fields.status, 502)
     assert.ok(!log.includes('private'))
+  })
+})
+
+test('performance posts waiting on the backend never block a client fault', async () => {
+  const sources: string[] = []
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await withFetch(async (_, init) => {
+    const { source } = JSON.parse(String(init?.body))
+    sources.push(source)
+    if (source === 'client-performance') await pending
+    return new Response('{}')
+  }, async () => {
+    const reports = [1, 2, 3].map(events => postClientLog('client-performance', { events }))
+    await postClientLog('window-error', { fault: 'type' })
+    release()
+    await Promise.all(reports)
+    assert.deepEqual(sources, ['client-performance', 'client-performance', 'window-error'])
   })
 })
 
