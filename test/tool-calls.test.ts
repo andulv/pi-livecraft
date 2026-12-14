@@ -12,6 +12,7 @@ import {
 } from '../src/features/conversation/tool-presentation.ts'
 import {
   applyToolCallUpdate,
+  applyToolExecutionResult,
   applyToolExecutionUpdate,
   interruptToolCallGeneration,
   isToolCallPending,
@@ -191,6 +192,29 @@ test('accumulates arguments and preserves interrupted generations', () => {
   }, 'unused')
   assert.equal(completed[0]?.status, 'running')
   assert.deepEqual(completed[0]?.args, { path: 'note.md' })
+  assert.equal(completed[0]?.rawArguments, undefined)
+})
+
+test('final results release partial output but preserve progress-only metadata', () => {
+  const result = { toolCallId: 'one', toolName: 'read', content: 'done', isError: false }
+  const details = { progress: 1 }
+  const running = [{
+    id: 'one',
+    name: 'read',
+    args: {},
+    status: 'running' as const,
+    partialResult: { ...result, content: 'preview', details },
+  }]
+  const settled = applyToolExecutionResult(running, result)
+  assert.equal(settled[0]?.result, result)
+  assert.equal(settled[0]?.partialResult?.content, undefined)
+  assert.equal(settled[0]?.partialResult?.details, details)
+  assert.equal(running[0]?.partialResult.content, 'preview')
+  assert.equal(
+    applyToolExecutionResult(running, { ...result, details: {} })[0]?.partialResult,
+    undefined,
+  )
+  assert.equal(applyToolExecutionResult(running, { ...result, toolCallId: 'other' }), running)
 })
 
 test('returns one tool call identity per message so cards can memoize', () => {

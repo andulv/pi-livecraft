@@ -123,7 +123,15 @@ export function applyToolCallUpdate(
       matched || execution.status !== 'generating' || execution.contentIndex !== update.contentIndex
     ) return execution
     matched = true
-    if (update.phase === 'end') return { ...execution, ...update.call, status: 'running' as const }
+    if (update.phase === 'end') {
+      return {
+        ...execution,
+        ...update.call,
+        status: 'running' as const,
+        // The parsed call supersedes the (potentially large) accumulated JSON.
+        rawArguments: update.call.args === undefined ? execution.rawArguments : undefined,
+      }
+    }
 
     const rawArguments = `${execution.rawArguments ?? ''}${update.delta}`
     // Arguments serialize as a JSON object, so an accumulation that has not reached its
@@ -212,6 +220,22 @@ export function applyToolExecutionUpdate(
   const execution = executions[index]
   if (!execution || execution.status !== 'running' || execution.result) return executions
   return executions.with(index, { ...execution, partialResult: update.partialResult })
+}
+
+/** Once a tool settles its preview is never rendered again. Some extensions send
+ * presentation metadata only with progress, so keep that fallback, not the output. */
+export function applyToolExecutionResult(
+  executions: ToolExecution[],
+  result: ToolResult,
+): ToolExecution[] {
+  const index = executions.findIndex(execution => execution.id === result.toolCallId)
+  const execution = executions[index]
+  if (!execution) return executions
+  const partial = execution.partialResult
+  const partialResult = result.details == null && partial?.details != null
+    ? { ...partial, content: undefined }
+    : undefined
+  return executions.with(index, { ...execution, result, partialResult })
 }
 
 /** Reads Pi's authoritative monotonic execution duration when the tool actually ran. */

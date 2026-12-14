@@ -27,6 +27,7 @@ import { SnapshotGate } from './snapshot-gate.ts'
 import type { LiveMessage } from './message-reconciliation.ts'
 import {
   applyToolCallUpdate,
+  applyToolExecutionResult,
   applyToolExecutionUpdate,
   interruptToolCallGeneration,
   toolCallInUpdate,
@@ -434,9 +435,7 @@ export function useConversationRuntime(
           isError: event.isError === true,
           details,
         }
-        queueToolExecutions((current) =>
-          current.map((execution) => execution.id === id ? { ...execution, result } : execution)
-        )
+        queueToolExecutions((current) => applyToolExecutionResult(current, result))
         scheduleSnapshot(sessionId, 'snapshot:tool-end')
       }
       setActivity((current) => {

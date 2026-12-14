@@ -32,6 +32,32 @@ test('one immutable frame publishes messages and executions together, even with 
   assert.equal(frame.liveMessages, messages)
 })
 
+test('a concurrent call does not pin another tool’s stale streaming payload in the badge', () => {
+  const stream = new ConversationStream()
+  const partial = {
+    id: 'one',
+    name: 'write',
+    status: 'generating' as const,
+    args: { text: 'value' },
+    rawArguments: 'draft',
+  }
+  const other = {
+    id: 'two',
+    name: 'read',
+    status: 'running' as const,
+    args: {},
+    partialResult: { toolCallId: 'two', toolName: 'read', content: 'preview', isError: false },
+  }
+  stream.publish([], [partial, other])
+  const summary = stream.getToolSummary()
+  assert.equal(summary[0]?.rawArguments, undefined)
+  assert.equal(summary[0]?.args, undefined)
+  assert.equal(summary[1]?.partialResult, undefined)
+  assert.equal(stream.getTools()[1]?.partialResult?.content, 'preview')
+  stream.publish(undefined, [{ ...partial, rawArguments: 'updated' }, other])
+  assert.equal(stream.getToolSummary(), summary)
+})
+
 test('text and tool deltas leave the failure badge and history usage snapshot stable', () => {
   const stream = new ConversationStream()
   const tool: ToolExecution = {

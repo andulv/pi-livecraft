@@ -9,6 +9,18 @@ interface StreamFrame {
   toolSummary: ToolExecution[]
 }
 
+/** A sibling call can start while another is streaming. The stable badge snapshot
+ * must not pin that older version of the other call's arguments or preview. */
+function summaryWithoutDrafts(tools: ToolExecution[]): ToolExecution[] {
+  if (!tools.some(tool => tool.partialResult || tool.rawArguments || tool.status === 'generating'))
+    return tools
+  return tools.map(tool =>
+    tool.partialResult || tool.rawArguments || tool.status === 'generating'
+      ? { ...tool, partialResult: undefined, rawArguments: undefined, args: undefined }
+      : tool
+  )
+}
+
 /**
  * One publisher per runtime. The thread consumes whole frames; the rail needs only tool
  * changes. Neither observer needs to schedule a React update in the application root.
@@ -42,7 +54,7 @@ export class ConversationStream {
     this.#frame = {
       liveMessages,
       toolExecutions,
-      toolSummary: unchanged ? previous.toolSummary : toolExecutions,
+      toolSummary: unchanged ? previous.toolSummary : summaryWithoutDrafts(toolExecutions),
     }
     for (const notify of this.#listeners) notify()
   }

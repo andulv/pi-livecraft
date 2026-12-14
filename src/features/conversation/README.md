@@ -10,7 +10,7 @@ The thread also keeps truncated and interrupted responses visible, even with no 
 
 Pure protocol, reconciliation, and display rules stay separate:
 
-- `tool-protocol.ts` interprets tool calls and execution updates;
+- `tool-protocol.ts` interprets tool calls and execution updates; final arguments and outputs release provisional JSON and partial content without waiting for the whole turn to settle;
 - `message-reconciliation.ts` indexes history once per snapshot and reconciles live messages against all of it, producing only mounted rows; history tool indexes are independent of live text;
 - `message-display.ts` identifies protocol content visible in the thread;
 - `tool-presentation.ts` and `tool-call-presentations/` describe tool-specific display;
