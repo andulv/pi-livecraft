@@ -8,6 +8,10 @@ import test from 'node:test'
 import { isObject } from '../shared/is-object.ts'
 import type { OperationsSnapshot } from '../shared/types.ts'
 
+// The fake Pi binaries these managers start must behave the same on every host, so no scope
+// is created for them even where systemd would allow one.
+process.env.PI_LIVECRAFT_SESSION_SCOPES = '0'
+
 test(
   'keeps supervision alive without relaunching a manager that crashes',
   { timeout: 10_000 },

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +8,7 @@ import test from 'node:test'
 import type { AgentProcessRecord } from '../shared/types.ts'
 import {
   killAgentProcessTree,
+  killSessionProcesses,
   parseSessionMarker,
   scanAgentProcesses,
 } from '../server/features/agent-processes/agent-processes.ts'
@@ -25,6 +27,8 @@ interface FakeProcess {
   argv: string[]
   /** Omitted to model another user's process, whose environment cannot be read. */
   environ?: Record<string, string>
+  /** `/proc/<pid>/cgroup` content; a Livecraft scope name inside it makes the process scoped. */
+  cgroup?: string
   state?: string
   startTicks?: number
   utimeTicks?: number
@@ -62,6 +66,20 @@ async function writeFakeProcess(procDirectory: string, entry: FakeProcess): Prom
       `${Object.entries(entry.environ).map(([key, value]) => `${key}=${value}`).join('\0')}\0`,
     )
   }
+  if (entry.cgroup) await writeFile(join(pidDirectory, 'cgroup'), entry.cgroup)
+}
+
+/** A cgroup-shaped `app.slice` holding the given Livecraft scopes and members. */
+async function fakeScopes(scopes: Array<{ unit: string; pids: number[] }>): Promise<string> {
+  const scopeDirectory = await mkdtemp(join(tmpdir(), 'agent-scopes '))
+  for (const scope of scopes) {
+    await mkdir(join(scopeDirectory, scope.unit), { recursive: true })
+    await writeFile(
+      join(scopeDirectory, scope.unit, 'cgroup.procs'),
+      `${scope.pids.join('\n')}\n`,
+    )
+  }
+  return scopeDirectory
 }
 
 const sessionA = { PATH: '/usr/bin', PI_SESSION_FILE: '/sessions/a.jsonl', PI_SESSION_ID: 'a' }
@@ -132,6 +150,202 @@ test('reports a platform without /proc instead of an empty success', async () =>
   const scan = await scanAgentProcesses({ platform: 'darwin' })
   assert.deepEqual(scan.processes, [])
   assert.match(scan.sampleError ?? '', /\/proc/)
+})
+
+const scopeA = 'livecraft-01a26b4b-ce54-70bc-84f9-a44fdd9d41bf-abcd1234.scope'
+const scopeA2 = 'livecraft-01a26b4b-ce54-70bc-84f9-a44fdd9d41bf-ffff0001.scope'
+const scopeB = 'livecraft-0df43110-2791-42e6-b522-7cc6590bcbb4-abcd5678.scope'
+const inScope = (unit: string) =>
+  `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${unit}\n`
+
+test('lists scope members the marker misses under the scope\'s session, once each', async (t) => {
+  const procDirectory = await fakeProc([
+    { pid: 1, parentPid: 0, name: 'systemd', argv: ['/sbin/init'] },
+    // Pi itself never carries the marker; the scope still holds it.
+    { pid: 50, parentPid: 1, name: 'pi', argv: ['pi', '--mode', 'rpc'], cgroup: inScope(scopeA) },
+    {
+      pid: 100,
+      parentPid: 1,
+      name: 'npm run dev',
+      argv: ['npm run dev'],
+      environ: sessionA,
+      cgroup: inScope(scopeA),
+    },
+    // A daemon that cleared its environment: unreadable `environ`, so the walk never finds it.
+    {
+      pid: 110,
+      parentPid: 1,
+      name: 'cliDaemon.js',
+      argv: ['node', 'cliDaemon.js', 'x'],
+      cgroup: inScope(scopeA),
+    },
+    { pid: 111, parentPid: 110, name: 'chrome', argv: ['chrome'], cgroup: inScope(scopeA) },
+    { pid: 300, parentPid: 50, name: 'bash', argv: ['bash', '-c', 'sleep 30'], environ: sessionB },
+  ])
+  const scopeDirectory = await fakeScopes([
+    { unit: scopeA, pids: [50, 100, 110, 111] },
+    { unit: scopeB, pids: [300] },
+    { unit: 'app-com.google.Chrome-1845399.scope', pids: [999] },
+  ])
+  t.after(() => {
+    void rm(procDirectory, { force: true, recursive: true })
+    void rm(scopeDirectory, { force: true, recursive: true })
+  })
+
+  const scan = await scanAgentProcesses({
+    procDirectory,
+    scopeDirectory,
+    platform: 'linux',
+    cpuWindowMs: 0,
+  })
+  assert.equal(scan.sampleError, undefined)
+  assert.deepEqual(scan.processes.map((record) => record.pid).sort((a, b) => a - b), [
+    50,
+    100,
+    110,
+    111,
+    300,
+  ])
+  const byPid = new Map(scan.processes.map((record) => [record.pid, record]))
+  assert.equal(byPid.get(50)?.sessionId, '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf')
+  assert.equal(byPid.get(50)?.sessionFile, undefined)
+  assert.equal(byPid.get(110)?.sessionId, '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf')
+  assert.equal(byPid.get(110)?.parentName, 'systemd')
+  assert.equal(byPid.get(111)?.parentName, undefined, 'a listed parent needs no name')
+  assert.equal(byPid.get(110)?.command, 'node cliDaemon.js x')
+  assert.equal(byPid.get(111)?.command, 'chrome')
+  // The marker keeps precedence: it names the session that ran the command, which is what
+  // makes pool reuse correct.
+  assert.equal(byPid.get(100)?.sessionFile, '/sessions/a.jsonl')
+  assert.equal(byPid.get(300)?.sessionFile, '/sessions/b.jsonl')
+
+  // Without the unified hierarchy the scan is exactly the marker walk.
+  const plain = await scanAgentProcesses({
+    procDirectory,
+    scopeDirectory: join(scopeDirectory, 'absent'),
+    platform: 'linux',
+    cpuWindowMs: 0,
+  })
+  assert.deepEqual(plain.processes.map((record) => record.pid), [100, 300])
+})
+
+test('ends everything a session\'s scopes hold, never a live Pi process or Livecraft itself', async (t) => {
+  const procDirectory = await fakeProc([
+    { pid: 1, parentPid: 0, name: 'systemd', argv: ['/sbin/init'] },
+    // Livecraft: the manager (40) owns a Pi process (41); the backend (60) serves the request.
+    { pid: 40, parentPid: 1, name: 'node', argv: ['node', 'server/manager.ts'] },
+    { pid: 41, parentPid: 40, name: 'pi', argv: ['pi'], cgroup: inScope(scopeA) },
+    { pid: 59, parentPid: 1, name: 'npm', argv: ['npm run dev'] },
+    { pid: 60, parentPid: 59, name: 'node', argv: ['node', 'server/backend.ts'] },
+    {
+      pid: 110,
+      parentPid: 1,
+      name: 'cliDaemon.js',
+      argv: ['node', 'cliDaemon.js'],
+      cgroup: inScope(scopeA),
+    },
+    { pid: 111, parentPid: 110, name: 'chrome', argv: ['chrome'], cgroup: inScope(scopeA) },
+    {
+      pid: 112,
+      parentPid: 111,
+      name: 'chrome',
+      argv: ['chrome --type=renderer'],
+      cgroup: inScope(scopeA),
+    },
+    // A leftover from an earlier process of the same session, in its own scope.
+    {
+      pid: 120,
+      parentPid: 1,
+      name: 'npm run dev',
+      argv: ['npm run dev'],
+      cgroup: inScope(scopeA2),
+    },
+    // Another session's scope is untouched.
+    {
+      pid: 300,
+      parentPid: 1,
+      name: 'bash',
+      argv: ['bash'],
+      environ: sessionB,
+      cgroup: inScope(scopeB),
+    },
+  ])
+  const scopeDirectory = await fakeScopes([
+    { unit: scopeA, pids: [41, 110, 111, 112] },
+    { unit: scopeA2, pids: [120] },
+    { unit: scopeB, pids: [300] },
+  ])
+  t.after(() => {
+    void rm(procDirectory, { force: true, recursive: true })
+    void rm(scopeDirectory, { force: true, recursive: true })
+  })
+  const signals: Array<[number, string]> = []
+  /** Records every signal; every process obeys SIGTERM except the stubborn renderer (112). */
+  const signal = (pid: number, signal: NodeJS.Signals): void => {
+    signals.push([pid, signal])
+    if (pid !== 112 || signal === 'SIGKILL') {
+      void rm(join(procDirectory, String(pid)), { force: true, recursive: true })
+    }
+  }
+  const options = {
+    selfPid: 60,
+    runtimePids: [40],
+    piPids: [41],
+    procDirectory,
+    scopeDirectory,
+    terminateGraceMs: 200,
+    killGraceMs: 200,
+    signal,
+  }
+
+  const ended = await killSessionProcesses(
+    { sessionId: '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf' },
+    options,
+  )
+  assert.ok(ended.ok)
+  assert.deepEqual(ended.result, {
+    signalled: [110, 111, 112, 120],
+    ended: [110, 111, 112, 120],
+    survived: [],
+  })
+  assert.deepEqual(signals, [
+    [110, 'SIGTERM'],
+    [111, 'SIGTERM'],
+    [112, 'SIGTERM'],
+    [120, 'SIGTERM'],
+    [112, 'SIGKILL'],
+  ])
+
+  const none = await killSessionProcesses(
+    { sessionId: '00000000-0000-0000-0000-000000000000' },
+    options,
+  )
+  assert.deepEqual(none.ok ? null : none.status, 404)
+  assert.ok(existsSync(join(procDirectory, '300')), 'another session\'s process stays')
+
+  // One scoped process without a marker can be ended on its own, as a tree.
+  const scoped = await fakeProc([
+    {
+      pid: 110,
+      parentPid: 1,
+      name: 'cliDaemon.js',
+      argv: ['node', 'cliDaemon.js'],
+      cgroup: inScope(scopeA),
+    },
+    { pid: 111, parentPid: 110, name: 'chrome', argv: ['chrome'] },
+  ])
+  signals.length = 0
+  const tree = await killAgentProcessTree({ pid: 110, startTicks: 5_000 }, {
+    ...options,
+    procDirectory: scoped,
+    signal: (pid, sent) => {
+      signals.push([pid, sent])
+      void rm(join(scoped, String(pid)), { force: true, recursive: true })
+    },
+  })
+  assert.ok(tree.ok)
+  assert.deepEqual(tree.result, { signalled: [110, 111], ended: [110, 111], survived: [] })
+  await rm(scoped, { force: true, recursive: true })
 })
 
 function record(overrides: Partial<AgentProcessRecord> & { pid: number }): AgentProcessRecord {

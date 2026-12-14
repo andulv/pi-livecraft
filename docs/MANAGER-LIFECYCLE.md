@@ -16,6 +16,12 @@ Process ownership must not move into the backend: doing so would make backend re
 
 `server/pi-launcher.ts` resolves the executable for every Pi process, and `server/pi-process.ts` is the only spawner. The default is the globally installed `pi` — on native Windows its package entry point behind `pi.cmd`, so RPC arguments never pass through `cmd.exe`. `PI_LIVECRAFT_PI_COMMAND` replaces that executable with another Pi build, for example `PI_LIVECRAFT_PI_COMMAND=pi-bolt` for an ahead-of-time compiled one. The value is used verbatim and spawned without a shell, so on Windows it must name the real binary rather than a `.cmd` shim. The alternate build must speak the same public RPC protocol and accept the launch flags Livecraft passes, and it shares Pi's settings and session directories, so sessions carry over unchanged.
 
+## Session scopes
+
+Where a systemd user session exists, every Pi process that serves a session starts inside its own transient scope, `livecraft-<sessionId>-<token>.scope`, resolved by `server/pi-session-scope.ts`: `systemd-run --user --quiet --scope --unit=<unit> -- pi …`. `systemd-run` creates the unit and then execs Pi, so the manager's direct child is still Pi and its pid, exit status, and signals are unchanged; only the cgroup is new around the process. Everything Pi starts inherits the scope, including daemons a reaper adopts or that clear their environment, which is what lets the [process panel](/server/features/agent-processes/README.md) list and end what a session launched.
+
+The scope never changes the lifecycle above: close, reload, idle-reap, and the guarded restart end the Pi process only, what it started keeps running in the scope, and systemd removes the scope once its last member exits. Scopes are probed once per manager the first time a session starts (a scope is created and released immediately). Without one — another platform, no user manager, or `PI_LIVECRAFT_SESSION_SCOPES=0` — Pi starts exactly as before. Isolated prompts and the short-lived rename process get no scope.
+
 ## Pi process allocation
 
 Successful threshold or overflow-recovery compaction keeps its session marked running through the short handoff to Pi's next turn or low-level run; only the subsequent `agent_settled` event makes it idle. This prevents `get_state` from briefly presenting the handoff gap as reusable idle work.

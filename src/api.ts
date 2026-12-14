@@ -819,6 +819,17 @@ export async function killAgentProcessTree(
   })
 }
 
+/**
+ * Terminates every process the session's scopes hold except its live Pi process. Linux with a
+ * systemd user session only; the server refuses when no scope holds a process of the session.
+ */
+export async function killSessionProcesses(sessionId: string): Promise<AgentProcessKillResult> {
+  return request<AgentProcessKillResult>('/api/agent-processes/kill', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId }),
+  })
+}
+
 /** Reads Basalt server details through the session's Pi; `log` adds the newest log lines. */
 export async function getBasaltDetails(
   sessionId: string,

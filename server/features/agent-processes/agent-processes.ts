@@ -1,7 +1,13 @@
 import { readdir, readFile, readlink } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentProcessKillResult, AgentProcessRecord } from '../../../shared/types.ts'
 import { readBootSeconds } from '../pi-processes/livecraft-processes.ts'
+import {
+  listSessionScopes,
+  parseSessionScopeUnit,
+  userScopeDirectory,
+} from '../../pi-session-scope.ts'
 import {
   clockTicksPerSecond,
   parseProcStatCpuSeconds,
@@ -81,13 +87,37 @@ export interface AgentProcessScanResult {
   sampleError?: string
 }
 
+/** Members of a scope from its `cgroup.procs`; empty once systemd removed the scope. */
+async function readScopeMembers(cgroupDirectory: string): Promise<number[]> {
+  try {
+    return (await readFile(join(cgroupDirectory, 'cgroup.procs'), 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+      .map(Number)
+  } catch {
+    return []
+  }
+}
+
+/** The session whose scope holds a pid, from its cgroup; null for any other process. */
+async function scopeSessionIdOf(pid: number, procDirectory: string): Promise<string | null> {
+  const cgroup = await readFile(`${procDirectory}/${pid}/cgroup`, 'utf8').catch(() => '')
+  const unit = cgroup.trim().split('\n').pop()?.split(':').pop()?.split('/').pop() ?? ''
+  return parseSessionScopeUnit(unit)?.sessionId ?? null
+}
+
 /**
- * Lists every process of this user whose environment carries Pi's session marker. It reads one
- * `environ` per pid and four more files only for matches, then waits `cpuWindowMs` and rereads
- * each match's `stat` for its current CPU share. Callers run it on an explicit request only.
+ * Lists every process of this user whose environment carries Pi's session marker, plus every
+ * other member of a Livecraft session scope (a process that cleared its environment still
+ * belongs to the scope of the Pi process that started it, so the scope name attributes it).
+ * It reads one `environ` per pid and four more files only for matches, then waits `cpuWindowMs`
+ * and rereads each match's `stat` for its current CPU share. Callers run it on an explicit
+ * request only.
  */
 export async function scanAgentProcesses(options: {
   procDirectory?: string
+  /** The directory holding Livecraft's session scopes; the user's `app.slice` by default. */
+  scopeDirectory?: string
   platform?: NodeJS.Platform
   cpuWindowMs?: number
 } = {}): Promise<AgentProcessScanResult> {
@@ -109,11 +139,29 @@ export async function scanAgentProcesses(options: {
     }
   }
 
+  const scopeOf = new Map<number, string>()
+  for (const scope of await listSessionScopes(options.scopeDirectory)) {
+    for (const pid of await readScopeMembers(scope.cgroupDirectory)) {
+      scopeOf.set(
+        pid,
+        scope.sessionId,
+      )
+    }
+  }
   // Sequential on purpose: hundreds of small reads in one burst cost more than a serial walk.
   const samples: Array<{ record: AgentProcessRecord; readAt: number }> = []
   for (const pid of await listPids(procDirectory)) {
     const sample = await readMarkedProcess(pid, procDirectory, bootSeconds)
     if (sample) samples.push(sample)
+  }
+  const marked = new Set(samples.map(({ record }) => record.pid))
+  for (const [pid, sessionId] of scopeOf) {
+    if (marked.has(pid)) continue
+    const sample = await readProcess(pid, procDirectory, bootSeconds)
+    if (sample) {
+      sample.record.sessionId = sessionId
+      samples.push(sample)
+    }
   }
 
   if (cpuWindowMs > 0 && samples.length > 0) {
@@ -154,15 +202,27 @@ async function readMarkedProcess(
   procDirectory: string,
   bootSeconds: number,
 ): Promise<{ record: AgentProcessRecord; readAt: number } | null> {
-  const procPath = `${procDirectory}/${pid}`
-  let marker: SessionMarker | null
+  let environ: string
   try {
-    marker = parseSessionMarker(await readFile(`${procPath}/environ`, 'utf8'))
+    environ = await readFile(`${procDirectory}/${pid}/environ`, 'utf8')
   } catch {
     // Another user's process, or one that exited between the listing and the read.
     return null
   }
+  const marker = parseSessionMarker(environ)
   if (!marker) return null
+  const sample = await readProcess(pid, procDirectory, bootSeconds)
+  if (sample) Object.assign(sample.record, marker)
+  return sample
+}
+
+/** The OS facts of one pid, without any session attribution. */
+async function readProcess(
+  pid: number,
+  procDirectory: string,
+  bootSeconds: number,
+): Promise<{ record: AgentProcessRecord; readAt: number } | null> {
+  const procPath = `${procDirectory}/${pid}`
   try {
     const [statText, status, cmdline] = await Promise.all([
       readFile(`${procPath}/stat`, 'utf8'),
@@ -186,7 +246,6 @@ async function readMarkedProcess(
         ? `${command.slice(0, maxCommandLength)}…`
         : command,
       cpuSeconds: stat.cpuSeconds,
-      ...marker,
       ...(cwd === undefined ? {} : { cwd }),
       ...(rssBytes === null ? {} : { rssBytes }),
     }
@@ -201,11 +260,12 @@ export type AgentProcessKillOutcome =
   | { ok: false; status: 404 | 409; error: string }
 
 /**
- * Terminates one marked process and every descendant: SIGTERM first, SIGKILL for whatever is
- * still alive after the grace period. The target must still carry the session marker and match
- * the kernel start time the scan reported, so a reused pid is never signalled. A tree that holds
- * the serving backend, a process that launched it, the manager, the supervisor, or a Pi process
- * the manager owns is refused: those have their own lifecycle in Livecraft.
+ * Terminates one marked or scoped process and every descendant: SIGTERM first, SIGKILL for
+ * whatever is still alive after the grace period. The target must still carry the session
+ * marker or sit in a session scope, and match the kernel start time the scan reported, so a
+ * reused pid is never signalled. A tree that holds the serving backend, a process that
+ * launched it, the manager, the supervisor, or a Pi process the manager owns is refused:
+ * those have their own lifecycle in Livecraft.
  */
 export async function killAgentProcessTree(
   target: { pid: number; startTicks: number },
@@ -215,6 +275,7 @@ export async function killAgentProcessTree(
     /** Livecraft's manager and supervisor; they and their direct children are never signalled. */
     runtimePids: readonly number[]
     procDirectory?: string
+    scopeDirectory?: string
     signal?: (pid: number, signal: NodeJS.Signals) => void
     terminateGraceMs?: number
     killGraceMs?: number
@@ -232,11 +293,12 @@ export async function killAgentProcessTree(
     }
   }
   const environ = await readFile(`${procDirectory}/${target.pid}/environ`, 'utf8').catch(() => '')
-  if (!parseSessionMarker(environ)) {
+  if (!parseSessionMarker(environ) && !(await scopeSessionIdOf(target.pid, procDirectory))) {
     return {
       ok: false,
       status: 409,
-      error: 'The process does not carry a Pi session marker, so it is not killed from here.',
+      error: 'The process carries no Pi session marker and sits in no session scope, so it is not '
+        + 'killed from here.',
     }
   }
   const tree = descendantsOf(target.pid, table)
@@ -250,31 +312,86 @@ export async function killAgentProcessTree(
         + 'the manager owns; stop those through Livecraft instead.',
     }
   }
+  return { ok: true, result: await signalTree(tree, table, { ...options, procDirectory, signal }) }
+}
 
+/**
+ * Terminates everything the session's scopes hold, except live Pi processes and Livecraft's
+ * own processes: the same SIGTERM-then-SIGKILL sequence as one tree. The scopes are read again,
+ * so a process that already exited is simply absent. Refused with 404 when no scope of the
+ * session holds a process any more.
+ */
+export async function killSessionProcesses(
+  target: { sessionId: string },
+  options: {
+    selfPid: number
+    runtimePids: readonly number[]
+    /** Live Pi processes from the manager's inventory; they keep their own lifecycle. */
+    piPids: readonly number[]
+    procDirectory?: string
+    scopeDirectory?: string
+    signal?: (pid: number, signal: NodeJS.Signals) => void
+    terminateGraceMs?: number
+    killGraceMs?: number
+  },
+): Promise<AgentProcessKillOutcome> {
+  const procDirectory = options.procDirectory ?? '/proc'
+  const signal = options.signal ?? sendSignal
+  const scopeDirectory = options.scopeDirectory ?? userScopeDirectory(process.getuid?.() ?? -1)
+  const scopes = (await listSessionScopes(scopeDirectory))
+    .filter((scope) => scope.sessionId === target.sessionId)
+  const members = new Set<number>()
+  for (const scope of scopes) {
+    for (const pid of await readScopeMembers(scope.cgroupDirectory)) members.add(pid)
+  }
+  if (members.size === 0) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'No process of this session is running in a scope; scan again.',
+    }
+  }
+  const table = await readProcessTable(procDirectory)
+  const protectedPids = runtimeProtectedPids(options.selfPid, options.runtimePids, table)
+  for (const pid of options.piPids) protectedPids.add(pid)
+  const tree = [...members].filter((pid) => !protectedPids.has(pid)).sort((left, right) =>
+    left - right
+  )
+  return { ok: true, result: await signalTree(tree, table, { ...options, procDirectory, signal }) }
+}
+
+/** SIGTERM to every pid, then SIGKILL to what is still alive after the grace period. */
+async function signalTree(
+  tree: number[],
+  table: Map<number, ProcessTableEntry>,
+  options: {
+    procDirectory: string
+    signal: (pid: number, signal: NodeJS.Signals) => void
+    terminateGraceMs?: number
+    killGraceMs?: number
+  },
+): Promise<AgentProcessKillResult> {
   const identities = new Map(tree.map((pid) => [pid, table.get(pid)?.startTicks ?? -1]))
-  for (const pid of tree) signal(pid, 'SIGTERM')
+  for (const pid of tree) options.signal(pid, 'SIGTERM')
   let alive = await waitForExit(
     tree,
     identities,
-    procDirectory,
+    options.procDirectory,
     options.terminateGraceMs ?? defaultTerminateGraceMs,
   )
   if (alive.length > 0) {
-    for (const pid of alive) signal(pid, 'SIGKILL')
+    for (const pid of alive) options.signal(pid, 'SIGKILL')
     alive = await waitForExit(
       alive,
       identities,
-      procDirectory,
+      options.procDirectory,
       options.killGraceMs ?? defaultKillGraceMs,
     )
   }
   return {
-    ok: true,
-    result: {
-      signalled: tree,
-      ended: tree.filter((pid) => !alive.includes(pid)),
-      survived: alive,
-    },
+    signalled: tree,
+    ended: tree.filter((pid) => !alive.includes(pid)),
+    survived: alive,
   }
 }
 

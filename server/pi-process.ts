@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { JsonLineDecoder, MAX_SESSION_RECORD_SIZE, encodeJsonLine } from './jsonl.ts'
 import { resolvePiLauncher } from './pi-launcher.ts'
 import { persistentExtensionPaths } from './pi-extension-paths.ts'
+import { scopedLauncher, type SessionScope } from './pi-session-scope.ts'
 import type { JsonObject } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
 import { measureOperation, safeOperationDetail } from './features/diagnostics/operations.ts'
@@ -72,6 +73,8 @@ interface PiProcessOptions {
   tools?: string[]
   /** Whether Pi loads AGENTS.md/CLAUDE.md from parent directories (default true). */
   includeContextFiles?: boolean
+  /** The systemd scope to start Pi in, where the manager found one available. */
+  scope?: SessionScope
 }
 
 export class PiProcess extends EventEmitter {
@@ -89,7 +92,9 @@ export class PiProcess extends EventEmitter {
     options: PiProcessOptions = {},
   ) {
     super()
-    const launcher = resolvePiLauncher()
+    const resolved = resolvePiLauncher()
+    // `systemd-run --scope` execs Pi, so the child below is Pi itself, inside its own cgroup.
+    const launcher = options.scope ? scopedLauncher(resolved, options.scope.unit) : resolved
     const args = options.isolated
       ? [
         '--mode',

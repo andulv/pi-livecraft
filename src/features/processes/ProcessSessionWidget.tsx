@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { AgentProcessKillResult, BrowserSessionInfo } from '../../../shared/types.ts'
 import type { AgentProcessTree } from './agent-process-groups.ts'
-import { closeSession, killAgentProcessTree } from '../../api.ts'
+import { closeSession, killAgentProcessTree, killSessionProcesses } from '../../api.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { DebugGroup, DebugHeader, DebugSortTable } from '../debug/DebugPanel.tsx'
 import { useCopyFeedback } from '../debug/useCopyFeedback.ts'
@@ -163,6 +163,15 @@ export function ProcessSessionWidget({
         tree.root.startTicks,
       )
       // The ended pids leave the displayed scan; nothing rescans implicitly.
+      dropScannedProcesses(result.ended)
+      return result
+    },
+    [dropScannedProcesses],
+  )
+
+  const endProcesses = useCallback(
+    async (sessionIdToEnd: string) => {
+      const result = await killSessionProcesses(sessionIdToEnd)
       dropScannedProcesses(result.ended)
       return result
     },
@@ -472,6 +481,7 @@ export function ProcessSessionWidget({
                       now={now}
                       onClose={(sessionIdToClose) => void closeProcess(sessionIdToClose)}
                       onCopy={copy}
+                      onEndProcesses={endProcesses}
                       onKillTree={killTree}
                       onOpenBrowser={onOpenBrowser}
                       projects={projects}
@@ -502,6 +512,7 @@ function WorkspaceSection({
   now,
   onClose,
   onCopy,
+  onEndProcesses,
   onKillTree,
   onOpenBrowser,
   projects,
@@ -520,6 +531,7 @@ function WorkspaceSection({
   now: number
   onClose: (sessionId: string) => void
   onCopy: (key: string, value: string | undefined) => void
+  onEndProcesses: (sessionId: string) => Promise<AgentProcessKillResult>
   onKillTree: (tree: AgentProcessTree) => Promise<AgentProcessKillResult>
   onOpenBrowser: (selection: BrowserSelection) => void
   projects: readonly BrowserInventoryProject[]
@@ -559,6 +571,7 @@ function WorkspaceSection({
               now={now}
               onClose={() => onClose(session.sessionId ?? '')}
               onCopy={onCopy}
+              onEndProcesses={() => onEndProcesses(session.sessionId ?? '')}
               onKillTree={onKillTree}
               scanned={scanned}
               session={session}

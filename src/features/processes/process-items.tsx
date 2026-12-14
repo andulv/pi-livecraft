@@ -67,6 +67,7 @@ export function SessionProcessItem({
   now,
   onClose,
   onCopy,
+  onEndProcesses,
   onKillTree,
   scanned,
   session,
@@ -78,6 +79,8 @@ export function SessionProcessItem({
   now: number
   onClose: () => void
   onCopy: CopyHandler
+  /** Ends every process the session's scopes hold, except the Pi process itself. */
+  onEndProcesses: () => Promise<AgentProcessKillResult>
   onKillTree: (tree: AgentProcessTree) => Promise<AgentProcessKillResult>
   session: ProcessSessionGroup
 }) {
@@ -235,16 +238,13 @@ export function SessionProcessItem({
               : 'Subprocesses are listed after the first scan.'}
           </p>
         )}
-      <div className='debug-actions process-item-actions'>
-        <button
-          className='danger'
-          disabled={closing || !process || process.status === 'exited'}
-          onClick={onClose}
-          type='button'
-        >
-          {closing ? 'Closing…' : 'Close Pi process'}
-        </button>
-      </div>
+      <SessionProcessActions
+        closing={closing}
+        closeDisabled={!process || process.status === 'exited'}
+        processCount={session.sessionId ? session.subprocessCount : 0}
+        onClose={onClose}
+        onEnd={onEndProcesses}
+      />
       <div className='debug-values'>
         <DebugValue
           copied={copiedKey === `session-${session.key}`}
@@ -260,6 +260,92 @@ export function SessionProcessItem({
         />
       </div>
     </DebugItem>
+  )
+}
+
+/**
+ * The two ways a session's processes end here: the Pi process itself (close), or everything
+ * the session's scopes hold while the Pi process keeps running. The second asks for
+ * confirmation like a tree kill and reports what survived.
+ */
+function SessionProcessActions({
+  closing,
+  closeDisabled,
+  processCount,
+  onClose,
+  onEnd,
+}: {
+  closing: boolean
+  closeDisabled: boolean
+  /** Processes the scan attributes to the session; ending is pointless without any. */
+  processCount: number
+  onClose: () => void
+  onEnd: () => Promise<AgentProcessKillResult>
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [ending, setEnding] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const end = async (): Promise<void> => {
+    setEnding(true)
+    setError(null)
+    try {
+      const result = await onEnd()
+      if (result.survived.length > 0) {
+        setError(
+          `${plural(result.survived.length, 'process', 'processes')} survived SIGKILL: ${
+            result.survived.join(', ')
+          }.`,
+        )
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not end the processes.')
+    } finally {
+      setEnding(false)
+      setConfirming(false)
+    }
+  }
+
+  return (
+    <>
+      <div className='debug-actions process-item-actions'>
+        {confirming && (
+          <button disabled={ending} onClick={() => setConfirming(false)} type='button'>
+            Cancel
+          </button>
+        )}
+        <button
+          className='danger'
+          disabled={closing || ending || processCount === 0}
+          onClick={() => (confirming ? void end() : setConfirming(true))}
+          title='End every process this session started that runs in its scope; the Pi process stays'
+          type='button'
+        >
+          {ending ? 'Ending…' : confirming ? 'Confirm end' : 'End processes'}
+        </button>
+        <button
+          className='danger'
+          disabled={closing || closeDisabled}
+          onClick={onClose}
+          type='button'
+        >
+          {closing ? 'Closing…' : 'Close Pi process'}
+        </button>
+      </div>
+      {confirming && (
+        <p className='debug-warning'>
+          Sends SIGTERM to every process in this session’s scopes, then SIGKILL to any still running
+          after {terminateGraceSeconds}{' '}
+          s. The Pi process and Livecraft’s own processes stay; processes outside a scope are not
+          affected.
+        </p>
+      )}
+      {error && (
+        <p className='debug-error' role='alert'>
+          {error}
+        </p>
+      )}
+    </>
   )
 }
 

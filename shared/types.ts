@@ -683,8 +683,9 @@ export interface PiProcessSnapshot extends PiProcessInventory {
 
 /**
  * One OS process whose environment carries the session marker Pi's bash tool sets on every
- * command (`PI_SESSION_FILE`, `PI_SESSION_ID`). Children inherit it even after the command's shell
- * exits and they are adopted by a reaper, which is how background leftovers stay attributable.
+ * command (`PI_SESSION_FILE`, `PI_SESSION_ID`), or that belongs to the systemd scope of a Pi
+ * process Livecraft started. Children inherit both even after the command's shell exits and
+ * they are adopted by a reaper, which is how background leftovers stay attributable.
  */
 export interface AgentProcessRecord extends ProcessResourceUsage {
   pid: number
@@ -701,6 +702,7 @@ export interface AgentProcessRecord extends ProcessResourceUsage {
   command: string
   cwd?: string
   sessionFile?: string
+  /** The session that ran the command; for a process without the marker, the session whose scope holds it. */
   sessionId?: string
   /** Share of one CPU core over the scan's sampling window; absent when it could not be sampled twice. */
   cpuPercent?: number
@@ -708,7 +710,7 @@ export interface AgentProcessRecord extends ProcessResourceUsage {
   parentName?: string
 }
 
-/** One explicit scan of the OS process table for marked processes. */
+/** One explicit scan of the OS process table for marked processes and members of session scopes. */
 export interface AgentProcessScan {
   sampledAt: number
   /** Wall time the scan took, including the CPU sampling window. */
@@ -722,7 +724,7 @@ export interface AgentProcessScan {
   sampleError?: string
 }
 
-/** Outcome of terminating one marked process and its descendants. */
+/** Outcome of terminating one marked process and its descendants, or everything a session's scopes hold. */
 export interface AgentProcessKillResult {
   /** Every pid in the tree that was signalled. */
   signalled: number[]

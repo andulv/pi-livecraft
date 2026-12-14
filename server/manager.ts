@@ -10,6 +10,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { JsonLineDecoder, encodeJsonLine } from './jsonl.ts'
 import { PiProcess, terminateAllPiProcesses, trackedPiChildren } from './pi-process.ts'
+import { sessionScopeFor } from './pi-session-scope.ts'
 import { movePiSession } from './pi-session-move.ts'
 import {
   generateProjectMap,
@@ -616,7 +617,9 @@ async function startSession(
     return
   }
 
-  const pi = new PiProcess(summary.cwd, summary.id, summary.sessionPath)
+  const pi = new PiProcess(summary.cwd, summary.id, summary.sessionPath, {
+    scope: await sessionScopeFor(summary.id),
+  })
   const session: ManagedSession = {
     summary,
     named: false,

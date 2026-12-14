@@ -80,6 +80,7 @@ import {
 import { scanLivecraftProcesses } from './features/pi-processes/livecraft-processes.ts'
 import {
   killAgentProcessTree,
+  killSessionProcesses,
   scanAgentProcesses,
 } from './features/agent-processes/agent-processes.ts'
 import { createRequestGuard, isJsonContentType } from './request-guard.ts'
@@ -505,24 +506,33 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
   if (method === 'POST' && url.pathname === '/api/agent-processes/kill') {
     diagnostics.request('agent-processes-kill')
     const body = await readJsonBody(request)
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined
     if (
-      !Number.isSafeInteger(body.pid) || (body.pid as number) <= 1
-      || !Number.isSafeInteger(body.startTicks) || (body.startTicks as number) < 0
+      sessionId === undefined
+      && (!Number.isSafeInteger(body.pid) || (body.pid as number) <= 1
+        || !Number.isSafeInteger(body.startTicks) || (body.startTicks as number) < 0)
     ) {
       throw new HttpError(400, 'A process id and its kernel start time are required')
     }
+    if (sessionId !== undefined && !/^[A-Za-z0-9-]{1,64}$/.test(sessionId)) {
+      throw new HttpError(400, 'A session id names the session whose processes are ended')
+    }
     // Manager and supervisor are found the same way the Pi process panel finds them.
     const livecraft = await scanLivecraftProcesses()
-    const outcome = await killAgentProcessTree(
-      { pid: body.pid as number, startTicks: body.startTicks as number },
-      {
-        selfPid: process.pid,
-        runtimePids: livecraft
-          .processes
-          .filter((record) => record.role === 'manager' || record.role === 'supervisor')
-          .map((record) => record.pid),
-      },
-    )
+    const protection = {
+      selfPid: process.pid,
+      runtimePids: livecraft
+        .processes
+        .filter((record) => record.role === 'manager' || record.role === 'supervisor')
+        .map((record) => record.pid),
+    }
+    const outcome = sessionId === undefined
+      ? await killAgentProcessTree(
+        { pid: body.pid as number, startTicks: body.startTicks as number },
+        protection,
+      )
+      // Live Pi pids come from the manager, because a Pi process is itself a scope member.
+      : await killSessionProcesses({ sessionId }, { ...protection, piPids: await livePiPids() })
     if (!outcome.ok) throw new HttpError(outcome.status, outcome.error)
     sendJson(response, 200, outcome.result)
     return
@@ -2103,6 +2113,28 @@ async function readManagerOperations(): Promise<OperationsSnapshot | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * The pids of every Pi process the manager owns, so ending a session's processes never signals
+ * a live Pi process. An unreachable manager is refused rather than guessed around.
+ */
+async function livePiPids(): Promise<number[]> {
+  let inventory: PiProcessInventory | null
+  try {
+    inventory = parsePiProcessInventory(await manager.request({ action: 'pi_processes' }, 1_500))
+  } catch {
+    inventory = null
+  }
+  if (!inventory) {
+    throw new HttpError(
+      409,
+      'The manager’s Pi process list is unavailable, so live Pi processes cannot be protected; retry.',
+    )
+  }
+  return [...inventory.processes, ...inventory.children]
+    .map((record) => record.pid)
+    .filter((pid) => pid > 0)
 }
 
 /**

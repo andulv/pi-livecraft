@@ -16,7 +16,7 @@ no source is re-derived:
 | Slice | Source | Cost |
 |---|---|---|
 | Pi processes, their memory, CPU, RPC totals, and Livecraft's own runtime | `GET /api/pi-processes` — see [server pi-processes](/server/features/pi-processes/README.md) | 1 manager RPC plus `/proc` reads per pid |
-| The processes agents launched, with current CPU | `GET /api/agent-processes` — see [server agent-processes](/server/features/agent-processes/README.md) | one `/proc` walk and a 1 s CPU window, measured at ~1.1 s |
+| The processes agents launched, with current CPU | `GET /api/agent-processes` — see [server agent-processes](/server/features/agent-processes/README.md) | one `/proc` walk, the session scopes' `cgroup.procs`, and a 1 s CPU window, measured at ~1.1 s |
 | Browser sessions per workspace | `GET /api/browser/workspaces` — see [server browser](/server/features/browser/README.md) | one `playwright-cli list` process, shared and cached for 5 s |
 
 `useProcessPanelData.ts` runs the cycle: once when the panel opens, then on the interval the
@@ -41,8 +41,8 @@ second `/proc` sample. The first poll of a process reports nothing.
   [BrowserSessions](/src/features/browser/README.md); other workspaces list browser names with an
   **Open workspace** link.
 - `process-items.tsx` — the **Livecraft runtime** section and its rows, one row per Pi session (its
-  own process plus the trees it launched) and per unclaimed Pi child, with the close and per-tree
-  kill actions. The expanded runtime section also carries the guarded **Restart manager** button
+  own process plus the trees it launched) and per unclaimed Pi child, with the close action, the
+  session-wide **End processes** action, and the per-tree kill. The expanded runtime section also carries the guarded **Restart manager** button
   (`POST /api/manager/restart`) whenever the backend reports `canRestart`.
 - `process-tree.ts` — joins the three sources into workspaces → sessions → processes, sums memory and
   CPU at every level, flattens to rows and sorts them, and derives Pi CPU between polls.
@@ -93,16 +93,19 @@ direction, so an unknown never outranks a heavy process.
   figure appears twice and the panel title stays whole at the 220 px minimum.
 - A session is one node whether or not the manager still owns a process for it. A leftover dev server
   whose Pi session is gone is a `leftover` row, not a missing one.
-- A process belongs to the session whose environment marker it carries, and to the workspace its Pi
-  process reports; a command one session ran inside another session's tree stays attributed to the
-  session that ran it (`agent-process-groups.ts`).
+- A process belongs to the session whose environment marker it carries, or without one to the
+  session whose scope holds it, and to the workspace its Pi process reports; a command one session
+  ran inside another session's tree stays attributed to the session that ran it
+  (`agent-process-groups.ts`).
 - Uptime and idle durations are measured against `sampledAt` from the snapshot, not render time, so
   numbers do not move between polls.
 - A pid that vanished between the manager's inventory and the OS read keeps its identity and loses
   only its memory and CPU fields.
-- The panel closes only Pi processes, through `POST /api/sessions/:id/close`, and kills only
-  agent-launched trees, through `POST /api/agent-processes/kill`. It never signals Livecraft's own
-  processes: the backend serving the request is one of them. The runtime section's only action is
+- The panel closes only Pi processes, through `POST /api/sessions/:id/close`; kills agent-launched
+  trees, through `POST /api/agent-processes/kill` with a pid; and ends everything a session's
+  scopes hold except its Pi process, through the same route with `{ sessionId }` (**End
+  processes**, Linux with session scopes only). It never signals Livecraft's own processes: the
+  backend serving the request is one of them. The runtime section's only action is
   the guarded manager restart through `POST /api/manager/restart`, which the manager itself
   refuses while any Pi process holds work (see
   [MANAGER-LIFECYCLE.md](/docs/MANAGER-LIFECYCLE.md#guarded-restart)).
