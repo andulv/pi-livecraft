@@ -47,13 +47,28 @@
       noop,
       noop,
     )
+    const [history, setHistory] = React.useState(messages)
+    window.appendHistory = count =>
+      setHistory(previous =>
+        previous.concat(
+          Array.from({ length: count }, (_, offset) => {
+            const index = previous.length + offset
+            return {
+              role: index % 2 === 0 ? 'user' : 'assistant',
+              timestamp: index,
+              entryId: 'entry-' + index,
+              content: [{ type: 'text', text: 'Message ' + index }],
+            }
+          }),
+        )
+      )
     window.shellRenders++
     window.emitPi = event => handlePiEvent('', event)
     return React.createElement(LiveConversation, {
       activity,
       conversationView: 'show',
       stream,
-      messages,
+      messages: history,
       onError,
       pendingSteering: [],
       reasoningView: 'collapsed',

@@ -1,4 +1,5 @@
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useContext, useState, type ReactNode } from 'react'
+import { HistoryRowKey, useHistoryDisclosure } from './history-disclosures.ts'
 import type { PiSettingsSnapshot } from '../../../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../../../shared/compaction-run.ts'
 import { isSessionImagePart, type SessionImagePart } from '../../../shared/session-image.ts'
@@ -407,6 +408,7 @@ function renderContent(
           if (reasoningView === 'hidden') return null
           return (
             <ReasoningBlock
+              contentIndex={contentIndex}
               copyablePre={role === 'assistant'}
               key={`reasoning-${contentIndex}-${
                 reasoningView === 'live' ? (live ? 'live' : 'history') : reasoningView
@@ -441,8 +443,9 @@ function renderContent(
 
 /** Lazily mounts reasoning Markdown behind a compact, keyboard-accessible disclosure. */
 function ReasoningBlock(
-  { children, copyablePre, live, onError, reasoningView, role }: {
+  { children, contentIndex, copyablePre, live, onError, reasoningView, role }: {
     children: string
+    contentIndex: number
     copyablePre: boolean
     live: boolean
     onError?: (cause: unknown) => void
@@ -450,7 +453,10 @@ function ReasoningBlock(
     role: unknown
   },
 ) {
-  const [expanded, setExpanded] = useState<boolean>()
+  const row = useContext(HistoryRowKey)
+  const [expanded, setExpanded] = useHistoryDisclosure(
+    row ? `reasoning:${row}:${contentIndex}:${reasoningView}` : null,
+  )
   const defaultOpen = reasoningExpandedByDefault(reasoningView, live)
   const open = expanded ?? defaultOpen
   return (
@@ -458,7 +464,7 @@ function ReasoningBlock(
       className={`reasoning${live ? ' conversation-entry' : ''}`}
       onToggle={(event) => {
         const nextOpen = event.currentTarget.open
-        setExpanded((current) => (current ?? defaultOpen) === nextOpen ? current : nextOpen)
+        if (nextOpen !== open) setExpanded(nextOpen)
       }}
       open={open}
     >

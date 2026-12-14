@@ -80,6 +80,12 @@ test('scrolling into older history keeps the current message in place as the bat
       const resume = conversation.locator('.scroll-to-bottom.visible');
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await resume.click();
+      await page.evaluate(() => window.appendHistory(5000));
+      await rows.last().getByText('Message 5299', { exact: true }).waitFor();
+      const followed = await conversation.evaluate(el => ({
+        count: el.querySelectorAll('.conversation-history-entry').length,
+        gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+      }));
       await conversation.focus();
       await page.keyboard.press('PageUp');
       await page.waitForFunction(() => {
@@ -115,12 +121,14 @@ test('scrolling into older history keeps the current message in place as the bat
       });
       await conversation.getByText('Streaming more text', {exact: true}).waitFor();
       const renders = await page.evaluate(() => window.shellRenders) - before;
-      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders };
+      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders, followed };
     }`,
     )
     const result = JSON.parse(String(raw))
     assert.equal(result.renders, 0, 'text deltas should render without rerendering the shell')
     assert.equal(result.atBottom, true, 'existing history should open at the latest message')
+    assert.equal(result.followed.count, 50)
+    assert.ok(Math.abs(result.followed.gap) <= 1, JSON.stringify(result.followed))
     assert.equal(result.initialCount, 50, 'only the recent window should mount initially')
     assert.equal(result.count, 100, 'only one earlier batch should mount')
     assert.ok(Math.abs(result.offset - result.offsetAtTop) <= 1, JSON.stringify(result))

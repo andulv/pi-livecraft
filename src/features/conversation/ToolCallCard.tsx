@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useHistoryDisclosure } from './history-disclosures.ts'
 import { isObject } from '../../../shared/is-object.ts'
 import { resolveFileIcon } from '../../../shared/file-icon.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
@@ -150,8 +151,10 @@ export const ToolCallCard = memo(function ToolCallCardImpl({
   const display = filePath && toolName !== 'edit'
     ? readContentDisplay({ path: filePath })
     : { kind: 'text' as const }
-  const [open, setOpen] = useState(false)
-  const [outputView, setOutputView] = useState<'full' | 'preview'>()
+  const [open = false, setOpen] = useHistoryDisclosure(`tool:${id}`)
+  const [outputView, setOutputView] = useState<'full' | 'preview' | undefined>(
+    open ? 'full' : undefined,
+  )
   const expanded = outputView === 'full'
   const [partialOutputExpanded, setPartialOutputExpanded] = useState(false)
   const [codeRendered, setCodeRendered] = useState(false)

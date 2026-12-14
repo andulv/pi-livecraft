@@ -22,6 +22,17 @@ export function conversationHistoryStart(
   return tentativeStart
 }
 
+/** Following has hysteresis: discard a batch, not one old row per new message.
+ * A short viewport fill is retained until the next append, even if many rows are hidden. */
+export function followingHistoryStart(
+  messages: readonly { role?: unknown }[],
+  start: number,
+  protectedIndex = messages.length,
+): number {
+  if (messages.length - start <= 2 * HISTORY_RENDER_BATCH_SIZE) return start
+  return Math.min(conversationHistoryStart(messages, messages.length), protectedIndex)
+}
+
 /**
  * Batch for the next on-demand mount. It starts at the initial window size and doubles with
  * what is already mounted, so reaching the start of a long history takes a handful of loads

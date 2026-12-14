@@ -2,12 +2,30 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   conversationHistoryStart,
+  followingHistoryStart,
   isNearConversationBottom,
   isNearHistoryTop,
   nextHistoryBatchSize,
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from '../src/features/conversation/conversation-scroll.ts'
+
+test('following trims in batches over 5000 appends and respects protected rows', () => {
+  const messages: { role: string }[] = []
+  let start = 0
+  let trims = 0
+  for (let i = 0; i < 5000; i++) {
+    messages.push({ role: i % 10 === 0 ? 'user' : 'assistant' })
+    const next = followingHistoryStart(messages, start)
+    if (next !== start) trims++
+    assert.ok(next >= start && messages.length - next <= 100)
+    assert.equal(messages[next]?.role, 'user')
+    start = next
+  }
+  assert.ok(trims > 0 && trims < 125)
+  assert.equal(followingHistoryStart(messages, 0, 3000), 3000)
+  assert.equal(followingHistoryStart(messages, 3000), 4950)
+})
 
 test('conversationHistoryStart adds complete user turns in batches', () => {
   const messages = Array.from({ length: 180 }, () => ({ role: 'assistant' }))

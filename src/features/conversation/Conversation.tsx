@@ -3,6 +3,7 @@ import {
   memo,
   startTransition,
   useCallback,
+  useContext,
   useDeferredValue,
   useSyncExternalStore,
   type ComponentProps,
@@ -55,9 +56,12 @@ import {
   type ReasoningView,
   type TurnView,
 } from './message-display.ts'
+import { HistoryDisclosures, HistoryRowKey } from './history-disclosures.ts'
+import { PendingQuestionsContext } from './ask-user-question.ts'
 import { ToolCallCard } from './ToolCallCard.tsx'
 import {
   conversationHistoryStart,
+  followingHistoryStart,
   isNearHistoryTop,
   nextHistoryBatchSize,
   resumesAutoScrollAfterDownwardScroll,
@@ -83,6 +87,7 @@ type PendingConversationRenderItem =
 
 type HistoryContentProps = {
   children: ReactNode
+  disclosures: Map<string, boolean>
   contentRef: RefObject<HTMLDivElement | null>
   viewportRef: RefObject<HTMLElement | null>
   historyStart: number
@@ -125,7 +130,9 @@ class HistoryContent extends Component<HistoryContentProps, Record<string, never
   render(): ReactNode {
     return (
       <div className='conversation-content' ref={this.props.contentRef}>
-        {this.props.children}
+        <HistoryDisclosures.Provider value={this.props.disclosures}>
+          {this.props.children}
+        </HistoryDisclosures.Provider>
       </div>
     )
   }
@@ -251,12 +258,53 @@ export const Conversation = memo(function Conversation(
       compactionMessageMatchesOperation(message, compaction ?? null) ? compaction : undefined,
     [compaction],
   )
+  const { historyCallsById, resultsByCallId, callIndices } = useMemo(
+    () => {
+      const callIndices = new Map<string, number>()
+      const calls = allMessages.flatMap((message, index) => {
+        const calls = toolCallsInMessage(message)
+        for (const call of calls) callIndices.set(call.id, index)
+        return calls
+      })
+      const results = new Map(allMessages.flatMap((message) => {
+        const result = toolResultInMessage(message)
+        return result ? [[result.toolCallId, result] as const] : []
+      }))
+      return {
+        callIndices,
+        historyCallsById: new Map(calls.map((call) => [call.id, call])),
+        resultsByCallId: results,
+      }
+    },
+    [allMessages],
+  )
+  const [disclosures] = useState(() => new Map<string, boolean>())
+  const [focusedIndex, setFocusedIndex] = useState<number>()
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
+  const questions = useContext(PendingQuestionsContext)
+  const protectedIndex = useMemo(() => {
+    let first = focusedIndex ?? allMessages.length
+    for (const question of questions?.pending ?? []) {
+      first = Math.min(first, callIndices.get(question.toolCallId) ?? first)
+    }
+    for (const tool of toolExecutions) {
+      if (!tool.result && tool.status !== 'interrupted' && !resultsByCallId.has(tool.id))
+        first = Math.min(first, callIndices.get(tool.id) ?? first)
+    }
+    return first
+  }, [focusedIndex, questions, toolExecutions, callIndices, resultsByCallId, allMessages.length])
   const initialHistoryStart = useMemo(
     () => conversationHistoryStart(allMessages, allMessages.length),
     [allMessages],
   )
   const [historyStart, setHistoryStart] = useState(initialHistoryStart)
-  const renderedHistoryStart = Math.min(historyStart, initialHistoryStart)
+  const [filledAt, setFilledAt] = useState<number>()
+  const start = Math.min(historyStart, initialHistoryStart)
+  const renderedHistoryStart = showScrollToBottom || filledAt === allMessages.length
+    ? start
+    : followingHistoryStart(allMessages, start, protectedIndex)
+  // Commit the new lower bound so pausing cannot bring the discarded prefix back.
+  if (historyStart !== renderedHistoryStart) setHistoryStart(renderedHistoryStart)
   const reconcile = useMemo(() => indexConversationHistory(allMessages), [allMessages])
   const renderedMessageEntries = useMemo(
     () => {
@@ -291,20 +339,6 @@ export const Conversation = memo(function Conversation(
     (message: JsonObject): boolean =>
       !responseNotices.has(message) && reasoningOnlyMessageText(message) !== undefined,
     [responseNotices],
-  )
-  const { historyCallsById, resultsByCallId } = useMemo(
-    () => {
-      const calls = allMessages.flatMap(toolCallsInMessage)
-      const results = new Map(allMessages.flatMap((message) => {
-        const result = toolResultInMessage(message)
-        return result ? [[result.toolCallId, result] as const] : []
-      }))
-      return {
-        historyCallsById: new Map(calls.map((call) => [call.id, call])),
-        resultsByCallId: results,
-      }
-    },
-    [allMessages],
   )
   const executionsByCallId = useMemo(
     () => new Map(toolExecutions.map((execution) => [execution.id, execution])),
@@ -431,7 +465,6 @@ export const Conversation = memo(function Conversation(
   const upwardScrollIntentRef = useRef(false)
   /** Prevents onScroll from re-enabling auto-scroll during a navigation scroll. */
   const navigationInProgressRef = useRef(false)
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const [highlightedTarget, setHighlightedTarget] = useState<string>()
 
   /** The requested boundary distinguishes a prepend from an outline jump or snapshot change. */
@@ -453,7 +486,9 @@ export const Conversation = memo(function Conversation(
     )
     if (nextHistoryStart >= renderedHistoryStart) return
     requestedHistoryStartRef.current = nextHistoryStart
+    const filling = autoScrollRef.current
     startTransition(() => {
+      if (filling) setFilledAt(allMessages.length)
       setHistoryStart((current) => Math.min(current, nextHistoryStart))
     })
   }, [allMessages, renderedHistoryStart])
@@ -502,6 +537,7 @@ export const Conversation = memo(function Conversation(
     activity,
     liveMessages,
     pendingSteering.length,
+    renderedHistoryStart,
     scrollToLiveBottom,
     toolExecutions,
     allMessages.length,
@@ -512,13 +548,17 @@ export const Conversation = memo(function Conversation(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollToBottomRequest])
 
-  // Mount hidden targets first, then disable resize-driven live scrolling before navigation.
+  // Requests persist on the parent. A later trim must not repeat the previous jump.
+  const navigated = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
-    if (!navigationRequest) return
+    if (!navigationRequest || navigationRequest.id === navigated.current) return
     if (renderedHistoryStart > 0) {
+      autoScrollRef.current = false
+      setShowScrollToBottom(true)
       setHistoryStart(0)
       return
     }
+    navigated.current = navigationRequest.id
     const targetKey = navigationTargetKey(navigationRequest.target)
     const selector = navigationRequest.target.kind === 'tool'
       ? `[data-tool-call-id="${CSS.escape(navigationRequest.target.id)}"]`
@@ -671,6 +711,11 @@ export const Conversation = memo(function Conversation(
     <section
       aria-live='polite'
       className='conversation'
+      onFocusCapture={(event) => {
+        const row = event.target.closest<HTMLElement>('.conversation-history-entry')
+        if (row) setFocusedIndex(Number(row.dataset.messageIndex))
+      }}
+      onBlurCapture={() => setFocusedIndex(undefined)}
       onKeyDown={handleConversationKeyDown}
       onPointerMove={(event) => {
         if (event.buttons > 0) markUpwardScrollIntent()
@@ -682,6 +727,7 @@ export const Conversation = memo(function Conversation(
       tabIndex={0}
     >
       <HistoryContent
+        disclosures={disclosures}
         contentRef={conversationContentRef}
         historyStart={renderedHistoryStart}
         requestedStartRef={requestedHistoryStartRef}
@@ -716,25 +762,27 @@ export const Conversation = memo(function Conversation(
                     key={index}
                   />
                 ))}
-                <MessageCard
-                  readOnly={readOnly}
-                  autoCompactionEnabled={autoCompactionEnabled}
-                  compactionModel={compactionModel}
-                  compactionOperation={operationForMessage(message)}
-                  message={message}
-                  onError={onError}
-                  onFork={onFork}
-                  onDelete={onDelete}
-                  onOpenPiSettings={onOpenPiSettings}
-                  onRequestPiSettings={onRequestPiSettings}
-                  onLoadCompactionInput={onLoadCompactionInput}
-                  piSettings={piSettings}
-                  piSettingsError={piSettingsError}
-                  piSettingsLoading={piSettingsLoading}
-                  live={live}
-                  mergeReasoning
-                  reasoningView={reasoningView}
-                />
+                <HistoryRowKey.Provider value={firstEntry.key}>
+                  <MessageCard
+                    readOnly={readOnly}
+                    autoCompactionEnabled={autoCompactionEnabled}
+                    compactionModel={compactionModel}
+                    compactionOperation={operationForMessage(message)}
+                    message={message}
+                    onError={onError}
+                    onFork={onFork}
+                    onDelete={onDelete}
+                    onOpenPiSettings={onOpenPiSettings}
+                    onRequestPiSettings={onRequestPiSettings}
+                    onLoadCompactionInput={onLoadCompactionInput}
+                    piSettings={piSettings}
+                    piSettingsError={piSettingsError}
+                    piSettingsLoading={piSettingsLoading}
+                    live={live}
+                    mergeReasoning
+                    reasoningView={reasoningView}
+                  />
+                </HistoryRowKey.Provider>
               </div>
             )
           }
@@ -761,27 +809,29 @@ export const Conversation = memo(function Conversation(
                 key={entry.key}
               >
                 {messageVisible && (
-                  <MessageCard
-                    latest={entry.key === latestAssistantKey}
-                    readOnly={readOnly}
-                    autoCompactionEnabled={autoCompactionEnabled}
-                    compactionModel={compactionModel}
-                    compactionOperation={operationForMessage(message)}
-                    message={message}
-                    onError={onError}
-                    onFork={onFork}
-                    onDelete={onDelete}
-                    onOpenPiSettings={onOpenPiSettings}
-                    onRequestPiSettings={onRequestPiSettings}
-                    onLoadCompactionInput={onLoadCompactionInput}
-                    onRetry={retryByMessage.get(message)}
-                    piSettings={piSettings}
-                    piSettingsError={piSettingsError}
-                    piSettingsLoading={piSettingsLoading}
-                    mergeReasoning={turnView !== 'show'}
-                    reasoningView={reasoningView}
-                    responseNotice={responseNotices.get(message)}
-                  />
+                  <HistoryRowKey.Provider value={entry.key}>
+                    <MessageCard
+                      latest={entry.key === latestAssistantKey}
+                      readOnly={readOnly}
+                      autoCompactionEnabled={autoCompactionEnabled}
+                      compactionModel={compactionModel}
+                      compactionOperation={operationForMessage(message)}
+                      message={message}
+                      onError={onError}
+                      onFork={onFork}
+                      onDelete={onDelete}
+                      onOpenPiSettings={onOpenPiSettings}
+                      onRequestPiSettings={onRequestPiSettings}
+                      onLoadCompactionInput={onLoadCompactionInput}
+                      onRetry={retryByMessage.get(message)}
+                      piSettings={piSettings}
+                      piSettingsError={piSettingsError}
+                      piSettingsLoading={piSettingsLoading}
+                      mergeReasoning={turnView !== 'show'}
+                      reasoningView={reasoningView}
+                      responseNotice={responseNotices.get(message)}
+                    />
+                  </HistoryRowKey.Provider>
                 )}
                 {calls.map((call) => {
                   const execution = executionsByCallId.get(call.id)
