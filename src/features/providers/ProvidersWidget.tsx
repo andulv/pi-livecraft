@@ -190,15 +190,14 @@ function ProviderCard({
           <h2>{provider.name}</h2>
           <span>{provider.id}</span>
         </div>
-        <span className={`provider-card-badge${broken ? ' alert' : ''}`}>
+        <span
+          className={`provider-card-badge${broken ? ' alert' : ''}`}
+          title={authDescription(provider)}
+        >
           {broken ? 'Not resolving' : authKind(provider)}
         </span>
       </div>
       <dl className='provider-card-facts'>
-        <div>
-          <dt>Credential</dt>
-          <dd>{authDescription(provider)}</dd>
-        </div>
         <div>
           <dt>Models</dt>
           <dd>{provider.modelCount}</dd>
