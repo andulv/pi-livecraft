@@ -6,6 +6,7 @@ import {
   shubAgentSessionName,
   SHUB_MARKER_CUSTOM_TYPE,
   shubCompactTokens,
+  needsShubMarker,
   shubMarkerFromEntry,
 } from '../shared/shub-agent-session.ts'
 
@@ -90,4 +91,15 @@ test('compact token counts stay readable at any magnitude', () => {
   strictEqual(shubCompactTokens(1200), '1.2k')
   strictEqual(shubCompactTokens(48190), '48.2k')
   strictEqual(shubCompactTokens(621723), '622k')
+})
+
+test('a session is marked once, and a resumed one is not marked again', () => {
+  const marker = {
+    type: 'custom',
+    customType: SHUB_MARKER_CUSTOM_TYPE,
+    data: { version: 1, ownerSessionId: 'owner-1', agent: 'browser' },
+  }
+  strictEqual(needsShubMarker([]), true, 'a new session')
+  strictEqual(needsShubMarker([{ type: 'model_change' }]), true)
+  strictEqual(needsShubMarker([{ type: 'model_change' }, marker]), false, 'a follow-up resumes it')
 })

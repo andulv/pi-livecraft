@@ -50,6 +50,11 @@ export function shubMarkerFromEntry(value: unknown): ShubMarkerData | undefined 
   return { version: 1, ownerSessionId, agent }
 }
 
+/** Whether a child session still needs its marker: a follow-up resumes one an earlier run marked. */
+export function needsShubMarker(entries: readonly unknown[]): boolean {
+  return !entries.some((entry) => shubMarkerFromEntry(entry))
+}
+
 /** Compact token count for measurement displays; e.g. 48190 becomes "48.2k". */
 export function shubCompactTokens(tokens: number): string {
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(tokens >= 100_000 ? 0 : 1)}k`

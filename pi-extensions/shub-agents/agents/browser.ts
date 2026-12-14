@@ -2,9 +2,12 @@ import { Type } from 'typebox'
 import { defineSubagent } from '../define.ts'
 
 const parameters = Type.Object({
-  url: Type.String({
-    description: 'Absolute HTTP(S) starting URL, without credentials.',
-  }),
+  url: Type.Optional(
+    Type.String({
+      description:
+        'Absolute HTTP(S) starting URL, without credentials. Required for a new run; optional when continuing a kept `session`, whose browser is already on a page.',
+    }),
+  ),
   task: Type.String({
     minLength: 1,
     description:
@@ -12,19 +15,24 @@ const parameters = Type.Object({
   }),
 })
 
-export default defineSubagent<{ url: string; task: string }>({
+export default defineSubagent<{ url?: string; task: string; session?: string }>({
   name: 'browser',
   promptSnippet:
     'Delegate bounded browser verification, reproduction, and evidence gathering to subagent_browser. It uses its own browser and returns only a short report. Use your own browser for a single quick check or an existing authenticated tab.',
   description:
     'Use Playwright to carry out a bounded browser task in a fresh, isolated browser session. Returns observed facts, gaps, and paths to useful artifacts, not the raw browser trace.',
   parameters,
-  task: ({ url, task }) => {
+  task: ({ url, task, session }) => {
+    if (!task.trim()) throw new Error('Browser task must not be empty.')
+    // A kept session's browser is already open; a new URL is optional there.
+    if (url === undefined) {
+      if (!session) throw new Error('A new browser run needs a start `url`.')
+      return task.trim()
+    }
     const start = new URL(url)
     if (!['http:', 'https:'].includes(start.protocol) || start.username || start.password) {
       throw new Error('Browser URL must be HTTP(S) and must not contain credentials.')
     }
-    if (!task.trim()) throw new Error('Browser task must not be empty.')
     return `Start URL: ${start.href}\n\n${task.trim()}`
   },
   systemPrompt:
