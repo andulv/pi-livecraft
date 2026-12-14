@@ -7,7 +7,8 @@ import type {
 /**
  * Folds a snapshot response into the held snapshot. A delta keeps the previous
  * messages array reference when nothing was appended, so unchanged history never
- * re-renders consumers; a full response replaces everything.
+ * re-renders consumers. Replay events belong only to the wire response; keeping them
+ * on the held snapshot duplicates live messages, argument deltas and partial results.
  */
 export function mergeSnapshotResponse(
   current: SessionSnapshot,
@@ -16,7 +17,9 @@ export function mergeSnapshotResponse(
   if (!('mode' in response) || response.mode !== 'delta') {
     const snapshot = response as SessionSnapshot
     const stats = mergeSessionStats(current.stats, snapshot.stats)
-    return stats === snapshot.stats ? snapshot : { ...snapshot, stats }
+    return stats === snapshot.stats && snapshot.liveEvents.length === 0
+      ? snapshot
+      : { ...snapshot, stats, liveEvents: [] }
   }
   const messages = response.appended.length > 0
     ? [...current.messages, ...response.appended]
@@ -31,7 +34,7 @@ export function mergeSnapshotResponse(
     commands: response.commands,
     promptTemplates: response.promptTemplates,
     stats: mergeSessionStats(current.stats, response.stats),
-    liveEvents: response.liveEvents,
+    liveEvents: [],
     cursor: response.cursor,
   }
 }

@@ -158,12 +158,13 @@ export function useConversationRuntime(
     [scheduleLiveUpdate, stream],
   )
 
-  /** Clears every pending live update when the displayed session changes. */
+  /** A new baseline, settled turn or session switch invalidates incomplete tool timers too. */
   const clearLiveUpdates = useCallback(() => {
     schedulerRef.current?.cancel()
     pendingLiveMessagesRef.current = undefined
     pendingToolExecutionsRef.current = undefined
     liveMessageIndexRef.current = -1
+    toolStartedAtRef.current.clear()
     stream.publish([], [])
   }, [stream])
 
@@ -543,7 +544,6 @@ export function useConversationRuntime(
     setCompaction(null)
     setObservedToolDurations(new Map())
     setObservedRequestDurations(new Map())
-    toolStartedAtRef.current.clear()
     requestStartedAtRef.current = undefined
     void refreshSnapshot(selectedId, 'snapshot:selection')
   }, [clearLiveUpdates, refreshSnapshot, selectedId])

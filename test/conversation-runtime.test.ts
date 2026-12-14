@@ -109,6 +109,29 @@ test('delta responses append messages and keep identity when nothing changed', (
   assert.equal(settled.messages, merged.messages)
 })
 
+test('full and delta snapshots release replay payloads without consuming the replay source', () => {
+  const liveEvents = [{
+    sequence: 42,
+    data: { type: 'tool_execution_update', partialResult: { content: 'partial' } },
+  }]
+  const full: SessionSnapshot = { ...snapshotBase, messages: [], liveEvents }
+  const delta: SessionSnapshotDelta = {
+    ...snapshotBase,
+    mode: 'delta',
+    appended: [],
+    cursor: '0:',
+    liveEvents,
+  }
+  const first = mergeSnapshotResponse(full, full)
+  const second = mergeSnapshotResponse(first, delta)
+  assert.deepEqual(first.liveEvents, [])
+  assert.deepEqual(second.liveEvents, [])
+  assert.equal(first.messages, full.messages)
+  assert.equal(second.messages, first.messages)
+  assert.equal(full.liveEvents[0]?.sequence, 42)
+  assert.equal(delta.liveEvents[0]?.sequence, 42)
+})
+
 test('full responses replace the held snapshot unchanged', () => {
   const current: SessionSnapshot = {
     ...snapshotBase,
