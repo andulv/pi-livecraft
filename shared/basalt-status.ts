@@ -46,6 +46,9 @@ export function parseBasaltServerStatus(value: unknown): BasaltServerStatus | un
       }
       : {}),
     ...parseSamplingDefaults(status.samplingDefaults),
+    ...(typeof status.samplingDefaultsModel === 'string' && status.samplingDefaultsModel
+      ? { samplingDefaultsModel: status.samplingDefaultsModel.slice(0, 160) }
+      : {}),
     models: models as BasaltServerModel[],
   }
 }

@@ -830,11 +830,13 @@ function LivecraftProjectApp(
   const currentQuotaProvider = quotaProviderForModel(model?.provider)
   const currentQuotaProviderRef = useRef(currentQuotaProvider)
   currentQuotaProviderRef.current = currentQuotaProvider
-  // Server-side sampling defaults reach the composer only while the session's model is the one
-  // the Basalt server has loaded, which is the model the quota report read them for.
+  // Server-side sampling defaults reach the composer for the model the quota report read them
+  // for: the refreshing session's Basalt model, whether or not the server has it loaded.
   const basaltStatus = quotas?.basalt?.data[0]
   const basaltSamplingDefaults = basaltStatus?.samplingDefaults
-      && typeof model?.id === 'string' && basaltStatus.model === model.id
+      && typeof model?.id === 'string'
+      // Sessions not yet restarted report defaults for the loaded model without naming it.
+      && (basaltStatus.samplingDefaultsModel ?? basaltStatus.model) === model.id
     ? basaltStatus.samplingDefaults
     : undefined
 

@@ -272,6 +272,7 @@ test('reads Basalt sampling defaults from /props and carries them through the qu
   const status = {
     ...client.parseServerStatus(swappingStatus),
     samplingDefaults: { temperature: 0.3, top_p: 0.9, top_k: 20, min_p: 0, seed: 'x' },
+    samplingDefaultsModel: 'qwen3-32b',
   }
   cache.receiveManagerEvent(statusEvent({
     protocol: 'pi-livecraft.quotas',
@@ -287,4 +288,5 @@ test('reads Basalt sampling defaults from /props and carries them through the qu
     top_k: 20,
     min_p: 0,
   })
+  assert.equal(cache.snapshot(false).basalt?.data[0].samplingDefaultsModel, 'qwen3-32b')
 })

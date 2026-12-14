@@ -153,7 +153,10 @@ async function fetchBasaltStatus(ctx: ExtensionContext): Promise<BasaltQuotaRepo
   if (!server) return undefined
   try {
     const status = parseServerStatus(await basaltRequest(server, '/v1/status'))
-    const model = status?.swap?.to ?? status?.model
+    // `/props` answers for unloaded models too, so prefer the session's own Basalt model: the
+    // composer's Default option then shows the settings its requests would get, loaded or not.
+    const model = (ctx.model?.provider === 'basalt' ? ctx.model.id : undefined)
+      ?? status?.swap?.to ?? status?.model
     const samplingDefaults = model
       ? await basaltRequest(server, `/props?model=${encodeURIComponent(model)}`)
         .then((props) => {
@@ -166,7 +169,12 @@ async function fetchBasaltStatus(ctx: ExtensionContext): Promise<BasaltQuotaRepo
     return status
       ? {
         ok: true,
-        data: [{ ...status, ...(samplingDefaults ? { samplingDefaults } : {}) }],
+        data: [{
+          ...status,
+          ...(samplingDefaults
+            ? { samplingDefaults, samplingDefaultsModel: model }
+            : {}),
+        }],
         statusUrl: server.statusUrl,
       }
       : { ok: false, error: 'The server did not answer as Basalt.', statusUrl: server.statusUrl }
