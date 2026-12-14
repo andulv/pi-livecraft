@@ -9,10 +9,15 @@
  * children are one-shot non-RPC processes, and `server/manager.ts` remains the
  * sole owner of `pi --mode rpc` processes.
  *
+ * Where a PID namespace is available the child runs in its own, so everything it
+ * starts — a Playwright daemon that leaves the process group, a background job —
+ * ends when it exits, by the kernel, on every exit path. The process-group kill
+ * below remains the portable floor.
+ *
  * Argument assembly and event extraction are exported separately from the spawn
  * so both can be tested without starting a process.
  */
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isObject } from '../../shared/is-object.ts'
@@ -27,6 +32,8 @@ const PROGRESS_THROTTLE_MS = 300
 const FORCE_KILL_DELAY_MS = 5_000
 /** Extra wait after force-kill before rejecting, in case the process ignores everything. */
 const SETTLE_DELAY_MS = 1_000
+const namespaceDisableVariable = 'PI_SHUB_PID_NAMESPACE'
+const namespaceProbeTimeoutMs = 5_000
 
 export interface ShubChildOptions {
   piExecutable: string
@@ -60,6 +67,8 @@ export interface ShubChildOptions {
   timeoutMs: number
   maxOutputChars: number
   omitFailureEvidence?: boolean
+  /** Runs the child in its own PID namespace; by default probed once per parent process. */
+  pidNamespace?: boolean
   signal?: AbortSignal
   onProgress?: (progress: ShubProgress) => void
 }
@@ -284,19 +293,107 @@ export async function findShubSessionPath(
   }
 }
 
+/** Wraps the child command in its own PID namespace; `--` keeps unshare from reading Pi's flags. */
+export function namespacedChildCommand(
+  piExecutable: string,
+  args: string[],
+  uid: number,
+  gid: number,
+): { command: string; args: string[] } {
+  return {
+    command: 'unshare',
+    args: [
+      '--user',
+      `--map-user=${uid}`,
+      `--map-group=${gid}`,
+      '--pid',
+      '--fork',
+      '--mount-proc',
+      '--',
+      piExecutable,
+      ...args,
+    ],
+  }
+}
+
+export async function probePidNamespace(input: {
+  platform: NodeJS.Platform
+  env: NodeJS.ProcessEnv
+  uid: number | undefined
+  gid: number | undefined
+  /** Creates and releases a probe namespace; the default runs `unshare`. */
+  run?: (args: string[]) => Promise<void>
+}): Promise<boolean> {
+  if (input.platform !== 'linux' || input.uid === undefined || input.gid === undefined) return false
+  if (
+    ['0', 'off', 'false', 'no']
+      .includes((input.env[namespaceDisableVariable] ?? '').trim().toLowerCase())
+  ) {
+    return false
+  }
+  try {
+    await (input.run ?? runUnshare)(
+      namespacedChildCommand('true', [], input.uid, input.gid).args,
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+function runUnshare(args: string[]): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    execFile(
+      'unshare',
+      args,
+      { timeout: namespaceProbeTimeoutMs, windowsHide: true },
+      (error: Error | null) => (error ? reject(error) : resolve()),
+    )
+  })
+}
+
+let probedNamespace: Promise<boolean> | undefined
+
+/** Whether children can run in their own PID namespace here, answered once per process. */
+export function pidNamespacesAvailable(): Promise<boolean> {
+  probedNamespace ??= probePidNamespace({
+    platform: process.platform,
+    env: process.env,
+    uid: process.getuid?.(),
+    gid: process.getgid?.(),
+  })
+  return probedNamespace
+}
+
 /**
  * Spawns the child and resolves once it exits. A timeout or an aborted parent
  * turn terminates the process group and rejects only after the child has
  * actually settled, with whatever evidence it had already produced; the
- * persisted session keeps the rest.
+ * persisted session keeps the rest. Once the child has closed, whatever is left
+ * of its process group is killed too: in a PID namespace the kernel has already
+ * done that, and without one it ends the background jobs a run left behind.
  */
 export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult> {
   if (options.signal?.aborted) return Promise.reject(new Error('shub-agent cancelled.'))
   const args = shubChildArguments(options)
+  return startShubChild(options, args)
+}
+
+async function startShubChild(
+  options: ShubChildOptions,
+  args: string[],
+): Promise<ShubChildResult> {
+  const namespaced = options.pidNamespace ?? (await pidNamespacesAvailable())
+  const uid = process.getuid?.()
+  const gid = process.getgid?.()
+  const command = namespaced && uid !== undefined && gid !== undefined
+    ? namespacedChildCommand(options.piExecutable, args, uid, gid)
+    : { command: options.piExecutable, args }
+  if (options.signal?.aborted) throw new Error('shub-agent cancelled.')
   const startedAt = Date.now()
 
   return new Promise<ShubChildResult>((resolvePromise, reject) => {
-    const child = spawn(options.piExecutable, args, {
+    const child = spawn(command.command, command.args, {
       cwd: options.cwd,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -307,6 +404,7 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
         PI_SHUB_AGENT: options.agentName ?? '',
         PI_SHUB_SOFT_TOOL_CALLS: String(options.softToolCalls),
         PI_SHUB_HARD_TOOL_CALLS: String(options.hardToolCalls),
+        PI_SHUB_CLOSE_BROWSER: options.tools.includes('bash') ? '1' : '',
         ...(options.providerEnv ?? {}),
       },
     })
@@ -327,6 +425,11 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
 
     const killProcessGroup = (signal: NodeJS.Signals): void => {
       if (closed) return
+      signalGroup(signal)
+    }
+
+    /** Signals the whole group when it exists, else the child itself; ESRCH just means it is gone. */
+    const signalGroup = (signal: NodeJS.Signals): void => {
       if (process.platform !== 'win32' && child.pid) {
         try {
           process.kill(-child.pid, signal)
@@ -335,7 +438,11 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
           // The group is already gone; fall through to the direct kill.
         }
       }
-      child.kill(signal)
+      try {
+        child.kill(signal)
+      } catch {
+        // Already gone.
+      }
     }
 
     const sendProgress = (text: string): void => {
@@ -452,6 +559,8 @@ export function runShubChild(options: ShubChildOptions): Promise<ShubChildResult
     child.on('close', (code) => {
       closed = true
       if (lineBuffer.trim()) processLine(lineBuffer)
+      // Background jobs the child left in its process group do not outlive the run.
+      if (process.platform !== 'win32') signalGroup('SIGKILL')
       finish(() => {
         if (pendingFailure) return reject(pendingFailure())
         resolvePromise({

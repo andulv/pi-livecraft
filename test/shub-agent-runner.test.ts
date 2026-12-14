@@ -1,15 +1,19 @@
-import { deepEqual, equal, ok, rejects } from 'node:assert/strict'
+import assert, { deepEqual, equal, ok, rejects } from 'node:assert/strict'
 import { test } from 'node:test'
-import { chmod, writeFile } from 'node:fs/promises'
+import { chmod, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   applyShubEvent,
   createShubStream,
+  namespacedChildCommand,
+  pidNamespacesAvailable,
+  probePidNamespace,
   progressText,
   runShubChild,
   shubChildArguments,
 } from '../pi-extensions/shub-agents/runner.ts'
+import { closeBrowserSession } from '../pi-extensions/shub-agents/browser-cleanup.ts'
 
 const baseOptions = {
   extensions: ['/ext/fff.ts', '/ext/budget-guard.ts'],
@@ -365,3 +369,153 @@ test('a successful report is not a provider error', async () => {
   equal(result.providerError, false)
   equal(result.text, 'The final report.')
 })
+
+test('a child command can be wrapped in its own PID namespace', () => {
+  deepEqual(namespacedChildCommand('pi', ['--mode', 'json', '--print'], 1000, 1000), {
+    command: 'unshare',
+    args: [
+      '--user',
+      '--map-user=1000',
+      '--map-group=1000',
+      '--pid',
+      '--fork',
+      '--mount-proc',
+      '--',
+      'pi',
+      '--mode',
+      'json',
+      '--print',
+    ],
+  })
+})
+
+test('namespaces need Linux, a uid, and a namespace unshare actually creates', async () => {
+  const ok = {
+    platform: 'linux' as const,
+    env: {},
+    uid: 1000,
+    gid: 1000,
+    run: () => Promise.resolve(),
+  }
+  equal(await probePidNamespace(ok), true)
+  equal(
+    await probePidNamespace({
+      ...ok,
+      run: () => Promise.reject(new Error('unshare failed: Operation not permitted')),
+    }),
+    false,
+  )
+  equal(await probePidNamespace({ ...ok, platform: 'darwin' }), false, 'not Linux')
+  equal(await probePidNamespace({ ...ok, uid: undefined }), false, 'no uid')
+  equal(await probePidNamespace({ ...ok, gid: undefined }), false, 'no gid')
+  equal(
+    await probePidNamespace({ ...ok, env: { PI_SHUB_PID_NAMESPACE: ' OFF ' } }),
+    false,
+    'the override forces the plain spawn',
+  )
+  const seen: string[][] = []
+  await probePidNamespace({
+    ...ok,
+    run: (args) => {
+      seen.push(args)
+      return Promise.resolve()
+    },
+  })
+  deepEqual(seen, [[
+    '--user',
+    '--map-user=1000',
+    '--map-group=1000',
+    '--pid',
+    '--fork',
+    '--mount-proc',
+    '--',
+    'true',
+  ]], 'the probe is the same wrapper the child gets')
+})
+
+test('a child with a shell closes its browser session on exit and ignores one that is gone', () => {
+  const calls: string[][] = []
+  closeBrowserSession('livecraft-child', (args) => calls.push(args))
+  closeBrowserSession(undefined, (args) => calls.push(args))
+  assert.doesNotThrow(() =>
+    closeBrowserSession('livecraft-child', () => {
+      throw new Error('not open')
+    })
+  )
+  deepEqual(calls, [['-s=livecraft-child', 'close']])
+})
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function gone(pids: number[]): Promise<boolean[]> {
+  const deadline = performance.now() + 3_000
+  while (pids.some(alive) && performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return pids.map(alive)
+}
+
+test(
+  'a run ends the processes it started, including a daemon that left the process group',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    if (!(await pidNamespacesAvailable())) {
+      t.skip('no PID namespaces here')
+      return
+    }
+    const script = join(tmpdir(), `shub-fake-pi-daemon-${process.pid}.sh`)
+    const pidsFile = `${script}.pids`
+    t.after(() => rm(script, { force: true }).then(() => rm(pidsFile, { force: true })))
+    // Like a browser worker: a daemon that leaves the group, a plain background job, then a report.
+    // The pause lets the daemon finish detaching before the child exits, so the fallback claim
+    // below is about a daemon that is really outside the group.
+    await writeFile(
+      script,
+      '#!/bin/sh\n'
+        + `setsid sleep 60 >/dev/null 2>&1 </dev/null & echo "daemon $!" >> "${pidsFile}"\n`
+        + `sleep 60 >/dev/null 2>&1 </dev/null & echo "job $!" >> "${pidsFile}"\n`
+        + 'sleep 0.5\n'
+        + 'echo \'{"type":"session","id":"fake"}\'\n'
+        + 'echo \'{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}\'\n',
+    )
+    await chmod(script, 0o755)
+    const run = (pidNamespace: boolean) =>
+      runShubChild({
+        ...baseOptions,
+        piExecutable: script,
+        cwd: process.cwd(),
+        effort: 'quick',
+        softToolCalls: 6,
+        hardToolCalls: 8,
+        timeoutMs: 20_000,
+        maxOutputChars: 1000,
+        pidNamespace,
+      })
+    const pidsOf = async (): Promise<number[]> =>
+      (await readFile(pidsFile, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => Number(line.split(' ')[1]))
+
+    const namespaced = await run(true)
+    equal(namespaced.text, 'done')
+    deepEqual(await gone(await pidsOf()), [false, false], 'daemon and job died with the run')
+
+    // Without a namespace the group kill on exit still ends the job, but a daemon that left
+    // the group survives: that is the documented fallback, so the test cleans it up itself.
+    await rm(pidsFile, { force: true })
+    const plain = await run(false)
+    equal(plain.text, 'done')
+    const [daemon, job] = await pidsOf()
+    deepEqual(await gone([job]), [false], 'the background job is reaped')
+    equal(alive(daemon), true, 'a daemon outside the group outlives a plain run')
+    process.kill(daemon, 'SIGKILL')
+  },
+)

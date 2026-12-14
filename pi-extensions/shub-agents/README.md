@@ -31,6 +31,22 @@ entry. The server uses that marker to hide child sessions by default and group
 them under their owner when requested. The tool result includes the child
 session path when it can be resolved.
 
+## Process lifetime
+
+Everything a run starts ends with it. On Linux with unprivileged user namespaces
+the child runs in its own PID namespace (`unshare --user --map-user=… --pid
+--fork --mount-proc -- pi …`, probed once per parent process; `PI_SHUB_PID_NAMESPACE=0`
+disables it), so a Playwright daemon that leaves the process group or a background
+job a tool started is killed by the kernel when the child exits, on every exit path.
+Timeout and abort still signal the process group, SIGTERM then SIGKILL, which ends
+Pi inside the namespace as before. Without a namespace the runner additionally
+sends SIGKILL to the group once the child has closed, which ends background jobs
+but not a daemon that left the group. A child with a shell also closes its browser
+session on exit (`browser-cleanup.ts`), so Chrome removes its temporary profile and the
+CLI its socket; only the SIGKILL force path can leave those behind, and `playwright-cli list`
+ignores a stale socket. An agent that must leave something for the caller hands it over
+by file path, not by leaving a process running.
+
 ## Browser verification
 
 Use `subagent_browser` with an absolute `url` and a `task` that names the workflow,
@@ -43,7 +59,9 @@ and a child session link when available, not the tool trace or screenshots.
 On failure, diagnostics omit raw tool evidence; the child session remains available
 for inspection. To inspect an individual screenshot, ask the worker to save it
 and return its path. The worker has `bash` and `read`; browser-only scope is an
-instruction, not a sandbox. Delegate only authorized sites and actions.
+instruction, not a sandbox. Delegate only authorized sites and actions. The
+browser the worker opens is a member of the worker's PID namespace and closes
+with the run; the Browser pane can watch it while it runs.
 
 The opt-in model comparison runs a local workflow with a known viewport regression
 and a screenshot-only check. It calls configured model providers. It prints JSONL

@@ -33,6 +33,7 @@ const extensionPath = fileURLToPath(import.meta.url)
 const extensionDirectory = dirname(extensionPath)
 const SESSION_MARKER_EXTENSION = resolve(extensionDirectory, 'session-marker.ts')
 const BUDGET_GUARD_EXTENSION = resolve(extensionDirectory, 'budget-guard.ts')
+const BROWSER_CLEANUP_EXTENSION = resolve(extensionDirectory, 'browser-cleanup.ts')
 const DEFAULT_PI_BIN = 'pi'
 const SESSION_HEAD_BYTES = 8192
 
@@ -184,6 +185,7 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           extensions: [
             SESSION_MARKER_EXTENSION,
             BUDGET_GUARD_EXTENSION,
+            BROWSER_CLEANUP_EXTENSION,
             resolve(extensionDirectory, '../browser-session.ts'),
             ...(agent.extensions ?? []),
           ],
