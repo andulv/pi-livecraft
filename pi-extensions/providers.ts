@@ -9,13 +9,19 @@ import {
  * Publishes every provider Pi's model registry knows, with its secret-free authentication
  * status (Pi's public `getProviderAuthStatus`). Credentials are global to the Pi installation,
  * so any session's report describes them all; it is published at session start and on the
- * private `/livecraft-providers` command.
+ * private `/livecraft-providers` command, which first refreshes the registry so credential
+ * changes made by other processes are seen.
  */
 export default function registerProviders(pi: ExtensionAPI): void {
   pi.on('session_start', (_event, ctx) => publish(ctx))
   pi.registerCommand('livecraft-providers', {
     description: 'Refresh the Pi Livecraft provider and login inventory',
-    handler: async (_args, ctx) => publish(ctx),
+    handler: async (_args, ctx) => {
+      // `pi auth login/logout` run in another process; Pi's availability snapshot only re-reads
+      // the credential store and models.json on refresh. No network: catalogs stay as they are.
+      await ctx.modelRegistry.refresh({ allowNetwork: false })
+      publish(ctx)
+    },
   })
 }
 

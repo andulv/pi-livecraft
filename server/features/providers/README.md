@@ -4,7 +4,7 @@
 
 Login and logout use Pi's public credential CLI rather than Pi internals:
 
-- `POST /api/providers/logout` runs `pi auth logout <provider>` (resolved through `resolvePiLauncher`, without a shell), then refreshes. It removes only the stored credential; environment variables and `models.json` stay unchanged.
+- `POST /api/providers/logout` runs `pi auth logout <provider>` (resolved through `resolvePiLauncher`, without a shell), then refreshes; the extension re-reads Pi's credential store before reporting, since running Pi processes otherwise keep their in-memory login status. It removes only the stored credential; environment variables and `models.json` stay unchanged.
 - `POST /api/providers/login` creates a workspace terminal named `Login <provider>`, starts its shell, and types `pi auth login <provider>`, which requires an interactive terminal. The route returns the terminal so the frontend opens its tab; the user finishes the OAuth or API-key flow there and refreshes the widget.
 
 Provider ids reach that command line, so routes and the service accept only `isProviderId` identifiers. HTTP paths remain in `server/backend.ts`. Main coverage: `test/providers.test.ts`.
