@@ -24,6 +24,8 @@ At the top of the panel, **Autostart unused period limits** is an application-wi
 
 ## Refresh behavior
 
+The elapsed-time clock stops while the page is hidden and catches up on return. A Basalt card reads details on mount or a new quota reading and repeats only while the server reports work. Errors stop card retries until the next trigger; the open details dialog continues its own refresh schedule. Neither schedules repeated wakeups while hidden.
+
 The refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart. A successful autostart runs the same refresh once to verify that the provider now reports an active reset time.
 
 For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows its five-hour and weekly usage together when both are available. Qwen prefers its five-hour window. Copilot uses the first quota category returned by its provider report. The percentage is expressed as used quota. A stale rail value carries an additional warning marker.

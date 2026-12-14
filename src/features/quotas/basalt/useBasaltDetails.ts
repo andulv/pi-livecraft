@@ -27,7 +27,6 @@ export function useBasaltDetails(
 ): { report?: BasaltDetailsReport; error?: string; loading: boolean } {
   const [report, setReport] = useState<BasaltDetailsReport>()
   const [error, setError] = useState<string>()
-  const [loading, setLoading] = useState(false)
   const readRef = useRef(read)
   readRef.current = read
   const { enabled, intervalMs, log = false, whileBusyOnly = false, trigger, cause } = options
@@ -40,11 +39,11 @@ export function useBasaltDetails(
       const reader = readRef.current
       if (!reader || cancelled) return
       if (document.hidden) {
-        timer = window.setTimeout(() => void poll(), intervalMs)
+        // Only a due poll waits for visibility. An idle card must not wake up on tab switches.
+        document.addEventListener('visibilitychange', poll, { once: true })
         return
       }
-      setLoading(true)
-      let busy = true
+      let busy = false
       try {
         const next = await reader(log, cause)
         if (cancelled) return
@@ -56,10 +55,7 @@ export function useBasaltDetails(
       } catch (cause_) {
         if (cancelled) return
         setError(cause_ instanceof Error ? cause_.message : String(cause_))
-        // An unreachable server is not worth retrying until the next trigger.
-        busy = false
-      } finally {
-        if (!cancelled) setLoading(false)
+        // Both transport and report errors stop the card until the next trigger.
       }
       if (!cancelled && (!whileBusyOnly || busy)) {
         timer = window.setTimeout(() => void poll(), intervalMs)
@@ -69,8 +65,10 @@ export function useBasaltDetails(
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', poll)
     }
   }, [cause, enabled, intervalMs, log, trigger, whileBusyOnly])
 
-  return { report, error, loading }
+  // Only the initial dialog load shows a spinner. A refresh needs no loading render.
+  return { report, error, loading: enabled && !!read && !report && error === undefined }
 }

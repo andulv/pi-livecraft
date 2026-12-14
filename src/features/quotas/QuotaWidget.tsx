@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDocumentVisible } from '../browser/use-document-visible.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { quotaAutostartEnvironment } from '../../../shared/quota-autostart.ts'
 import {
@@ -922,10 +923,13 @@ function QuotaBar(
 /** Updates elapsed-period bars even when quota data is not refreshed. */
 function useCurrentTime(): number {
   const [now, setNow] = useState(Date.now)
+  const visible = useDocumentVisible()
   useEffect(() => {
+    if (!visible) return
+    setNow(Date.now())
     const interval = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(interval)
-  }, [])
+  }, [visible])
   return now
 }
 
