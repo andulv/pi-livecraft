@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getBrowserSessions } from '../../api.ts'
 import type { BrowserSessionInfo } from '../../../shared/types.ts'
+import { sameBrowserInventory } from './browser-inventory.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
 /** Mounted surfaces poll only while visible, after the previous read settles. */
-function useBrowserInventory<T>(read: () => Promise<T>) {
+function useBrowserInventory(read: () => Promise<BrowserSessionInfo[]>) {
   const visible = useDocumentVisible()
   const [revision, setRevision] = useState(0)
-  const [state, setState] = useState<{ read: typeof read; data?: T; error?: string }>({ read })
+  const [state, setState] = useState<
+    { read: typeof read; data?: BrowserSessionInfo[]; error?: string }
+  >({ read })
 
   useEffect(() => {
     if (!visible) return
@@ -16,14 +19,21 @@ function useBrowserInventory<T>(read: () => Promise<T>) {
     const load = async (): Promise<void> => {
       try {
         const data = await read()
-        if (active) setState({ read, data })
-      } catch (error) {
         if (active)
-          setState((previous) => ({
-            read,
-            data: previous.read === read ? previous.data : undefined,
-            error: error instanceof Error ? error.message : String(error),
-          }))
+          setState(previous =>
+            previous.read === read && previous.error === undefined
+              && sameBrowserInventory(previous.data, data)
+              ? previous
+              : { read, data }
+          )
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (active)
+          setState(previous =>
+            previous.read === read && previous.error === message
+              ? previous
+              : { read, data: previous.read === read ? previous.data : undefined, error: message }
+          )
       } finally {
         if (active) timer = setTimeout(() => void load(), 5_000)
       }

@@ -1,5 +1,22 @@
-import type { GitWorkspace } from '../../../shared/types.ts'
+import type { BrowserSessionInfo, BrowserTabInfo, GitWorkspace } from '../../../shared/types.ts'
 import type { Project } from '../workspace/project-definition.ts'
+
+type InventoryRow = BrowserSessionInfo | BrowserTabInfo
+
+/** Polls deserialize new objects even when every displayed field is unchanged. Order
+ * matters: the first tab is also the fallback when the selected page closes. */
+export function sameBrowserInventory(
+  previous: readonly InventoryRow[] | undefined,
+  next: readonly InventoryRow[],
+): boolean {
+  return previous?.length === next.length && next.every((row, index) => {
+    const before = previous[index]
+    if (!before || before.id !== row.id) return false
+    return 'name' in row
+      ? 'name' in before && before.name === row.name
+      : 'title' in before && before.title === row.title && before.url === row.url
+  })
+}
 
 export interface BrowserInventoryProject extends Pick<Project, 'id' | 'name' | 'root'> {
   workspaces: readonly GitWorkspace[]

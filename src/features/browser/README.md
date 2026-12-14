@@ -17,7 +17,9 @@ diagnostics panel.
   shell-quoted, workspace-scoped `playwright-cli -s=… tab-list` command, which does
   not launch or replace the browser. There is no CDP HTTP URL for these CLI servers.
 - `use-browser-sessions.ts` reads on mount/manual refresh and every five seconds
-  after the previous request settles, only while the document is visible. The global
+  after the previous request settles, only while the document is visible. Session and tab
+  polls retain the previous React state for identical ordered inventories or repeated errors;
+  workspace changes and recovery from an error always publish. The global
   widget makes one inventory request, not one per project. It groups results with already-loaded
   project metadata. Backend discovery is shared across panes and tabs; stale reads cannot replace a switched
   workspace's inventory. A browser the UI started itself is listed until discovery

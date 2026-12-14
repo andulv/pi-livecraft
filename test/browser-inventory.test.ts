@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { matchWorkspaceProject } from '../src/features/browser/browser-inventory.ts'
+import {
+  matchWorkspaceProject,
+  sameBrowserInventory,
+} from '../src/features/browser/browser-inventory.ts'
+
+test('inventory polls preserve identical rows but detect changes, including tab order', () => {
+  const sessions = [{ id: 'a', name: 'first' }]
+  const tabs = [{ id: 'one', title: 'Title', url: 'about:blank' }, {
+    id: 'two',
+    title: 'Other',
+    url: 'about:blank',
+  }]
+  assert.equal(sameBrowserInventory(undefined, []), false)
+  assert.equal(sameBrowserInventory([], []), true)
+  assert.equal(sameBrowserInventory(sessions, structuredClone(sessions)), true)
+  assert.equal(sameBrowserInventory(sessions, [{ id: 'a', name: 'second' }]), false)
+  assert.equal(sameBrowserInventory(sessions, []), false)
+  assert.equal(sameBrowserInventory(tabs, structuredClone(tabs)), true)
+  assert.equal(sameBrowserInventory(tabs, tabs.toReversed()), false)
+  for (const key of ['id', 'title', 'url']) {
+    assert.equal(sameBrowserInventory(tabs, tabs.map(tab => ({ ...tab, [key]: 'changed' }))), false)
+  }
+})
 
 const projects = [
   {
