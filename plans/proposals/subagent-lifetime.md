@@ -65,25 +65,30 @@ browser profiles for now.
 
 Mechanism:
 
-- A kept run does not get the PID namespace, which would end everything at exit. It runs in a
-  systemd scope instead, `livecraft-<childSessionId>-<token>.scope`, created by
-  `systemd-run --user --scope` (the mechanism main sessions already use). The scope outlives
-  the run while any member remains, so the browser daemon and its Chrome stay.
-- A follow-up spawns Pi plainly and writes its pid into the scope's `cgroup.procs` (verified to
-  work), so the run sits among the processes it is continuing with. If the scope is gone because
-  nothing survived, the follow-up creates it again.
-- The kept session ends, and with it every process in the scope, when a follow-up runs with
-  `keep_open: false`, when it is idle for the timeout, or from the process panel: the scope is
-  named after the child session, so the panel lists the processes under a row for that
-  subagent and **End processes** reaches them.
-- A follow-up resumes the child's persisted session (`pi --session-id <id>`; verified to recall
-  earlier turns), so context carries over without a resident agent process. The runner
-  generates the child session id up front so the scope name is known before the first run.
-- The idle timer lives in the parent Pi process. If that process exits first, the scope stays
-  until a follow-up, the panel, or the browser's own idle timeout ends it.
-- Follow-up prompts tell the child that its browser is already open (it must `goto`, never
-  `open`, which replaces the browser) and to re-snapshot, since refs from an earlier run are
-  stale.
+- A kept run is simply not torn down. It gets no PID namespace, and the runner skips the
+  group SIGKILL on exit, so everything the run started keeps running exactly as it did before
+  part 1 — which was the leak for one-shot runs and is the point here.
+- A follow-up spawns Pi again with `--session-id <childSessionId>` and no teardown. It finds
+  the browser by its session name through the Playwright CLI socket; it never runs `open`,
+  which would replace the browser and lose its state.
+- Ending a kept session (`keep_open: false` on a follow-up, or the idle timeout) needs a
+  handle, because by then its processes are no longer anyone's children: the Playwright daemon
+  was adopted by the reaper. Two handles cover it without any cgroup: the browser is closed by
+  name (`playwright-cli -s=<name> close`), and anything else the run started carries the child
+  session's environment marker, so the backend's existing "end a session's processes" route
+  ends it. That route today signals only scope members; it is extended to include the
+  processes that carry the session marker, which also makes **End processes** work for
+  sessions without a scope. The extension calls the route over loopback the way
+  `user_terminal` does.
+- What this does not cover is a process that cleared its environment and is not the browser.
+  A systemd scope would cover it; it is not needed to try this and stays a follow-up.
+- A follow-up resumes the child's persisted session, so context carries over without a
+  resident agent process. The runner generates the child session id up front so the browser
+  name is known before the first run.
+- The idle timer lives in the parent Pi process. If that process exits first, the processes
+  stay until a follow-up, the panel, or the browser's own idle timeout ends them.
+- Follow-up prompts tell the child that its browser is already open and to re-snapshot, since
+  refs from an earlier run are stale.
 
 Tool surface, shared by the framework and declared per agent (`keepable: true`, as `images:
   true` declares image paths). Only the browser agent declares it for now:
@@ -95,24 +100,20 @@ Tool surface, shared by the framework and declared per agent (`keepable: true`, 
 | `{ session, task }` | Resumes that session among its still-running processes; `url` optional |
 | `{ session, task, keep_open: false }` | As above, then the scope is ended |
 
-Linux with a systemd user session only; elsewhere `keep_open` is refused with a message that
-says why, and the one-shot form still works.
+Everywhere the one-shot form works; nothing about keeping needs systemd.
 
 ## Open points
 
 1. Whether a kept session needs a cap. Each call is one more turn in the child's conversation, so
-   its context and cost grow with every follow-up. Options: no cap, with the turn count and
-   cumulative tokens shown in each result; a turn cap after which the runner refuses and says
-   to start a new session; or a context-size cap, which measures the thing that actually
-   degrades. Recommended to start without a cap and with the counts shown, in the spirit of
-   trying `false` first.
+   its context and cost grow with every follow-up. Recommended: no cap for now, with the turn
+   count and cumulative tokens shown in each result, in the spirit of trying `false` first.
 2. The idle timeout: 15 minutes.
 
 ## Decisions taken
 
 - `keep_open` defaults to `false` on every call; nothing is implied on follow-ups.
 - No persistent browser profile for now; a reopened browser starts signed out.
-- A kept run keeps all of its processes, not only the browser.
+- A kept run keeps all of its processes, not only the browser, and needs no systemd for it.
 
 ## Acceptance criteria
 
