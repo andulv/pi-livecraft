@@ -5,7 +5,8 @@ import {
   followingHistoryStart,
   isNearConversationBottom,
   isNearHistoryTop,
-  nextHistoryBatchSize,
+  extendHistoryWindow,
+  trimHistoryWindow,
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from '../src/features/conversation/conversation-scroll.ts'
@@ -78,12 +79,26 @@ test('conversationHistoryStart grows by the requested batch, still aligning to a
   assert.equal(conversationHistoryStart(messages, 130, 200), 0)
 })
 
-test('nextHistoryBatchSize starts at the initial window, doubles, and stays capped', () => {
-  assert.equal(nextHistoryBatchSize(0), 50)
-  assert.equal(nextHistoryBatchSize(12), 50)
-  assert.equal(nextHistoryBatchSize(60), 60)
-  assert.equal(nextHistoryBatchSize(130), 130)
-  assert.equal(nextHistoryBatchSize(400), 200)
+test('reading moves both ways across 5000 messages without accumulating the prefix or tail', () => {
+  const messages = Array.from({ length: 5000 }, () => ({ role: 'assistant' }))
+  let range = { start: 4950, end: 5000 }
+  for (const direction of ['older', 'newer'] as const) {
+    while (direction === 'older' ? range.start > 0 : range.end < messages.length) {
+      const anchor = direction === 'older' ? range.start : range.end - 1
+      const next = extendHistoryWindow(messages, range, direction)
+      range = trimHistoryWindow(next, direction, { start: anchor, end: anchor + 1 })
+      assert.ok(range.start <= anchor && range.end > anchor)
+      assert.ok(range.end - range.start <= 200)
+    }
+  }
+  assert.equal(range.end, 5000)
+})
+
+test('reading limits are soft for sparse visible rows and focused controls', () => {
+  const range = { start: 50, end: 300 }
+  const keep = { start: 64, end: 270 }
+  assert.deepEqual(trimHistoryWindow(range, 'older', keep), { start: 50, end: 270 })
+  assert.deepEqual(trimHistoryWindow(range, 'newer', keep), { start: 64, end: 300 })
 })
 
 test('isNearHistoryTop is true only within one viewport of the mounted history top', () => {

@@ -106,7 +106,11 @@ export function indexConversationHistory(history: JsonObject[]) {
     else byKey.set(key, [index])
   })
 
-  return (liveMessages: LiveMessage[], start = 0): ConversationMessageEntry[] => {
+  return (
+    liveMessages: LiveMessage[],
+    start = 0,
+    end = history.length,
+  ): ConversationMessageEntry[] => {
     const matched = new Map<number, string>()
     const unmatched: ConversationMessageEntry[] = []
     for (const { id, message } of liveMessages) {
@@ -120,7 +124,7 @@ export function indexConversationHistory(history: JsonObject[]) {
     }
 
     const entries: ConversationMessageEntry[] = []
-    for (let historyIndex = start; historyIndex < history.length; historyIndex++) {
+    for (let historyIndex = start; historyIndex < end; historyIndex++) {
       const message = history[historyIndex]
       if (!message) continue
       entries.push({
@@ -131,7 +135,7 @@ export function indexConversationHistory(history: JsonObject[]) {
         historyIndex,
       })
     }
-    return entries.concat(unmatched)
+    return end === history.length ? entries.concat(unmatched) : entries
   }
 }
 

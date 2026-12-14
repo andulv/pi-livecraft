@@ -1,7 +1,7 @@
 const NEAR_BOTTOM_THRESHOLD = 50
 const HISTORY_RENDER_BATCH_SIZE = 50
-/** Largest single on-demand mount, so one commit stays small enough to interrupt. */
-const MAX_HISTORY_RENDER_BATCH_SIZE = 200
+export const READING_WINDOW_LIMIT = 200
+const READING_WINDOW_TARGET = 150
 
 /**
  * Finds a bounded recent render boundary, preferring a nearby complete user turn. `batchSize`
@@ -33,16 +33,36 @@ export function followingHistoryStart(
   return Math.min(conversationHistoryStart(messages, messages.length), protectedIndex)
 }
 
-/**
- * Batch for the next on-demand mount. It starts at the initial window size and doubles with
- * what is already mounted, so reaching the start of a long history takes a handful of loads
- * while no single commit exceeds the cap.
- */
-export function nextHistoryBatchSize(mountedMessages: number): number {
-  return Math.min(
-    MAX_HISTORY_RENDER_BATCH_SIZE,
-    Math.max(HISTORY_RENDER_BATCH_SIZE, mountedMessages),
-  )
+/** Absolute indices into stored messages. The end is exclusive. */
+export interface HistoryWindow {
+  start: number
+  end: number
+}
+
+export type HistoryDirection = 'older' | 'newer'
+
+/** Grow the requested side first. Trimming waits for layout so a scroll during a
+ * transition cannot evict the reader's new position. */
+export function extendHistoryWindow(
+  messages: readonly { role?: unknown }[],
+  current: HistoryWindow,
+  direction: HistoryDirection,
+): HistoryWindow {
+  return direction === 'older'
+    ? { ...current, start: conversationHistoryStart(messages, current.start) }
+    : { ...current, end: Math.min(messages.length, current.end + HISTORY_RENDER_BATCH_SIZE) }
+}
+
+/** Keep actual viewport and focused rows, even when a sparse window must exceed the limit. */
+export function trimHistoryWindow(
+  current: HistoryWindow,
+  direction: HistoryDirection,
+  keep: HistoryWindow,
+): HistoryWindow {
+  if (current.end - current.start <= READING_WINDOW_LIMIT) return current
+  return direction === 'older'
+    ? { start: current.start, end: Math.max(keep.end, current.start + READING_WINDOW_TARGET) }
+    : { start: Math.min(keep.start, current.end - READING_WINDOW_TARGET), end: current.end }
 }
 
 /** True when the viewport is within one screen of the top of the mounted history. */

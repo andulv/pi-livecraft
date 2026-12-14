@@ -63,7 +63,11 @@ import {
   conversationHistoryStart,
   followingHistoryStart,
   isNearHistoryTop,
-  nextHistoryBatchSize,
+  extendHistoryWindow,
+  READING_WINDOW_LIMIT,
+  trimHistoryWindow,
+  type HistoryDirection,
+  type HistoryWindow,
   resumesAutoScrollAfterDownwardScroll,
   suspendsAutoScrollAfterUpwardScroll,
 } from './conversation-scroll.ts'
@@ -91,40 +95,71 @@ type HistoryContentProps = {
   contentRef: RefObject<HTMLDivElement | null>
   viewportRef: RefObject<HTMLElement | null>
   historyStart: number
-  requestedStartRef: RefObject<number | undefined>
+  reading: boolean
 }
 
-type PrependAnchor = { row: Element; offset: number } | null
+/** Measured only at a trim boundary, never per wheel event or streaming frame.
+ * Include every index in a merged reasoning row, not just its first anchor. */
+function retainedHistory(viewport: HTMLElement, range: HistoryWindow): HistoryWindow {
+  const bounds = viewport.getBoundingClientRect()
+  let start = range.end
+  let end = range.start
+  for (const row of viewport.querySelectorAll<HTMLElement>('.conversation-history-entry')) {
+    const rect = row.getBoundingClientRect()
+    if (
+      (rect.bottom <= bounds.top || rect.top >= bounds.bottom)
+      && !row.contains(document.activeElement)
+    ) continue
+    const index = Number(row.dataset.messageIndex)
+    start = Math.min(start, index)
+    end = Math.max(end, Number(row.dataset.messageEnd ?? index + 1))
+  }
+  return { start, end }
+}
+
+type HistoryAnchor = { row: Element; offset: number; scrollTop: number } | null
+
+/** History is an ordered prefix of the content. Avoid walking every row on a scroll. */
+function readingAnchor(viewport: HTMLElement, content: HTMLElement): HistoryAnchor {
+  const top = viewport.getBoundingClientRect().top
+  let low = 0
+  let high = content.children.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    const row = content.children[mid]
+    if (row && row.getBoundingClientRect().bottom <= top) low = mid + 1
+    else high = mid
+  }
+  const row = content.children[low]
+  return row?.classList.contains('conversation-history-entry')
+    ? { row, offset: row.getBoundingClientRect().top - top, scrollTop: viewport.scrollTop }
+    : null
+}
+
+function restoreAnchor(viewport: HTMLElement, anchor: NonNullable<HistoryAnchor>): void {
+  // Correct only the shift the browser didn't already anchor.
+  const offset = anchor.row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+  if (Math.abs(offset - anchor.offset) > 1) viewport.scrollTop += offset - anchor.offset
+}
 
 /** Measures at commit, not at request time: the reader can keep scrolling during a transition. */
-class HistoryContent extends Component<HistoryContentProps, Record<string, never>, PrependAnchor> {
-  getSnapshotBeforeUpdate(previous: HistoryContentProps): PrependAnchor {
-    const { contentRef, viewportRef, historyStart, requestedStartRef } = this.props
-    if (historyStart >= previous.historyStart || historyStart !== requestedStartRef.current)
-      return null
+class HistoryContent extends Component<HistoryContentProps, Record<string, never>, HistoryAnchor> {
+  getSnapshotBeforeUpdate(previous: HistoryContentProps): HistoryAnchor {
+    const { contentRef, viewportRef, historyStart, reading } = this.props
+    if (!reading || historyStart === previous.historyStart) return null
     const content = contentRef.current
     const viewport = viewportRef.current
-    if (!content || !viewport) return null
-
-    const top = viewport.getBoundingClientRect().top
-    for (const row of content.children) {
-      if (!row.classList.contains('conversation-history-entry')) continue
-      const rect = row.getBoundingClientRect()
-      if (rect.bottom > top) return { row, offset: rect.top - top }
-    }
-    return null
+    return content && viewport ? readingAnchor(viewport, content) : null
   }
 
   componentDidUpdate(
     _previous: HistoryContentProps,
     _state: Record<string, never>,
-    anchor: PrependAnchor,
+    anchor: HistoryAnchor,
   ): void {
     const viewport = this.props.viewportRef.current
     if (!viewport || !anchor || anchor.row.parentElement !== this.props.contentRef.current) return
-    // Correct only the shift the browser didn't already anchor.
-    const offset = anchor.row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
-    if (Math.abs(offset - anchor.offset) > 1) viewport.scrollTop += offset - anchor.offset
+    restoreAnchor(viewport, anchor)
   }
 
   render(): ReactNode {
@@ -297,23 +332,31 @@ export const Conversation = memo(function Conversation(
     () => conversationHistoryStart(allMessages, allMessages.length),
     [allMessages],
   )
-  const [historyStart, setHistoryStart] = useState(initialHistoryStart)
+  const [history, setHistory] = useState<HistoryWindow>(() => ({
+    start: initialHistoryStart,
+    end: allMessages.length,
+  }))
   const [filledAt, setFilledAt] = useState<number>()
-  const start = Math.min(historyStart, initialHistoryStart)
+  const renderedHistoryEnd = showScrollToBottom
+    ? Math.min(history.end, allMessages.length)
+    : allMessages.length
+  const atTail = renderedHistoryEnd === allMessages.length
+  const start = Math.min(history.start, initialHistoryStart)
   const renderedHistoryStart = showScrollToBottom || filledAt === allMessages.length
     ? start
     : followingHistoryStart(allMessages, start, protectedIndex)
-  // Commit the new lower bound so pausing cannot bring the discarded prefix back.
-  if (historyStart !== renderedHistoryStart) setHistoryStart(renderedHistoryStart)
+  if (history.start !== renderedHistoryStart || history.end > allMessages.length) {
+    setHistory({ start: renderedHistoryStart, end: renderedHistoryEnd })
+  }
   const reconcile = useMemo(() => indexConversationHistory(allMessages), [allMessages])
   const renderedMessageEntries = useMemo(
     () => {
       const start = performance.now()
-      const entries = reconcile(liveMessages, renderedHistoryStart)
+      const entries = reconcile(liveMessages, renderedHistoryStart, renderedHistoryEnd)
       maxima.maxReconcileMs = Math.max(maxima.maxReconcileMs, Math.round(performance.now() - start))
       return entries
     },
-    [reconcile, liveMessages, renderedHistoryStart],
+    [reconcile, liveMessages, renderedHistoryStart, renderedHistoryEnd],
   )
   const renderedMessages = useMemo(
     () => renderedMessageEntries.map(({ message }) => message),
@@ -323,7 +366,8 @@ export const Conversation = memo(function Conversation(
     () => supersededProviderFailures(renderedMessages),
     [renderedMessages],
   )
-  const active = activity !== null
+  // A cut through a turn is not the end of an unanswered response.
+  const active = !atTail || activity !== null
   const responseNotices = useMemo(
     () => assistantResponseNotices(renderedMessages, active),
     [renderedMessages, active],
@@ -418,9 +462,10 @@ export const Conversation = memo(function Conversation(
   }, [renderedMessages, onRetry, precedingPrompt, supersededFailures])
   // The newest assistant reply is the only one a generated form can still submit from; earlier
   // replies have had the conversation move on, so their submit buttons stay disabled.
-  const latestAssistantKey = renderedMessageEntries
-    .findLast((entry) => entry.source === 'history' && entry.message.role === 'assistant')
-    ?.key
+  const latestAssistantIndex = useMemo(
+    () => allMessages.findLastIndex(message => message.role === 'assistant'),
+    [allMessages],
+  )
   const renderedItems = useMemo<ConversationRenderItem[]>(() => {
     if (turnView === 'show')
       return renderedMessageEntries.map((entry) => ({ kind: 'entry', entry }))
@@ -467,44 +512,68 @@ export const Conversation = memo(function Conversation(
   const navigationInProgressRef = useRef(false)
   const [highlightedTarget, setHighlightedTarget] = useState<string>()
 
-  /** The requested boundary distinguishes a prepend from an outline jump or snapshot change. */
-  const requestedHistoryStartRef = useRef<number | undefined>(undefined)
-  const appliedHistoryStartRef = useRef(renderedHistoryStart)
-  const loadOlderHistory = useCallback((): void => {
-    const conversation = conversationRef.current
-    if (
-      !conversation || renderedHistoryStart === 0 || requestedHistoryStartRef.current !== undefined
-    )
-      return
-    if (!isNearHistoryTop(conversation.scrollTop, conversation.clientHeight)) return
-    // Following the bottom isn't a request for older history, unless there's no room to scroll.
-    if (autoScrollRef.current && conversation.scrollHeight > conversation.clientHeight) return
-    const nextHistoryStart = conversationHistoryStart(
-      allMessages,
-      renderedHistoryStart,
-      nextHistoryBatchSize(allMessages.length - renderedHistoryStart),
-    )
-    if (nextHistoryStart >= renderedHistoryStart) return
-    requestedHistoryStartRef.current = nextHistoryStart
+  const readingPosition = useRef<HistoryAnchor>(null)
+  const rememberPosition = useCallback(() => {
+    const viewport = conversationRef.current
+    const content = conversationContentRef.current
+    readingPosition.current = !autoScrollRef.current && viewport && content
+      ? readingAnchor(viewport, content)
+      : null
+  }, [])
+  const pendingShift = useRef<{ range: HistoryWindow; direction: HistoryDirection } | null>(null)
+  const loadHistory = useCallback((direction: HistoryDirection): void => {
+    const viewport = conversationRef.current
+    if (!viewport?.clientHeight || pendingShift.current || navigationInProgressRef.current) return
+    const { scrollHeight, scrollTop, clientHeight } = viewport
+    if (autoScrollRef.current && scrollHeight > clientHeight) return
+    if (direction === 'older') {
+      if (renderedHistoryStart === 0 || !isNearHistoryTop(scrollTop, clientHeight)) return
+    } else if (atTail || scrollHeight - scrollTop - clientHeight > clientHeight) return
+    const range = extendHistoryWindow(allMessages, {
+      start: renderedHistoryStart,
+      end: renderedHistoryEnd,
+    }, direction)
+    pendingShift.current = { range, direction }
     const filling = autoScrollRef.current
     startTransition(() => {
-      if (filling) setFilledAt(allMessages.length)
-      setHistoryStart((current) => Math.min(current, nextHistoryStart))
+      setFilledAt(filling ? allMessages.length : undefined)
+      setHistory(range)
     })
-  }, [allMessages, renderedHistoryStart])
+  }, [allMessages, renderedHistoryStart, renderedHistoryEnd, atTail])
 
   useLayoutEffect(() => {
-    if (appliedHistoryStartRef.current !== renderedHistoryStart) {
-      appliedHistoryStartRef.current = renderedHistoryStart
-      requestedHistoryStartRef.current = undefined
-      // The child's prepend correction isn't a manual scroll towards the bottom.
-      previousScrollTopRef.current = conversationRef.current?.scrollTop ?? 0
+    const viewport = conversationRef.current
+    if (!viewport) return
+    // Ignore the scroll event caused by the child's anchor correction.
+    previousScrollTopRef.current = viewport.scrollTop
+    const shift = pendingShift.current?.range === history ? pendingShift.current : null
+    if (shift) pendingShift.current = null
+    if (
+      shift && !autoScrollRef.current && viewport.clientHeight
+      && viewport.scrollHeight > viewport.clientHeight
+      && history.end - history.start > READING_WINDOW_LIMIT
+    ) {
+      const trimmed = trimHistoryWindow(
+        history,
+        shift.direction,
+        retainedHistory(viewport, history),
+      )
+      if (trimmed.start !== history.start || trimmed.end !== history.end) {
+        // Repeat the edge check after trimming if this batch consisted of hidden rows.
+        pendingShift.current = { range: trimmed, direction: shift.direction }
+        setHistory(trimmed)
+        return
+      }
     }
-    if (renderedHistoryStart === 0) return
-    // Short windows need a check on mount and after each batch, even without a scroll event.
-    const frame = window.requestAnimationFrame(loadOlderHistory)
+    rememberPosition()
+    // Continue through batches with no visible rows, but never chase both edges.
+    const frame = window.requestAnimationFrame(() => {
+      if (viewport.scrollHeight <= viewport.clientHeight) {
+        loadHistory(renderedHistoryStart ? 'older' : 'newer')
+      } else if (shift && !autoScrollRef.current) loadHistory(shift.direction)
+    })
     return () => window.cancelAnimationFrame(frame)
-  }, [renderedHistoryStart, loadOlderHistory])
+  }, [history, loadHistory, renderedHistoryStart, rememberPosition])
 
   /** Keeps a followed conversation pinned to its latest rendered content before paint. */
   const scrollToLiveBottom = useCallback(() => {
@@ -523,7 +592,17 @@ export const Conversation = memo(function Conversation(
       if (frame !== undefined) return
       frame = window.requestAnimationFrame(() => {
         frame = undefined
-        scrollToLiveBottom()
+        const viewport = conversationRef.current
+        const anchor = readingPosition.current
+        // Late image and Markdown layout above a stationary reader can outlive the commit.
+        if (
+          !autoScrollRef.current && !navigationInProgressRef.current && viewport && anchor
+          && anchor.row.parentElement === content && viewport.scrollTop === anchor.scrollTop
+        ) {
+          restoreAnchor(viewport, anchor)
+          previousScrollTopRef.current = viewport.scrollTop
+          anchor.scrollTop = viewport.scrollTop
+        } else scrollToLiveBottom()
       })
     })
     observer.observe(content)
@@ -538,6 +617,7 @@ export const Conversation = memo(function Conversation(
     liveMessages,
     pendingSteering.length,
     renderedHistoryStart,
+    renderedHistoryEnd,
     scrollToLiveBottom,
     toolExecutions,
     allMessages.length,
@@ -552,10 +632,10 @@ export const Conversation = memo(function Conversation(
   const navigated = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
     if (!navigationRequest || navigationRequest.id === navigated.current) return
-    if (renderedHistoryStart > 0) {
+    if (renderedHistoryStart > 0 || !atTail) {
       autoScrollRef.current = false
       setShowScrollToBottom(true)
-      setHistoryStart(0)
+      setHistory({ start: 0, end: allMessages.length })
       return
     }
     navigated.current = navigationRequest.id
@@ -581,6 +661,7 @@ export const Conversation = memo(function Conversation(
       window.cancelAnimationFrame(fallbackRaf ?? 0)
       conversation.removeEventListener('scrollend', finishNavigation)
       navigationInProgressRef.current = false
+      rememberPosition()
       setHighlightedTarget(targetKey)
       highlightTimeout = window.setTimeout(() => {
         if (!cancelled) setHighlightedTarget(undefined)
@@ -625,7 +706,7 @@ export const Conversation = memo(function Conversation(
       window.clearTimeout(highlightTimeout)
       navigationInProgressRef.current = false
     }
-  }, [navigationRequest, renderedHistoryStart])
+  }, [navigationRequest, renderedHistoryStart, atTail, allMessages.length, rememberPosition])
 
   /** Tracks scrolling without mistaking layout-driven Markdown reflows for user input. */
   function handleConversationScroll(): void {
@@ -642,7 +723,7 @@ export const Conversation = memo(function Conversation(
       upwardScrollIntentRef.current = false
       suspendAutoScroll()
     } else if (
-      !autoScrollRef.current
+      !autoScrollRef.current && atTail
       && resumesAutoScrollAfterDownwardScroll(
         previousScrollTop,
         scrollTop,
@@ -653,11 +734,14 @@ export const Conversation = memo(function Conversation(
       autoScrollRef.current = true
       setShowScrollToBottom(false)
     }
-    loadOlderHistory()
+    rememberPosition()
+    if (scrollTop !== previousScrollTop)
+      loadHistory(scrollTop < previousScrollTop ? 'older' : 'newer')
   }
 
   /** Stops following as soon as deliberate upward movement is observed. */
   function suspendAutoScroll(): void {
+    if (autoScrollRef.current) setHistory({ start: renderedHistoryStart, end: allMessages.length })
     autoScrollRef.current = false
     setShowScrollToBottom(true)
   }
@@ -697,6 +781,7 @@ export const Conversation = memo(function Conversation(
 
   /** Resumes automatic scrolling and returns to the bottom of the conversation. */
   function resumeAutoScroll(): void {
+    pendingShift.current = null
     autoScrollRef.current = true
     setShowScrollToBottom(false)
     const conversation = conversationRef.current
@@ -730,7 +815,7 @@ export const Conversation = memo(function Conversation(
         disclosures={disclosures}
         contentRef={conversationContentRef}
         historyStart={renderedHistoryStart}
-        requestedStartRef={requestedHistoryStartRef}
+        reading={showScrollToBottom}
         viewportRef={conversationRef}
       >
         {renderedItems.map((renderItem) => {
@@ -752,6 +837,7 @@ export const Conversation = memo(function Conversation(
                     : 'conversation-reasoning-entry'
                 }`}
                 data-message-index={historyIndices[0]}
+                data-message-end={(historyIndices.at(-1) ?? -1) + 1}
                 key={firstEntry.key}
               >
                 {historyIndices.slice(1).map((index) => (
@@ -811,7 +897,7 @@ export const Conversation = memo(function Conversation(
                 {messageVisible && (
                   <HistoryRowKey.Provider value={entry.key}>
                     <MessageCard
-                      latest={entry.key === latestAssistantKey}
+                      latest={index === latestAssistantIndex}
                       readOnly={readOnly}
                       autoCompactionEnabled={autoCompactionEnabled}
                       compactionModel={compactionModel}
@@ -965,7 +1051,7 @@ export const Conversation = memo(function Conversation(
             </div>
           )
         })}
-        {showToolCalls && standalone.map((execution) => (
+        {atTail && showToolCalls && standalone.map((execution) => (
           <ToolCallCard
             readOnly={readOnly}
             animateLiveChanges
@@ -992,7 +1078,7 @@ export const Conversation = memo(function Conversation(
             targeted={highlightedTarget === `tool:${execution.id}`}
           />
         ))}
-        {pendingSteering.map((message, index) => (
+        {atTail && pendingSteering.map((message, index) => (
           <article
             className='message user pending-steering conversation-entry'
             key={`${message}-${index}`}
@@ -1015,7 +1101,7 @@ export const Conversation = memo(function Conversation(
             </span>
           </article>
         ))}
-        {!hasVisibleMessages && pendingSteering
+        {atTail && !hasVisibleMessages && pendingSteering
               .length === 0
           && !transientCompaction
           && (
@@ -1025,7 +1111,7 @@ export const Conversation = memo(function Conversation(
               <p>Send a message or use a command from your Pi installation.</p>
             </div>
           )}
-        {transientCompaction && (
+        {atTail && transientCompaction && (
           <div className='conversation-entry'>
             <CompactionCard
               autoCompactionEnabled={autoCompactionEnabled}
@@ -1042,7 +1128,7 @@ export const Conversation = memo(function Conversation(
             />
           </div>
         )}
-        {activity && !(compaction && isCompactionActive(compaction)) && (
+        {atTail && activity && !(compaction && isCompactionActive(compaction)) && (
           <div className='conversation-activity'>
             <ActivityIndicator activity={activity} agentName={agentName} detail={activityDetail} />
           </div>

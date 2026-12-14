@@ -18,6 +18,9 @@ test('reuses a history index across deltas without resurfacing offscreen matches
   ])
   const delta = { id: 'stream', message: { ...second, content: 'partial' } }
   assert.deepEqual(reconcile([older, delta], 1).map(({ key }) => key), ['history-2-1', 'stream'])
+  assert.deepEqual(reconcile([older, newer, delta], 0, 1), [
+    { source: 'history', message: first, historyIndex: 0, key: 'older' },
+  ])
   assert.deepEqual(reconcile([older, newer]).map(({ key }) => key), ['older', 'newer'])
 })
 

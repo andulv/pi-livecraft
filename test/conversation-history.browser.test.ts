@@ -78,10 +78,53 @@ test('scrolling into older history keeps the current message in place as the bat
         row.getBoundingClientRect().top - row.closest('.conversation').getBoundingClientRect().top);
       const count = await rows.count();
       const resume = conversation.locator('.scroll-to-bottom.visible');
+      const bounds = () => rows.evaluateAll(list => [
+        Number(list[0].dataset.messageIndex), Number(list.at(-1).dataset.messageIndex), list.length,
+      ]);
+      const settle = () => page.evaluate(async () => {
+        for (let i = 0; i < 4; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      });
+      // Simulate a lazy image above the current row acquiring a height after commit.
+      await rows.first().evaluate(row => { row.style.height = '600px' });
+      await settle();
+      const afterResize = await anchor.evaluate(row =>
+        row.getBoundingClientRect().top - row.closest('.conversation').getBoundingClientRect().top);
+      const ranges = [];
+      for (const start of [150, 100, 50, 0]) {
+        await page.mouse.wheel(0, -100_000);
+        await page.waitForFunction(start =>
+          Number(document.querySelector('.conversation-history-entry').dataset.messageIndex) === start,
+          start, {timeout: 3000});
+        await settle();
+        ranges.push(await bounds());
+      }
+      // At a historical bottom the native viewport is at its end but the reader is not.
+      const oldBottom = await rows.last().evaluate(row => {
+        const viewport = row.closest('.conversation');
+        return row.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top
+          - (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop);
+      });
+      await page.mouse.wheel(0, 100_000);
+      await page.waitForFunction(() => document.querySelector('[data-message-index="249"]'), null,
+        {timeout: 3000});
+      await settle();
+      const afterBottom = await conversation.locator('[data-message-index="199"]').evaluate(row =>
+        row.getBoundingClientRect().bottom - row.closest('.conversation').getBoundingClientRect().top);
+      ranges.push(await bounds());
+      await page.evaluate(() => window.appendHistory(1000));
+      await settle();
+      const afterAppend = await bounds();
+      const stillReading = await resume.count();
+      await page.mouse.wheel(0, 100_000);
+      await page.waitForFunction(() => document.querySelector('[data-message-index="299"]'), null,
+        {timeout: 3000});
+      await settle();
+      ranges.push(await bounds());
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await resume.click();
+      await rows.last().getByText('Message 1299', { exact: true }).waitFor();
       await page.evaluate(() => window.appendHistory(5000));
-      await rows.last().getByText('Message 5299', { exact: true }).waitFor();
+      await rows.last().getByText('Message 6299', { exact: true }).waitFor();
       const followed = await conversation.evaluate(el => ({
         count: el.querySelectorAll('.conversation-history-entry').length,
         gap: el.scrollHeight - el.clientHeight - el.scrollTop,
@@ -121,12 +164,25 @@ test('scrolling into older history keeps the current message in place as the bat
       });
       await conversation.getByText('Streaming more text', {exact: true}).waitFor();
       const renders = await page.evaluate(() => window.shellRenders) - before;
-      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders, followed };
+      return { atBottom, initialCount, count, offsetAtTop, offset, pausedAfterPageUp, renders, followed,
+        ranges, oldBottom, afterBottom, afterAppend, stillReading, afterResize };
     }`,
     )
     const result = JSON.parse(String(raw))
     assert.equal(result.renders, 0, 'text deltas should render without rerendering the shell')
     assert.equal(result.atBottom, true, 'existing history should open at the latest message')
+    assert.ok(Math.abs(result.afterResize - result.offset) <= 1, JSON.stringify(result))
+    assert.deepEqual(result.ranges, [
+      [150, 299, 150],
+      [100, 299, 200],
+      [50, 199, 150],
+      [0, 199, 200],
+      [100, 249, 150],
+      [100, 299, 200],
+    ])
+    assert.equal(result.stillReading, 1)
+    assert.deepEqual(result.afterAppend, [100, 249, 150])
+    assert.ok(Math.abs(result.oldBottom - result.afterBottom) <= 1, JSON.stringify(result))
     assert.equal(result.followed.count, 50)
     assert.ok(Math.abs(result.followed.gap) <= 1, JSON.stringify(result.followed))
     assert.equal(result.initialCount, 50, 'only the recent window should mount initially')
