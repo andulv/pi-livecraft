@@ -8,7 +8,8 @@ Two changes to `pi-extensions/shub-agents/`, from the 2026-12 audit of 1,634 chi
 ## Status
 
 Part 1 is implemented and verified end to end (a real `subagent_browser` call leaves no
-browser, profile directory, or socket behind). Part 2 waits on the decisions at the end.
+browser, profile directory, or socket behind). Part 2 is decided in outline below; its two
+open points are at the end.
 
 ## Problem
 
@@ -55,44 +56,63 @@ socket file that `playwright-cli list` ignores; `ps` inside the child sees only 
 processes; orphans stay zombies until the run ends. Linux with unprivileged user namespaces
 only, which Chrome already requires here.
 
-## Part 2 — a browser the main agent keeps
+## Part 2 — a subagent the main agent keeps
 
-The kept resource must never be inside the kill scope, so it is owned by the parent, not by the
-child:
+A kept run is not torn down. Everything it started — its browser, a dev server, anything —
+stays running for as long as the kept session is open, and a follow-up run joins the same
+processes. Decided so far: `keep_open` defaults to `false` on every call; no persistent
+browser profiles for now.
 
-- On the first kept call the runner opens the browser **before** spawning the child, from the
-  parent Pi process and outside the child's namespace:
-  `playwright-cli -s=<name> open --browser=chrome --idle-timeout=<ms>`. It is then a member of
-  the parent session's scope, so the process panel lists it and **End processes** reaches it.
-- Every run, first or follow-up, is still a one-shot namespaced child that attaches to that
-  browser by name and never runs `open`. Whatever else it starts dies with it.
+Mechanism:
+
+- A kept run does not get the PID namespace, which would end everything at exit. It runs in a
+  systemd scope instead, `livecraft-<childSessionId>-<token>.scope`, created by
+  `systemd-run --user --scope` (the mechanism main sessions already use). The scope outlives
+  the run while any member remains, so the browser daemon and its Chrome stay.
+- A follow-up spawns Pi plainly and writes its pid into the scope's `cgroup.procs` (verified to
+  work), so the run sits among the processes it is continuing with. If the scope is gone because
+  nothing survived, the follow-up creates it again.
+- The kept session ends, and with it every process in the scope, when a follow-up runs with
+  `keep_open: false`, when it is idle for the timeout, or from the process panel: the scope is
+  named after the child session, so the panel lists the processes under a row for that
+  subagent and **End processes** reaches them.
 - A follow-up resumes the child's persisted session (`pi --session-id <id>`; verified to recall
   earlier turns), so context carries over without a resident agent process. The runner
-  generates the child session id up front so the browser name is known before the first run.
-- Bounds: a per-session turn cap (proposed 8), after which the runner refuses and says to start
-  a new one; the browser's own idle timeout (proposed 15 minutes); a follow-up whose browser is
-  gone reopens a fresh one against the same conversation.
+  generates the child session id up front so the scope name is known before the first run.
+- The idle timer lives in the parent Pi process. If that process exits first, the scope stays
+  until a follow-up, the panel, or the browser's own idle timeout ends it.
+- Follow-up prompts tell the child that its browser is already open (it must `goto`, never
+  `open`, which replaces the browser) and to re-snapshot, since refs from an earlier run are
+  stale.
 
-Tool surface, on `subagent_browser`:
+Tool surface, shared by the framework and declared per agent (`keepable: true`, as `images:
+  true` declares image paths). Only the browser agent declares it for now:
 
 | Call | Behaviour |
 | --- | --- |
-| `{ url, task, keep_open: true }` | New child session; the runner pre-opens the browser; the result names the session |
-| `{ session, task }` | Resumes that session on its browser; `url` optional |
-| `{ session, task, keep_open: false }` | As above, then the runner closes the browser |
-| `{ url, task }` | Today's one-shot behaviour under part 1: the child's browser dies with it |
+| `{ url, task }` | One-shot run under part 1; everything it started dies with it |
+| `{ url, task, keep_open: true }` | The run's processes stay; the result names the session |
+| `{ session, task }` | Resumes that session among its still-running processes; `url` optional |
+| `{ session, task, keep_open: false }` | As above, then the scope is ended |
 
-No per-agent "what to keep" hook is needed: the kept resource is the parent's and never enters
-the namespace. Follow-up prompts must tell the child to re-snapshot, since element refs from
-an earlier run are stale.
+Linux with a systemd user session only; elsewhere `keep_open` is refused with a message that
+says why, and the one-shot form still works.
 
-## Decisions for part 2
+## Open points
 
-1. `keep_open` with an explicit default of `false` on every call, or `true` implied on
-   follow-ups?
-2. Limits: 15 minutes idle and 8 turns per kept session?
-3. Is resuming the persisted child session enough, or should the kept browser also carry its
-   login state across a closed browser (a `--persistent` profile)?
+1. Whether a kept session needs a cap. Each call is one more turn in the child's conversation, so
+   its context and cost grow with every follow-up. Options: no cap, with the turn count and
+   cumulative tokens shown in each result; a turn cap after which the runner refuses and says
+   to start a new session; or a context-size cap, which measures the thing that actually
+   degrades. Recommended to start without a cap and with the counts shown, in the spirit of
+   trying `false` first.
+2. The idle timeout: 15 minutes.
+
+## Decisions taken
+
+- `keep_open` defaults to `false` on every call; nothing is implied on follow-ups.
+- No persistent browser profile for now; a reopened browser starts signed out.
+- A kept run keeps all of its processes, not only the browser.
 
 ## Acceptance criteria
 
