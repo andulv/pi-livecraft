@@ -27,7 +27,8 @@ scopes existed, or started outside Livecraft) rely on the marker alone.
   Livecraft scope of the user's `app.slice` with the members of its `cgroup.procs`, then every
   pid, reads its `environ` (unreadable for other users' processes, which are skipped), and for
   each marked process reads `stat`, `status`, `cmdline`, and the `cwd` link; a scope member the
-  walk did not list gets the same reads and the scope's session id. After `cpuWindowMs` (1 s by
+  walk did not list gets the same reads and the scope's session id — the scope's own Pi process
+  among them, which the panel drops in favour of the manager's inventory. After `cpuWindowMs` (1 s by
   default) it rereads each match's `stat` for its current CPU share, then reads the name of each
   unlisted parent. Reads are sequential across pids.
 - Only `PI_SESSION_FILE` and `PI_SESSION_ID` are taken from an environment; no other variable

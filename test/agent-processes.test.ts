@@ -407,6 +407,55 @@ test('groups by session and nests trees, splitting where the session changes', (
   })
 })
 
+test('drops the Pi process from the scan and files what it launched under the session it serves now', () => {
+  // The Pi process (50) was started for session `a`, so its scope is named for `a`; the pool has
+  // since moved it to session `b`. The daemon (51) cleared its environment and is known only
+  // through the scope; the bash command (52) carries the marker of the session that ran it.
+  const reused = record({
+    pid: 50,
+    parentPid: 1,
+    name: 'pi',
+    command: 'pi',
+    sessionFile: undefined,
+    sessionId: 'a',
+  })
+  const daemon = record({
+    pid: 51,
+    parentPid: 50,
+    name: 'cliDaemon.js',
+    sessionFile: undefined,
+    sessionId: 'a',
+  })
+  const command = record({
+    pid: 52,
+    parentPid: 50,
+    name: 'bash',
+    sessionFile: '/sessions/b.jsonl',
+    sessionId: 'b',
+  })
+  const groups = groupAgentProcesses(
+    { processes: [reused, daemon, command], sessions: [] },
+    [{ pid: 50, sessionId: 'b', sessionPath: '/sessions/b.jsonl' }],
+  )
+  assert.deepEqual(groups.map((group) => group.key), ['file:/sessions/b.jsonl'], 'one session')
+  assert.deepEqual(
+    groups[0]?.trees.map((tree) => tree.root.pid),
+    [51, 52],
+    'the Pi process is not a tree',
+  )
+  assert.equal(
+    groups[0]?.trees[0]?.root.sessionFile,
+    '/sessions/b.jsonl',
+    'the daemon follows the Pi process',
+  )
+  assert.equal(groups[0]?.processCount, 2)
+
+  // Without the inventory, or for a process it does not know, nothing is dropped or moved.
+  const plain = groupAgentProcesses({ processes: [reused, daemon, command], sessions: [] })
+  assert.deepEqual(plain.flatMap((group) => group.trees.map((tree) => tree.root.pid)), [50, 52])
+  assert.deepEqual(plain.map((group) => group.key), ['id:a', 'file:/sessions/b.jsonl'])
+})
+
 test('shows the script a shell wraps and shortens interpreter paths', () => {
   assert.equal(
     displayCommand(record({ pid: 1, command: '/bin/bash -c cd /x && npm run dev' })),

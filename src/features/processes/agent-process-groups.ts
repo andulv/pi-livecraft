@@ -63,18 +63,34 @@ export function sessionKey(record: AgentProcessRecord): string {
   return `id:${record.sessionId ?? ''}`
 }
 
+/** A Pi process the manager owns, as the join needs it: its pid and the session it serves now. */
+export interface LivePiProcess {
+  pid: number
+  sessionId: string
+  sessionPath?: string
+}
+
 /**
  * Groups a scan by session, then into process trees. A process starts its own tree when its
  * parent is not listed or belongs to another session, so a command one Livecraft instance's agent
  * ran inside another instance's process tree is attributed to the session that ran it.
+ *
+ * `livePi` are the Pi processes the manager's inventory reports. The Pi process is a member of
+ * its own scope and therefore of the scan; its record is dropped here, because the inventory
+ * reports it and its commands are the roots of what the session launched.
  */
 export function groupAgentProcesses(
   scan: Pick<AgentProcessScan, 'processes' | 'sessions'>,
+  livePi: readonly LivePiProcess[] = [],
 ): AgentProcessGroup[] {
-  const byPid = new Map(scan.processes.map((record) => [record.pid, record]))
+  const piByPid = new Map(livePi.map((process) => [process.pid, process]))
+  const listed = scan.processes.filter((record) => !piByPid.has(record.pid))
+  const listedByPid = new Map(listed.map((record) => [record.pid, record]))
+  const processes = listed.map((record) => servedSession(record, listedByPid, piByPid))
+  const byPid = new Map(processes.map((record) => [record.pid, record]))
   const children = new Map<number, AgentProcessRecord[]>()
   const roots: AgentProcessRecord[] = []
-  for (const record of scan.processes) {
+  for (const record of processes) {
     const parent = byPid.get(record.parentPid)
     if (!parent || sessionKey(parent) !== sessionKey(record) || parent.pid === record.pid) {
       roots.push(record)
@@ -101,6 +117,29 @@ export function groupAgentProcesses(
   return [...groups.values()].sort((left, right) =>
     right.rssBytes - left.rssBytes || left.title.localeCompare(right.title)
   )
+}
+
+/**
+ * A record without the marker is attributed by its scope to the session its Pi process was
+ * started for. When the pool has since moved that process to another session, the tree under it
+ * belongs to the session it serves now, which only the inventory knows; the parent chain is
+ * followed through listed records until it reaches a live Pi process or leaves the list.
+ */
+function servedSession(
+  record: AgentProcessRecord,
+  listedByPid: ReadonlyMap<number, AgentProcessRecord>,
+  piByPid: ReadonlyMap<number, LivePiProcess>,
+): AgentProcessRecord {
+  if (record.sessionFile || !record.sessionId) return record
+  let pid = record.parentPid
+  while (pid !== record.pid && listedByPid.has(pid)) pid = listedByPid.get(pid)?.parentPid ?? 0
+  const owner = piByPid.get(pid)
+  if (!owner || owner.sessionId === record.sessionId) return record
+  return {
+    ...record,
+    sessionId: owner.sessionId,
+    ...(owner.sessionPath ? { sessionFile: owner.sessionPath } : {}),
+  }
 }
 
 function buildTree(

@@ -132,7 +132,14 @@ export function groupProcessPanel({
   }
 
   // Subprocesses first: their session metadata names a session the manager no longer owns.
-  for (const group of scan ? groupAgentProcesses(scan) : []) {
+  // The inventory's Pi pids drop the Pi processes out of the scan, which lists them as members
+  // of their own scope.
+  const livePi = snapshot.processes.map((process) => ({
+    pid: process.pid,
+    sessionId: process.sessionId,
+    sessionPath: process.sessionPath,
+  }))
+  for (const group of scan ? groupAgentProcesses(scan, livePi) : []) {
     const session = sessionFor(group.key, group.cwd ?? '')
     session.title = group.title
     if (group.sessionFile) session.sessionFile = group.sessionFile
