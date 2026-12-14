@@ -31,6 +31,29 @@
         : 'Message ' + index,
     }],
   }))
+  if (new URLSearchParams(location.search).has('targets')) {
+    messages[101].content.push(
+      { type: 'thinking', thinking: 'Fixture reasoning' },
+      {
+        type: 'toolCall',
+        id: 'fixture-read',
+        name: 'read',
+        arguments: { path: 'example.md' },
+      },
+    )
+    messages[102] = {
+      role: 'toolResult',
+      toolCallId: 'fixture-read',
+      toolName: 'read',
+      content: [{ type: 'text', text: 'Fixture result' }],
+    }
+    messages[201] = {
+      role: 'custom',
+      customType: 'compaction',
+      display: true,
+      content: 'Fixture summary',
+    }
+  }
   const fixture = document.getElementById('scroll-fixture')
   if (new URLSearchParams(location.search).has('short'))
     fixture.style.height = '8000px'
@@ -48,6 +71,9 @@
       noop,
     )
     const [history, setHistory] = React.useState(messages)
+    const [navigationRequest, navigate] = React.useState()
+    window.jump = target =>
+      navigate(previous => ({ id: (previous?.id ?? 0) + 1, target }))
     window.appendHistory = count =>
       setHistory(previous =>
         previous.concat(
@@ -69,6 +95,7 @@
       conversationView: 'show',
       stream,
       messages: history,
+      navigationRequest,
       onError,
       pendingSteering: [],
       reasoningView: 'collapsed',

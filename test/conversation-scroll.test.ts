@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   conversationHistoryStart,
   followingHistoryStart,
+  historyAroundTarget,
   isNearConversationBottom,
   isNearHistoryTop,
   extendHistoryWindow,
@@ -26,6 +27,7 @@ test('following trims in batches over 5000 appends and respects protected rows',
   assert.ok(trims > 0 && trims < 125)
   assert.equal(followingHistoryStart(messages, 0, 3000), 3000)
   assert.equal(followingHistoryStart(messages, 3000), 4950)
+  assert.equal(followingHistoryStart(messages, 3000, 100), 4950)
 })
 
 test('conversationHistoryStart adds complete user turns in batches', () => {
@@ -77,6 +79,15 @@ test('conversationHistoryStart grows by the requested batch, still aligning to a
   assert.equal(conversationHistoryStart(messages, 280), 230)
   // Once an aligned turn is the boundary, the next load reaches the start of the history.
   assert.equal(conversationHistoryStart(messages, 130, 200), 0)
+})
+
+test('navigation mounts only context around the target, including both ends', () => {
+  const messages = Array.from({ length: 5000 }, () => ({ role: 'assistant' }))
+  messages[345] = { role: 'user' }
+  assert.deepEqual(historyAroundTarget(messages, 0), { start: 0, end: 51 })
+  assert.deepEqual(historyAroundTarget(messages, 400), { start: 345, end: 451 })
+  assert.deepEqual(historyAroundTarget(messages, 4999), { start: 4949, end: 5000 })
+  assert.deepEqual(historyAroundTarget(messages, 5000), { start: 4950, end: 5000 })
 })
 
 test('reading moves both ways across 5000 messages without accumulating the prefix or tail', () => {

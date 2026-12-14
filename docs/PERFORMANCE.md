@@ -31,8 +31,9 @@ belongs in the browser until a measurement says otherwise.
 
 ## In place
 
-- **History is a window.** A conversation mounts its recent complete turns and loads one older
-  batch when the reader scrolls within a screen of the mounted top. Mounted rows use their actual
+- **History is a sliding window.** Following trims stored history in batches above 100 messages.
+  Reading loads both ways near the edges and trims above 200, protecting visible and focused
+  rows. Outline jumps mount context around the target. Mounted rows use their actual
   layout heights to keep that scroll stable ([conversation](/src/features/conversation/README.md)).
   The initial implementation, which also skipped offscreen layout, was measured 2026-11-27 in
   Firefox 156 on the production build, 11.4 MB session: 541 → 37 mounted messages,
@@ -74,8 +75,10 @@ Ranked by expected effect. None has an owner or a date.
 
 1. **Long-lived pages still need verification in Firefox.** The [December input-lag investigation](/plans/investigations/firefox-input-lag-2026-12.md)
    found multi-second delays even without a busy selected stream. Ordinary stream frames no
-   longer update the application root. Snapshots, activity transitions and completed duration
-   maps still do. Check the remaining cost of those commits and layout on an affected page.
+   longer update the application root. On 2026-12-13 a Firefox 161 development page grew from
+   40 to 389 mounted rows; its worst composer key spent 4,199 ms queued. Verify the new
+   sliding window over a comparable session. Stalls also occurred on a small page, so bounded
+   history is not proof that the underlying browser pauses are gone.
 2. **Cold opens of large sessions still read all entries from Pi.** This protocol has no backward
    pagination command, so the backend reads the whole entry set once after a cold start and caches
    it. The catherder session was 29.9 MB on disk; with images externalized it sent a 7.65 MiB JSON

@@ -30,7 +30,8 @@ export function followingHistoryStart(
   protectedIndex = messages.length,
 ): number {
   if (messages.length - start <= 2 * HISTORY_RENDER_BATCH_SIZE) return start
-  return Math.min(conversationHistoryStart(messages, messages.length), protectedIndex)
+  const recent = conversationHistoryStart(messages, messages.length)
+  return protectedIndex < start ? recent : Math.min(recent, protectedIndex)
 }
 
 /** Absolute indices into stored messages. The end is exclusive. */
@@ -40,6 +41,18 @@ export interface HistoryWindow {
 }
 
 export type HistoryDirection = 'older' | 'newer'
+
+/** Mount context on both sides without ever requesting the intervening history.
+ * The exclusive end also accepts messages.length as a target for a live-only tool. */
+export function historyAroundTarget(
+  messages: readonly { role?: unknown }[],
+  index: number,
+): HistoryWindow {
+  return {
+    start: conversationHistoryStart(messages, index),
+    end: Math.min(messages.length, index + HISTORY_RENDER_BATCH_SIZE + 1),
+  }
+}
 
 /** Grow the requested side first. Trimming waits for layout so a scroll during a
  * transition cannot evict the reader's new position. */

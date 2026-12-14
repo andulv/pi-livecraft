@@ -62,6 +62,7 @@ import { ToolCallCard } from './ToolCallCard.tsx'
 import {
   conversationHistoryStart,
   followingHistoryStart,
+  historyAroundTarget,
   isNearHistoryTop,
   extendHistoryWindow,
   READING_WINDOW_LIMIT,
@@ -341,7 +342,9 @@ export const Conversation = memo(function Conversation(
     ? Math.min(history.end, allMessages.length)
     : allMessages.length
   const atTail = renderedHistoryEnd === allMessages.length
-  const start = Math.min(history.start, initialHistoryStart)
+  const start = history.end > allMessages.length
+    ? Math.min(history.start, initialHistoryStart)
+    : history.start
   const renderedHistoryStart = showScrollToBottom || filledAt === allMessages.length
     ? start
     : followingHistoryStart(allMessages, start, protectedIndex)
@@ -507,7 +510,7 @@ export const Conversation = memo(function Conversation(
   const conversationContentRef = useRef<HTMLDivElement>(null)
   const autoScrollRef = useRef(true)
   const previousScrollTopRef = useRef(0)
-  const upwardScrollIntentRef = useRef(false)
+  const upwardIntentUntil = useRef(0)
   /** Prevents onScroll from re-enabling auto-scroll during a navigation scroll. */
   const navigationInProgressRef = useRef(false)
   const [highlightedTarget, setHighlightedTarget] = useState<string>()
@@ -628,29 +631,54 @@ export const Conversation = memo(function Conversation(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollToBottomRequest])
 
-  // Requests persist on the parent. A later trim must not repeat the previous jump.
-  const navigated = useRef<number | undefined>(undefined)
+  // Prepare each request once. Scrolling or receiving a snapshot must not replay it.
+  const [prepared, setPrepared] = useState<typeof navigationRequest>()
   useLayoutEffect(() => {
-    if (!navigationRequest || navigationRequest.id === navigated.current) return
-    if (renderedHistoryStart > 0 || !atTail) {
-      autoScrollRef.current = false
-      setShowScrollToBottom(true)
-      setHistory({ start: 0, end: allMessages.length })
-      return
-    }
-    navigated.current = navigationRequest.id
-    const targetKey = navigationTargetKey(navigationRequest.target)
-    const selector = navigationRequest.target.kind === 'tool'
-      ? `[data-tool-call-id="${CSS.escape(navigationRequest.target.id)}"]`
-      : `[data-message-index="${navigationRequest.target.index}"]`
+    if (!navigationRequest || navigationRequest.id === prepared?.id) return
+    const { target } = navigationRequest
+    const index = target.kind === 'tool'
+      ? callIndices.get(target.id) ?? allMessages.length
+      : target.index
+    if (index < 0 || (target.kind !== 'tool' && index >= allMessages.length)) return
+    pendingShift.current = null
+    autoScrollRef.current = false
+    setShowScrollToBottom(true)
+    setFilledAt(undefined)
+    const mounted = index >= renderedHistoryStart && (index < renderedHistoryEnd
+      || (index === allMessages.length && atTail))
+    // Removing a focused node does not reliably fire blur. An explicit jump must
+    // not pin a discarded row and remount the entire gap on return to the tail.
+    if (!mounted) setFocusedIndex(undefined)
+    setHistory(
+      mounted
+        ? { start: renderedHistoryStart, end: renderedHistoryEnd }
+        : historyAroundTarget(allMessages, index),
+    )
+    setPrepared(navigationRequest)
+    setHighlightedTarget(undefined)
+  }, [
+    navigationRequest,
+    prepared,
+    callIndices,
+    allMessages,
+    renderedHistoryStart,
+    renderedHistoryEnd,
+    atTail,
+  ])
+
+  // Wait for the requested range to commit. Keep the scroll independent of streaming updates.
+  useLayoutEffect(() => {
+    if (!prepared) return
+    const targetKey = navigationTargetKey(prepared.target)
+    const selector = prepared.target.kind === 'tool'
+      ? `[data-tool-call-id="${CSS.escape(prepared.target.id)}"]`
+      : `[data-message-index="${prepared.target.index}"]`
     const conversation = conversationRef.current
     const target = conversation?.querySelector<HTMLElement>(selector)
     if (!conversation || !target) return
-    const centeredTarget = navigationRequest.target.kind === 'tool'
+    const centeredTarget = prepared.target.kind === 'tool'
       || target.querySelector('.compaction-card') !== null
-    autoScrollRef.current = false
     navigationInProgressRef.current = true
-    setShowScrollToBottom(true)
     let cancelled = false
     let finished = false
     let highlightTimeout: number | undefined
@@ -706,7 +734,7 @@ export const Conversation = memo(function Conversation(
       window.clearTimeout(highlightTimeout)
       navigationInProgressRef.current = false
     }
-  }, [navigationRequest, renderedHistoryStart, atTail, allMessages.length, rememberPosition])
+  }, [prepared, rememberPosition])
 
   /** Tracks scrolling without mistaking layout-driven Markdown reflows for user input. */
   function handleConversationScroll(): void {
@@ -717,10 +745,10 @@ export const Conversation = memo(function Conversation(
     previousScrollTopRef.current = scrollTop
     if (navigationInProgressRef.current) return
     if (
-      upwardScrollIntentRef.current
+      performance.now() < upwardIntentUntil.current
       && suspendsAutoScrollAfterUpwardScroll(previousScrollTop, scrollTop)
     ) {
-      upwardScrollIntentRef.current = false
+      upwardIntentUntil.current = 0
       suspendAutoScroll()
     } else if (
       !autoScrollRef.current && atTail
@@ -746,16 +774,18 @@ export const Conversation = memo(function Conversation(
     setShowScrollToBottom(true)
   }
 
-  /** Marks the current frame as containing deliberate upward scrolling. */
+  /** Firefox can deliver compositor scroll events several frames after the wheel.
+   * Require actual viewport movement so scrolling inside tool output doesn't pause follow. */
   function markUpwardScrollIntent(): void {
-    upwardScrollIntentRef.current = true
-    requestAnimationFrame(() => {
-      upwardScrollIntentRef.current = false
-    })
+    upwardIntentUntil.current = performance.now() + 250
   }
 
   function handleConversationWheel(event: WheelEvent<HTMLElement>): void {
-    if (event.deltaY < 0) markUpwardScrollIntent()
+    if (event.deltaY < 0) {
+      markUpwardScrollIntent()
+      // Navigation into sparse history may leave the reader on the native scroll limit.
+      if (event.currentTarget.scrollTop === 0) loadHistory('older')
+    } else if (event.deltaY > 0 && !atTail) loadHistory('newer')
   }
 
   function userTimestampBefore(messages: JsonObject[], index: number): number | undefined {
@@ -781,6 +811,7 @@ export const Conversation = memo(function Conversation(
 
   /** Resumes automatic scrolling and returns to the bottom of the conversation. */
   function resumeAutoScroll(): void {
+    upwardIntentUntil.current = 0
     pendingShift.current = null
     autoScrollRef.current = true
     setShowScrollToBottom(false)
@@ -798,7 +829,7 @@ export const Conversation = memo(function Conversation(
       className='conversation'
       onFocusCapture={(event) => {
         const row = event.target.closest<HTMLElement>('.conversation-history-entry')
-        if (row) setFocusedIndex(Number(row.dataset.messageIndex))
+        setFocusedIndex(row ? Number(row.dataset.messageIndex) : undefined)
       }}
       onBlurCapture={() => setFocusedIndex(undefined)}
       onKeyDown={handleConversationKeyDown}

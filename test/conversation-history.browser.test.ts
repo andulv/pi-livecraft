@@ -10,9 +10,10 @@ import test from 'node:test'
 
 const exec = promisify(execFile)
 
-test('scrolling into older history keeps the current message in place as the batch lays out', {
-  skip: process.env.LIVECRAFT_BROWSER_TEST !== '1',
-  timeout: 45_000,
+const browserTest = process.env.LIVECRAFT_BROWSER_TEST
+test('sliding history preserves scroll anchors, live following and navigation', {
+  skip: browserTest !== '1' && browserTest !== 'firefox',
+  timeout: 120_000,
 }, async () => {
   const [{ createServer }, { default: react }] = await Promise.all([
     import('vite'),
@@ -25,8 +26,13 @@ test('scrolling into older history keeps the current message in place as the bat
     const { stdout } = await exec('playwright-cli', [`-s=${name}`, ...args, '--json'], {
       cwd: workspace,
       env: { ...process.env, NO_UPDATE_NOTIFIER: '1', FORCE_COLOR: '0' },
-      timeout: 20_000,
+      timeout: 55_000,
     })
+      .catch((error: unknown) => {
+        if (error instanceof Error && 'stdout' in error && error.stdout)
+          throw new Error(String(error.stdout), { cause: error })
+        throw error
+      })
     const value = JSON.parse(stdout)
     assert.ok(!value.isError && !value.result?.isError, stdout)
     return value.result
@@ -42,7 +48,11 @@ test('scrolling into older history keeps the current message in place as the bat
     await once(server.listen(0, '127.0.0.1'), 'listening')
     const address = server.address()
     assert.ok(address && typeof address === 'object')
-    await cli('open', 'about:blank', '--browser=chrome')
+    await cli(
+      'open',
+      'about:blank',
+      browserTest === 'firefox' ? '--browser=firefox' : '--browser=chrome',
+    )
     const raw = await cli(
       'run-code',
       `async page => {
@@ -64,9 +74,18 @@ test('scrolling into older history keeps the current message in place as the bat
       });
       await page.mouse.move(box.x + 4, box.y + box.height / 2);
       await page.mouse.wheel(0, -100_000);
+      // Firefox caps one wheel event to about a screen. First prove real wheel
+      // movement paused following; then drive the native scroll position to the edge.
+      await conversation.locator('.scroll-to-bottom.visible').waitFor({timeout:5000});
+      if (await rows.first().getAttribute('data-message-index') === first)
+        await conversation.evaluate(el => { el.scrollTop = 0 });
       await page.waitForFunction(index =>
         document.querySelector('.conversation-history-entry')?.dataset.messageIndex !== index,
-      first);
+      first, {timeout: 5000}).catch(async () => {
+        throw new Error('First prepend failed: ' + JSON.stringify(await conversation.evaluate(el => ({
+          top: el.scrollTop, height: el.scrollHeight, resume: !!el.querySelector('.scroll-to-bottom.visible')
+        }))));
+      });
       // Include subsequent frames: skipped rows used to change height after the correction.
       await page.evaluate(async () => {
         for (let frame = 0; frame < 4; frame++) {
@@ -91,7 +110,7 @@ test('scrolling into older history keeps the current message in place as the bat
         row.getBoundingClientRect().top - row.closest('.conversation').getBoundingClientRect().top);
       const ranges = [];
       for (const start of [150, 100, 50, 0]) {
-        await page.mouse.wheel(0, -100_000);
+        await conversation.evaluate(el => { el.scrollTop = 0 });
         await page.waitForFunction(start =>
           Number(document.querySelector('.conversation-history-entry').dataset.messageIndex) === start,
           start, {timeout: 3000});
@@ -104,7 +123,7 @@ test('scrolling into older history keeps the current message in place as the bat
         return row.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top
           - (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop);
       });
-      await page.mouse.wheel(0, 100_000);
+      await conversation.evaluate(el => { el.scrollTop = el.scrollHeight });
       await page.waitForFunction(() => document.querySelector('[data-message-index="249"]'), null,
         {timeout: 3000});
       await settle();
@@ -115,7 +134,7 @@ test('scrolling into older history keeps the current message in place as the bat
       await settle();
       const afterAppend = await bounds();
       const stillReading = await resume.count();
-      await page.mouse.wheel(0, 100_000);
+      await conversation.evaluate(el => { el.scrollTop = el.scrollHeight });
       await page.waitForFunction(() => document.querySelector('[data-message-index="299"]'), null,
         {timeout: 3000});
       await settle();
@@ -134,7 +153,7 @@ test('scrolling into older history keeps the current message in place as the bat
       await page.waitForFunction(() => {
         const viewport = document.querySelector('.conversation');
         return viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop > 50;
-      });
+      }, null, {timeout:5000});
       const pausedAfterPageUp = await resume.count() === 1;
       await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html?short');
       await page.waitForFunction(() => {
@@ -142,6 +161,10 @@ test('scrolling into older history keeps the current message in place as the bat
         return viewport?.querySelectorAll('.conversation-history-entry').length === 100
           && viewport.scrollHeight > viewport.clientHeight
           && Math.abs(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight) <= 1;
+      }, null, {timeout:5000}).catch(async () => {
+        throw new Error('Short window: ' + JSON.stringify(await conversation.evaluate(el => ({
+          top: el.scrollTop, height: el.scrollHeight, count: el.querySelectorAll('.conversation-history-entry').length
+        }))));
       });
       await page.evaluate(() => window.emitPi({
         type: 'message_start', message: {role: 'assistant', content: []},
@@ -189,6 +212,68 @@ test('scrolling into older history keeps the current message in place as the bat
     assert.equal(result.count, 100, 'only one earlier batch should mount')
     assert.ok(Math.abs(result.offset - result.offsetAtTop) <= 1, JSON.stringify(result))
     assert.equal(result.pausedAfterPageUp, true, 'Page Up should stop following the latest message')
+
+    const navigation = await cli(
+      'run-code',
+      `async page => {
+      await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html?targets');
+      const rows = page.locator('.conversation-history-entry');
+      await rows.first().waitFor();
+      await page.evaluate(() => window.appendHistory(5000));
+      await rows.last().getByText('Message 5299', {exact: true}).waitFor();
+      await page.evaluate(() => {
+        window.peakRows = 0;
+        const content = document.querySelector('.conversation-content');
+        new MutationObserver(() => {
+          window.peakRows = Math.max(window.peakRows, content.children.length);
+        }).observe(content, {childList: true});
+      });
+      // Observe the short-lived highlight in the page. A second protocol round trip
+      // can miss it on a busy Firefox worker.
+      const jump = (target, selector) => page.evaluate(({target, selector}) => new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('Jump did not highlight ' + selector));
+        }, 10000);
+        const observer = new MutationObserver(() => {
+          const el = document.querySelector(selector + '.conversation-target');
+          if (!el) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          const viewport = el.closest('.conversation').getBoundingClientRect();
+          const rect = el.getBoundingClientRect();
+          resolve(rect.top < viewport.bottom && rect.bottom > viewport.top);
+        });
+        observer.observe(document.querySelector('.conversation-content'), {
+          attributes: true, attributeFilter: ['class'], subtree: true, childList: true,
+        });
+        window.jump(target);
+      }), {target, selector});
+      const tool = {kind: 'tool', id: 'fixture-read'};
+      const toolSelector = '[data-tool-call-id="fixture-read"]';
+      const visible = [await jump(tool, toolSelector)];
+      await page.locator('.tool-call-heading').click();
+      await page.locator('.reasoning-summary').click();
+      await page.locator('details.reasoning[open]').waitFor();
+      visible.push(await jump({kind: 'turn', index: 4000}, '[data-message-index="4000"]'));
+      const evicted = await page.locator(toolSelector).count() === 0;
+      visible.push(await jump(tool, toolSelector));
+      const restored = await page.locator('.tool-call-heading').getAttribute('aria-expanded') === 'true'
+        && await page.locator('details.reasoning[open]').count() === 1;
+      visible.push(await jump({kind: 'message', index: 201}, '[data-message-index="201"]'));
+      const compaction = await page.locator('[data-message-index="201"] .compaction-card').count();
+      await page.locator('.scroll-to-bottom.visible').click();
+      await rows.last().getByText('Message 5299', {exact:true}).waitFor();
+      await page.evaluate(() => window.appendHistory(100));
+      await rows.last().getByText('Message 5399', {exact:true}).waitFor();
+      return {visible, evicted, restored, compaction, peak: await page.evaluate(() => window.peakRows)};
+    }`,
+    )
+    const jumps = JSON.parse(String(navigation))
+    assert.deepEqual(jumps.visible, [true, true, true, true])
+    assert.ok(jumps.evicted && jumps.restored, JSON.stringify(jumps))
+    assert.equal(jumps.compaction, 1)
+    assert.ok(jumps.peak <= 151, JSON.stringify(jumps))
   } finally {
     await cli('close').catch(() => {})
     server.close()
