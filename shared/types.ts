@@ -701,6 +701,8 @@ export interface AgentProcessRecord extends ProcessResourceUsage {
   /** Command line joined with spaces, bounded in length. */
   command: string
   cwd?: string
+  /** The Livecraft session scope holding the process, when it is a member of one. */
+  scope?: string
   sessionFile?: string
   /** The session that ran the command; for a process without the marker, the session whose scope holds it. */
   sessionId?: string

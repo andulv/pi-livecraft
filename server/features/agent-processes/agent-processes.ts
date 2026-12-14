@@ -139,27 +139,29 @@ export async function scanAgentProcesses(options: {
     }
   }
 
-  const scopeOf = new Map<number, string>()
-  for (const scope of await listSessionScopes(options.scopeDirectory)) {
-    for (const pid of await readScopeMembers(scope.cgroupDirectory)) {
-      scopeOf.set(
-        pid,
-        scope.sessionId,
-      )
-    }
-  }
   // Sequential on purpose: hundreds of small reads in one burst cost more than a serial walk.
+  const scopeOf = new Map<number, { sessionId: string; unit: string }>()
+  for (const scope of await listSessionScopes(options.scopeDirectory)) {
+    for (const pid of await readScopeMembers(scope.cgroupDirectory)) scopeOf.set(pid, scope)
+  }
   const samples: Array<{ record: AgentProcessRecord; readAt: number }> = []
   for (const pid of await listPids(procDirectory)) {
     const sample = await readMarkedProcess(pid, procDirectory, bootSeconds)
     if (sample) samples.push(sample)
   }
+  // Every member carries its scope: the Pi process of that scope names the session it serves now,
+  // which is what attributes a member without a marker after the pool moved that process.
+  for (const sample of samples) {
+    const scope = scopeOf.get(sample.record.pid)
+    if (scope) sample.record.scope = scope.unit
+  }
   const marked = new Set(samples.map(({ record }) => record.pid))
-  for (const [pid, sessionId] of scopeOf) {
+  for (const [pid, scope] of scopeOf) {
     if (marked.has(pid)) continue
     const sample = await readProcess(pid, procDirectory, bootSeconds)
     if (sample) {
-      sample.record.sessionId = sessionId
+      sample.record.sessionId = scope.sessionId
+      sample.record.scope = scope.unit
       samples.push(sample)
     }
   }

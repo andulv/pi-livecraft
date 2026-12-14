@@ -28,9 +28,11 @@ scopes existed, or started outside Livecraft) rely on the marker alone.
   pid, reads its `environ` (unreadable for other users' processes, which are skipped), and for
   each marked process reads `stat`, `status`, `cmdline`, and the `cwd` link; a scope member the
   walk did not list gets the same reads and the scope's session id — the scope's own Pi process
-  among them, which the panel drops in favour of the manager's inventory. After `cpuWindowMs` (1 s by
-  default) it rereads each match's `stat` for its current CPU share, then reads the name of each
-  unlisted parent. Reads are sequential across pids.
+  among them, which the panel drops in favour of the manager's inventory. Every member also
+  carries its `scope` unit, which is how the panel attributes an unmarked member after the pool
+  moved that scope's Pi process to another session. After `cpuWindowMs` (1 s by default) it rereads
+  each match's `stat` for its current CPU share, then reads the name of each unlisted parent. Reads
+  are sequential across pids.
 - Only `PI_SESSION_FILE` and `PI_SESSION_ID` are taken from an environment; no other variable
   leaves this module. Command lines are capped at 2,000 characters.
 - `killAgentProcessTree(target, { selfPid, runtimePids })` reads the process table, requires the

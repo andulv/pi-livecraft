@@ -99,9 +99,11 @@ direction, so an unknown never outranks a heavy process.
   (`agent-process-groups.ts`).
 - The Pi process is a member of its own scope and therefore of the scan, but the join drops a
   record whose pid the manager's inventory reports: the inventory lists it once, and its commands
-  stay the roots of what the session launched. A record without the marker under a live Pi process
-  follows the session that process serves now, not the one its scope was named after, because the
-  pool may have moved it there.
+  stay the roots of what the session launched. Every scan record carries its `scope`, and a record
+  without the marker follows the session the live Pi process of that scope serves now, with its
+  session file, so its group meets the session row; the scope was named after the session the
+  process was started for, which the pool may have changed. A scope whose Pi process is gone keeps
+  the session it was named for and shows as leftover.
 - Uptime and idle durations are measured against `sampledAt` from the snapshot, not render time, so
   numbers do not move between polls.
 - A pid that vanished between the manager's inventory and the OS read keeps its identity and loses

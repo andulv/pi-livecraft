@@ -209,7 +209,11 @@ test('lists scope members the marker misses under the scope\'s session, once eac
   const byPid = new Map(scan.processes.map((record) => [record.pid, record]))
   assert.equal(byPid.get(50)?.sessionId, '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf')
   assert.equal(byPid.get(50)?.sessionFile, undefined)
+  assert.equal(byPid.get(50)?.scope, scopeA, 'every member carries its scope')
   assert.equal(byPid.get(110)?.sessionId, '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf')
+  assert.equal(byPid.get(110)?.scope, scopeA)
+  assert.equal(byPid.get(100)?.scope, scopeA, 'a marked member too')
+  assert.equal(byPid.get(300)?.scope, scopeB)
   assert.equal(byPid.get(110)?.parentName, 'systemd')
   assert.equal(byPid.get(111)?.parentName, undefined, 'a listed parent needs no name')
   assert.equal(byPid.get(110)?.command, 'node cliDaemon.js x')
@@ -407,10 +411,11 @@ test('groups by session and nests trees, splitting where the session changes', (
   })
 })
 
-test('drops the Pi process from the scan and files what it launched under the session it serves now', () => {
+test('drops the Pi process from the scan and files unmarked scope members under the session it serves now', () => {
   // The Pi process (50) was started for session `a`, so its scope is named for `a`; the pool has
-  // since moved it to session `b`. The daemon (51) cleared its environment and is known only
-  // through the scope; the bash command (52) carries the marker of the session that ran it.
+  // since moved it to session `b`. The daemon (51) and the Chrome helper under it (53) cleared
+  // their environments and are known only through the scope; the bash command (52) carries the
+  // marker of the session that ran it.
   const reused = record({
     pid: 50,
     parentPid: 1,
@@ -418,6 +423,7 @@ test('drops the Pi process from the scan and files what it launched under the se
     command: 'pi',
     sessionFile: undefined,
     sessionId: 'a',
+    scope: 'scope-a1',
   })
   const daemon = record({
     pid: 51,
@@ -425,6 +431,15 @@ test('drops the Pi process from the scan and files what it launched under the se
     name: 'cliDaemon.js',
     sessionFile: undefined,
     sessionId: 'a',
+    scope: 'scope-a1',
+  })
+  const helper = record({
+    pid: 53,
+    parentPid: 51,
+    name: 'chrome',
+    sessionFile: undefined,
+    sessionId: 'a',
+    scope: 'scope-a1',
   })
   const command = record({
     pid: 52,
@@ -432,10 +447,12 @@ test('drops the Pi process from the scan and files what it launched under the se
     name: 'bash',
     sessionFile: '/sessions/b.jsonl',
     sessionId: 'b',
+    scope: 'scope-a1',
   })
+  const live = [{ pid: 50, sessionId: 'b', sessionPath: '/sessions/b.jsonl' }]
   const groups = groupAgentProcesses(
-    { processes: [reused, daemon, command], sessions: [] },
-    [{ pid: 50, sessionId: 'b', sessionPath: '/sessions/b.jsonl' }],
+    { processes: [reused, daemon, helper, command], sessions: [] },
+    live,
   )
   assert.deepEqual(groups.map((group) => group.key), ['file:/sessions/b.jsonl'], 'one session')
   assert.deepEqual(
@@ -443,15 +460,38 @@ test('drops the Pi process from the scan and files what it launched under the se
     [51, 52],
     'the Pi process is not a tree',
   )
+  assert.deepEqual(
+    groups[0]?.trees[0]?.members.map(({ record: member }) => member.pid),
+    [51, 53],
+    'the helper nests under its re-attributed parent',
+  )
   assert.equal(
     groups[0]?.trees[0]?.root.sessionFile,
     '/sessions/b.jsonl',
     'the daemon follows the Pi process',
   )
-  assert.equal(groups[0]?.processCount, 2)
+  assert.equal(groups[0]?.processCount, 3)
 
-  // Without the inventory, or for a process it does not know, nothing is dropped or moved.
-  const plain = groupAgentProcesses({ processes: [reused, daemon, command], sessions: [] })
+  // An MCP server Pi started itself has no marker either; with the session file from the live
+  // Pi process its group meets the session row instead of a second, leftover one.
+  const mcp = record({
+    pid: 61,
+    parentPid: 60,
+    name: 'dotnet',
+    sessionFile: undefined,
+    sessionId: 'c',
+    scope: 'scope-c1',
+  })
+  const same = groupAgentProcesses(
+    { processes: [{ ...reused, pid: 60, sessionId: 'c', scope: 'scope-c1' }, mcp], sessions: [] },
+    [{ pid: 60, sessionId: 'c', sessionPath: '/sessions/c.jsonl' }],
+  )
+  assert.deepEqual(same.map((group) => group.key), ['file:/sessions/c.jsonl'])
+  assert.equal(same[0]?.trees[0]?.root.sessionFile, '/sessions/c.jsonl')
+
+  // Without the inventory nothing is dropped or moved, so a scope whose Pi process is gone
+  // keeps the session it was named for.
+  const plain = groupAgentProcesses({ processes: [reused, daemon, helper, command], sessions: [] })
   assert.deepEqual(plain.flatMap((group) => group.trees.map((tree) => tree.root.pid)), [50, 52])
   assert.deepEqual(plain.map((group) => group.key), ['id:a', 'file:/sessions/b.jsonl'])
 })

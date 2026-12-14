@@ -77,16 +77,24 @@ export interface LivePiProcess {
  *
  * `livePi` are the Pi processes the manager's inventory reports. The Pi process is a member of
  * its own scope and therefore of the scan; its record is dropped here, because the inventory
- * reports it and its commands are the roots of what the session launched.
+ * reports it and its commands are the roots of what the session launched. Its record still
+ * names the scope, and every member without a marker follows the session that process serves
+ * now, which is what the pool may have changed since the scope was named.
  */
 export function groupAgentProcesses(
   scan: Pick<AgentProcessScan, 'processes' | 'sessions'>,
   livePi: readonly LivePiProcess[] = [],
 ): AgentProcessGroup[] {
   const piByPid = new Map(livePi.map((process) => [process.pid, process]))
-  const listed = scan.processes.filter((record) => !piByPid.has(record.pid))
-  const listedByPid = new Map(listed.map((record) => [record.pid, record]))
-  const processes = listed.map((record) => servedSession(record, listedByPid, piByPid))
+  const servedBy = new Map<string, LivePiProcess>()
+  for (const record of scan.processes) {
+    const owner = piByPid.get(record.pid)
+    if (owner && record.scope) servedBy.set(record.scope, owner)
+  }
+  const processes = scan
+    .processes
+    .filter((record) => !piByPid.has(record.pid))
+    .map((record) => servedSession(record, servedBy))
   const byPid = new Map(processes.map((record) => [record.pid, record]))
   const children = new Map<number, AgentProcessRecord[]>()
   const roots: AgentProcessRecord[] = []
@@ -121,20 +129,19 @@ export function groupAgentProcesses(
 
 /**
  * A record without the marker is attributed by its scope to the session its Pi process was
- * started for. When the pool has since moved that process to another session, the tree under it
- * belongs to the session it serves now, which only the inventory knows; the parent chain is
- * followed through listed records until it reaches a live Pi process or leaves the list.
+ * started for. The member of that scope the inventory reports as a live Pi process tells which
+ * session it serves now; the record takes that session, and its file so the group key meets the
+ * session row. Marked records keep the session that ran the command.
  */
 function servedSession(
   record: AgentProcessRecord,
-  listedByPid: ReadonlyMap<number, AgentProcessRecord>,
-  piByPid: ReadonlyMap<number, LivePiProcess>,
+  servedBy: ReadonlyMap<string, LivePiProcess>,
 ): AgentProcessRecord {
-  if (record.sessionFile || !record.sessionId) return record
-  let pid = record.parentPid
-  while (pid !== record.pid && listedByPid.has(pid)) pid = listedByPid.get(pid)?.parentPid ?? 0
-  const owner = piByPid.get(pid)
-  if (!owner || owner.sessionId === record.sessionId) return record
+  if (record.sessionFile || !record.scope) return record
+  const owner = servedBy.get(record.scope)
+  if (!owner) return record
+  if (record.sessionId === owner.sessionId && record.sessionFile === owner.sessionPath)
+    return record
   return {
     ...record,
     sessionId: owner.sessionId,
