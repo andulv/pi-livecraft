@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import type {
+  BasaltSamplingDefaults,
   JsonObject,
   PromptTemplate,
   SessionSnapshot,
@@ -79,6 +80,7 @@ export const Composer = memo(function Composer({
   persistDrafts = true,
   readOnly = false,
   shubContextTokens,
+  basaltSamplingDefaults,
 }: {
   session: SessionSummary
   snapshot: SessionSnapshot
@@ -123,6 +125,8 @@ export const Composer = memo(function Composer({
   readOnly?: boolean
   /** Input context size on the child's last message, shown in the read-only stub. */
   shubContextTokens?: number
+  /** Basalt server sampling defaults for the session's model, shown on the Default preset. */
+  basaltSamplingDefaults?: BasaltSamplingDefaults
 }) {
   const draftStorageKey = composerDraftKey(session.id)
   useEffect(() => {
@@ -713,6 +717,7 @@ export const Composer = memo(function Composer({
             {snapshot.basaltSampling?.supported && (
               <BasaltSamplingSelect
                 preset={snapshot.basaltSampling.preset ?? 'default'}
+                serverDefaults={basaltSamplingDefaults}
                 onCommand={onCommand}
                 onError={onError}
               />

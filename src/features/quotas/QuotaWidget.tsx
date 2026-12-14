@@ -29,7 +29,6 @@ import {
 import type {
   AnthropicQuotaCredits,
   BasaltQuotaSnapshot,
-  BasaltSamplingDefaults,
   BasaltServerStatus,
   QuotaProviderSnapshot,
   QuotaSnapshot,
@@ -688,12 +687,7 @@ function BasaltSection(
   const fresh = report?.details && report.fetchedAt > (provider.updatedAt ?? 0)
     ? report.details
     : undefined
-  const status = fresh
-    ? {
-      ...fresh.status,
-      ...(reported?.samplingDefaults ? { samplingDefaults: reported.samplingDefaults } : {}),
-    }
-    : reported
+  const status = fresh ? fresh.status : reported
   const live = liveSummary(fresh?.live)
   const others = status?.models.filter((model) => model.id !== status.model) ?? []
   return (
@@ -705,14 +699,6 @@ function BasaltSection(
               <strong title={status.model}>{status.swap?.to ?? status.model ?? 'No model'}</strong>
               <b className={basaltStateClass(status.state)}>{basaltStateLabel(status)}</b>
             </div>
-            {status.samplingDefaults && (
-              <small
-                className='quota-row-note'
-                title='Sampling defaults for requests that set none'
-              >
-                {formatSamplingDefaults(status.samplingDefaults)}
-              </small>
-            )}
             {live && <small className='quota-row-note quota-basalt-live'>{live}</small>}
             {status.state === 'loading' && status.loadPercent !== undefined && (
               <QuotaBar
@@ -830,16 +816,6 @@ function basaltStateClass(state: BasaltServerStatus['state']): string | undefine
 
 function basaltModelLabel(status: BasaltServerStatus['models'][number]['status']): string {
   return status === 'unknown' ? 'status unknown' : status
-}
-
-function formatSamplingDefaults(defaults: BasaltSamplingDefaults): string {
-  return (['temperature', 'top_p', 'top_k', 'min_p'] as const)
-    .flatMap((name) =>
-      defaults[name] === undefined
-        ? []
-        : [`${name === 'temperature' ? 'temp' : name} ${defaults[name]}`]
-    )
-    .join(' · ')
 }
 
 function formatGib(mib: number): string {

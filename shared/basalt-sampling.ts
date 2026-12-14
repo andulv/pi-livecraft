@@ -1,6 +1,10 @@
 import { latestBranchCustomData } from './branch-entries.ts'
 import { isObject } from './is-object.ts'
-import type { BasaltSamplingPresetId, BasaltSamplingReport } from './types.ts'
+import type {
+  BasaltSamplingDefaults,
+  BasaltSamplingPresetId,
+  BasaltSamplingReport,
+} from './types.ts'
 
 /**
  * Identity shared by the Basalt extension and Livecraft: the session entry type that records the
@@ -32,6 +36,20 @@ export function basaltSamplingPreset(
   id: unknown,
 ): BasaltSamplingPreset | undefined {
   return basaltSamplingPresets.find((preset) => preset.id === id)
+}
+
+/**
+ * Preset-style parameter line for the server's sampling defaults, e.g. `temp 1 · top_p 0.95 ·
+ * top_k 20`; undefined unless all three fields a preset overrides are known.
+ */
+export function basaltSamplingDefaultsLabel(
+  defaults: BasaltSamplingDefaults | undefined,
+): string | undefined {
+  if (
+    !defaults || defaults.temperature === undefined || defaults.top_p === undefined
+    || defaults.top_k === undefined
+  ) return undefined
+  return `temp ${defaults.temperature} · top_p ${defaults.top_p} · top_k ${defaults.top_k}`
 }
 
 /** Preset id of untrusted entry data `{ preset }`; undefined means the model's own defaults. */
