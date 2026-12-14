@@ -45,8 +45,8 @@ second `/proc` sample. The first poll of a process reports nothing.
   session-wide **End processes** action, and the per-tree kill. The expanded runtime section also carries the guarded **Restart manager** button
   (`POST /api/manager/restart`) whenever the backend reports `canRestart`.
 - `process-tree.ts` — joins the three sources into workspaces → sessions → processes, sums memory and
-  CPU at every level, flattens to rows and sorts them, and derives Pi CPU between polls.
-  `busyGroupCpuPercent` (100) and `spinningGroupCpuPercent` (200) judge a workspace's combined CPU.
+  CPU at every level, flattens the same joined records to rows and sorts them, and derives Pi CPU
+  between polls. `busyGroupCpuPercent` (100) and `spinningGroupCpuPercent` (200) judge a workspace's combined CPU.
 - `pi-process-rows.ts` — state, meta, pool note, and thresholds for Pi and Livecraft rows. The pool
   note restates the manager's reuse rule from
   [MANAGER-LIFECYCLE.md](/docs/MANAGER-LIFECYCLE.md#pi-process-allocation); keep the two aligned.
@@ -72,7 +72,9 @@ process trees. Unclaimed Pi children and the workspace's browser sessions sit in
 group.
 
 **All processes** flattens the Pi processes, the processes sessions launched, and the unclaimed Pi
-children to one row each, and lets a person sort by any column
+children to one row each — the launched ones from the same joined records as the grouped view, so
+a Pi process never appears twice and an unmarked scope member carries the session its Pi process
+serves now — and lets a person sort by any column
 (`DebugSortTable`, `aria-sort`). A column a source cannot measure stays at the bottom in either
 direction, so an unknown never outranks a heavy process.
 

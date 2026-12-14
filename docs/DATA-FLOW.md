@@ -166,7 +166,7 @@ Targets that new work must not exceed. A budget marked *not yet* is a known gap.
 | A burst of `session_created` events | one session-list refresh per tab | Met: one per 250 ms window (`test/session-refresh-batch.test.ts`) |
 | `git:tool-end` during agent work | at most one Git snapshot per worktree per refresh interval, shared by all tabs; none after read-only tools | Met: 6 processes per refresh for any number of tabs (13 per tab before) |
 | A snapshot for a session whose conversation is retained | one `get_entries since` read; no full history read, no full-history serialization in Pi or the backend | Met (`test/session-history.test.ts`) |
-| Processes and sessions open with auto-refresh on | one cycle per chosen interval: 1 manager RPC plus `/proc` reads per pid, one `/proc` scan, one `playwright-cli list` | Met: measured 2026-12-10 at 0.16 s for the Pi inventory and 1.10 s for the agent scan, which is its own 1 s CPU window |
+| Processes and sessions open with auto-refresh on | one cycle per chosen interval: 1 manager RPC plus `/proc` reads per pid, one `/proc` scan, one `playwright-cli list` | Met: measured 2026-12-10 at 0.16 s for the Pi inventory and 1.10 s for the agent scan, which is its own 1 s CPU window; 1.35 s for the scan on 2026-12-14 with the session-scope reads |
 
 ## Adding a data source or trigger
 

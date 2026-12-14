@@ -7,7 +7,9 @@ their current behaviour, and what a session started keeps running until the pers
 
 ## Status
 
-Proposal, implemented in the phases below; each phase is independently useful.
+Implemented in commits `21adec3c`, `56534930`, `b0891a0c` and the flat-grid follow-up, and
+verified against the running app on 2026-12-14. The two corrections that verification forced
+are recorded under [What the running app changed](#what-the-running-app-changed).
 
 ## Problem
 
@@ -83,11 +85,19 @@ process. Nothing in the manager's termination paths changes.
 
 `scanAgentProcesses` keeps the marker walk for processes outside any scope (sessions started
 before this change, other platforms, Pi sessions Livecraft did not start) and adds, for each
-`livecraft-*.scope` under the user's `app.slice`, every member the walk did not list. Such a
-record carries the session id parsed from the scope name and no `sessionFile`. A process with
-a marker keeps the marker's attribution, which is what makes pool reuse correct: the scope is
-named after the session the process was started for, the marker after the session that ran
-the command.
+`livecraft-*.scope` under the user's `app.slice`, every member the walk did not list. Every
+record, marked or not, carries its `scope` unit; a record the walk did not list also carries the
+session id parsed from the scope name and no `sessionFile`. A process with a marker keeps the
+marker's attribution, which is what makes pool reuse correct: the scope is named after the
+session the process was started for, the marker after the session that ran the command.
+
+The scope's own Pi process is such an unmarked member. The panel's join
+(`groupAgentProcesses`) drops the record whose pid the manager's inventory reports, so the Pi
+process is listed once, through the inventory, and its commands stay the roots of what the
+session launched. Every other unmarked member of that scope follows the session that process
+serves now, with its session file, so its group key meets the session row; a scope whose Pi
+process is gone keeps the session it was named for and shows as leftover. The flat grid is
+built from the same joined records.
 
 ### Ending processes
 
@@ -115,15 +125,30 @@ the command.
 
 ## Phases
 
-1. **Scoped spawn.** `pi-session-scope.ts`, `pi-process.ts` (wrapper, real pid, force path),
-   manager inventory, runtime manifest, `MANAGER-LIFECYCLE.md`. One focused test that runs a
-   real scoped process when systemd is available and is skipped otherwise.
+All four landed.
+
+1. **Scoped spawn.** `pi-session-scope.ts`, the launcher choice in `pi-process.ts`, manager
+   runtime manifest, `MANAGER-LIFECYCLE.md`. One focused test runs a real scoped process when
+   systemd is available and is skipped otherwise.
 2. **Discovery and ending.** Scope members in the scan, scoped targets and `{ sessionId }` in
    the kill route, `agent-processes.test.ts` with fake scope directories, the READMEs.
 3. **Panel action.** **End processes** on the session row through `killSessionProcesses` in
    `src/api.ts`; the processes README.
 4. **Data-flow catalog.** Rows for Pi processes and agent processes describe the scope files
    and the new kill form.
+
+## What the running app changed
+
+- `systemd-run --scope` **execs** the command instead of forking, and it parses options after
+  the command unless `--` precedes it. The first implementation resolved a wrapper pid that
+  does not exist and emitted the command without `--`; both were removed once a real spawn
+  showed the behaviour, and the unit test that had encoded the wrong argv was corrected.
+- The scan lists the Pi process itself as a member of its scope, which would have counted every
+  Pi process twice in the panel. The join drops it.
+- Unmarked members carry the scope's name, which is the session the Pi process was *started*
+  for: MCP servers Pi starts itself and Chrome helpers that clear their environment showed as
+  leftover rows of a session whose process was serving someone else. Records now carry the
+  `scope` unit and follow the live Pi process of that scope.
 
 ## Follow-ups, not in this change
 

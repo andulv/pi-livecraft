@@ -2,7 +2,7 @@
 
 The backend owns reading OS counters; the manager owns knowing which Pi processes exist. This
 area turns the manager's `pi_processes` inventory into the payload the
-[Pi process panel](/src/features/pi-processes/README.md) renders.
+[Processes and sessions panel](/src/features/processes/README.md) renders.
 
 ## Contract
 

@@ -11,6 +11,7 @@ import {
   type AgentProcessTree,
   displayCommand,
   groupAgentProcesses,
+  type LivePiProcess,
   treeRecordState,
 } from './agent-process-groups.ts'
 import { piProcessState } from './pi-process-rows.ts'
@@ -134,11 +135,7 @@ export function groupProcessPanel({
   // Subprocesses first: their session metadata names a session the manager no longer owns.
   // The inventory's Pi pids drop the Pi processes out of the scan, which lists them as members
   // of their own scope.
-  const livePi = snapshot.processes.map((process) => ({
-    pid: process.pid,
-    sessionId: process.sessionId,
-    sessionPath: process.sessionPath,
-  }))
+  const livePi = livePiProcesses(snapshot)
   for (const group of scan ? groupAgentProcesses(scan, livePi) : []) {
     const session = sessionFor(group.key, group.cwd ?? '')
     session.title = group.title
@@ -264,6 +261,18 @@ export function summarizeLivecraftGroup(
 export function piSessionKey(process: PiProcessRecord): string {
   if (process.sessionPath) return `file:${process.sessionPath}`
   return `id:${process.sessionId ?? ''}`
+}
+
+/**
+ * The Pi processes the manager's inventory reports, as the scan join needs them: the scan lists
+ * each of them as a member of its own scope, and the join drops that record in their favour.
+ */
+export function livePiProcesses(snapshot: PiProcessSnapshot): LivePiProcess[] {
+  return snapshot.processes.map((process) => ({
+    pid: process.pid,
+    sessionId: process.sessionId,
+    sessionPath: process.sessionPath,
+  }))
 }
 
 /**
@@ -447,20 +456,26 @@ export function flattenProcessRows(
       state: piProcessState(process),
     })
   }
-  for (const record of scan?.processes ?? []) {
-    rows.push({
-      key: `agent:${record.pid}:${record.startTicks}`,
-      kind: 'agent',
-      name: displayCommand(record),
-      workspace: record.cwd ?? '',
-      session: sessionFileNameOf(record.sessionFile) || record.sessionId || '',
-      pid: record.pid,
-      rssBytes: record.rssBytes,
-      cpuPercent: record.cpuPercent,
-      cpuSeconds: record.cpuSeconds,
-      startedAt: record.startedAt,
-      state: treeRecordState(record),
-    })
+  // The same joined records as the grouped view: a Pi process is not listed twice, and a scope
+  // member without the marker sits under the session its Pi process serves now.
+  for (const group of scan ? groupAgentProcesses(scan, livePiProcesses(snapshot)) : []) {
+    for (const tree of group.trees) {
+      for (const { record } of tree.members) {
+        rows.push({
+          key: `agent:${record.pid}:${record.startTicks}`,
+          kind: 'agent',
+          name: displayCommand(record),
+          workspace: record.cwd ?? '',
+          session: sessionFileNameOf(record.sessionFile) || record.sessionId || '',
+          pid: record.pid,
+          rssBytes: record.rssBytes,
+          cpuPercent: record.cpuPercent,
+          cpuSeconds: record.cpuSeconds,
+          startedAt: record.startedAt,
+          state: treeRecordState(record),
+        })
+      }
+    }
   }
   for (const child of snapshot.children) {
     rows.push({

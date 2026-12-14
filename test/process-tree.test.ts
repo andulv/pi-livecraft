@@ -243,6 +243,51 @@ test('the flat grid sorts by cost and keeps unmeasurable rows last', () => {
   assert.equal(byUptime[0].pid, 9403, 'the oldest Pi process runs longest')
 })
 
+test('the flat grid lists a Pi process once and files unmarked scope members under the live session', () => {
+  const scoped: AgentProcessScan = {
+    ...scan,
+    processes: [
+      // The scan lists the Pi process itself as a member of its own scope, without a marker.
+      agentProcess({
+        pid: 9403,
+        parentPid: 1,
+        name: 'pi',
+        command: 'pi',
+        sessionFile: undefined,
+        sessionId: 'old',
+        parentName: undefined,
+        scope: 'scope-1',
+      }),
+      // An MCP server Pi started itself: no marker, known through the scope, which an earlier
+      // session of the same process named.
+      agentProcess({
+        pid: 9800,
+        parentPid: 9403,
+        name: 'dotnet',
+        command: 'dotnet run',
+        sessionFile: undefined,
+        sessionId: 'old',
+        parentName: undefined,
+        scope: 'scope-1',
+      }),
+      ...scan.processes,
+    ],
+  }
+  const rows = flattenProcessRows(snapshot, scoped, new Map())
+  const piRow = rows.find((row) => row.kind === 'pi' && row.pid === 9403)
+  assert.equal(
+    rows.filter((row) => row.pid === 9403).length,
+    1,
+    'the inventory row is the only one',
+  )
+  assert.equal(
+    rows.find((row) => row.pid === 9800)?.session,
+    piRow?.session,
+    'the MCP server sits under the session its Pi process serves now',
+  )
+  assert.equal(rows.length, 2 + 3 + 1 + 1, 'one row per remaining process')
+})
+
 test('a Pi process CPU share needs the same pid in both samples', () => {
   assert.equal(
     cpuPercentFromDelta(
