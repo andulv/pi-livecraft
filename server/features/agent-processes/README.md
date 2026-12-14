@@ -42,16 +42,18 @@ scopes existed, or started outside Livecraft) rely on the marker alone.
   `ok: false` with 404 or 409 instead of signalling when the target changed, is neither marked
   nor scoped, or the tree contains a protected pid.
 - `killSessionProcesses({ sessionId }, { selfPid, runtimePids, piPids })` signals every member
-  of that session's scopes except the protected pids and the live Pi pids the caller passes, with
-  the same SIGTERM-then-SIGKILL sequence, and answers 404 when no scope of the session holds a
-  process any more.
+  of that session's scopes and every process that carries its session marker, together with their
+  descendants (a daemon's helpers carry neither), except the protected pids and the live Pi pids
+  the caller passes, with the same SIGTERM-then-SIGKILL sequence. It answers 404 when nothing of
+  the session is left. The marker part is what ends a kept subagent session, whose processes run
+  in no scope, and a session started before scopes existed.
 - Protected pids are the serving backend and every ancestor (watcher, npm, a shell), the manager
   and supervisor passed as `runtimePids`, and their direct children — the Pi processes the
   manager owns. Those keep their own lifecycle; this module never signals them.
 
 `server/backend.ts` serves `GET /api/agent-processes` (scan plus `resolvePiSessions` for the
 distinct session files, using the session store's cache) and `POST /api/agent-processes/kill`
-with either `{ pid, startTicks }` (one tree) or `{ sessionId }` (the session's scopes). Manager
+with either `{ pid, startTicks }` (one tree) or `{ sessionId }` (everything the session holds). Manager
 and supervisor pids come from the Livecraft scan in
 [pi-processes](/server/features/pi-processes/README.md); live Pi pids for the session form come
 from one manager `pi_processes` request, and the request is refused when the manager cannot

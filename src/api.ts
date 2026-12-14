@@ -820,8 +820,9 @@ export async function killAgentProcessTree(
 }
 
 /**
- * Terminates every process the session's scopes hold except its live Pi process. Linux with a
- * systemd user session only; the server refuses when no scope holds a process of the session.
+ * Terminates every process the session holds — its scopes' members and its marked processes,
+ * with their descendants — except its live Pi process. Linux only; the server refuses when
+ * nothing of the session is left.
  */
 export async function killSessionProcesses(sessionId: string): Promise<AgentProcessKillResult> {
   return request<AgentProcessKillResult>('/api/agent-processes/kill', {

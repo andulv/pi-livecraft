@@ -12,8 +12,11 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { buildShubMarkerData, SHUB_MARKER_CUSTOM_TYPE } from '../../shared/shub-agent-session.ts'
 
 export default function shubSessionMarker(pi: ExtensionAPI): void {
-  pi.on('session_start', async () => {
+  pi.on('session_start', async (ctx) => {
     const data = buildShubMarkerData(process.env)
-    if (data) await pi.appendEntry(SHUB_MARKER_CUSTOM_TYPE, data)
+    if (!data) return
+    // A follow-up resumes a session an earlier run already marked; one marker is enough.
+    if (ctx.sessionManager.getEntries().some((entry) => shubMarkerFromEntry(entry))) return
+    await pi.appendEntry(SHUB_MARKER_CUSTOM_TYPE, data)
   })
 }

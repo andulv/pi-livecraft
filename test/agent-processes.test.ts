@@ -264,6 +264,14 @@ test('ends everything a session\'s scopes hold, never a live Pi process or Livec
       argv: ['npm run dev'],
       cgroup: inScope(scopeA2),
     },
+    // A kept subagent run's browser, outside any scope but carrying the session marker.
+    {
+      pid: 310,
+      parentPid: 1,
+      name: 'cliDaemon.js',
+      argv: ['node', 'cliDaemon.js'],
+      environ: { PI_SESSION_ID: '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf' },
+    },
     // Another session's scope is untouched.
     {
       pid: 300,
@@ -308,8 +316,8 @@ test('ends everything a session\'s scopes hold, never a live Pi process or Livec
   )
   assert.ok(ended.ok)
   assert.deepEqual(ended.result, {
-    signalled: [110, 111, 112, 120],
-    ended: [110, 111, 112, 120],
+    signalled: [110, 111, 112, 120, 310],
+    ended: [110, 111, 112, 120, 310],
     survived: [],
   })
   assert.deepEqual(signals, [
@@ -317,6 +325,7 @@ test('ends everything a session\'s scopes hold, never a live Pi process or Livec
     [111, 'SIGTERM'],
     [112, 'SIGTERM'],
     [120, 'SIGTERM'],
+    [310, 'SIGTERM'],
     [112, 'SIGKILL'],
   ])
 
@@ -326,6 +335,37 @@ test('ends everything a session\'s scopes hold, never a live Pi process or Livec
   )
   assert.deepEqual(none.ok ? null : none.status, 404)
   assert.ok(existsSync(join(procDirectory, '300')), 'another session\'s process stays')
+
+  // A session without any scope still ends its marked processes.
+  const marked = await fakeProc([
+    {
+      pid: 310,
+      parentPid: 1,
+      name: 'cliDaemon.js',
+      argv: ['node', 'cliDaemon.js'],
+      environ: sessionB,
+    },
+    { pid: 311, parentPid: 310, name: 'chrome', argv: ['chrome'] },
+  ])
+  signals.length = 0
+  const outside = await killSessionProcesses(
+    { sessionId: 'b' },
+    {
+      ...options,
+      procDirectory: marked,
+      scopeDirectory: join(scopeDirectory, 'absent'),
+      signal: (pid, sent) => {
+        signals.push([pid, sent])
+        void rm(join(marked, String(pid)), { force: true, recursive: true })
+      },
+    },
+  )
+  assert.deepEqual(
+    outside.ok ? outside.result : outside,
+    { signalled: [310, 311], ended: [310, 311], survived: [] },
+    'the marker reaches what no scope holds, and what it started goes with it',
+  )
+  await rm(marked, { force: true, recursive: true })
 
   // One scoped process without a marker can be ended on its own, as a tree.
   const scoped = await fakeProc([

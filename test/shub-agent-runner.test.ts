@@ -12,6 +12,7 @@ import {
   progressText,
   runShubChild,
   shubChildArguments,
+  shubCloseBrowser,
 } from '../pi-extensions/shub-agents/runner.ts'
 import { closeBrowserSession } from '../pi-extensions/shub-agents/browser-cleanup.ts'
 
@@ -105,8 +106,34 @@ test('files and images are passed together as @path arguments before the task', 
 
 test('an omitted model leaves model selection to the child configuration', () => {
   const args = shubChildArguments({ ...baseOptions, model: '' })
-
   ok(!args.includes('--model'))
+})
+
+test('only a run that is torn down closes its browser on exit', () => {
+  equal(shubCloseBrowser({ tools: ['bash', 'read'] }), true)
+  equal(shubCloseBrowser({ tools: ['bash', 'read'], keepOpen: false }), true)
+  equal(
+    shubCloseBrowser({ tools: ['bash', 'read'], keepOpen: true }),
+    false,
+    'a kept browser stays',
+  )
+  equal(shubCloseBrowser({ tools: ['fffind', 'read'] }), false, 'no shell, no browser')
+})
+
+test('a follow-up resumes the child session by id, after its display name', () => {
+  const fresh = shubChildArguments(baseOptions)
+  ok(!fresh.includes('--session-id'), 'a new run lets Pi choose the session')
+  const resumed = shubChildArguments({
+    ...baseOptions,
+    sessionId: '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf',
+  })
+  const name = resumed.indexOf('--name')
+  deepEqual(resumed.slice(name, name + 4), [
+    '--name',
+    baseOptions.sessionName,
+    '--session-id',
+    '01a26b4b-ce54-70bc-84f9-a44fdd9d41bf',
+  ])
 })
 
 test('the event stream yields the session id, counters, usage, and the answer', () => {
@@ -517,5 +544,24 @@ test(
     deepEqual(await gone([job]), [false], 'the background job is reaped')
     equal(alive(daemon), true, 'a daemon outside the group outlives a plain run')
     process.kill(daemon, 'SIGKILL')
+
+    // A kept run is not torn down at all: both the daemon and the job stay for a follow-up.
+    await rm(pidsFile, { force: true })
+    const kept = await runShubChild({
+      ...baseOptions,
+      piExecutable: script,
+      cwd: process.cwd(),
+      effort: 'quick',
+      softToolCalls: 6,
+      hardToolCalls: 8,
+      timeoutMs: 20_000,
+      maxOutputChars: 1000,
+      keepOpen: true,
+    })
+    equal(kept.text, 'done')
+    const [keptDaemon, keptJob] = await pidsOf()
+    deepEqual(await gone([keptDaemon, keptJob]), [true, true], 'a kept run leaves what it started')
+    process.kill(keptDaemon, 'SIGKILL')
+    process.kill(keptJob, 'SIGKILL')
   },
 )

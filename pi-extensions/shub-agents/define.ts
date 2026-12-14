@@ -61,6 +61,12 @@ export interface SubagentDefinition<
   /** Keep partial reports, tool output, and stderr out of model-facing errors. */
   omitFailureEvidence?: boolean
   images?: boolean
+  /**
+   * Lets a run keep its processes for follow-ups, which adds the shared `keep_open` and
+   * `session` parameters. The text is put in front of a follow-up's task, so the agent can
+   * say what is still running and how to continue with it.
+   */
+  keepable?: string
 }
 
 /** Entry file of an installed user package, resolved from Pi's agent home (`PI_CODING_AGENT_DIR` or `~/.pi/agent`). */

@@ -7,9 +7,13 @@ Two changes to `pi-extensions/shub-agents/`, from the 2026-12 audit of 1,634 chi
 
 ## Status
 
-Part 1 is implemented and verified end to end (a real `subagent_browser` call leaves no
-browser, profile directory, or socket behind). Part 2 is decided in outline below; its two
-open points are at the end.
+Implemented and verified end to end on 2026-12-14. Part 1: a real one-shot `subagent_browser`
+call leaves no browser, profile directory, or socket behind. Part 2: a run with
+`keep_open: true` left its browser running after its parent process exited (Chrome 21 → 31
+processes, browser marked with the child session id); a follow-up with `session` attached to it
+without reopening and recalled the earlier turn; with `keep_open: false` it then ended
+(back to 21, no profile leaked). Open: whether a cap is needed (none for now, counts are
+shown), and a scope per kept session for processes that clear their environment.
 
 ## Problem
 

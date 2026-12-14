@@ -318,10 +318,11 @@ export async function killAgentProcessTree(
 }
 
 /**
- * Terminates everything the session's scopes hold, except live Pi processes and Livecraft's
- * own processes: the same SIGTERM-then-SIGKILL sequence as one tree. The scopes are read again,
- * so a process that already exited is simply absent. Refused with 404 when no scope of the
- * session holds a process any more.
+ * Terminates everything a session holds — every member of its scopes and every process
+ * that carries its session marker, which is what a kept subagent run or a session that
+ * predates scopes leaves — except live Pi processes and Livecraft's own processes: the same
+ * SIGTERM-then-SIGKILL sequence as one tree. The scopes and markers are read again, so a
+ * process that already exited is simply absent. Refused with 404 when nothing is left.
  */
 export async function killSessionProcesses(
   target: { sessionId: string },
@@ -346,20 +347,44 @@ export async function killSessionProcesses(
   for (const scope of scopes) {
     for (const pid of await readScopeMembers(scope.cgroupDirectory)) members.add(pid)
   }
+  // A process outside any scope still carries the marker Pi's bash tool sets on every command.
+  for (const pid of await listPids(procDirectory)) {
+    const environ = await readFile(`${procDirectory}/${pid}/environ`, 'utf8').catch(() => '')
+    if (parseSessionMarker(environ)?.sessionId === target.sessionId) members.add(pid)
+  }
   if (members.size === 0) {
     return {
       ok: false,
       status: 404,
-      error: 'No process of this session is running in a scope; scan again.',
+      error: 'No process of this session is running; scan again.',
     }
   }
   const table = await readProcessTable(procDirectory)
   const protectedPids = runtimeProtectedPids(options.selfPid, options.runtimePids, table)
   for (const pid of options.piPids) protectedPids.add(pid)
-  const tree = [...members].filter((pid) => !protectedPids.has(pid)).sort((left, right) =>
-    left - right
-  )
-  return { ok: true, result: await signalTree(tree, table, { ...options, procDirectory, signal }) }
+  // What a found process started goes with it: a daemon's Chrome helpers cleared their
+  // environment and carry neither marker nor scope.
+  const tree = new Set<number>()
+  for (const member of members) {
+    for (const pid of [member, ...descendantsOf(member, table)]) {
+      if (!protectedPids.has(pid)) tree.add(pid)
+    }
+  }
+  if (tree.size === 0) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Nothing of this session can be ended from here; scan again.',
+    }
+  }
+  return {
+    ok: true,
+    result: await signalTree([...tree].sort((left, right) => left - right), table, {
+      ...options,
+      procDirectory,
+      signal,
+    }),
+  }
 }
 
 /** SIGTERM to every pid, then SIGKILL to what is still alive after the grace period. */

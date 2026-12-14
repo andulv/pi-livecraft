@@ -12,6 +12,11 @@ import { execFileSync } from 'node:child_process'
 const closeVariable = 'PI_SHUB_CLOSE_BROWSER'
 const closeTimeoutMs = 3_000
 
+/** The CLI arguments that close one named browser session, or undefined without a name. */
+export function browserCloseArgs(session: string | undefined): string[] | undefined {
+  return session ? ['-s=' + session, 'close'] : undefined
+}
+
 export default function shubBrowserCleanup(): void {
   if (process.env[closeVariable] !== '1') return
   process.on('exit', () => closeBrowserSession(process.env.PLAYWRIGHT_CLI_SESSION))
@@ -24,9 +29,10 @@ export function closeBrowserSession(
     execFileSync('playwright-cli', args, { stdio: 'ignore', timeout: closeTimeoutMs })
   },
 ): void {
-  if (!session) return
+  const args = browserCloseArgs(session)
+  if (!args) return
   try {
-    run(['-s=' + session, 'close'])
+    run(args)
   } catch {
     // Nothing to close, or the CLI is unavailable; the namespace teardown still covers it.
   }

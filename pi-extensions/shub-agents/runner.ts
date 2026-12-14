@@ -54,6 +54,10 @@ export interface ShubChildOptions {
   images: string[]
   /** Pi session id of the owning parent session, passed to the session marker. */
   ownerSessionId?: string
+  /** Resume the child session with this id instead of starting a new one (a follow-up). */
+  sessionId?: string
+  /** Keeps the run's processes after it ends: no PID namespace and no group kill on exit. */
+  keepOpen?: boolean
   /** Agent name, passed to the session marker and shown in progress text. */
   agentName?: string
   sessionName: string
@@ -119,6 +123,7 @@ export function shubChildArguments(
     | 'files'
     | 'images'
     | 'sessionName'
+    | 'sessionId'
     | 'systemPrompt'
     | 'model'
     | 'thinking'
@@ -135,6 +140,7 @@ export function shubChildArguments(
     'json',
     '--name',
     options.sessionName,
+    ...(options.sessionId ? ['--session-id', options.sessionId] : []),
   ]
   for (const extension of options.extensions) args.push('--extension', extension)
   args.push(...(options.providerArgs ?? []))
@@ -293,6 +299,11 @@ export async function findShubSessionPath(
   }
 }
 
+/** Whether the child closes its browser on exit: only a run with a shell that is not kept. */
+export function shubCloseBrowser(options: Pick<ShubChildOptions, 'tools' | 'keepOpen'>): boolean {
+  return options.tools.includes('bash') && !options.keepOpen
+}
+
 /** Wraps the child command in its own PID namespace; `--` keeps unshare from reading Pi's flags. */
 export function namespacedChildCommand(
   piExecutable: string,
@@ -383,7 +394,9 @@ async function startShubChild(
   options: ShubChildOptions,
   args: string[],
 ): Promise<ShubChildResult> {
-  const namespaced = options.pidNamespace ?? (await pidNamespacesAvailable())
+  // A kept run must outlive its own processes, so it gets no namespace and no group kill.
+  const namespaced = !options.keepOpen
+    && (options.pidNamespace ?? (await pidNamespacesAvailable()))
   const uid = process.getuid?.()
   const gid = process.getgid?.()
   const command = namespaced && uid !== undefined && gid !== undefined
@@ -404,7 +417,8 @@ async function startShubChild(
         PI_SHUB_AGENT: options.agentName ?? '',
         PI_SHUB_SOFT_TOOL_CALLS: String(options.softToolCalls),
         PI_SHUB_HARD_TOOL_CALLS: String(options.hardToolCalls),
-        PI_SHUB_CLOSE_BROWSER: options.tools.includes('bash') ? '1' : '',
+        // Only a run that is torn down closes its browser; a kept one leaves it for the follow-up.
+        PI_SHUB_CLOSE_BROWSER: shubCloseBrowser(options) ? '1' : '',
         ...(options.providerEnv ?? {}),
       },
     })
@@ -560,7 +574,7 @@ async function startShubChild(
       closed = true
       if (lineBuffer.trim()) processLine(lineBuffer)
       // Background jobs the child left in its process group do not outlive the run.
-      if (process.platform !== 'win32') signalGroup('SIGKILL')
+      if (!options.keepOpen && process.platform !== 'win32') signalGroup('SIGKILL')
       finish(() => {
         if (pendingFailure) return reject(pendingFailure())
         resolvePromise({

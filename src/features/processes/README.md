@@ -111,9 +111,9 @@ direction, so an unknown never outranks a heavy process.
 - A pid that vanished between the manager's inventory and the OS read keeps its identity and loses
   only its memory and CPU fields.
 - The panel closes only Pi processes, through `POST /api/sessions/:id/close`; kills agent-launched
-  trees, through `POST /api/agent-processes/kill` with a pid; and ends everything a session's
-  scopes hold except its Pi process, through the same route with `{ sessionId }` (**End
-  processes**, Linux with session scopes only). It never signals Livecraft's own processes: the
+  trees, through `POST /api/agent-processes/kill` with a pid; and ends everything a session holds
+  except its Pi process — its scopes' members and its marked processes — through the same route
+  with `{ sessionId }` (**End processes**; Linux). It never signals Livecraft's own processes: the
   backend serving the request is one of them. The runtime section's only action is
   the guarded manager restart through `POST /api/manager/restart`, which the manager itself
   refuses while any Pi process holds work (see

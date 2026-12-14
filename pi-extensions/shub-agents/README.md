@@ -45,7 +45,31 @@ but not a daemon that left the group. A child with a shell also closes its brows
 session on exit (`browser-cleanup.ts`), so Chrome removes its temporary profile and the
 CLI its socket; only the SIGKILL force path can leave those behind, and `playwright-cli list`
 ignores a stale socket. An agent that must leave something for the caller hands it over
-by file path, not by leaving a process running.
+by file path, not by leaving a process running — unless the run is kept.
+
+## Kept sessions
+
+An agent that declares `keepable` (only `subagent_browser` today) gets two shared
+parameters. `keep_open: true` keeps everything the run started — its browser and anything
+else — running after it ends: the run gets no PID namespace, no group kill on exit, and its
+browser is not closed. The result names the child session. A later call with `session: <id>`
+resumes that child session (`pi --session-id`), so its earlier turns are in context and it
+finds its processes still running; the agent's `keepable` text is put in front of the task
+(for the browser: the browser is already open, use `goto`, never `open`, and re-snapshot).
+
+Nothing is implied on a follow-up: `keep_open` defaults to `false` on every call, so a
+follow-up that does not ask again ends the session after it runs. A kept session also ends
+after 15 minutes without a call. Ending one closes its browser by name and then asks the
+backend to end every process carrying the child session's marker (`POST
+/api/agent-processes/kill` with `{ sessionId }`, the route behind the panel's **End
+processes**). Each result reports the turn count and cumulative tokens; there is no turn cap.
+
+The bookkeeping (turns, the idle timer) lives in the parent Pi process. If that process
+exits or is reloaded first, the kept processes stay until a follow-up with `keep_open:
+false`, the process panel, or the Playwright daemon's own one-hour idle timeout ends them,
+and a follow-up from a new parent process counts turns from one again. A non-browser process
+that clears its environment is not found by the marker; the plan's follow-up is a systemd
+scope per kept session.
 
 ## Browser verification
 

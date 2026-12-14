@@ -23,6 +23,14 @@ import {
   type SubagentDefinition,
 } from './define.ts'
 import {
+  defaultKeptIdleMs,
+  endKeptSessionProcesses,
+  KeptSessions,
+  type KeptSessionState,
+} from './kept-sessions.ts'
+import { isPiSessionId } from '../../shared/browser-session-name.ts'
+import { shubCompactTokens } from '../../shared/shub-agent-session.ts'
+import {
   findShubSessionPath,
   runShubChild,
   type ShubChildResult,
@@ -36,6 +44,29 @@ const BUDGET_GUARD_EXTENSION = resolve(extensionDirectory, 'budget-guard.ts')
 const BROWSER_CLEANUP_EXTENSION = resolve(extensionDirectory, 'browser-cleanup.ts')
 const DEFAULT_PI_BIN = 'pi'
 const SESSION_HEAD_BYTES = 8192
+
+/** Kept runs of this parent process: their processes, turn counts, and idle timers. */
+const keptSessions = new KeptSessions({
+  idleMs: defaultKeptIdleMs,
+  endSession: endKeptSessionProcesses,
+})
+
+/** The result line a kept run adds: how to continue, or that the session has ended. */
+function keptNote(
+  sessionId: string,
+  summary: KeptSessionState & { ended: boolean },
+): string {
+  const total = `${summary.turns} turn(s), ${
+    shubCompactTokens(summary.totalTokens)
+  } tokens in total`
+  return summary.ended
+    ? `\nKept session ended after ${total}.`
+    : `\nKept open: ${summary.turns === 1 ? 'turn 1' : `turn ${summary.turns}`} of this session, ${
+      shubCompactTokens(summary.totalTokens)
+    } tokens so far; ends after ${
+      Math.round(defaultKeptIdleMs / 60_000)
+    } min idle. Continue with session=${sessionId} and keep_open: true.`
+}
 
 export const SHUB_SETTINGS: ExtensionSettingGroup = {
   name: 'shub-agents',
@@ -68,6 +99,8 @@ type SharedRunParameters = {
   max_chars?: number
   files?: string[]
   images?: string[]
+  keep_open?: boolean
+  session?: string
 }
 
 function registerSubagent<TArguments extends Record<string, unknown>>(
@@ -112,6 +145,22 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
       }),
     ),
     ...imageParameter,
+    ...(agent.keepable
+      ? {
+        keep_open: Type.Optional(
+          Type.Boolean({
+            description:
+              'Keep the processes this run started (its browser, and anything else) running after it ends, for follow-ups through `session`. Default false: everything the run started ends with it.',
+          }),
+        ),
+        session: Type.Optional(
+          Type.String({
+            description:
+              'Continue the kept subagent session with this id, as an earlier result named it, instead of starting a new one: its processes are still running when it was kept open and its earlier turns are in its context. It ends with this run unless keep_open is set again.',
+          }),
+        ),
+      }
+      : {}),
   })
 
   pi.registerTool({
@@ -129,8 +178,16 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
       const effort = agent.effort[effortName]
       if (!effort) throw new Error(`Unknown effort '${effortName}'.`)
       const maxOutputChars = runParams.max_chars ?? agent.maxOutputChars
-      const task = agent.task(runParams).trim()
-      if (!task) throw new Error('Subagent task must not be empty.')
+      if (runParams.session !== undefined && !isPiSessionId(runParams.session)) {
+        throw new Error('`session` must be the session id an earlier kept result named.')
+      }
+      // Nothing is implied on a follow-up: only an explicit keep_open keeps the processes.
+      const keepOpen = agent.keepable !== undefined && (runParams.keep_open ?? false)
+      const ownTask = agent.task(runParams).trim()
+      if (!ownTask) throw new Error('Subagent task must not be empty.')
+      const task = runParams.session && agent.keepable
+        ? `${agent.keepable.trim()}\n\n${ownTask}`
+        : ownTask
 
       const settings = await resolveExtensionSettings(SHUB_SETTINGS)
       const piExecutable = stringSetting(settings, 'piExecutable') ?? DEFAULT_PI_BIN
@@ -213,6 +270,8 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           timeoutMs: effort.timeoutMs,
           maxOutputChars,
           omitFailureEvidence: agent.omitFailureEvidence,
+          sessionId: runParams.session,
+          keepOpen,
           signal,
           onProgress: report,
         })
@@ -236,6 +295,17 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
         ? await findShubSessionPath(ctx.cwd, result.sessionId, ctx.sessionManager.getSessionFile())
         : undefined
       const ownershipMarker = sessionPath ? await sessionHasMarker(sessionPath) : false
+      // A kept run is recorded before its outcome is judged, so a failed first run that left
+      // processes behind still gets its idle timer.
+      const kept = agent.keepable && result.sessionId && (keepOpen || runParams.session)
+        ? await keptSessions.record(result.sessionId, {
+          agentName: agent.name,
+          totalTokens: result.totalTokens,
+          costUsd: result.costUsd,
+          keepOpen,
+        })
+        : undefined
+      const keptLine = kept && result.sessionId ? keptNote(result.sessionId, kept) : ''
       const body = result.text.trim() || result.stderr.trim()
       const truncated = body.length > maxOutputChars
       const brief = truncated
@@ -247,16 +317,16 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           ? `subagent_${agent.name} failed with exit code ${result.code}.`
           : `subagent_${agent.name} completed without a report.`
         if (agent.omitFailureEvidence) {
-          throw new Error(`${reason}${sessionPath ? `\nSession: ${sessionPath}` : ''}`)
+          throw new Error(`${reason}${sessionPath ? `\nSession: ${sessionPath}` : ''}${keptLine}`)
         }
-        throw new Error(brief || reason)
+        throw new Error(`${brief || reason}${keptLine}`)
       }
 
       const header = `${agent.name} [${effortName}] · ${
         Math.round(result.elapsedMs / 1000)
       }s · ${result.toolCount} tool calls · ${result.totalTokens} tokens · $${
         result.costUsd.toFixed(4)
-      }${sessionPath ? `\nSession: ${sessionPath}` : ''}${
+      }${sessionPath ? `\nSession: ${sessionPath}` : ''}${keptLine}${
         ownershipMarker
           ? ''
           : '\nOwnership marker missing: this session will not group under its owner.'
@@ -284,6 +354,7 @@ function registerSubagent<TArguments extends Record<string, unknown>>(
           costUsd: result.costUsd,
           elapsedMs: result.elapsedMs,
           truncated,
+          ...(kept ? { keptOpen: !kept.ended, keptTurns: kept.turns } : {}),
           outputChars: brief.length,
           stderr: result.stderr.slice(0, 10_000),
         },

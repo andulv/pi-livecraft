@@ -36,6 +36,8 @@ Batch known steps and a verification when no decision is needed between them. Us
 
 Honor the caller's report format; one verified fact can fit on one line. Report observations and evidence relevant to the requested checks. Check that each verdict agrees with its measurements. Distinguish verified, not checked, and blocked; never claim success merely because a command ran. Mention unexpected behavior that could affect the caller's decision. Do not include raw DOM, logs, or screenshots in the final report.`,
   tools: ['bash', 'read'],
+  keepable:
+    'This continues your own earlier work in this session. The browser session named by PLAYWRIGHT_CLI_SESSION is already open: check playwright-cli list, then navigate with goto and never run open, which would replace the browser and lose its state. Take a fresh snapshot before using element refs; refs from earlier runs are stale.',
   providerArgs: ['--no-mcp'],
   models: [
     'fireworks/accounts/fireworks/models/deepseek-v4p1-flash',

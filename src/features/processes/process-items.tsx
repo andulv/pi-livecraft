@@ -79,7 +79,7 @@ export function SessionProcessItem({
   now: number
   onClose: () => void
   onCopy: CopyHandler
-  /** Ends every process the session's scopes hold, except the Pi process itself. */
+  /** Ends every process the session holds (scope members and marked processes), except its Pi process. */
   onEndProcesses: () => Promise<AgentProcessKillResult>
   onKillTree: (tree: AgentProcessTree) => Promise<AgentProcessKillResult>
   session: ProcessSessionGroup
@@ -265,7 +265,7 @@ export function SessionProcessItem({
 
 /**
  * The two ways a session's processes end here: the Pi process itself (close), or everything
- * the session's scopes hold while the Pi process keeps running. The second asks for
+ * the session holds while the Pi process keeps running. The second asks for
  * confirmation like a tree kill and reports what survived.
  */
 function SessionProcessActions({
@@ -318,7 +318,7 @@ function SessionProcessActions({
           className='danger'
           disabled={closing || ending || processCount === 0}
           onClick={() => (confirming ? void end() : setConfirming(true))}
-          title='End every process this session started that runs in its scope; the Pi process stays'
+          title='End every process this session started; the Pi process stays'
           type='button'
         >
           {ending ? 'Ending…' : confirming ? 'Confirm end' : 'End processes'}
@@ -334,10 +334,10 @@ function SessionProcessActions({
       </div>
       {confirming && (
         <p className='debug-warning'>
-          Sends SIGTERM to every process in this session’s scopes, then SIGKILL to any still running
-          after {terminateGraceSeconds}{' '}
-          s. The Pi process and Livecraft’s own processes stay; processes outside a scope are not
-          affected.
+          Sends SIGTERM to every process this session started and what those started, then SIGKILL
+          to any still running after {terminateGraceSeconds}{' '}
+          s. The Pi process and Livecraft’s own processes stay; a process that cleared its
+          environment outside the session’s scope is not found.
         </p>
       )}
       {error && (
