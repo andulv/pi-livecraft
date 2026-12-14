@@ -22,10 +22,13 @@ test('sliding history preserves scroll anchors, live following and navigation', 
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'livecraft-history-scroll-')))
   await mkdir(join(workspace, '.playwright'))
   const name = `livecraft-history-scroll-${process.pid}`
+  // A workstation-wide Playwright config can override --browser even in a fresh workspace.
+  const env = { ...process.env, NO_UPDATE_NOTIFIER: '1', FORCE_COLOR: '0' } as NodeJS.ProcessEnv
+  delete env.PLAYWRIGHT_MCP_CONFIG
   const cli = async (...args: string[]) => {
     const { stdout } = await exec('playwright-cli', [`-s=${name}`, ...args, '--json'], {
       cwd: workspace,
-      env: { ...process.env, NO_UPDATE_NOTIFIER: '1', FORCE_COLOR: '0' },
+      env,
       timeout: 55_000,
     })
       .catch((error: unknown) => {
@@ -56,6 +59,10 @@ test('sliding history preserves scroll anchors, live following and navigation', 
     const raw = await cli(
       'run-code',
       `async page => {
+      if (page.context().browser().browserType().name() !== '${
+        browserTest === 'firefox' ? 'firefox' : 'chromium'
+      }')
+        throw new Error('Unexpected browser engine');
       await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html');
       // The app must preserve the position even when the browser does not anchor a wheel scroll.
       await page.addStyleTag({content: '.conversation { overflow-anchor: none }'});
