@@ -1,5 +1,10 @@
 import { isObject } from './is-object.ts'
-import type { BasaltServerModel, BasaltServerStatus, JsonObject } from './types.ts'
+import type {
+  BasaltSamplingDefaults,
+  BasaltServerModel,
+  BasaltServerStatus,
+  JsonObject,
+} from './types.ts'
 
 /** Validates a Basalt status the extension already normalized; undefined when malformed. */
 export function parseBasaltServerStatus(value: unknown): BasaltServerStatus | undefined {
@@ -45,10 +50,7 @@ export function parseBasaltServerStatus(value: unknown): BasaltServerStatus | un
         },
       }
       : {}),
-    ...parseSamplingDefaults(status.samplingDefaults),
-    ...(typeof status.samplingDefaultsModel === 'string' && status.samplingDefaultsModel
-      ? { samplingDefaultsModel: status.samplingDefaultsModel.slice(0, 160) }
-      : {}),
+    ...parseSamplingDefaultsByModel(status.samplingDefaultsByModel),
     models: models as BasaltServerModel[],
   }
 }
@@ -67,16 +69,30 @@ const basaltModelStates = new Set<BasaltServerModel['status']>([
   'unknown',
 ])
 
-function parseSamplingDefaults(value: unknown): Pick<BasaltServerStatus, 'samplingDefaults'> {
+/** Validates the per-model sampling defaults map; entries without usable parameters are dropped. */
+function parseSamplingDefaultsByModel(
+  value: unknown,
+): Pick<BasaltServerStatus, 'samplingDefaultsByModel'> {
+  const map = object(value)
+  if (!map) return {}
+  const samplingDefaultsByModel: Record<string, BasaltSamplingDefaults> = {}
+  for (const [id, raw] of Object.entries(map)) {
+    const defaults = parseSamplingDefaults(raw)
+    if (id && defaults) samplingDefaultsByModel[id.slice(0, 160)] = defaults
+  }
+  return Object.keys(samplingDefaultsByModel).length ? { samplingDefaultsByModel } : {}
+}
+
+function parseSamplingDefaults(value: unknown): BasaltSamplingDefaults | undefined {
   const defaults = object(value)
-  if (!defaults) return {}
+  if (!defaults) return undefined
   const samplingDefaults = {
     ...optionalNumber('temperature', defaults.temperature),
     ...optionalNumber('top_p', defaults.top_p),
     ...optionalNumber('top_k', defaults.top_k),
     ...optionalNumber('min_p', defaults.min_p),
   }
-  return Object.keys(samplingDefaults).length ? { samplingDefaults } : {}
+  return Object.keys(samplingDefaults).length ? samplingDefaults : undefined
 }
 
 function parseBasaltModel(value: unknown): BasaltServerModel | undefined {

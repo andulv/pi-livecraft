@@ -271,8 +271,10 @@ test('reads Basalt sampling defaults from /props and carries them through the qu
   const cache = new QuotaCache()
   const status = {
     ...client.parseServerStatus(swappingStatus),
-    samplingDefaults: { temperature: 0.3, top_p: 0.9, top_k: 20, min_p: 0, seed: 'x' },
-    samplingDefaultsModel: 'qwen3-32b',
+    samplingDefaultsByModel: {
+      'qwen3-32b': { temperature: 0.3, top_p: 0.9, top_k: 20, min_p: 0, seed: 'x' },
+      broken: 'not-an-object',
+    },
   }
   cache.receiveManagerEvent(statusEvent({
     protocol: 'pi-livecraft.quotas',
@@ -282,11 +284,12 @@ test('reads Basalt sampling defaults from /props and carries them through the qu
     copilot: { ok: true, data: [] },
     basalt: { ok: true, data: [status], statusUrl: 'https://basalt.example/' },
   }))
-  assert.deepEqual(cache.snapshot(false).basalt?.data[0].samplingDefaults, {
-    temperature: 0.3,
-    top_p: 0.9,
-    top_k: 20,
-    min_p: 0,
+  assert.deepEqual(cache.snapshot(false).basalt?.data[0].samplingDefaultsByModel, {
+    'qwen3-32b': {
+      temperature: 0.3,
+      top_p: 0.9,
+      top_k: 20,
+      min_p: 0,
+    },
   })
-  assert.equal(cache.snapshot(false).basalt?.data[0].samplingDefaultsModel, 'qwen3-32b')
 })

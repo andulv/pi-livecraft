@@ -28,6 +28,7 @@ import type {
   AnthropicQuotaReport,
   BasaltQuotaReport,
   BasaltSamplingDefaults,
+  BasaltServerStatus,
   CopilotQuotaWindow,
   GlmQuotaReport,
   GlmQuotaResets,
@@ -41,6 +42,7 @@ import {
   connectionFromContext,
   parseSamplingDefaults,
   parseServerStatus,
+  type BasaltConnection,
 } from './basalt/client.ts'
 import { publishExtensionSettings } from './extension-settings-store.ts'
 import { readZcodeCredential, type ZcodeCredential } from './zcode-credential-store.ts'
@@ -147,33 +149,54 @@ async function fetchOpenAiQuotas(ctx: ExtensionContext): Promise<OpenAiQuotaRepo
 /** Last sampling defaults per Basalt model: `/props` refuses the read while that model loads. */
 const basaltSamplingDefaults = new Map<string, BasaltSamplingDefaults>()
 
+/**
+ * Sampling defaults for every model the server knows, keyed by id. `/props` answers for
+ * unloaded models too, so the report stays system-wide: callers pick the model they need.
+ * A failed read keeps that model's last known values, e.g. while it loads.
+ */
+async function readSamplingDefaults(
+  server: BasaltConnection,
+  models: readonly string[],
+): Promise<Record<string, BasaltSamplingDefaults> | undefined> {
+  const entries = await Promise.all(models.map(async (id) => {
+    const defaults = await basaltRequest(server, `/props?model=${encodeURIComponent(id)}`)
+      .then((props) => {
+        const parsed = parseSamplingDefaults(props)
+        if (parsed) basaltSamplingDefaults.set(id, parsed)
+        return parsed
+      })
+      .catch(() => basaltSamplingDefaults.get(id))
+    return defaults ? ([id, defaults] as const) : undefined
+  }))
+  const byModel = Object.fromEntries(
+    entries.filter((entry) => entry !== undefined) as [string, BasaltSamplingDefaults][],
+  )
+  return Object.keys(byModel).length ? byModel : undefined
+}
+
+/** Models worth reading sampling defaults for: every configured one, plus a swap target. */
+function samplingDefaultModels(status: BasaltServerStatus): string[] {
+  const ids = new Set(status.models.map((model) => model.id))
+  if (status.model) ids.add(status.model)
+  if (status.swap?.to) ids.add(status.swap.to)
+  return [...ids]
+}
+
 /** Reads the self-hosted Basalt server's state; undefined when no Basalt provider is configured. */
 async function fetchBasaltStatus(ctx: ExtensionContext): Promise<BasaltQuotaReport | undefined> {
   const server = await connectionFromContext(ctx)
   if (!server) return undefined
   try {
     const status = parseServerStatus(await basaltRequest(server, '/v1/status'))
-    // `/props` answers for unloaded models too, so prefer the session's own Basalt model: the
-    // composer's Default option then shows the settings its requests would get, loaded or not.
-    const model = (ctx.model?.provider === 'basalt' ? ctx.model.id : undefined)
-      ?? status?.swap?.to ?? status?.model
-    const samplingDefaults = model
-      ? await basaltRequest(server, `/props?model=${encodeURIComponent(model)}`)
-        .then((props) => {
-          const defaults = parseSamplingDefaults(props)
-          if (defaults) basaltSamplingDefaults.set(model, defaults)
-          return defaults
-        })
-        .catch(() => undefined) ?? basaltSamplingDefaults.get(model)
+    const samplingDefaultsByModel = status
+      ? await readSamplingDefaults(server, samplingDefaultModels(status))
       : undefined
     return status
       ? {
         ok: true,
         data: [{
           ...status,
-          ...(samplingDefaults
-            ? { samplingDefaults, samplingDefaultsModel: model }
-            : {}),
+          ...(samplingDefaultsByModel ? { samplingDefaultsByModel } : {}),
         }],
         statusUrl: server.statusUrl,
       }

@@ -860,10 +860,9 @@ export interface BasaltServerStatus {
   decodeTokensPerSecond?: number
   promptTokensPerSecond?: number
   uptimeSeconds?: number
-  /** Sampling the server applies to fields a request leaves out, for `samplingDefaultsModel`. */
-  samplingDefaults?: BasaltSamplingDefaults
-  /** Model the sampling defaults were read for; Basalt answers `/props` for unloaded models too. */
-  samplingDefaultsModel?: string
+  /** Sampling the server applies per model to fields a request leaves out, keyed by model id;
+   * Basalt answers `/props` for unloaded models too. */
+  samplingDefaultsByModel?: Record<string, BasaltSamplingDefaults>
   gpu?: {
     name: string
     usedMib: number
