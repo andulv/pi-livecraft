@@ -308,24 +308,96 @@
   cursor: pointer;
   transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
 }
-/* Compact viewport control: a small kind caption above a narrow select. Resolution
-   leads each label so it stays readable; device names remain in the rows. */
+/* Compact viewport control: a narrow two-line trigger (kind above the resolution)
+   over a dropdown that keeps the full device names. */
 .browser-viewport {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  position: relative;
   flex: 0 0 auto;
 }
-.browser-viewport-kind {
+.browser-viewport-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 7px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+.browser-viewport-trigger:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.browser-viewport-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.browser-viewport-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.browser-viewport-value {
+  color: var(--muted);
+  font: 600 11px ui-monospace, monospace;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.browser-viewport-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  width: 240px;
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  padding: 4px;
+}
+.browser-viewport-current {
   color: var(--subtle);
-  font: 600 8px ui-sans-serif, system-ui, sans-serif;
+  font: 600 10px ui-monospace, monospace;
+  padding: 4px 6px;
+}
+.browser-viewport-group + .browser-viewport-group {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.browser-viewport-group-label {
+  color: var(--subtle);
+  font: 600 9px ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0.04em;
-  line-height: 1;
+  padding: 2px 6px;
   text-transform: uppercase;
 }
-.browser-viewport-select {
-  max-width: 130px;
+.browser-viewport-option {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 11px ui-sans-serif, system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+.browser-viewport-option:hover,
+.browser-viewport-option[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.browser-viewport-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 .browser-bar-select:hover {
   border-color: var(--accent);
@@ -537,7 +609,9 @@
 @media (prefers-reduced-motion: reduce) {
   .browser-control,
   .browser-session-item,
-  .browser-bar-select {
+  .browser-bar-select,
+  .browser-viewport-trigger,
+  .browser-viewport-option {
     transition: none;
   }
   .browser-loading::before {

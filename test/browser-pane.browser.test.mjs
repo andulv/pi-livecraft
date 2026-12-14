@@ -119,7 +119,8 @@ test(
             `async page => {
           const target = page.context().pages().find(other => other !== page);
           await page.getByLabel('Frame zoom mode').selectOption('${zoom}');
-          await page.getByLabel('Browser viewport size').selectOption('${width}x${height}');
+          await page.getByLabel('Browser viewport size').click();
+          await page.locator('[data-viewport-key="${width}x${height}"]').click();
           await target.waitForFunction(() => innerWidth === ${width} && innerHeight === ${height});
           await page.waitForFunction(${showsTally}, ${JSON.stringify(before)}, { timeout: 8000 });
           await page.locator('.browser-live').evaluate(el => { el.scrollLeft = el.scrollWidth; el.scrollTop = 0; });
@@ -132,7 +133,7 @@ test(
               'I'.repeat(tally)
             }', null, { timeout: 4000 });
           await page.waitForFunction(${showsTally}, ${JSON.stringify(after)}, { timeout: 8000 });
-          return await page.getByLabel('Browser viewport size').inputValue();
+          return await page.getByLabel('Browser viewport size').getAttribute('data-current-viewport');
         }`,
           )
             .catch(error => {
@@ -164,7 +165,7 @@ test(
           await target.waitForFunction(() => innerWidth === 1280 && innerHeight === 900);
           await page.getByLabel('Frame zoom mode').selectOption('auto');
           await target.setViewportSize({ width: 800, height: 600 });
-          await page.waitForFunction(() => document.querySelector('[aria-label="Browser viewport size"]').selectedOptions[0].textContent.includes('800'), null, {timeout:4000});
+          await page.waitForFunction(() => document.querySelector('[aria-label="Browser viewport size"]').textContent.includes('800'), null, {timeout:4000});
           const live = page.locator('.browser-live');
           await live.evaluate(el => el.style.display = 'none');
           await page.waitForFunction(() => document.querySelector('[aria-label="Interact"]')?.disabled);
@@ -200,7 +201,8 @@ test(
           await page.reload();
           await page.getByText('Tally target', {exact:true}).click();
           await page.getByRole('button', {name:'Interact',exact:true}).click({timeout:5000});
-          await page.getByLabel('Browser viewport size').selectOption('390x844');
+          await page.getByLabel('Browser viewport size').click();
+          await page.locator('[data-viewport-key="390x844"]').click();
           await page.waitForFunction(${showsTally}, {width:390,height:844,tally:${tally}}, {timeout:8000});
         }`,
         )

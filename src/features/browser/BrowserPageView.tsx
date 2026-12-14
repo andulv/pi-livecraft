@@ -104,6 +104,125 @@ function readStoredViewportChoice(): string {
   return defaultViewportChoice
 }
 
+/** Compact viewport control: a narrow two-line trigger (kind above the resolution) over a
+ *  dropdown that keeps the full device names. The trigger updates optimistically on pick so
+ *  it never snaps back to the old size while the resize round-trips. */
+function BrowserViewportPicker(
+  {
+    displayedViewport,
+    actualViewport,
+    disabled,
+    onPick,
+  }: {
+    displayedViewport: string
+    actualViewport?: BrowserViewport
+    disabled: boolean
+    onPick: (choice: string) => void
+  },
+) {
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  const shown = pending ?? displayedViewport
+
+  // Once the page reports the chosen size, drop the optimistic override.
+  useEffect(() => {
+    if (pending !== null && displayedViewport === pending) setPending(null)
+  }, [pending, displayedViewport])
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: Event): void => {
+      if (event.target instanceof Node && !wrapperRef.current?.contains(event.target))
+        setOpen(false)
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      buttonRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  const isCustom = shown === 'custom'
+  let resolution = ''
+  if (isCustom) {
+    if (actualViewport) resolution = `${actualViewport.width} × ${actualViewport.height}`
+  } else {
+    for (const { entries } of viewportPresets) {
+      const entry = entries.find(({ viewport }) => viewportKey(viewport) === shown)
+      if (entry) {
+        resolution = `${entry.viewport.width} × ${entry.viewport.height}`
+        break
+      }
+    }
+  }
+
+  return (
+    <div className='browser-viewport' ref={wrapperRef}>
+      <button
+        type='button'
+        ref={buttonRef}
+        className='browser-viewport-trigger'
+        disabled={disabled}
+        aria-haspopup='true'
+        aria-expanded={open}
+        aria-label='Browser viewport size'
+        data-current-viewport={shown}
+        title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className='browser-viewport-value'>
+          {resolution}
+          <span aria-hidden='true'>▾</span>
+        </span>
+      </button>
+      {open && (
+        <div className='browser-viewport-menu'>
+          {isCustom && actualViewport && (
+            <div className='browser-viewport-current'>
+              Custom {actualViewport.width} × {actualViewport.height}
+            </div>
+          )}
+          {viewportPresets.map(({ group, entries }) => (
+            <div className='browser-viewport-group' key={group}>
+              <div className='browser-viewport-group-label'>{group}</div>
+              {entries
+                .map(({ label, viewport }) => {
+                  const key = viewportKey(viewport)
+                  return (
+                    <button
+                      type='button'
+                      key={key}
+                      className='browser-viewport-option'
+                      aria-pressed={key === shown}
+                      data-viewport-key={key}
+                      onClick={() => {
+                        setOpen(false)
+                        setPending(key)
+                        onPick(key)
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The selected page only. Attaching never changes the agent's viewport or selected tab. */
 export function BrowserPageView(
   {
@@ -225,13 +344,6 @@ export function BrowserPageView(
     : matchesPreset
     ? actualKey
     : 'custom'
-  const viewportKindLabel = displayedViewport === 'custom'
-    ? 'Custom'
-    : viewportPresets
-      .find(({ entries }) =>
-        entries.some(({ viewport }) => viewportKey(viewport) === displayedViewport)
-      )
-      ?.group ?? ''
 
   // A page the user opened themselves is theirs to drive: focus its address once the
   // stream enables the field, so typing a URL and pressing Enter is all that is needed.
@@ -505,30 +617,12 @@ export function BrowserPageView(
           onSelect={onSelectBrowser}
           onShowSessions={onChooseTab}
         />
-        <div className='browser-viewport'>
-          <span className='browser-viewport-kind'>{viewportKindLabel}</span>
-          <select
-            aria-label='Browser viewport size'
-            disabled={!connected}
-            className='browser-bar-select browser-viewport-select'
-            onChange={(event) => selectViewport(event.target.value)}
-            title='Viewport size · shows the page’s current size; picking a preset resizes it for everyone'
-            value={displayedViewport}
-          >
-            {actualViewport && !matchesPreset && (
-              <option value='custom'>
-                {actualViewport.width} × {actualViewport.height}
-              </option>
-            )}
-            {viewportPresets.map(({ group, entries }) => (
-              <optgroup key={group} label={group}>
-                {entries.map(({ label, viewport }) => (
-                  <option key={label} value={viewportKey(viewport)}>{label}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+        <BrowserViewportPicker
+          displayedViewport={displayedViewport}
+          actualViewport={actualViewport}
+          disabled={!connected}
+          onPick={selectViewport}
+        />
         <select
           aria-label='Frame zoom mode'
           className='browser-bar-select'
