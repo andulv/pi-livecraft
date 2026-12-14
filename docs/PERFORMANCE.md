@@ -52,6 +52,12 @@ belongs in the browser until a measurement says otherwise.
 - **A production daily driver and a separate development instance** are scripted: `npm start`
   builds once and serves the app without the Vite dev server, and `npm run dev:second` runs an
   independent instance on other ports with its own app log.
+- **Development React timings are drained in batches.** React's Components and Scheduler tracks
+  leave User Timing measures in the page, including changed-prop details. In the Firefox 158
+  development fixture (2026-12-14), 36 two-message updates grew the timeline from 11 to 383
+  entries. With [the observer](/src/features/diagnostics/react-measures.ts), the same samples
+  were 11 → 134 → 0 → 126. This proves retention, not the cause of multi-second pauses.
+  Measures are cleared by React track name after 256 entries; there is no production observer.
 - **Session images are content-addressed references.** Pi supplies a base64 image once; the
   backend stores and deduplicates its decoded bytes, pins images still referenced by a retained
   history, and sends only a hash in snapshots and events. The browser lazy-loads an image only when

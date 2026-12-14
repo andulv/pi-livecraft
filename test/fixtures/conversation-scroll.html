@@ -15,7 +15,10 @@
   import { createRoot } from 'react-dom/client'
   import { LiveConversation } from '/src/features/conversation/Conversation.tsx'
   import { useConversationRuntime } from '/src/features/conversation/useConversationRuntime.ts'
+  import { observeReactMeasures } from '/src/features/diagnostics/react-measures.ts'
   import '/src/App.css'
+
+  observeReactMeasures()
 
   // Put a tall response directly before the first initially mounted row.
   const messages = Array.from({ length: 300 }, (_, index) => ({

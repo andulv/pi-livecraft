@@ -226,7 +226,24 @@ test('sliding history preserves scroll anchors, live following and navigation', 
       await page.goto('http://127.0.0.1:${address.port}/test/fixtures/conversation-scroll.html?targets');
       const rows = page.locator('.conversation-history-entry');
       await rows.first().waitFor();
-      await page.evaluate(() => window.appendHistory(5000));
+      const timing = await page.evaluate(async () => {
+        performance.measure('fixture-control');
+        // Exercise React's actual development tracks, not a mock of their names.
+        let delivered = 0;
+        const observer = new PerformanceObserver(list => { delivered += list.getEntries().length });
+        observer.observe({type: 'measure', buffered: true});
+        for (let i = 0; i < 36; i++) {
+          window.appendHistory(2);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        observer.disconnect();
+        return {
+          delivered,
+          retained: performance.getEntriesByType('measure').length,
+          control: performance.getEntriesByName('fixture-control', 'measure').length,
+        };
+      });
+      await page.evaluate(() => window.appendHistory(5000 - 72));
       await rows.last().getByText('Message 5299', {exact: true}).waitFor();
       await page.evaluate(() => {
         window.peakRows = 0;
@@ -273,10 +290,13 @@ test('sliding history preserves scroll anchors, live following and navigation', 
       await rows.last().getByText('Message 5299', {exact:true}).waitFor();
       await page.evaluate(() => window.appendHistory(100));
       await rows.last().getByText('Message 5399', {exact:true}).waitFor();
-      return {visible, evicted, restored, compaction, peak: await page.evaluate(() => window.peakRows)};
+      return {timing, visible, evicted, restored, compaction, peak: await page.evaluate(() => window.peakRows)};
     }`,
     )
     const jumps = JSON.parse(String(navigation))
+    assert.equal(jumps.timing.control, 1)
+    assert.ok(jumps.timing.delivered >= 256, JSON.stringify(jumps.timing))
+    assert.ok(jumps.timing.retained <= 256, JSON.stringify(jumps.timing))
     assert.deepEqual(jumps.visible, [true, true, true, true])
     assert.ok(jumps.evicted && jumps.restored, JSON.stringify(jumps))
     assert.equal(jumps.compaction, 1)
