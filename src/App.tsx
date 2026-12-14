@@ -464,7 +464,6 @@ function LivecraftProjectApp(
   const loadingTimerRef = useRef<number>(0)
   const gitRefreshVersionsRef = useRef(new Map<string, number>())
   const gitRefreshQueueRef = useRef<GitRefreshQueue | undefined>(undefined)
-  const sessionCwdRef = useRef(new Map<string, string>())
   const agentResponsesSentRef = useRef(new Set<string>())
   /** Last slash command submitted from this client, used to label Pi's fire-and-forget output. */
   const submittedSlashCommandRef = useRef(new Map<string, string>())
@@ -551,10 +550,12 @@ function LivecraftProjectApp(
     )
     // Resolve stale agent selectors that were missed while the event stream was disconnected.
     // Options are fetched on demand when the user opens the dropdown.
+    const pendingSelectors = new Set<string>()
     for (const session of nextSessions) {
       for (const request of session.pendingUi) {
         if (!isAgentSelector(request)) continue
         const key = `${session.id}:${request.id}`
+        pendingSelectors.add(key)
         if (agentResponsesSentRef.current.has(key)) continue
         agentResponsesSentRef.current.add(key)
         void sendPiCommand(session.id, {
@@ -568,6 +569,8 @@ function LivecraftProjectApp(
           })
       }
     }
+    // Only a selector still pending on the manager can recur on the next refresh.
+    agentResponsesSentRef.current = pendingSelectors
   }, [showToast])
   const handleSessionDraft = useCallback((sessionId: string, message: string): void => {
     setComposerDraftRequest({ id: crypto.randomUUID(), message, sessionId })
@@ -645,8 +648,6 @@ function LivecraftProjectApp(
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [selectedId])
-
-  for (const session of sessions) sessionCwdRef.current.set(session.id, session.cwd)
 
   const viewerState = useWorkspaceViewerState(workspacePath)
   const reportTerminalError = useCallback(
@@ -1110,6 +1111,8 @@ function LivecraftProjectApp(
       return next
     })
     quotaAutoRefreshAtRef.current.delete(sessionId)
+    submittedSlashCommandRef.current.delete(sessionId)
+    continuingAfterCompactionRef.current.delete(sessionId)
     const prefix = `${sessionId}:`
     for (const key of agentResponsesSentRef.current) {
       if (key.startsWith(prefix)) agentResponsesSentRef.current.delete(key)
@@ -1274,7 +1277,9 @@ function LivecraftProjectApp(
       }
       if (event.type === 'auto_retry_end' && event.success === true) clearSessionFailure(sessionId)
       if (event.type === 'tool_execution_end' && toolMayChangeGitState(event.toolName)) {
-        const cwd = sessionCwdRef.current.get(sessionId)
+        const cwd = sessions
+          .find(session => session.id === sessionId && session.status !== 'exited')
+          ?.cwd
         if (cwd) gitRefreshQueueRef.current?.schedule(cwd)
       }
       if (
@@ -1372,6 +1377,7 @@ function LivecraftProjectApp(
       refreshSessionQuotas,
       renameSession,
       selectCreatedSession,
+      sessions,
       showToast,
       updateSession,
     ],
@@ -1417,16 +1423,14 @@ function LivecraftProjectApp(
       if (managerEvent.event === 'provider_failure')
         markSessionFailedRef.current(managerEvent.sessionId)
       if (managerEvent.event === 'session_exited') {
-        continuingAfterCompactionRef.current.delete(managerEvent.sessionId)
         updateSessionRef.current(managerEvent.sessionId, { status: 'exited' })
         clearSessionCaches(managerEvent.sessionId)
-        sessionCwdRef.current.delete(managerEvent.sessionId)
       } else if (
         managerEvent.event === 'manager_connected' || managerEvent.event === 'session_created'
         || managerEvent.event === 'session_reassigned'
       ) {
-        if (managerEvent.event === 'session_reassigned')
-          continuingAfterCompactionRef.current.delete(managerEvent.sessionId)
+        // Reassignment retires the old ID without a separate exit event.
+        if (managerEvent.event === 'session_reassigned') clearSessionCaches(managerEvent.sessionId)
         sessionEventRefresh.schedule(`sessions:${managerEvent.event}`)
       }
       if (
