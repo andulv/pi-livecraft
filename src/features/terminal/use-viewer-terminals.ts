@@ -25,6 +25,8 @@ export interface ViewerTerminals {
   refresh: () => void
   /** Creates a terminal and opens its tab. */
   createTerminal: () => Promise<void>
+  /** Lists a terminal the backend created elsewhere (such as a provider login) and opens its tab. */
+  openTerminal: (terminal: TerminalInstanceInfo) => void
   /** Ends the shell (asking first when a program is running in it) and closes its tab. */
   closeTerminal: (terminalId: string) => Promise<boolean>
   restartTerminal: (terminalId: string) => Promise<void>
@@ -103,6 +105,13 @@ export function useViewerTerminals(
     }
   }, [handleOpenTab, onError, workspacePath])
 
+  const openTerminal = useCallback((terminal: TerminalInstanceInfo) => {
+    setInstances((current) =>
+      current.some((instance) => instance.id === terminal.id) ? current : [...current, terminal]
+    )
+    handleOpenTab(terminalTabId(terminal.id))
+  }, [handleOpenTab])
+
   const closeTerminal = useCallback(async (terminalId: string) => {
     const target = { workspacePath, terminalId }
     const status = await getTerminalStatus(target).catch(() => undefined)
@@ -152,6 +161,7 @@ export function useViewerTerminals(
     instances,
     refresh,
     createTerminal,
+    openTerminal,
     closeTerminal,
     restartTerminal,
     renameTerminal,

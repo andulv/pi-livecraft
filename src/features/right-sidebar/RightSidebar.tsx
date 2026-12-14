@@ -14,6 +14,7 @@ import type {
   QuotaSnapshot,
   SessionEnvironmentSnapshot,
   SessionStats,
+  TerminalInstanceInfo,
 } from '../../../shared/types.ts'
 import { QuotaWidget } from '../quotas/QuotaWidget.tsx'
 import type { BasaltDetailsReader } from '../quotas/basalt/useBasaltDetails.ts'
@@ -30,6 +31,7 @@ import type { BrowserInventoryProject } from '../browser/browser-inventory.ts'
 import { DiagnosticsWidget } from '../diagnostics/DiagnosticsWidget.tsx'
 import { ProcessSessionWidget } from '../processes/ProcessSessionWidget.tsx'
 import { PiExtensionsWidget } from '../pi-extensions/PiExtensionsWidget.tsx'
+import { ProvidersWidget } from '../providers/ProvidersWidget.tsx'
 import { maxRightSidebarWidth, minRightSidebarWidth, type RightWidget } from './right-sidebar.ts'
 import { WidgetLayout } from './WidgetLayout.tsx'
 
@@ -56,6 +58,7 @@ export function RightSidebar({
   onBrowserPageCreated,
   onOpenBrowser,
   onOpenSettings,
+  onOpenTerminal,
   onResize,
   sessionCommands,
   sessionState,
@@ -95,6 +98,8 @@ export function RightSidebar({
   onBrowserPageCreated: (selection: BrowserSelection) => void
   onOpenBrowser: (selection: BrowserSelection) => void
   onOpenSettings: () => void
+  /** Opens the tab of a terminal the backend created, such as a provider login. */
+  onOpenTerminal: (terminal: TerminalInstanceInfo) => void
   onResize: (width: number) => void
   sessionCommands: readonly JsonObject[]
   sessionState: JsonObject | null
@@ -317,6 +322,13 @@ export function RightSidebar({
             {activeWidget === 'pi-extensions' && (
               <PiExtensionsWidget workspaces={extensionWorkspaces} />
             )}
+            {activeWidget === 'providers' && (
+              <ProvidersWidget
+                onOpenTerminal={onOpenTerminal}
+                sessionId={activeSessionId}
+                workspacePath={workspacePath}
+              />
+            )}
           </section>
         </div>
       )}
@@ -430,6 +442,20 @@ export function RightSidebar({
               <PiExtensionsIcon />
             </button>
           </Tooltip>
+          <Tooltip label='Providers and logins'>
+            <button
+              aria-controls={activeWidget === 'providers' ? 'providers-panel' : undefined}
+              aria-expanded={activeWidget === 'providers'}
+              aria-label={`${
+                activeWidget === 'providers' ? 'Collapse' : 'Expand'
+              } providers and logins`}
+              className='rail-tab'
+              onClick={() => onWidgetSelect('providers')}
+              type='button'
+            >
+              <ProvidersIcon />
+            </button>
+          </Tooltip>
           <Tooltip label='Settings'>
             <button
               aria-label='Open settings'
@@ -500,6 +526,26 @@ function PiExtensionsIcon() {
       width='17'
     >
       <path d='M12 4V3a2 2 0 1 1 4 0v1h4v5h-1a2 2 0 1 0 0 4h1v6h-6v-1a2 2 0 1 0-4 0v1H4v-6h1a2 2 0 1 0 0-4H4V4h8Z' />
+    </svg>
+  )
+}
+
+/** A key: providers and the logins Pi holds for them. */
+function ProvidersIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      height='17'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.7'
+      viewBox='0 0 24 24'
+      width='17'
+    >
+      <circle cx='8' cy='15' r='4.5' />
+      <path d='m11.2 11.8 8.3-8.3M16.5 6.5l2.5 2.5M14 9l2 2' />
     </svg>
   )
 }
@@ -596,5 +642,7 @@ function panelLabel(activeWidget: RightWidget | null): string {
     ? 'Diagnostics'
     : activeWidget === 'pi-extensions'
     ? 'Pi extensions'
+    : activeWidget === 'providers'
+    ? 'Providers and logins'
     : 'Session environment'
 }

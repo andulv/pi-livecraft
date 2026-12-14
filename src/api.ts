@@ -10,6 +10,7 @@ import type {
 import type { PiSettingsScope, PiSettingsSnapshot, PiSettingValue } from '../shared/pi-settings.ts'
 import type { CompactionInputCapture } from '../shared/compaction-run.ts'
 import type { PiCompactionPromptsReport } from '../shared/pi-compaction-prompts.ts'
+import type { ProvidersSnapshot } from '../shared/providers.ts'
 import type {
   BrowserDialogAnswer,
   BrowserInputEvent,
@@ -933,6 +934,43 @@ export async function updateExtensionSetting(
   return request<ExtensionSettingsSnapshot>('/api/extension-settings', {
     method: 'POST',
     body: JSON.stringify({ extension, id, value }),
+  })
+}
+
+/** The newest provider and login report from any Pi session. */
+export async function getProviders(
+  cause: RequestCause = 'providers:open',
+): Promise<ProvidersSnapshot> {
+  return request<ProvidersSnapshot>('/api/providers', { headers: causeHeaders(cause) })
+}
+
+/** Asks a Pi session (the given one when it runs) to republish its provider report. */
+export async function refreshProviders(sessionId?: string): Promise<ProvidersSnapshot> {
+  return request<ProvidersSnapshot>('/api/providers/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId }),
+  })
+}
+
+/** Removes the provider's stored credential with `pi auth logout`. */
+export async function logoutProvider(
+  provider: string,
+  sessionId?: string,
+): Promise<ProvidersSnapshot> {
+  return request<ProvidersSnapshot>('/api/providers/logout', {
+    method: 'POST',
+    body: JSON.stringify({ provider, sessionId }),
+  })
+}
+
+/** Starts `pi auth login <provider>` in a new embedded terminal of the workspace. */
+export async function loginProvider(
+  workspacePath: string,
+  provider: string,
+): Promise<TerminalInstanceInfo> {
+  return request<TerminalInstanceInfo>('/api/providers/login', {
+    method: 'POST',
+    body: JSON.stringify({ workspacePath, provider }),
   })
 }
 

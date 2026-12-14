@@ -40,6 +40,7 @@ import {
 import { QuotaService } from './features/quotas/quota-service.ts'
 import { QwenLoginService } from './features/quotas/qwen-login.ts'
 import { EnvironmentService } from './features/session-environment/environment-service.ts'
+import { ProviderService } from './features/providers/provider-service.ts'
 import {
   catalogWorkspacePaths,
   readExtensionCatalog,
@@ -143,6 +144,7 @@ import {
   type SessionSnapshot,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+import { isProviderId } from '../shared/providers.ts'
 import { readCompactionInput } from './compaction-inputs.ts'
 import { readPiCompactionPrompts } from './pi-compaction-prompts.ts'
 import { providerFailure } from '../shared/provider-failure.ts'
@@ -238,6 +240,7 @@ const MAX_ACTIVITY_WORKSPACES = 64
 // Browser processes belong to Playwright CLI and survive observer/backend exit.
 const browsers = new BrowserService()
 const terminals = new TerminalService()
+const providers = new ProviderService(manager, terminals)
 const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
   sampleBrowsers: () => browsers.captureSamples(),
@@ -267,6 +270,7 @@ manager.on('event', (event: ManagerEvent) => {
   // Details answer one HTTP request; broadcasting tens of kilobytes per poll would serve no tab.
   if (basaltDetails.receiveManagerEvent(event)) return
   environment.receiveManagerEvent(event)
+  providers.receiveManagerEvent(event)
   if (event.event === 'session_exited' || event.event === 'session_reassigned') {
     metadata.dropSession(event.sessionId)
     histories.dropSession(event.sessionId)
@@ -295,6 +299,8 @@ manager.on('connected', (summary) => {
   broadcast({ kind: 'event', event: 'manager_connected', sessionId: '' })
   void quotas.restoreFromIdleSession()
   void environment.restoreFromIdleSession()
+  // Sessions publish providers at start; a restarted backend asks one for the current report.
+  void providers.refresh().catch(() => undefined)
 })
 manager.on('disconnected', () => {
   appLog.manager('disconnected')
@@ -747,6 +753,36 @@ async function route(request: IncomingMessage, response: ServerResponse): Promis
     const path = url.searchParams.get('path')
     if (!path || path.length > 1000) throw new HttpError(400, 'An extension path is required.')
     sendJson(response, 200, environment.lastObservedExtension(path))
+    return
+  }
+
+  if (method === 'GET' && url.pathname === '/api/providers') {
+    sendJson(response, 200, await providers.snapshot())
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/providers/refresh') {
+    const body = await readJsonBody(request)
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined
+    sendJson(response, 200, await providers.refresh(sessionId))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/providers/logout') {
+    const body = await readJsonBody(request)
+    if (!isProviderId(body.provider)) throw new HttpError(400, 'A valid provider is required.')
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined
+    sendJson(response, 200, await providers.logout(body.provider, sessionId))
+    return
+  }
+
+  if (method === 'POST' && url.pathname === '/api/providers/login') {
+    const body = await readJsonBody(request)
+    if (!isProviderId(body.provider)) throw new HttpError(400, 'A valid provider is required.')
+    const workspacePath = await resolveBrowserWorkspace(body.workspacePath)
+    const terminal = await providers.login(workspacePath, body.provider)
+    if (!terminal) throw new HttpError(429, 'Too many terminal sessions for this workspace')
+    sendJson(response, 200, terminal)
     return
   }
 

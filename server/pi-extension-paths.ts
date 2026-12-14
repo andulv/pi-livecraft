@@ -10,6 +10,7 @@ export const persistentExtensionPaths = [
   'shub-agents/index.ts',
   'response-controls.ts',
   'session-environment.ts',
+  'providers.ts',
   'browser-session.ts',
   'user-terminal.ts',
   'atlas/index.ts',

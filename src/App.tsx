@@ -2053,6 +2053,7 @@ function LivecraftProjectApp(
   const rightPanelVisible = activeRightWidget === 'quotas' || activeRightWidget === 'environment'
     || activeRightWidget === 'processes' || activeRightWidget === 'analysis'
     || activeRightWidget === 'diagnostics' || activeRightWidget === 'pi-extensions'
+    || activeRightWidget === 'providers'
 
   if (projectDiscoveryError) {
     return (
@@ -2519,6 +2520,7 @@ function LivecraftProjectApp(
           viewerState.handleOpenTab(browserTabId)
         }}
         onOpenSettings={openSettings}
+        onOpenTerminal={viewerTerminals.openTerminal}
         onResize={updateRightSidebarWidth}
         quotas={quotas}
         environment={environment}

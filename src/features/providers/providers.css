@@ -1,0 +1,198 @@
+.icon-button.providers-refresh svg {
+  fill: none;
+}
+.providers-header {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.providers-content {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 6px 10px;
+}
+.providers-error,
+.providers-empty {
+  margin: 0;
+  padding: 4px 2px;
+  font-size: 11px;
+}
+.providers-error {
+  color: var(--danger);
+}
+.providers-empty {
+  color: var(--muted);
+}
+.provider-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 8px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--canvas));
+}
+.provider-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.provider-card-icon {
+  display: inline-grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.provider-card-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.provider-card-title h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-card-title span {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-card-badge {
+  flex: 0 0 auto;
+  border-radius: 8px;
+  padding: 3px 6px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 9px;
+  font-weight: 700;
+}
+.provider-card-badge.alert {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.provider-card-facts {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 11px;
+}
+.provider-card-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.provider-card-facts dt {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.provider-card-facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.providers-action {
+  flex: 0 0 auto;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+.providers-action.primary {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.providers-action.danger {
+  color: var(--danger);
+}
+.providers-action:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.providers-action.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.providers-action:focus-visible,
+.providers-add select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.providers-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.providers-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+.providers-add {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding: 8px 2px 0;
+}
+.providers-add label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.providers-add > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.providers-add select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 0 6px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 11px;
+  transition: border-color 180ms ease;
+}
+.providers-add select:hover:not(:disabled) {
+  border-color: var(--accent);
+}
