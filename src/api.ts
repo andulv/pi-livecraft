@@ -1248,11 +1248,6 @@ function terminalInstanceUrl(target: TerminalInstanceTarget, action?: string): s
   return action ? `${base}/${action}` : base
 }
 
-/** Input and resize senders for open terminal viewer sockets, keyed per target. */
-const terminalSocketSenders = new Map<string, { send(message: Record<string, unknown>): void }>()
-/** Keystrokes typed while the socket reconnects wait here, oldest first. */
-const terminalSendBufferLimit = 64
-
 export type BrowserStreamState = 'connecting' | 'connected' | 'stale'
 
 const browserStreamHeartbeatTimeoutMs = 30_000
@@ -1419,26 +1414,13 @@ function subscribeBrowserSocket(
   }
 }
 
-/**
- * Forwards typed bytes to the terminal over its viewer socket. While the socket
- * reconnects, keystrokes wait in a bounded queue and flush in order on reopen; beyond the
- * bound the newest keystrokes win (a stale backlog of half a command is worse than a gap).
- */
-export function sendTerminalInput(target: TerminalInstanceTarget, data: string): void {
-  terminalSocketSenders.get(terminalSenderKey(target))?.send({ type: 'input', data })
-}
+/** Keep the newest input and resize messages in order during a reconnect. */
+const terminalSendBufferLimit = 64
 
-/** Fire-and-forget resize; the latest size wins and races with input are harmless. */
-export function resizeTerminal(
-  target: TerminalInstanceTarget,
-  cols: number,
-  rows: number,
-): void {
-  terminalSocketSenders.get(terminalSenderKey(target))?.send({ type: 'resize', cols, rows })
-}
-
-function terminalSenderKey(target: TerminalInstanceTarget): string {
-  return `${target.workspacePath}\0${target.terminalId}`
+export interface TerminalViewerConnection {
+  sendInput(data: string): void
+  resize(cols: number, rows: number): void
+  dispose(): void
 }
 
 export interface TerminalStreamHandlers {
@@ -1454,33 +1436,27 @@ export function parseTerminalOutputMessage(value: unknown): { id: number; data: 
     : null
 }
 
-/** Subscribes to one terminal's output socket, resuming from the last seen id on reopen. */
+/** One viewer owns its socket, input queue and resume offset, even when another viewer
+ * subscribes to the same shell. Disposal detaches only this viewer. */
 export function subscribeTerminalOutput(
   target: TerminalInstanceTarget,
   handlers: TerminalStreamHandlers,
-): () => void {
+): TerminalViewerConnection {
   let disposed = false
   let lastSeenId: number | undefined
   let retryMs = 500
   let reopenTimer: ReturnType<typeof setTimeout> | undefined
   let socket: BrowserViewerSocket | undefined
-  const queue: Array<Record<string, unknown>> = []
-  const key = terminalSenderKey(target)
+  const queue: string[] = []
 
-  const send = (message: Record<string, unknown>): void => {
+  const send = (message: string): void => {
+    if (disposed) return
     if (socket?.readyState === 1) {
-      socket.send(JSON.stringify(message))
+      socket.send(message)
       return
     }
     queue.push(message)
     if (queue.length > terminalSendBufferLimit) queue.shift()
-  }
-  terminalSocketSenders.set(key, { send })
-
-  const flush = (): void => {
-    if (socket?.readyState !== 1) return
-    for (const message of queue) socket.send(JSON.stringify(message))
-    queue.length = 0
   }
 
   const location = (globalThis as { location?: { protocol: string; host: string } }).location
@@ -1498,7 +1474,8 @@ export function subscribeTerminalOutput(
     ws.onopen = () => {
       if (disposed || socket !== ws) return
       retryMs = 500
-      flush()
+      for (const message of queue) ws.send(message)
+      queue.length = 0
     }
     ws.onmessage = ({ data }) => {
       if (disposed || socket !== ws || typeof data !== 'string') return
@@ -1536,19 +1513,28 @@ export function subscribeTerminalOutput(
   // input queue; a late close from the old socket must not tear down a resumed one.
   const pause = (): void => {
     if (reopenTimer !== undefined) clearTimeout(reopenTimer)
+    reopenTimer = undefined
     const previous = socket
     socket = undefined
-    previous?.close()
+    if (previous) {
+      trackedStreams.delete(previous)
+      previous.close()
+    }
   }
   const visibilityChanged = (): void => document.hidden ? pause() : open()
   globalThis.document?.addEventListener('visibilitychange', visibilityChanged)
   open()
 
-  return () => {
-    disposed = true
-    globalThis.document?.removeEventListener('visibilitychange', visibilityChanged)
-    terminalSocketSenders.delete(key)
-    pause()
+  return {
+    sendInput: (data) => send(JSON.stringify({ type: 'input', data })),
+    resize: (cols, rows) => send(JSON.stringify({ type: 'resize', cols, rows })),
+    dispose() {
+      if (disposed) return
+      disposed = true
+      globalThis.document?.removeEventListener('visibilitychange', visibilityChanged)
+      queue.length = 0
+      pause()
+    },
   }
 }
 

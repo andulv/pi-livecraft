@@ -8,6 +8,7 @@ export interface TerminalKeyInput {
   key: string
   metaKey: boolean
   shiftKey: boolean
+  type: string
 }
 
 /**
@@ -18,7 +19,8 @@ export function terminalKeyAction(
   event: TerminalKeyInput,
   hasSelection: boolean,
 ): TerminalKeyAction {
-  if (event.key.toLowerCase() !== 'c') return 'passthrough'
+  // xterm also calls the handler for keyup. One press must not interrupt twice.
+  if (event.type !== 'keydown' || event.key.toLowerCase() !== 'c') return 'passthrough'
   if (event.metaKey || (event.ctrlKey && (event.shiftKey || hasSelection))) return 'copy'
   if (event.ctrlKey && !event.altKey) return 'interrupt'
   return 'passthrough'

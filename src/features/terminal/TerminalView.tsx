@@ -2,12 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import {
-  resizeTerminal,
-  sendTerminalInput,
-  startTerminalSession,
-  subscribeTerminalOutput,
-} from '../../api.ts'
+import { startTerminalSession, subscribeTerminalOutput } from '../../api.ts'
 import type { TerminalAgentActivity, TerminalSessionStatus } from '../../../shared/types.ts'
 import { TerminalWriteMetrics } from '../diagnostics/workload.ts'
 import { cwdFromOsc3008, cwdFromOsc7, cwdFromTerminalTitle } from './terminal-cwd.ts'
@@ -40,7 +35,6 @@ export function TerminalView({
   const target = useMemo(() => ({ terminalId, workspacePath }), [terminalId, workspacePath])
   const hostRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
   const previousStateRef = useRef<TerminalSessionStatus['state']>('starting')
   const live = status.state === 'live'
   const shared = status.shared === true
@@ -57,7 +51,7 @@ export function TerminalView({
     setCurrentDirectory(workspacePath)
   }, [target, workspacePath])
 
-  // Create the terminal surface once per target; it survives status changes.
+  // The surface and its connection share one lifetime, independent of status changes.
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
@@ -71,6 +65,28 @@ export function TerminalView({
     terminal.open(host)
     fit.fit()
     terminal.focus()
+    terminalRef.current = terminal
+
+    // Subscribe before starting the shell. Every listener closes over this viewer only.
+    let active = true
+    const writes = new TerminalWriteMetrics()
+    const connection = subscribeTerminalOutput(target, {
+      onOutput: (base64) => {
+        const bytes = base64ToBytes(base64)
+        terminal.write(bytes, writes.submit(bytes.byteLength))
+      },
+      onStatus: (next) => {
+        if (
+          (previousStateRef.current === 'exited' || previousStateRef.current === 'crashed'
+            || previousStateRef.current === 'off')
+          && next.state === 'starting'
+        ) terminal.reset()
+        previousStateRef.current = next.state
+        setStatus(next)
+        onStatusRef.current?.(next)
+      },
+    })
+    const dataListener = terminal.onData(connection.sendInput)
     terminal.attachCustomKeyEventHandler((event) => {
       const action = terminalKeyAction(event, terminal.hasSelection())
       if (action === 'passthrough') return true
@@ -80,12 +96,9 @@ export function TerminalView({
       event.stopPropagation()
       if (action === 'copy') return false
       event.preventDefault()
-      sendTerminalInput(target, '\x03')
+      connection.sendInput('\x03')
       return false
     })
-    terminalRef.current = terminal
-    fitRef.current = fit
-
     const updateDirectory = (directory: string | null): void => {
       if (directory) setCurrentDirectory(directory)
     }
@@ -106,7 +119,7 @@ export function TerminalView({
       fit.fit()
       const dimensions = fit.proposeDimensions()
       if (dimensions && dimensions.cols > 0 && dimensions.rows > 0) {
-        resizeTerminal(target, dimensions.cols, dimensions.rows)
+        connection.resize(dimensions.cols, dimensions.rows)
       }
     })
     resizeObserver.observe(host)
@@ -117,41 +130,6 @@ export function TerminalView({
     })
     themeObserver.observe(document.documentElement, { attributeFilter: ['data-theme'] })
 
-    const dataListener = terminal.onData((data) => sendTerminalInput(target, data))
-    return () => {
-      resizeObserver.disconnect()
-      themeObserver.disconnect()
-      dataListener.dispose()
-      for (const listener of metadataListeners) listener.dispose()
-      terminal.dispose()
-      terminalRef.current = null
-      fitRef.current = null
-    }
-  }, [target])
-
-  // Subscribe before starting so the buffer replay lands before fresh output.
-  useEffect(() => {
-    let active = true
-    const writes = new TerminalWriteMetrics()
-    const unsubscribe = subscribeTerminalOutput(target, {
-      onOutput: (base64) => {
-        const terminal = terminalRef.current
-        if (!terminal) return
-        const bytes = base64ToBytes(base64)
-        terminal.write(bytes, writes.submit(bytes.byteLength))
-      },
-      onStatus: (next) => {
-        if (!active) return
-        if (
-          (previousStateRef.current === 'exited' || previousStateRef.current === 'crashed'
-            || previousStateRef.current === 'off')
-          && next.state === 'starting'
-        ) terminalRef.current?.reset()
-        previousStateRef.current = next.state
-        setStatus(next)
-        onStatusRef.current?.(next)
-      },
-    })
     void startTerminalSession(target)
       .then((next) => {
         if (!active) return
@@ -166,14 +144,22 @@ export function TerminalView({
       })
     return () => {
       active = false
-      unsubscribe()
+      resizeObserver.disconnect()
+      themeObserver.disconnect()
+      dataListener.dispose()
+      for (const listener of metadataListeners) listener.dispose()
+      connection.dispose()
       writes.dispose()
+      terminal.dispose()
+      terminalRef.current = null
     }
   }, [target])
 
   function restart(): void {
+    const terminal = terminalRef.current
     void startTerminalSession(target)
       .then((next) => {
+        if (terminalRef.current !== terminal) return
         previousStateRef.current = next.state
         setStatus(next)
       })

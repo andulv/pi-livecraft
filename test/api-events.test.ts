@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import test from 'node:test'
 import {
   answerBrowserDialog,
@@ -8,7 +9,7 @@ import {
   subscribeBrowserEvents,
   subscribeManagerEvents,
   subscribeTerminalOutput,
-  sendTerminalInput,
+  connectionLoad,
   setManagerEventFocus,
   sessionImageUrl,
 } from '../src/api.ts'
@@ -353,24 +354,34 @@ test('accepts a provider_failure event carrying the session and safe failure det
   assert.equal(event?.sessionId, 'session-1')
 })
 
-test('terminal viewer socket resumes from the last id and buffers input while closed', async () => {
+function terminalSockets(t: test.TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const sockets: FakeWebSocket[] = []
   class FakeWebSocket {
-    static latest: FakeWebSocket | undefined
     readyState = 0
-    binaryType = 'blob'
     onopen: (() => void) | null = null
     onclose: ((event: { code: number }) => void) | null = null
     onmessage: ((event: { data: unknown }) => void) | null = null
-    readonly sent: string[] = []
+    readonly sent: unknown[] = []
     readonly url: string
 
     constructor(url: string) {
       this.url = url
-      FakeWebSocket.latest = this
+      sockets.push(this)
+    }
+
+    open(): void {
+      this.readyState = 1
+      this.onopen?.()
+    }
+
+    output(id: number, data: string): void {
+      this.onmessage?.({ data: JSON.stringify({ type: 'output', id, data }) })
     }
 
     send(data: string): void {
-      this.sent.push(data)
+      assert.equal(this.readyState, 1)
+      this.sent.push(JSON.parse(data))
     }
 
     close(): void {
@@ -379,83 +390,142 @@ test('terminal viewer socket resumes from the last id and buffers input while cl
     }
   }
 
-  const originalWebSocket = (globalThis as { WebSocket?: unknown }).WebSocket
-  const originalLocation = (globalThis as { location?: unknown }).location
-  const originalFetch = globalThis.fetch
-  ;(globalThis as { WebSocket?: unknown }).WebSocket = FakeWebSocket
-  ;(globalThis as { location?: unknown }).location = {
-    protocol: 'http:',
-    host: '127.0.0.1:5173',
-  }
-  globalThis.fetch = (async () => new Response(null, { status: 202 })) as typeof fetch
-
   const page = Object.assign(new EventTarget(), { hidden: false })
-  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: page })
-  try {
+  const globals = {
+    WebSocket: FakeWebSocket,
+    location: { protocol: 'http:', host: '127.0.0.1:5173' },
+    document: page,
+    fetch: async () => new Response(null, { status: 202 }),
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+
+  function attach(workspacePath = '/workspace') {
     const outputs: string[] = []
-    const target = { terminalId: 'main', workspacePath: '/workspace' }
-    const unsubscribe = subscribeTerminalOutput(target, {
-      onOutput: (base64) => outputs.push(base64),
+    const connection = subscribeTerminalOutput({ terminalId: 'main', workspacePath }, {
+      onOutput: data => outputs.push(data),
       onStatus: () => undefined,
     })
-
-    // Reopen after a seen id resumes from the exclusive offset.
-    const first = FakeWebSocket.latest!
-    assert.equal(
-      first.url,
-      'ws://127.0.0.1:5173/api/terminal/instances/main/socket?workspacePath=%2Fworkspace',
-    )
-    first.onmessage?.({
-      data: JSON.stringify({ type: 'output', id: 41, data: 'aGk=' }),
-    })
-    assert.deepEqual(outputs, ['aGk='])
-
-    first.close()
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    // Input typed while reconnecting waits in the bounded queue.
-    sendTerminalInput(target, 'ls\r')
-    assert.deepEqual(first.sent, [])
-
-    // The backoff-scheduled reopen creates a fresh socket that resumes from the last id.
-    let second = FakeWebSocket.latest!
-    const startedAt = Date.now()
-    while (second === first && Date.now() - startedAt < 2000) {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      second = FakeWebSocket.latest!
-    }
-    assert.notEqual(second, first)
-    second.readyState = 1
-    second.onopen?.()
-    assert.deepEqual(JSON.parse(second.sent[0]!), { type: 'input', data: 'ls\r' })
-    assert.match(
-      second.url,
-      /lastEventId=41$/,
-      'the reconnect resumes after the last seen output id',
-    )
-    page.hidden = true
-    page.dispatchEvent(new Event('visibilitychange'))
-    assert.equal(second.readyState, 3)
-    second.onmessage?.({ data: JSON.stringify({ type: 'output', id: 42, data: 'YQ==' }) })
-    assert.deepEqual(outputs, ['aGk='])
-    page.hidden = false
-    page.dispatchEvent(new Event('visibilitychange'))
-    const resumed = FakeWebSocket.latest!
-    assert.notEqual(resumed, second)
-    assert.match(resumed.url, /lastEventId=41$/)
-    second.onclose?.({ code: 1000 })
-    resumed.onmessage?.({ data: JSON.stringify({ type: 'output', id: 42, data: 'YQ==' }) })
-    assert.deepEqual(outputs, ['aGk=', 'YQ=='])
-    unsubscribe()
-    page.dispatchEvent(new Event('visibilitychange'))
-    assert.equal(FakeWebSocket.latest, resumed)
-  } finally {
-    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument)
-    else Reflect.deleteProperty(globalThis, 'document')
-    ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket
-    ;(globalThis as { location?: unknown }).location = originalLocation
-    globalThis.fetch = originalFetch
+    t.after(connection.dispose)
+    return { connection, outputs }
   }
+
+  function hide(hidden: boolean) {
+    page.hidden = hidden
+    page.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  return { attach, hide, sockets, page }
+}
+
+test('two viewers of one terminal own independent senders, offsets and lifetimes', t => {
+  const { attach, sockets, hide, page } = terminalSockets(t)
+  const a = attach()
+  const b = attach()
+  const [first, second] = sockets
+  a.connection.resize(80, 24)
+  b.connection.resize(120, 40)
+  second.open()
+  first.open()
+  a.connection.sendInput('a')
+  b.connection.sendInput('b')
+  assert.deepEqual(first.sent, [{ type: 'resize', cols: 80, rows: 24 }, {
+    type: 'input',
+    data: 'a',
+  }])
+  assert.deepEqual(second.sent, [{ type: 'resize', cols: 120, rows: 40 }, {
+    type: 'input',
+    data: 'b',
+  }])
+  first.output(41, 'YQ==')
+  second.output(42, 'Yg==')
+  hide(true)
+  hide(false)
+  const [, , resumedA, resumedB] = sockets
+  assert.match(resumedA.url, /lastEventId=41$/)
+  assert.match(resumedB.url, /lastEventId=42$/)
+  resumedB.open()
+  a.connection.dispose()
+  assert.equal(resumedA.readyState, 3)
+  assert.equal(getEventListeners(page, 'visibilitychange').length, 1)
+  a.connection.sendInput('discard')
+  b.connection.sendInput('\x03')
+  assert.deepEqual(resumedB.sent, [{ type: 'input', data: '\x03' }])
+  assert.deepEqual(a.outputs, ['YQ=='])
+  assert.deepEqual(b.outputs, ['Yg=='])
+  b.connection.dispose()
+  assert.equal(getEventListeners(page, 'visibilitychange').length, 0)
+  assert.match(connectionLoad(), /t0;/)
+})
+
+test('terminal reconnect preserves bounded ordered input and ignores a late close after hiding', t => {
+  const { attach, sockets, hide } = terminalSockets(t)
+  const { connection, outputs } = attach()
+  const first = sockets[0]
+  assert.equal(
+    first.url,
+    'ws://127.0.0.1:5173/api/terminal/instances/main/socket?workspacePath=%2Fworkspace',
+  )
+  first.open()
+  first.output(41, 'aGk=')
+  first.close()
+  for (let i = 0; i < 64; i++) connection.sendInput(String(i))
+  connection.resize(90, 30)
+  connection.sendInput('ls\r')
+  assert.deepEqual(first.sent, [])
+  t.mock.timers.tick(600)
+  const second = sockets[1]
+  assert.match(second.url, /lastEventId=41$/)
+  second.open()
+  assert.deepEqual(second.sent, [
+    ...Array.from({ length: 62 }, (_, i) => ({ type: 'input', data: String(i + 2) })),
+    { type: 'resize', cols: 90, rows: 30 },
+    { type: 'input', data: 'ls\r' },
+  ])
+  hide(true)
+  assert.equal(second.readyState, 3)
+  second.output(42, 'YQ==')
+  hide(false)
+  const resumed = sockets[2]
+  assert.match(resumed.url, /lastEventId=41$/)
+  resumed.open()
+  second.onclose?.({ code: 1000 })
+  resumed.output(42, 'YQ==')
+  assert.deepEqual(outputs, ['aGk=', 'YQ=='])
+  connection.dispose()
+  t.mock.timers.tick(30_000)
+  assert.equal(sockets.length, 3)
+})
+
+test('switching workspaces discards queued input and cancels the previous retry', t => {
+  const { attach, sockets, hide, page } = terminalSockets(t)
+  const old = attach()
+  sockets[0].open()
+  sockets[0].output(10, 'YQ==')
+  sockets[0].close()
+  old.connection.sendInput('discard')
+  old.connection.dispose()
+  old.connection.dispose()
+  hide(true)
+  const next = attach('/other')
+  assert.equal(sockets.length, 1)
+  next.connection.resize(100, 40)
+  old.connection.resize(10, 10)
+  hide(false)
+  assert.match(sockets[1].url, /workspacePath=%2Fother$/)
+  sockets[1].open()
+  assert.deepEqual(sockets[1].sent, [{ type: 'resize', cols: 100, rows: 40 }])
+  next.connection.dispose()
+  t.mock.timers.tick(30_000)
+  hide(false)
+  assert.equal(sockets.length, 2)
+  assert.equal(getEventListeners(page, 'visibilitychange').length, 0)
 })
 
 test('builds an image URL without a request or a session identifier', () => {

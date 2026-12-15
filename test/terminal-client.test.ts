@@ -12,12 +12,14 @@ test('terminal Ctrl+C interrupts unless copy semantics take precedence', () => {
     altKey: false,
     ctrlKey: false,
     key: 'c',
+    type: 'keydown',
     metaKey: false,
     shiftKey: false,
     ...overrides,
   })
 
   assert.equal(terminalKeyAction(key({ ctrlKey: true }), false), 'interrupt')
+  assert.equal(terminalKeyAction(key({ ctrlKey: true, type: 'keyup' }), false), 'passthrough')
   assert.equal(terminalKeyAction(key({ ctrlKey: true }), true), 'copy')
   assert.equal(terminalKeyAction(key({ ctrlKey: true, shiftKey: true }), false), 'copy')
   assert.equal(terminalKeyAction(key({ metaKey: true }), false), 'copy')
