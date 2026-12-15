@@ -160,6 +160,13 @@ Ranked by expected effect. None has an owner or a date.
 
 ## Measuring
 
+For embedded terminal load, run `npm run --silent bench:terminal` and compare with the
+[1A baseline and production comparison protocol](/plans/investigations/terminal-1a-baseline.md).
+Correlate `terminal-activity` with `performance-summary` and the same tab's `client-performance`
+by overlapping time windows. PTY bytes count raw input to the relay once; socket bytes include
+encoding and fan-out; xterm completion measures parsing, not display. See the
+[metric definitions](/server/features/terminal/README.md#observability).
+
 1. **Start with the log.** Join by `view` to `page-start`; zero long tasks alone does not identify Firefox. Per view, tab age,
    `dom`, `messages` (formerly `msgs`), `events`, `hiddenMs`, and `worstInteractionMs` answer how large, how busy, and how
    laggy; `event-loop-lag`, `slow-snapshot`, and `sse-drop` answer what the

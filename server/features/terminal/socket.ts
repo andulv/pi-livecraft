@@ -1,3 +1,4 @@
+import type { TerminalMetrics } from './metrics.ts'
 import { parseTerminalInput, parseTerminalResize } from './session.ts'
 
 /**
@@ -22,7 +23,7 @@ export interface TerminalSocket {
 
 /** The subset of `TerminalSession` the terminal socket needs. */
 export interface TerminalSocketSession {
-  status(): { state: string }
+  readonly metrics?: TerminalMetrics
   replay(lastEventId?: number): Array<{ name: 'output' | 'status'; json: string; id?: number }>
   subscribe(subscriber: (event: 'output' | 'status', json: string, id?: number) => void): {
     unsubscribe(): void
@@ -59,10 +60,6 @@ export function attachTerminalSocket(
   let congested = false
   let congestionTimer: ReturnType<typeof setInterval> | undefined
 
-  const send = (value: unknown): void => {
-    if (!closed) socket.send(JSON.stringify(value))
-  }
-
   const pauseIfCongested = (): void => {
     if (closed || congested || !subscription || socket.bufferedAmount < congestionLimit) return
     congested = true
@@ -83,12 +80,26 @@ export function attachTerminalSocket(
   const deliver = (event: 'output' | 'status', json: string, id?: number): void => {
     if (closed) return
     if (event === 'status') {
-      send({ type: 'status', status: JSON.parse(json) })
+      socket.send(JSON.stringify({ type: 'status', status: JSON.parse(json) }))
       return
     }
     pauseIfCongested()
     if (closed) return
-    send({ type: 'output', id, ...(JSON.parse(json) as { data: string }) })
+    const payload = JSON.stringify({
+      type: 'output',
+      id,
+      ...(JSON.parse(json) as { data: string }),
+    })
+    socket.send(payload)
+    const activity = session.metrics?.window
+    if (activity) {
+      // Output envelopes contain only ASCII (base64 and a numeric offset). Replay precedes subscribe.
+      if (subscription) {
+        activity.outputMessages++
+        activity.outputBytes += payload.length
+      } else activity.replayBytes += payload.length
+      activity.socketPeakBytes = Math.max(activity.socketPeakBytes, socket.bufferedAmount)
+    }
   }
 
   let subscription: ReturnType<typeof session.subscribe> | undefined

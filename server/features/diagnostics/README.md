@@ -30,21 +30,23 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
 [`stability.ts`](stability.ts) samples signals for diagnosing lost connections and views
 that never finish loading. Every 10 s window records the backend's event-loop delay (p50,
 p99, max from Node's `monitorEventLoopDelay`), the long-lived streams open at that moment
-(`events`, `browser-socket`, `terminal`, across all clients), and observed browser-page capture in
-the window (live instances, viewers, frames, bytes; sampled from each session's counters,
-never per frame). The last 60 windows (ten minutes) appear as `stability` in
-`GET /api/diagnostics` and in the widget's Stability section, with the peak stream count
-since backend start.
+(`events`, `browser-socket`, `terminal`, across all clients), browser-page capture (sampled
+from session counters, never per frame), and the [terminal service's window](../terminal/README.md#observability).
+The last 60 windows (ten minutes) appear as `stability` in `GET /api/diagnostics`. The widget
+shows a subset of these signals; the full terminal counters are in `stability.recent[].terminal`.
 
 The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms), `sse-close`
 (every manager event stream closure with its lifetime), `browser-state` (an instance changed state
-between windows), and `browser-activity` (one capture summary per minute that had a viewer or
-frame). All long-lived streams are WebSockets, outside the browser's HTTP/1.1 connection pool, so
+between windows), and up to one `browser-activity` and one `terminal-activity` per six windows,
+aggregated from that same ring. Use their actual `durationMs` for rates. The browser summary
+requires a viewer or frame; terminal output, replay or pressure qualifies, not idle shells.
+All long-lived streams are WebSockets, outside the browser's HTTP/1.1 connection pool, so
 the open-stream counts describe load, not a connection limit; see
 [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).
 
 The sampler also drains the [performance recorder](performance.ts) once a minute. When the
-minute had any work (or event-loop delay of at least 200 ms) it writes one
+minute had any work (including terminal-only work or browser frames without HTTP traffic)
+or event-loop delay of at least 200 ms it writes one
 `performance-summary` to the app log: per-trigger request and operation latency, work
 counters, worst event-loop delay, resident and heap bytes, backend CPU time, host memory and swap use where available, peak same-kind concurrency at operation start (grouped by completion window), the cost of logging itself, and
 suppressed client reports. Unlike the anomaly signals it is a baseline — the denominator for

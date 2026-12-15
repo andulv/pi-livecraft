@@ -14,10 +14,48 @@ export const workload = {
   frames: 0,
   managerChars: 0,
   terminalBytes: 0,
+  terminalWrites: 0,
+  terminalParsedBytes: 0,
   browserFrames: 0,
   browserBytes: 0,
 }
 export const maxima = { maxMergeMs: 0, maxReconcileMs: 0 }
+
+let terminalPendingBytes = 0
+let terminalPeakBytes = 0
+
+/** Track xterm parser completion, not paint. Disposal discards unfinished work; a late callback
+ * must not subtract bytes belonging to a new surface. Closures retain only counts, not buffers. */
+export class TerminalWriteMetrics {
+  #pending = 0
+  #disposed = false
+
+  submit(bytes: number): () => void {
+    workload.terminalBytes += bytes
+    workload.terminalWrites++
+    this.#pending += bytes
+    terminalPendingBytes += bytes
+    terminalPeakBytes = Math.max(terminalPeakBytes, terminalPendingBytes)
+    return () => {
+      if (this.#disposed) return
+      this.#pending -= bytes
+      terminalPendingBytes -= bytes
+      workload.terminalParsedBytes += bytes
+    }
+  }
+
+  dispose(): void {
+    this.#disposed = true
+    terminalPendingBytes -= this.#pending
+    this.#pending = 0
+  }
+}
+
+export function sampleTerminalWrites() {
+  const sample = { terminalPendingBytes, terminalPeakBytes }
+  terminalPeakBytes = terminalPendingBytes
+  return sample
+}
 
 export function pageInfo(agent: string, supported: readonly string[]): ClientLogFields {
   const match = /(Firefox|FxiOS|Chrome|Chromium|CriOS|Version)\/(\d{1,5})/.exec(agent)

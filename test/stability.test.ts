@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { TerminalMetrics } from '../server/features/terminal/metrics.ts'
 import {
   type BrowserCaptureSample,
   type LoopDelayHistogram,
@@ -30,7 +31,9 @@ function monitorFixture(samples: () => BrowserCaptureSample[] = () => []) {
   const logged: Array<{ kind: StabilityLogKind; fields: Record<string, unknown> }> = []
   const loopDelay = new FakeHistogram()
   let now = 0
+  const metrics = new TerminalMetrics()
   const monitor = new StabilityMonitor({
+    sampleTerminals: () => metrics.drain(),
     sink: (kind, fields) => logged.push({ kind, fields }),
     sampleBrowsers: samples,
     loopDelay,
@@ -38,6 +41,7 @@ function monitorFixture(samples: () => BrowserCaptureSample[] = () => []) {
   })
   return {
     monitor,
+    metrics,
     logged,
     loopDelay,
     advance: (ms: number) => {
@@ -45,6 +49,35 @@ function monitorFixture(samples: () => BrowserCaptureSample[] = () => []) {
     },
   }
 }
+
+test('terminal lag attribution uses just this window; active minute uses sums and maxima, not idle viewers', () => {
+  const { monitor, metrics, advance, loopDelay, logged } = monitorFixture()
+  const viewer = new FakeResponse()
+  monitor.trackStream('terminal', viewer)
+  metrics.window.ptyBytes = 300
+  metrics.mirrorQueued(250)
+  metrics.window.socketPeakBytes = 30
+  advance(10_000)
+  monitor.sample()
+  viewer.emit('close')
+  metrics.window.ptyBytes = 100
+  metrics.window.mirrorPendingBytes = 0
+  loopDelay.max = 210e6
+  for (let i = 0; i < 11; i++) {
+    advance(10_000)
+    monitor.sample()
+  }
+  assert.equal(monitor.snapshotState().recent[0].terminal.mirrorPendingBytes, 250)
+  assert.equal(logged.find(x => x.kind === 'event-loop-lag')?.fields.terminalBytes, 100)
+  const activity = logged.filter(x => x.kind === 'terminal-activity')
+  assert.equal(activity.length, 1)
+  assert.equal(activity[0].fields.durationMs, 60_000)
+  assert.equal(activity[0].fields.ptyBytes, 400)
+  assert.equal(activity[0].fields.maxViewers, 1)
+  assert.equal(activity[0].fields.socketPeakBytes, 30)
+  assert.equal(activity[0].fields.mirrorPeakBytes, 250)
+  assert.equal(activity[0].fields.mirrorPendingBytes, 0)
+})
 
 test('records how long an events stream lived and who closed it', () => {
   const { monitor, logged, advance } = monitorFixture()

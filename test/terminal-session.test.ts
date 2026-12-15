@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { TerminalMetrics } from '../server/features/terminal/metrics.ts'
+import { attachTerminalSocket } from '../server/features/terminal/socket.ts'
 import { parseSseLastEventId } from '../server/sse-response.ts'
 import type { TerminalSessionStatus } from '../shared/types.ts'
 import {
@@ -163,6 +166,113 @@ function sessionWithFake(): { pty: FakePty; session: TerminalSession } {
   })
   return { pty, session }
 }
+
+class ViewerSocket extends EventEmitter {
+  bufferedAmount = 0
+  messages: string[] = []
+  send(data: string): void {
+    this.messages.push(data)
+  }
+  close(): void {
+    this.emit('close')
+  }
+  ping(): void {}
+}
+
+test('terminal metrics distinguish unwatched output, replay, live fan-out and pressure across windows', async () => {
+  let now = 0
+  const metrics = new TerminalMetrics(() => now)
+  const pty = new FakePty()
+  const session = new TerminalSession({ workspacePath: '', spawnPty: () => pty, metrics })
+  const first = new ViewerSocket()
+  const second = new ViewerSocket()
+  try {
+    await session.start()
+    pty.emitData('ø')
+    await session.settledMirror()
+    const idle = metrics.drain()
+    assert.equal(idle.live, 1)
+    assert.equal(idle.unwatched, 1)
+    assert.equal(idle.ptyBytes, 2)
+    assert.equal(idle.ptyChunks, 1)
+    assert.equal(idle.unwatchedBytes, 2)
+    assert.equal(idle.mirrorPeakBytes, 2)
+    assert.equal(idle.mirrorPendingBytes, 0)
+    assert.equal(idle.outputMessages, 0)
+    attachTerminalSocket(first, session, { lastEventId: 0 })
+    attachTerminalSocket(second, session)
+    const replay = metrics.drain()
+    assert.equal(replay.live, 1)
+    assert.equal(replay.unwatched, 0)
+    assert.equal(replay.restores, 1)
+    assert.equal(replay.resumes, 1)
+    assert.equal(replay.replayBytes, first.messages[1].length + second.messages[1].length)
+    assert.deepEqual(JSON.parse(first.messages[1]), { type: 'output', id: 2, data: 'w7g=' })
+    first.bufferedAmount = 600_000
+    pty.emitData('abc')
+    await session.settledMirror()
+    assert.ok(pty.paused)
+    const output = first.messages.at(-1)!
+    assert.equal(second.messages.at(-1), output)
+    assert.deepEqual(JSON.parse(output), { type: 'output', id: 5, data: 'YWJj' })
+    now = 50
+    const live = metrics.drain()
+    assert.equal(live.liveEncodes, 1)
+    assert.equal(live.outputBytes, output.length * 2)
+    assert.equal(live.outputMessages, 2)
+    assert.equal(live.replayBytes, 0)
+    assert.equal(live.unwatchedBytes, 0)
+    assert.equal(live.socketPeakBytes, 600_000)
+    assert.equal(live.congestions, 1)
+    assert.equal(live.socketPauses, 1)
+    assert.equal(live.pausedMs, 50)
+    now = 65
+    first.close()
+    assert.ok(!pty.paused)
+    assert.equal(metrics.drain().pausedMs, 15)
+    assert.equal(metrics.drain().pausedMs, 0)
+    second.close()
+    assert.equal(metrics.drain().unwatched, 1)
+    session.stop()
+    const stopped = metrics.drain()
+    assert.equal(stopped.live, 0)
+    assert.equal(stopped.unwatched, 0)
+  } finally {
+    first.close()
+    second.close()
+    session.stop()
+  }
+})
+
+test('stopping a flooded shell clears queued mirror bytes and ends just one pause', async () => {
+  let now = 0
+  const metrics = new TerminalMetrics(() => now)
+  const pty = new FakePty()
+  const session = new TerminalSession({ workspacePath: '', spawnPty: () => pty, metrics })
+  await session.start()
+  const size = 600_000
+  pty.emitData('x'.repeat(size))
+  const draining = session.settledMirror()
+  const viewer = session.subscribe(() => {})
+  viewer.setCongested(true)
+  now = 12
+  const start = metrics.drain()
+  assert.equal(start.mirrorPendingBytes, size)
+  assert.equal(start.backlogPauses, 1)
+  assert.equal(start.socketPauses, 0)
+  assert.equal(start.congestions, 1)
+  assert.equal(start.pausedMs, 12)
+  now = 20
+  session.stop()
+  await draining
+  now = 40
+  viewer.unsubscribe()
+  const end = metrics.drain()
+  assert.equal(end.mirrorPeakBytes, size)
+  assert.equal(end.mirrorPendingBytes, 0)
+  assert.equal(end.pausedMs, 8)
+  assert.equal(metrics.drain().mirrorPeakBytes, 0)
+})
 
 function collect(): {
   outputs: Array<{ json: string; id?: number }>

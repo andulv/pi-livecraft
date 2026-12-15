@@ -62,6 +62,16 @@ test('performance summaries retain fast work, latency buckets, failures, and att
   assert.equal(summary.work['session-files-statted'], 7)
 })
 
+test('viewer work early in a quiet minute keeps its host CPU sample, not the next one', () => {
+  const { recorder, advance } = fixture()
+  advance(10_000)
+  assert.equal(recorder.sample({ loopMaxMs: 12 }, true), undefined)
+  advance(50_000)
+  assert.ok(recorder.sample({ loopMaxMs: 10 })?.cpuMs !== undefined)
+  advance(60_000)
+  assert.equal(recorder.sample({ loopMaxMs: 10 }), undefined)
+})
+
 test('summary key overflow preserves counts and resets each interval', () => {
   const { recorder, advance } = fixture()
   for (let index = 0; index < 300; index++) recorder.request('git', `test:${index}`, 1, true)

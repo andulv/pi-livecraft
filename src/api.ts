@@ -1515,8 +1515,6 @@ export function subscribeTerminalOutput(
       }
       const output = parseTerminalOutputMessage(value)
       if (output) {
-        const padding = output.data.endsWith('==') ? 2 : output.data.endsWith('=') ? 1 : 0
-        workload.terminalBytes += Math.max(0, Math.floor(output.data.length * 3 / 4) - padding)
         lastSeenId = output.id
         handlers.onOutput(output.data)
       }

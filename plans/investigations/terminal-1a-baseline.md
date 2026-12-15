@@ -1,0 +1,40 @@
+# Terminal 1A — output and host-loop baseline
+
+2026-12-15, before the [1B output change](../proposals/terminal-subsystem-foundation.md). Source: `61a96546` plus the 1A instrumentation in the commit introducing this file. Linux, Intel Core i7-1355U, Node v22.23.4. This is a local backend benchmark, **not** a production browser or composer measurement.
+
+## Repeat
+
+Run `npm run --silent bench:terminal` three times on an otherwise quiet machine. Each invocation emits one JSON document with machine details and the individual runs. Keep the same Node version, power profile, fixture and dependencies on both revisions. Compare like-for-like viewer counts with `instrumented: true`. The `false` controls omit the terminal accumulator but keep the benchmark's CPU and loop probes.
+
+[Fixture](../../evals/terminal.ts): two warmups, then five repetitions per condition, alternating instrumentation order. The controls wait 300 ms without a shell and with an idle synthetic shell. Each output run injects 5 MiB in 128 paced bursts, 256 string callbacks, with ANSI escapes split across callbacks and multibyte characters. The PTY API already supplies decoded strings. Timing includes real batching, mirror parsing through final drain, serialization and delivery to zero, one or two instantly draining socket doubles. No shell process, disk logging, network, frontend, agent or user data. The monitor samples the shared Node loop at 2 ms resolution, not the 10 ms resolution used by Livecraft. It includes the probe interval; do not compare absolute values across the two monitors.
+
+## Results
+
+Medians across 15 runs per row. Brackets are min–max. CPU is process CPU per input MiB. Loop columns are medians of each run's percentiles, not pooled percentiles. Each output run had 93–110 loop samples; the JSON only reports p99 for runs with at least 100. The pre-1B reference is **counters on**.
+
+| Viewers | Counters | MiB/s | CPU ms/MiB | Loop p50 / p95 ms |
+|---:|:---:|---:|---:|---:|
+| 0 | off | 21.77 [17.03–22.32] | 20.74 [18.34–34.53] | 2.32 / 3.67 |
+| 0 | on | 21.59 [19.68–22.22] | 21.33 [18.62–26.12] | 2.33 / 3.84 |
+| 1 | off | 19.88 [14.98–20.76] | 25.06 [22.32–43.88] | 2.44 / 3.60 |
+| 1 | on | 19.52 [14.98–20.58] | 26.83 [22.73–49.28] | 2.47 / 3.77 |
+| 2 | off | 18.68 [15.31–19.52] | 28.49 [25.98–41.13] | 2.54 / 4.05 |
+| 2 | on | 18.54 [13.08–19.22] | 28.54 [26.22–54.63] | 2.53 / 4.03 |
+
+- Loop p95 without a shell: 2.33 ms; idle shell: 2.34 ms. Load raises it even without a viewer. The zero-viewer case includes encoding, batching and buffering, **not** just the mirror.
+- The 15 unwatched instrumented runs encoded 378 batches (75 MiB raw) with no recipients. With one or two viewers, median payload per viewer was 6,991,532 bytes for 5,242,880 raw bytes. Peak outstanding mirror work reached 320 KiB. No socket backlogs are expected from draining doubles; stalled viewer and stop-during-pause behavior are tested separately in `test/terminal-session.test.ts`.
+- Instrumented throughput medians were 0.7–1.8% lower than controls; median CPU/MiB was 0.2–7.1% higher. Ranges overlap. These runs do not establish zero overhead or isolate the cost of real socket getters, log I/O, or frontend callbacks.
+- For 1B, investigate a repeatable median throughput loss above 5%, CPU/MiB increase above 10% or loop p95 increase above 1 ms against fresh same-machine controls. These are review thresholds above the observed median instrumentation differences, not CI timing assertions. Require exact output and replay correctness regardless of speed.
+
+## Production host-impact comparison (not measured here)
+
+Use a disposable workspace and the same production build, browser, viewport, conversation and visible windows on both revisions. Keep agent streams and Browser activity fixed. Record `page-start` and compare overlapping `client-performance`, `terminal-activity`, `performance-summary` and lag windows. The client and server clocks are not synchronized to interval boundaries. Do not sum viewer bytes as if they were PTY bytes.
+
+1. Warm up. Compare no terminal, one idle terminal and one producing output. In a fresh disposable terminal the following finite fixture requests about 1 MiB/s for two minutes and respects output backpressure:
+
+   ```sh
+   node -e 'const s="0123456789abcdef".repeat(4)+"\n"; let n=1920; function emit(){if(!n--)return;const next=()=>setTimeout(emit,62);if(process.stdout.write(s.repeat(1024)))next();else process.stdout.once("drain",next)}emit()'
+   ```
+
+2. In each condition, type the same unsent draft at the same cadence in the composer. Repeat with a second **visible** window watching the same terminal. Separately hide and resume a viewer both before and after the 256 KiB replay window rolls over; verify restoration rather than timing hidden-tab paints.
+3. Repeat at least five times. Compare raw PTY volume, fan-out, pauses, pending/peak bytes, backend CPU and loop delay, and composer key buckets, worst-key queue/handler/paint and timer drift. Event Timing omits fast keys; do not infer exact key percentiles from these buckets or equate xterm write completion with paint. Record the production results separately before claiming any UX improvement.

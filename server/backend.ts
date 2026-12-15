@@ -245,9 +245,10 @@ const providers = new ProviderService(manager, terminals)
 const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
   sampleBrowsers: () => browsers.captureSamples(),
-  onSample: (window) => {
+  sampleTerminals: () => terminals.metrics.drain(),
+  onSample: (window, viewerWork) => {
     appLog.flushAnomalies()
-    const summary = performanceRecorder.sample(window)
+    const summary = performanceRecorder.sample(window, viewerWork)
     if (summary) appLog.performance(summary)
   },
 })

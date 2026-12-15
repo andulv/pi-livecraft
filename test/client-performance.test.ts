@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { validClientFields } from '../shared/client-log.ts'
+import {
+  sampleTerminalWrites,
+  TerminalWriteMetrics,
+  workload,
+} from '../src/features/diagnostics/workload.ts'
 import { ClientPerformanceRecorder } from '../src/features/diagnostics/client-performance.ts'
+
+test('terminal writes span reports and disposed viewers cannot clear another queue', () => {
+  const first = new TerminalWriteMetrics()
+  const second = new TerminalWriteMetrics()
+  const late = first.submit(100)
+  const parsed = second.submit(25)
+  assert.deepEqual(sampleTerminalWrites(), { terminalPendingBytes: 125, terminalPeakBytes: 125 })
+  first.dispose()
+  late()
+  assert.deepEqual(sampleTerminalWrites(), { terminalPendingBytes: 25, terminalPeakBytes: 125 })
+  parsed()
+  second.dispose()
+  const sample = sampleTerminalWrites()
+  assert.deepEqual(sample, { terminalPendingBytes: 0, terminalPeakBytes: 25 })
+  assert.equal(workload.terminalBytes, 125)
+  assert.equal(workload.terminalParsedBytes, 25)
+  assert.equal(workload.terminalWrites, 2)
+  assert.ok(validClientFields({ ...workload, ...sample }))
+  assert.ok(new ClientPerformanceRecorder().drain(true, workload.terminalWrites > 0))
+})
 
 test('summarizes jank per window with its scale, tagging streaming blocking', () => {
   let now = 0

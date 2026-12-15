@@ -493,6 +493,35 @@ export interface DiagnosticsSnapshot {
 /** Long-lived streams, all WebSockets: manager events, browser viewers, and terminal viewers. */
 export type StabilityStreamKind = 'events' | 'browser-socket' | 'terminal'
 
+/** Content-free terminal service totals for one interval. Byte counts exclude status and WS framing. */
+export interface TerminalActivity {
+  /** Running shells at sample time, including those without a viewer. */
+  live: number
+  unwatched: number
+  ptyBytes: number
+  ptyChunks: number
+  flushes: number
+  /** Raw bytes flushed with no subscribers. */
+  unwatchedBytes: number
+  liveEncodes: number
+  /** JSON payload bytes submitted across all viewers, live and replay separately. */
+  outputBytes: number
+  outputMessages: number
+  replayBytes: number
+  restores: number
+  resumes: number
+  /** Total outstanding mirror bytes across shells, at window end and peak. */
+  mirrorPendingBytes: number
+  mirrorPeakBytes: number
+  /** Largest observed bufferedAmount on any one socket. */
+  socketPeakBytes: number
+  congestions: number
+  /** Gate transitions by initiating cause; concurrent shell pauses sum in shell-ms. */
+  backlogPauses: number
+  socketPauses: number
+  pausedMs: number
+}
+
 /** One sampling window of backend stability signals. */
 export interface StabilityWindow {
   /** Window end, epoch ms. */
@@ -504,6 +533,7 @@ export interface StabilityWindow {
   streams: Record<StabilityStreamKind, number>
   /** Observed browser-page capture during the window, summed over pages. */
   browser: { live: number; viewers: number; frames: number; bytes: number }
+  terminal: TerminalActivity
 }
 
 export interface StabilitySnapshot {

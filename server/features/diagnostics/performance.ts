@@ -80,6 +80,7 @@ export class PerformanceRecorder {
   #operations = new Map<string, TimingTotals>()
   #work: Partial<Record<WorkCounter, number>> = {}
   #loopMaxMs = 0
+  #viewerWork = false
   #cpu = process.cpuUsage()
   #peakInFlight: Partial<Record<OperationKind, number>> = {}
 
@@ -117,7 +118,12 @@ export class PerformanceRecorder {
   }
 
   /** Idle windows stay silent. Actual elapsed time includes delayed sampling. */
-  sample(window: Pick<StabilityWindow, 'loopMaxMs'>): PerformanceSummary | undefined {
+  sample(
+    window: Pick<StabilityWindow, 'loopMaxMs'>,
+    viewerWork = false,
+  ): PerformanceSummary | undefined {
+    // Preserve CPU and memory context even when all work bypassed the HTTP request ledger.
+    this.#viewerWork ||= viewerWork
     this.#loopMaxMs = Math.max(this.#loopMaxMs, window.loopMaxMs)
     const now = this.#now()
     const windowMs = now - this.#startedAt
@@ -132,7 +138,7 @@ export class PerformanceRecorder {
       work: this.#work,
       loopMaxMs: this.#loopMaxMs,
     }
-    const active = this.#requests.size > 0 || this.#operations.size > 0
+    const active = this.#viewerWork || this.#requests.size > 0 || this.#operations.size > 0
       || Object.keys(this.#work).length > 0 || this.#loopMaxMs >= 200
     this.#cpu = cpu
     this.#peakInFlight = {}
@@ -141,6 +147,7 @@ export class PerformanceRecorder {
     this.#operations = new Map()
     this.#work = {}
     this.#loopMaxMs = 0
+    this.#viewerWork = false
     if (!active) return
     summary.memory = systemMemory()
     return summary

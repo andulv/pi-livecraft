@@ -181,7 +181,7 @@ export class ClientPerformanceRecorder {
   }
 
   /** Active minutes include healthy typing and streaming. Idle windows stay silent. */
-  drain(force = false, hasRecovery = false): ClientPerformanceSummary | undefined {
+  drain(force = false, hasActivity = false): ClientPerformanceSummary | undefined {
     const now = this.#now()
     if (!force && now - this.#windowStartedAt < windowMs) return undefined
     // A tab still hidden keeps its span open across the boundary, so the next window still
@@ -225,7 +225,7 @@ export class ClientPerformanceRecorder {
     this.#hiddenInteractions = 0
     // Keep the bounded span history: delayed paint entries can cross a drain.
     this.#dom = 0
-    return had || hasRecovery ? summary : undefined
+    return had || hasActivity ? summary : undefined
   }
 }
 

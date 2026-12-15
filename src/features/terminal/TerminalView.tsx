@@ -9,6 +9,7 @@ import {
   subscribeTerminalOutput,
 } from '../../api.ts'
 import type { TerminalAgentActivity, TerminalSessionStatus } from '../../../shared/types.ts'
+import { TerminalWriteMetrics } from '../diagnostics/workload.ts'
 import { cwdFromOsc3008, cwdFromOsc7, cwdFromTerminalTitle } from './terminal-cwd.ts'
 import { terminalKeyAction } from './terminal-key.ts'
 
@@ -131,8 +132,14 @@ export function TerminalView({
   // Subscribe before starting so the buffer replay lands before fresh output.
   useEffect(() => {
     let active = true
+    const writes = new TerminalWriteMetrics()
     const unsubscribe = subscribeTerminalOutput(target, {
-      onOutput: (base64) => terminalRef.current?.write(base64ToBytes(base64)),
+      onOutput: (base64) => {
+        const terminal = terminalRef.current
+        if (!terminal) return
+        const bytes = base64ToBytes(base64)
+        terminal.write(bytes, writes.submit(bytes.byteLength))
+      },
       onStatus: (next) => {
         if (!active) return
         if (
@@ -160,6 +167,7 @@ export function TerminalView({
     return () => {
       active = false
       unsubscribe()
+      writes.dispose()
     }
   }, [target])
 

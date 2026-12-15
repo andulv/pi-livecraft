@@ -20,6 +20,29 @@ HTTP routing and working-directory resolution remain in `server/backend.ts`. Mai
 
 A shell keeps producing while nobody watches — unlike the browser screencast, releasing the last viewer pauses nothing. Sessions die with the backend; tmux backing is the named durability path. HTTP routing, workspace resolution, and the upgrade (origin/host guard, replay offset) stay in `server/backend.ts`.
 
+## Observability
+
+[`metrics.ts`](metrics.ts) accumulates numbers across all shells, including work by shells that
+close between samples. The existing stability timer is the only reader. Each drain resets totals,
+not live gauges or in-progress pauses. No content, names, paths, terminal IDs or agent IDs enter
+the metrics. No additional polling, process reads, timers or log writes per chunk.
+
+- `live` and `unwatched` are running shells and the subset without subscribers at sample time.
+  Viewer count is already in `streams.terminal`. Minute summaries take sampled maxima of these gauges.
+- `ptyBytes` and `ptyChunks` count incoming UTF-8 data. `flushes` counts batches, `unwatchedBytes`
+  raw bytes flushed without subscribers, `liveEncodes` non-replay base64 conversions.
+- `outputMessages` and `outputBytes` count live output sent across **all** viewers. `replayBytes`
+  counts socket catch-up separately. These are ASCII JSON envelope sizes, excluding status and
+  WebSocket framing, not proof of receipt. `restores` counts mirror serializations; `resumes`
+  counts offset requests served without a mirror restore.
+- `mirrorPendingBytes` is the end-of-window sum waiting for parsing; `mirrorPeakBytes` is its
+  high point. `socketPeakBytes` is the largest individual post-send socket backlog observed.
+- `backlogPauses` and `socketPauses` classify the **initiating** cause. `congestions` counts
+  viewer congestion episodes even while already paused. `pausedMs` is elapsed shell-ms clipped
+  to the window: overlapping causes on one PTY count once; two paused PTYs count twice.
+
+Use `npm run --silent bench:terminal` for the [synthetic baseline](../../../plans/investigations/terminal-1a-baseline.md).
+
 ## Agent access
 
 `screen.ts` lets Pi sessions read and type into terminals the user shared, through the `user_terminal` tool ([`pi-extensions/user-terminal.ts`](/pi-extensions/README.md)). The tool lists the workspace's terminals, picks the shared one (or the one it names when several are shared), and calls the routes below with its Pi session ID. These routes never create a terminal: an unknown ID answers 404 and an unshared terminal 403. Each call records `agentActivity` (`read` or `typed`, session ID, time) for the viewers. Both routes first flush pending output and wait for the mirror to parse it.

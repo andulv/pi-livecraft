@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { ConversationStream } from '../conversation/conversation-stream.ts'
 import { postClientLog } from '../../api.ts'
 import { ClientPerformanceRecorder } from './client-performance.ts'
-import { maxima, workload } from './workload.ts'
+import { maxima, sampleTerminalWrites, workload } from './workload.ts'
 
 export interface ClientPerformanceScope {
   streaming: boolean
@@ -40,13 +40,19 @@ export function useClientPerformanceLog(
         delta[key] -= previous[key]
       }
       previous = { ...workload }
-      const summary = recorder.drain(true, delta.emptyVisible + delta.emptyReconnect > 0)
+      const terminal = sampleTerminalWrites()
+      const summary = recorder.drain(
+        true,
+        delta.emptyVisible + delta.emptyReconnect + delta.browserFrames + delta.terminalWrites
+            + delta.terminalParsedBytes + terminal.terminalPendingBytes > 0,
+      )
       started = now
       if (summary) {
         void postClientLog('client-performance', {
           ...summary,
           ...delta,
           ...maxima,
+          ...terminal,
           panel,
           viewer,
           dom: document.getElementsByTagName('*').length,

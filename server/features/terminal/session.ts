@@ -6,11 +6,12 @@ import type {
   TerminalSessionStatus,
 } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { TerminalMetrics } from './metrics.ts'
 import { TerminalMirror } from './mirror.ts'
 
 /** Replay buffer target; the oldest whole chunks drop first. */
 const replayBufferTargetBytes = 256 * 1024
-/** Merge window that coalesces PTY bursts into fewer SSE events. */
+/** Merge window that coalesces PTY bursts into fewer socket messages. */
 const flushWindowMs = 8
 /** Pending-output levels at which the PTY pauses and resumes producing bytes. */
 const highWatermarkBytes = 512 * 1024
@@ -183,12 +184,13 @@ export class WatermarkGate {
   }
 }
 
-/** Serializes one output chunk into its SSE event; computed once per chunk. Pure. */
-export function wireOutputChunk(chunk: TerminalChunk): {
+/** Live delivery encodes once per chunk. Replay is measured separately at the socket. */
+export function wireOutputChunk(chunk: TerminalChunk, liveMetrics?: TerminalMetrics): {
   name: 'output'
   json: string
   id: number
 } {
+  if (liveMetrics) liveMetrics.window.liveEncodes++
   return {
     name: 'output',
     json: JSON.stringify({ data: chunk.bytes.toString('base64') }),
@@ -196,7 +198,7 @@ export function wireOutputChunk(chunk: TerminalChunk): {
   }
 }
 
-/** Serializes a status payload into its SSE event. Pure. */
+/** Serializes a status payload for socket delivery. Pure. */
 export function wireTerminalStatus(status: TerminalSessionStatus): {
   name: 'status'
   json: string
@@ -270,7 +272,7 @@ export type TerminalSubscriber = (
 
 export interface TerminalSubscription {
   unsubscribe(): void
-  /** Reports SSE socket backpressure so the PTY can pause. */
+  /** Reports viewer socket backpressure so the PTY can pause. */
   setCongested(blocked: boolean): void
 }
 
@@ -309,11 +311,19 @@ export class TerminalSession {
   #shared = false
   #agentActivity: TerminalAgentActivity | undefined
 
+  readonly metrics?: TerminalMetrics
+
   constructor(
-    options: { workspacePath: string; name?: string; spawnPty?: PtySpawner } = {
+    options: {
+      workspacePath: string
+      name?: string
+      spawnPty?: PtySpawner
+      metrics?: TerminalMetrics
+    } = {
       workspacePath: '',
     },
   ) {
+    this.metrics = options.metrics
     this.#workspacePath = options.workspacePath
     this.#name = options.name ?? 'Terminal'
     this.#spawnPty = options.spawnPty ?? defaultPtySpawner
@@ -439,17 +449,21 @@ export class TerminalSession {
 
   subscribe(subscriber: TerminalSubscriber): TerminalSubscription {
     const record = { congested: false }
+    if (this.metrics && this.#state === 'live' && !this.#subscribers.size)
+      this.metrics.window.unwatched--
     this.#subscribers.set(subscriber, record)
     return {
       unsubscribe: () => {
-        if (this.#subscribers.delete(subscriber) && record.congested) {
-          this.#applyGate(this.#gate.noteUnblocked())
-        }
+        if (!this.#subscribers.delete(subscriber)) return
+        if (this.metrics && this.#state === 'live' && !this.#subscribers.size)
+          this.metrics.window.unwatched++
+        if (record.congested) this.#applyGate(this.#gate.noteUnblocked())
       },
       setCongested: (blocked) => {
         if (record.congested === blocked) return
         record.congested = blocked
-        this.#applyGate(blocked ? this.#gate.noteBlocked() : this.#gate.noteUnblocked())
+        if (blocked && this.metrics) this.metrics.window.congestions++
+        this.#applyGate(blocked ? this.#gate.noteBlocked() : this.#gate.noteUnblocked(), blocked)
       },
     }
   }
@@ -470,7 +484,11 @@ export class TerminalSession {
       && (lastEventId === undefined
         || lastEventId < this.#buffer.startOffset
         || lastEventId < this.#mirrorAnsweredOffset)
-    if (!restore) return [status, ...this.#rawReplay(lastEventId)]
+    if (!restore) {
+      if (lastEventId !== undefined && this.metrics) this.metrics.window.resumes++
+      return [status, ...this.#rawReplay(lastEventId)]
+    }
+    if (this.metrics) this.metrics.window.restores++
     const parsedOffset = mirror.parsedOffset
     const state = (lastEventId === undefined ? '' : '\x1bc') + mirror.serialize()
     return [
@@ -539,6 +557,10 @@ export class TerminalSession {
     const bytes = Buffer.from(data, 'utf8')
     if (bytes.length === 0) return
     for (const listener of this.#activityListeners) listener()
+    if (this.metrics) {
+      this.metrics.window.ptyBytes += bytes.length
+      this.metrics.window.ptyChunks++
+    }
     this.#pending.push(bytes)
     if (this.#flushTimer === null) {
       this.#flushTimer = setTimeout(() => {
@@ -554,7 +576,11 @@ export class TerminalSession {
     const bytes = Buffer.concat(this.#pending)
     this.#pending = []
     const chunk = this.#buffer.push(bytes)
-    const wired = wireOutputChunk(chunk)
+    if (this.metrics) {
+      this.metrics.window.flushes++
+      if (!this.#subscribers.size) this.metrics.window.unwatchedBytes += bytes.length
+    }
+    const wired = wireOutputChunk(chunk, this.metrics)
     for (const subscriber of this.#subscribers.keys()) {
       subscriber(wired.name, wired.json, wired.id)
     }
@@ -566,9 +592,11 @@ export class TerminalSession {
       return
     }
     this.#mirrorUnparsedBytes += bytes.length
+    this.metrics?.mirrorQueued(bytes.length)
     mirror.write(bytes, chunk.start + bytes.length, () => {
       if (this.#mirror !== mirror) return
       this.#mirrorUnparsedBytes -= bytes.length
+      if (this.metrics) this.metrics.window.mirrorPendingBytes -= bytes.length
       this.#applyGate(this.#gate.noteFlushed(bytes.length))
     })
   }
@@ -594,9 +622,25 @@ export class TerminalSession {
     this.#mirrorAnsweredOffset = this.#buffer.endOffset
   }
 
-  #applyGate(transition: FlowTransition): void {
-    if (transition === 'pause') this.#pty?.pause()
-    if (transition === 'resume') this.#pty?.resume()
+  #pauseRecorded = false
+
+  #endPause(): void {
+    if (this.#pauseRecorded) this.metrics?.resume()
+    this.#pauseRecorded = false
+  }
+
+  #applyGate(transition: FlowTransition, socket = false): void {
+    if (transition === 'pause') {
+      if (this.metrics && this.#state === 'live') {
+        this.metrics.pause(socket)
+        this.#pauseRecorded = true
+      }
+      this.#pty?.pause()
+    }
+    if (transition === 'resume') {
+      this.#endPause()
+      this.#pty?.resume()
+    }
   }
 
   #teardown(): void {
@@ -619,11 +663,19 @@ export class TerminalSession {
     this.#mirror?.dispose()
     this.#mirror = null
     // A discarded mirror never reports its queued chunks; release them from flow control.
+    if (this.metrics) this.metrics.window.mirrorPendingBytes -= this.#mirrorUnparsedBytes
     this.#gate.noteFlushed(this.#mirrorUnparsedBytes)
     this.#mirrorUnparsedBytes = 0
   }
 
   #setState(state: TerminalSessionState): void {
+    // A congested subscription can outlive the PTY epoch. Count only actual shell pauses.
+    if (this.metrics && (this.#state === 'live') !== (state === 'live')) {
+      const delta = state === 'live' ? 1 : -1
+      this.metrics.window.live += delta
+      if (!this.#subscribers.size) this.metrics.window.unwatched += delta
+      if (state !== 'live') this.#endPause()
+    }
     this.#state = state
     for (const listener of this.#activityListeners) listener()
     this.#emitStatus()
@@ -638,6 +690,7 @@ export class TerminalSession {
 /** Owns terminal sessions grouped by canonical workspace path, in creation order. */
 export class TerminalService {
   readonly #workspaces = new Map<string, Map<string, TerminalSession>>()
+  readonly metrics = new TerminalMetrics()
 
   /**
    * Returns the stable session object for one workspace and terminal ID, creating it
@@ -648,7 +701,11 @@ export class TerminalService {
     const existing = workspace.get(terminalId)
     if (existing) return existing
     if (workspace.size >= maxSessionsPerWorkspace) return null
-    const session = new TerminalSession({ workspacePath, name: nextDefaultName(workspace) })
+    const session = new TerminalSession({
+      workspacePath,
+      name: nextDefaultName(workspace),
+      metrics: this.metrics,
+    })
     workspace.set(terminalId, session)
     return session
   }
