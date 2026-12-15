@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { BrowserMetrics } from '../server/features/browser/metrics.ts'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import {
@@ -269,7 +270,9 @@ test('disappearing browsers release observers and failed discovery is bounded', 
 
 test('capture starts only for viewers, is shared, forwards input, and detaches without closing pages', async () => {
   const page = new FakePage()
-  const session = new BrowserSession(page)
+  let now = 0
+  const metrics = new BrowserMetrics(() => now)
+  const session = new BrowserSession(page, metrics)
   assert.equal(page.sessions.length, 0)
   session.addViewer()
   session.addViewer()
@@ -278,12 +281,16 @@ test('capture starts only for viewers, is shared, forwards input, and detaches w
   const cdp = page.sessions[0]
   assert.equal(cdp.calls.filter((call) => call.method === 'Page.startScreencast').length, 1)
   assert.equal(session.status().state, 'live')
+  now = 21
   cdp.emit('Page.screencastFrame', {
     data: Buffer.from('frame').toString('base64'),
     sessionId: 1,
     metadata: { deviceWidth: 1280, deviceHeight: 720 },
   })
   assert.equal(session.currentFrame()?.toString(), 'frame')
+  assert.equal(metrics.window.firstFrameMaxMs, 21)
+  assert.equal(metrics.window.frames, 1)
+  assert.equal(metrics.window.bytes, 5)
   await session.dispatchInput({ type: 'insertText', text: 'hello' })
   assert.equal(cdp.calls.at(-1)?.method, 'Input.insertText')
   session.releaseViewer()
@@ -300,6 +307,10 @@ test('capture starts only for viewers, is shared, forwards input, and detaches w
   await settle()
   assert.equal(page.sessions[1].detached, true)
   assert.equal(page.closed, false)
+  assert.equal(metrics.window.captureStarts, 2)
+  assert.equal(metrics.window.captureRestarts, 1)
+  assert.equal(metrics.window.captureStops, 2)
+  assert.equal(metrics.window.live, 0)
   await assert.rejects(session.navigate('https://example.test'), /tab has closed/)
 })
 

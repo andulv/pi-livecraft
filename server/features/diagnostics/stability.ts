@@ -5,6 +5,7 @@ import type {
   StabilityWindow,
   TerminalActivity,
 } from '../../../shared/types.ts'
+import { emptyBrowserActivity, type BrowserActivity } from '../../../shared/browser-activity.ts'
 import { emptyTerminalActivity } from '../terminal/metrics.ts'
 
 /** Length of one sampling window. */
@@ -21,8 +22,6 @@ export interface BrowserCaptureSample {
   session: object
   state: string
   viewerCount: number
-  capturedFrames: number
-  capturedBytes: number
 }
 
 export type StabilityLogKind =
@@ -53,16 +52,11 @@ export interface TrackedResponse {
 export interface StabilityMonitorOptions {
   sink: StabilitySink
   sampleBrowsers?: () => BrowserCaptureSample[]
+  sampleBrowserActivity?: () => BrowserActivity
   sampleTerminals?: () => TerminalActivity
   loopDelay?: LoopDelayHistogram
   now?: () => number
   onSample?: (window: StabilityWindow, viewerWork: boolean) => void
-}
-
-interface BrowserTotals {
-  frames: number
-  bytes: number
-  state: string
 }
 
 /**
@@ -84,7 +78,8 @@ export class StabilityMonitor {
     'browser-socket': 0,
     'terminal': 0,
   }
-  readonly #browserTotals = new WeakMap<object, BrowserTotals>()
+  readonly #browserStates = new WeakMap<object, string>()
+  readonly #sampleBrowserActivity: () => BrowserActivity
   #recent: StabilityWindow[] = []
   #peakStreams = 0
   #activityStartedAt: number
@@ -94,6 +89,7 @@ export class StabilityMonitor {
   constructor(options: StabilityMonitorOptions) {
     this.#sink = options.sink
     this.#sampleBrowsers = options.sampleBrowsers ?? (() => [])
+    this.#sampleBrowserActivity = options.sampleBrowserActivity ?? emptyBrowserActivity
     this.#loopDelay = options.loopDelay ?? monitorEventLoopDelay({ resolution: 10 })
     this.#now = options.now ?? Date.now
     this.#onSample = options.onSample
@@ -163,6 +159,9 @@ export class StabilityMonitor {
         windowMs: stabilityWindowMs,
         streams: window.streams,
         browserFrames: browser.frames,
+        browserSentBytes: browser.sentBytes,
+        browserSupersededFrames: browser.supersededFrames,
+        browserAckMaxMs: browser.ackMaxMs,
         terminalBytes: terminal.ptyBytes,
         terminalPausedMs: terminal.pausedMs,
         mirrorPeakBytes: terminal.mirrorPeakBytes,
@@ -174,7 +173,7 @@ export class StabilityMonitor {
       this.#activityStartedAt = window.t
       this.#activityWindows = 0
     }
-    this.#onSample?.(window, browser.frames > 0 || hasTerminalWork(terminal))
+    this.#onSample?.(window, hasBrowserWork(browser) || hasTerminalWork(terminal))
   }
 
   /** Serializes the recent windows and current stream counts; bounded and content-free. */
@@ -191,29 +190,14 @@ export class StabilityMonitor {
     return this.#open['events'] + this.#open['browser-socket'] + this.#open['terminal']
   }
 
-  /** Converts per-instance cumulative counters into this window's frames, bytes, and states. */
-  #sampleBrowserWindow(): StabilityWindow['browser'] {
-    const window = { live: 0, viewers: 0, frames: 0, bytes: 0 }
-    for (const sample of this.#sampleBrowsers()) {
-      const previous = this.#browserTotals.get(sample.session)
-      // A restarted capture resets its counters, so a smaller value starts a new count.
-      const frames = previous && sample.capturedFrames >= previous.frames
-        ? sample.capturedFrames - previous.frames
-        : sample.capturedFrames
-      const bytes = previous && sample.capturedBytes >= previous.bytes
-        ? sample.capturedBytes - previous.bytes
-        : sample.capturedBytes
-      if (previous && previous.state !== sample.state)
-        this.#sink('browser-state', { from: previous.state, to: sample.state })
-      this.#browserTotals.set(sample.session, {
-        frames: sample.capturedFrames,
-        bytes: sample.capturedBytes,
-        state: sample.state,
-      })
-      if (sample.state === 'live') window.live += 1
-      window.viewers += sample.viewerCount
-      window.frames += frames
-      window.bytes += bytes
+  /** Count traffic even for short-lived pages; only viewer and state gauges need a page sample. */
+  #sampleBrowserWindow(): BrowserActivity {
+    const window = this.#sampleBrowserActivity()
+    for (const { session, state, viewerCount } of this.#sampleBrowsers()) {
+      const previous = this.#browserStates.get(session)
+      if (previous && previous !== state) this.#sink('browser-state', { from: previous, to: state })
+      this.#browserStates.set(session, state)
+      window.viewers += viewerCount
     }
     return window
   }
@@ -221,14 +205,16 @@ export class StabilityMonitor {
   /** Reuse the ring instead of maintaining a second set of rolling counters. */
   #summarizeActivity(durationMs: number): void {
     const windows = this.#recent.slice(-activityWindows)
-    const browser = { live: 0, maxViewers: 0, frames: 0, bytes: 0 }
+    const browser = emptyBrowserActivity()
     const terminal = emptyTerminalActivity()
     let maxViewers = 0
     for (const sample of windows) {
-      browser.frames += sample.browser.frames
-      browser.bytes += sample.browser.bytes
-      browser.maxViewers = Math.max(browser.maxViewers, sample.browser.viewers)
-      browser.live = Math.max(browser.live, sample.browser.live)
+      for (const key of Object.keys(browser) as (keyof BrowserActivity)[]) {
+        const value = sample.browser[key]
+        if (key === 'live' || key === 'viewers' || key.endsWith('MaxMs') || key.includes('Peak'))
+          browser[key] = Math.max(browser[key], value)
+        else browser[key] += value
+      }
       maxViewers = Math.max(maxViewers, sample.streams.terminal)
       for (const key of Object.keys(terminal) as (keyof TerminalActivity)[]) {
         const value = sample.terminal[key]
@@ -241,9 +227,11 @@ export class StabilityMonitor {
         else terminal[key] += value
       }
     }
-    if (browser.frames || browser.maxViewers) {
+    if (hasBrowserWork(browser) || browser.viewers) {
+      const { viewers, ...activity } = browser
       this.#sink('browser-activity', {
-        ...browser,
+        ...activity,
+        maxViewers: viewers,
         fps: round(browser.frames / (durationMs / 1000)),
         durationMs,
       })
@@ -252,6 +240,14 @@ export class StabilityMonitor {
       this.#sink('terminal-activity', { ...terminal, maxViewers, durationMs })
     }
   }
+}
+
+function hasBrowserWork(b: BrowserActivity): boolean {
+  return Boolean(
+    b.frames || b.sentFrames || b.acknowledgedFrames || b.ackTimeouts
+      || b.captureStarts || b.captureStops || b.captureErrors || b.inputDispatches
+      || b.discardedInputs || b.hoverQueries,
+  )
 }
 
 function hasTerminalWork(t: TerminalActivity): boolean {

@@ -245,6 +245,7 @@ const providers = new ProviderService(manager, terminals)
 const stability = new StabilityMonitor({
   sink: (kind, fields) => appLog.stability(kind, fields),
   sampleBrowsers: () => browsers.captureSamples(),
+  sampleBrowserActivity: () => browsers.metrics.drain(),
   sampleTerminals: () => terminals.metrics.drain(),
   onSample: (window, viewerWork) => {
     appLog.flushAnomalies()

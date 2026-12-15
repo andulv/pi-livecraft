@@ -30,16 +30,17 @@ observability handoff; nothing here logs payloads, prompts, session ids, or path
 [`stability.ts`](stability.ts) samples signals for diagnosing lost connections and views
 that never finish loading. Every 10 s window records the backend's event-loop delay (p50,
 p99, max from Node's `monitorEventLoopDelay`), the long-lived streams open at that moment
-(`events`, `browser-socket`, `terminal`, across all clients), browser-page capture (sampled
-from session counters, never per frame), and the [terminal service's window](../terminal/README.md#observability).
+(`events`, `browser-socket`, `terminal`, across all clients), the [browser service's capture, delivery and input counters](../browser/README.md#observability),
+and the [terminal service's window](../terminal/README.md#observability).
 The last 60 windows (ten minutes) appear as `stability` in `GET /api/diagnostics`. The widget
-shows a subset of these signals; the full terminal counters are in `stability.recent[].terminal`.
+shows a subset of these signals; full viewer counters are in `stability.recent[].browser` and `stability.recent[].terminal`.
 
 The app log receives `event-loop-lag` (a window whose worst delay is at least 200 ms), `sse-close`
 (every manager event stream closure with its lifetime), `browser-state` (an instance changed state
 between windows), and up to one `browser-activity` and one `terminal-activity` per six windows,
 aggregated from that same ring. Use their actual `durationMs` for rates. The browser summary
-requires a viewer or frame; terminal output, replay or pressure qualifies, not idle shells.
+requires a viewer or browser work; terminal output, replay or pressure qualifies, not idle shells.
+Browser totals sum across windows except peaks, maxima and live/viewer gauges, which take maxima.
 All long-lived streams are WebSockets, outside the browser's HTTP/1.1 connection pool, so
 the open-stream counts describe load, not a connection limit; see
 [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections).

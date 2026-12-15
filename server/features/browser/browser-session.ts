@@ -9,6 +9,7 @@ import type {
   JsonObject,
 } from '../../../shared/types.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import type { BrowserMetrics } from './metrics.ts'
 import type {
   PlaywrightCdpSession,
   PlaywrightDialog,
@@ -305,8 +306,9 @@ export class BrowserSession {
   /** Device overrides belong to the page, not the lifetime of a viewer's screencast. */
   #metricsCdp: PlaywrightCdpSession | undefined
   #frame: Buffer | undefined
-  #frames = 0
-  #bytes = 0
+  readonly metrics?: BrowserMetrics
+  #capturing = false
+  #everCaptured = false
   #ackTimer: ReturnType<typeof setInterval> | undefined
   #pendingAcks: Array<number | string> = []
   #ui: BrowserPageUi = { loading: false }
@@ -333,7 +335,8 @@ export class BrowserSession {
     this.#updateUi({ loading: this.#ui.loading, picker: this.#ui.picker })
   }
 
-  constructor(page: PlaywrightPage) {
+  constructor(page: PlaywrightPage, metrics?: BrowserMetrics) {
+    this.metrics = metrics
     this.#page = page
     page.on('close', this.#onClose)
     page.on('framenavigated', this.#onNavigate)
@@ -350,18 +353,8 @@ export class BrowserSession {
     }
   }
 
-  captureCounters(): {
-    state: string
-    viewerCount: number
-    capturedFrames: number
-    capturedBytes: number
-  } {
-    return {
-      state: this.#state,
-      viewerCount: this.#viewers,
-      capturedFrames: this.#frames,
-      capturedBytes: this.#bytes,
-    }
+  captureCounters(): { state: string; viewerCount: number } {
+    return { state: this.#state, viewerCount: this.#viewers }
   }
 
   currentFrame(): Buffer | undefined {
@@ -407,6 +400,7 @@ export class BrowserSession {
           await this.#detach()
           return
         }
+        let firstFrameSince: number | undefined
         cdp.on('Page.screencastFrame', (params) => {
           if (this.#cdp !== cdp || this.#disposed) return
           const metadata = isObject(params.metadata) ? params.metadata : {}
@@ -423,8 +417,18 @@ export class BrowserSession {
           if (typeof params.data === 'string') {
             const buffer = Buffer.from(params.data, 'base64')
             this.#frame = buffer
-            this.#frames++
-            this.#bytes += buffer.byteLength
+            if (this.metrics) {
+              const activity = this.metrics.window
+              activity.frames++
+              activity.bytes += buffer.byteLength
+              if (firstFrameSince !== undefined) {
+                activity.firstFrameMaxMs = Math.max(
+                  activity.firstFrameMaxMs,
+                  this.metrics.now() - firstFrameSince,
+                )
+                firstFrameSince = undefined
+              }
+            }
             this.#emit({ type: 'frame', buffer })
           }
           // Bound Chrome encoding to about 12 fps, independently of viewer backpressure.
@@ -453,10 +457,13 @@ export class BrowserSession {
             this.#probeContextId = undefined
         })
         void this.#observeMainFrame(cdp)
+        firstFrameSince = this.metrics?.start(this.#everCaptured)
+        this.#everCaptured = this.#capturing = true
         await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, everyNthFrame: 1 })
         if (!this.#disposed) this.#setState('live')
       })
       .catch(async () => {
+        if (!this.#disposed && this.metrics) this.metrics.window.captureErrors++
         await this.#detach()
         if (!this.#disposed)
           this.#setState('crashed', 'Unable to view this tab. Reconnect or select another tab.')
@@ -683,6 +690,8 @@ export class BrowserSession {
   }
 
   async #detach(): Promise<void> {
+    if (this.#capturing) this.metrics?.stop()
+    this.#capturing = false
     if (this.#ackTimer) clearInterval(this.#ackTimer)
     this.#ackTimer = undefined
     this.#pendingAcks = []

@@ -75,7 +75,32 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   with the page's computed CSS cursor there (`BrowserSession.cursorAt`, one `Runtime.evaluate`
   per query, one query in flight per viewer, latest position wins); malformed hovers are
   ignored and never close the socket. Only the selected page streams; inventories do not start screencasts.
-  Capture counters feed the existing stability monitor without process inspection.
+  Capture and delivery counters feed the existing stability monitor without process inspection.
+
+## Observability
+
+[`metrics.ts`](metrics.ts) holds one fixed-size [activity window](../../../shared/browser-activity.ts)
+per service. The existing stability timer drains it every 10 s. Closed pages contribute work
+until the next drain. Only state and viewer gauges still need a page sample. No new timers,
+processes, RPCs, payload logging or per-frame log writes.
+
+- `frames` and `bytes` count JPEGs from CDP once per page. `live` counts active screencast
+  attempts; `captureActiveMs` sums their durations across pages, clipped at window boundaries.
+  Starts count start commands, restarts are the subset after the first on a page, stops count
+  detachments and errors count capture setup failures. `firstFrameMaxMs` starts at that command.
+- `sentFrames` and `sentBytes` count submissions across viewers, including cached frames.
+  `acknowledgedFrames`, `ackMs` (total), `ackMaxMs` and `ackTimeouts` refer to the viewer
+  decode acknowledgement, not the separate CDP credit or display paint. ACKs can land in a
+  later window. `supersededFrames` counts pending replacements, not disconnects or viewport
+  invalidations. `pendingFramesPeak` is simultaneous pending viewers and `socketPeakBytes`
+  the largest individual post-send WebSocket backlog.
+- Key (including text), pointer and wheel counts are accepted inputs. `inputQueuePeak`
+  includes in-flight dispatch. `discardedInputs` includes validation, geometry and queue
+  rejections, abandoned queued events and failed dispatches. Input and hover durations
+  are completion totals, not CPU time. `coalescedHovers` counts replacements while busy.
+
+See the [browser baseline](../../../plans/investigations/browser-1a-baseline.md) for opt-in
+transport and local Chromium measurements.
 
 ## HTTP boundary
 

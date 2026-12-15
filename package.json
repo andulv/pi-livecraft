@@ -42,6 +42,8 @@
     "lint": "oxlint .",
     "test": "node --test",
     "bench:terminal": "node evals/terminal.ts",
+    "bench:browser": "node evals/browser.ts",
+    "bench:browser:live": "node evals/browser-live.mjs",
     "eval:documentation-routing": "node --test evals/documentation-routing.ts",
     "preview": "vite preview --host 127.0.0.1",
     "prepare": "husky"

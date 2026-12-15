@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/types.ts'
 import { measureOperation } from '../diagnostics/operations.ts'
 import { BrowserSession } from './browser-session.ts'
+import { BrowserMetrics } from './metrics.ts'
 import {
   connectPlaywrightBrowser,
   type BrowserDescriptor,
@@ -151,6 +152,7 @@ interface BrowserServiceOptions {
 
 /** Discovers browsers and starts or stops them through `playwright-cli`. */
 export class BrowserService {
+  readonly metrics = new BrowserMetrics()
   readonly #readListing: () => Promise<unknown>
   readonly #connect: (descriptor: BrowserDescriptor) => Promise<PlaywrightBrowser>
   readonly #canonicalize: (path: string) => Promise<string>
@@ -344,7 +346,7 @@ export class BrowserService {
     this.#syncPages(connection)
     const entry = connection.pages.get(pageId)
     if (!entry) throw new Error('This tab has closed. Select another tab.')
-    entry.session ??= new BrowserSession(entry.page)
+    entry.session ??= new BrowserSession(entry.page, this.metrics)
     this.#sessions.add(entry.session)
     return entry.session
   }

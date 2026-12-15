@@ -43,7 +43,8 @@ export function useClientPerformanceLog(
       const terminal = sampleTerminalWrites()
       const summary = recorder.drain(
         true,
-        delta.emptyVisible + delta.emptyReconnect + delta.browserFrames + delta.terminalWrites
+        delta.emptyVisible + delta.emptyReconnect + delta.browserFrames + delta.browserDecodedFrames
+            + delta.browserDecodeFailures + delta.browserReconnects + delta.terminalWrites
             + delta.terminalParsedBytes + terminal.terminalPendingBytes > 0,
       )
       started = now
@@ -59,7 +60,7 @@ export function useClientPerformanceLog(
           mountedRows: document.getElementsByClassName('conversation-history-entry').length,
         })
       }
-      maxima.maxMergeMs = maxima.maxReconcileMs = 0
+      for (const key of Object.keys(maxima) as (keyof typeof maxima)[]) maxima[key] = 0
     }
 
     const supported = globalThis.PerformanceObserver?.supportedEntryTypes ?? []

@@ -18,8 +18,62 @@ export const workload = {
   terminalParsedBytes: 0,
   browserFrames: 0,
   browserBytes: 0,
+  browserDecodedFrames: 0,
+  browserDecodeFailures: 0,
+  browserDecodeMs: 0,
+  browserReconnects: 0,
+  browserThrottledMoves: 0,
+  browserCoalescedWheels: 0,
 }
-export const maxima = { maxMergeMs: 0, maxReconcileMs: 0 }
+export const maxima = {
+  maxMergeMs: 0,
+  maxReconcileMs: 0,
+  browserFirstFrameMaxMs: 0,
+  browserDecodeMaxMs: 0,
+  browserFrameGapMaxMs: 0,
+}
+
+/** Per socket attempt. Receipt-to-decode includes first image mount, not paint. A static
+ * page can legitimately have a large gap; this is not a stall detector. */
+export class BrowserFrameMetrics {
+  readonly #started = performance.now()
+  #lastFrame: number | undefined
+  #first = true
+
+  receive(bytes: number): void {
+    const now = performance.now()
+    if (this.#lastFrame !== undefined) {
+      maxima.browserFrameGapMaxMs = Math.max(
+        maxima.browserFrameGapMaxMs,
+        Math.round(now - this.#lastFrame),
+      )
+    }
+    this.#lastFrame = now
+    workload.browserFrames++
+    workload.browserBytes += bytes
+  }
+
+  // One outstanding frame per viewer, so completion belongs to the latest receipt.
+  complete(decoded: boolean): void {
+    if (!decoded) {
+      workload.browserDecodeFailures++
+      return
+    }
+    if (this.#lastFrame === undefined) return
+    const now = performance.now()
+    const elapsed = Math.round(now - this.#lastFrame)
+    workload.browserDecodedFrames++
+    workload.browserDecodeMs += elapsed
+    maxima.browserDecodeMaxMs = Math.max(maxima.browserDecodeMaxMs, elapsed)
+    if (this.#first) {
+      maxima.browserFirstFrameMaxMs = Math.max(
+        maxima.browserFirstFrameMaxMs,
+        Math.round(now - this.#started),
+      )
+      this.#first = false
+    }
+  }
+}
 
 let terminalPendingBytes = 0
 let terminalPeakBytes = 0

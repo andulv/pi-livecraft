@@ -2,11 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validClientFields } from '../shared/client-log.ts'
 import {
+  BrowserFrameMetrics,
+  maxima,
   sampleTerminalWrites,
   TerminalWriteMetrics,
   workload,
 } from '../src/features/diagnostics/workload.ts'
 import { ClientPerformanceRecorder } from '../src/features/diagnostics/client-performance.ts'
+
+test('browser frame receipt, successful decoding and failed decoding are distinct valid fields', () => {
+  const metrics = new BrowserFrameMetrics()
+  metrics.receive(10)
+  metrics.complete(true)
+  metrics.receive(15)
+  metrics.complete(false)
+  assert.equal(workload.browserFrames, 2)
+  assert.equal(workload.browserBytes, 25)
+  assert.equal(workload.browserDecodedFrames, 1)
+  assert.equal(workload.browserDecodeFailures, 1)
+  assert.ok(validClientFields({ ...workload, ...maxima }))
+})
 
 test('terminal writes span reports and disposed viewers cannot clear another queue', () => {
   const first = new TerminalWriteMetrics()

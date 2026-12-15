@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { BrowserMetrics } from '../server/features/browser/metrics.ts'
 import type {
   BrowserDialogAnswer,
   BrowserInputEvent,
@@ -37,7 +38,8 @@ class FakeSocket extends EventEmitter implements ViewerSocket {
   }
 }
 
-function fakeSession(): ViewerSession & {
+function fakeSession(metrics = new BrowserMetrics()): ViewerSession & {
+  metrics: BrowserMetrics
   emitEvent: (event: BrowserSessionEvent) => void
   input: BrowserInputEvent[]
   answers: BrowserDialogAnswer[]
@@ -58,6 +60,7 @@ function fakeSession(): ViewerSession & {
     viewport: { width: 1280, height: 900, mobile: false },
   }
   return {
+    metrics,
     status: () => status,
     ui: () => ({ loading: false }),
     currentFrame: () => undefined,
@@ -150,6 +153,36 @@ test('retains only the newest frame while one is outstanding, flushed by the ack
   assert.deepEqual(sentFrames(socket), [Buffer.from([1]), Buffer.from([3]), Buffer.from([4])])
 })
 
+test('one slow viewer supersedes pending frames without delaying another or losing ACKs across samples', () => {
+  let now = 0
+  const metrics = new BrowserMetrics(() => now)
+  const session = fakeSession(metrics)
+  const fast = new FakeSocket()
+  const slow = new FakeSocket()
+  attachViewerSocket(fast, session, fastOptions)
+  attachViewerSocket(slow, session, fastOptions)
+  for (let i = 1; i <= 4; i++) {
+    session.emitEvent({ type: 'frame', buffer: Buffer.from([i]) })
+    now += 2
+    fast.receive({ type: 'frameAck' })
+  }
+  const before = metrics.drain()
+  assert.equal(before.sentFrames, 5)
+  assert.equal(before.sentBytes, 5)
+  assert.equal(before.acknowledgedFrames, 4)
+  assert.equal(before.ackMaxMs, 2)
+  assert.equal(before.supersededFrames, 2)
+  assert.equal(before.pendingFramesPeak, 1)
+  slow.receive({ type: 'frameAck' })
+  assert.deepEqual(sentFrames(slow), [Buffer.from([1]), Buffer.from([4])])
+  assert.equal(metrics.window.ackMaxMs, 8)
+  assert.equal(metrics.window.sentFrames, 1)
+  fast.close()
+  slow.close()
+  metrics.drain()
+  assert.equal(metrics.window.pendingFramesPeak, 0)
+})
+
 test('ignores acknowledgements with nothing outstanding', () => {
   const session = fakeSession()
   const socket = new FakeSocket()
@@ -175,6 +208,7 @@ test('closes the viewer when a frame is not acknowledged', async () => {
 
   await new Promise((resolve) => setTimeout(resolve, 40))
   assert.equal(socket.closedWith, 4004)
+  assert.equal(session.metrics.window.ackTimeouts, 1)
   assert.deepEqual(sentFrames(socket), [Buffer.from([1])])
   // No further frames after the timeout, and the viewer was released.
   session.emitEvent({ type: 'frame', buffer: Buffer.from([3]) })
@@ -242,6 +276,10 @@ test('dispatches input in order, rejects invalid events, and bounds the backlog'
     event.type === 'mouseMoved' ? String(event.x) : event.type
   )
   assert.deepEqual(labels, ['1', 'keyDown', '3'])
+  assert.equal(session.metrics.window.pointerInputs, 2)
+  assert.equal(session.metrics.window.keyInputs, 1)
+  assert.equal(session.metrics.window.inputQueuePeak, 3)
+  assert.equal(session.metrics.window.inputDispatches, 3)
 
   // Slow CDP: the in-flight dispatch plus the queued backlog reaches the bound.
   socket.receive({ type: 'input', event: move(4) })
@@ -249,6 +287,7 @@ test('dispatches input in order, rejects invalid events, and bounds the backlog'
   socket.receive({ type: 'input', event: move(6) })
   socket.receive({ type: 'input', event: move(7) })
   assert.equal(socket.closedWith, 4008)
+  assert.equal(session.metrics.window.discardedInputs, 3)
   session.releaseDispatch()
 
   socket.receive({ type: 'input', event: { type: 'bogus' } })

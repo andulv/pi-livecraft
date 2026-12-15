@@ -25,6 +25,7 @@ import type {
   BrowserSessionStatus,
   BrowserViewport,
 } from '../../../shared/types.ts'
+import { workload } from '../diagnostics/workload.ts'
 import { BrowserPageNotices } from './BrowserPageNotices.tsx'
 import { normalizeBrowserUrl } from './browser-url.ts'
 import { browserMouseButton, cdpModifiers, mapPointerToPage } from './coordinates.ts'
@@ -415,7 +416,10 @@ export function BrowserPageView(
       pending.y = y
       pending.deltaX += nativeEvent.deltaX
       pending.deltaY += nativeEvent.deltaY
-      if (wheelFlushTimer !== null) return
+      if (wheelFlushTimer !== null) {
+        workload.browserCoalescedWheels++
+        return
+      }
       wheelFlushTimer = window.setTimeout(() => {
         wheelFlushTimer = null
         sendBrowserInput(target, {
@@ -541,7 +545,10 @@ export function BrowserPageView(
     if (!connected) return
     const now = performance.now()
     if (browserInteractive) {
-      if (now - lastMoveSentRef.current < 32) return
+      if (now - lastMoveSentRef.current < 32) {
+        workload.browserThrottledMoves++
+        return
+      }
       lastMoveSentRef.current = now
       dispatchMouse(event, 'mouseMoved')
     }

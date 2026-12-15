@@ -66,7 +66,7 @@ import { isObject } from '../shared/is-object.ts'
 import { decodeTerminalFrame } from '../shared/terminal-output.ts'
 import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
 import { isClientFault, type ClientLogFields } from '../shared/client-log.ts'
-import { workload } from './features/diagnostics/workload.ts'
+import { BrowserFrameMetrics, workload } from './features/diagnostics/workload.ts'
 import { ClientLogLimit } from './features/diagnostics/client-log-limit.ts'
 
 /**
@@ -1310,6 +1310,7 @@ function subscribeBrowserSocket(
   const open = (): void => {
     if (disposed || !location) return
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+    const frames = new BrowserFrameMetrics()
     const ws = openTabWebSocket(
       `${scheme}://${location.host}${browserInstanceUrl(target, 'socket')}?${
         browserWorkspaceQuery(target)
@@ -1327,8 +1328,8 @@ function subscribeBrowserSocket(
     ws.onmessage = ({ data }) => {
       if (disposed) return
       if (typeof data !== 'string') {
-        workload.browserFrames++
-        if (data instanceof ArrayBuffer) workload.browserBytes += data.byteLength
+        if (!(data instanceof ArrayBuffer)) return
+        frames.receive(data.byteLength)
         const objectUrls = globalThis as unknown as {
           URL: { createObjectURL(blob: Blob): string; revokeObjectURL(url: string): void }
         }
@@ -1339,6 +1340,7 @@ function subscribeBrowserSocket(
         lastObjectUrl = url
         handlers.onFrame?.(url, (decoded = true) => {
           if (ws.readyState === 1) {
+            frames.complete(decoded)
             if (decoded) ws.send('{"type":"frameAck"}')
             else ws.close() // Reconnect rather than unlock input over an undecodable frame.
           }
@@ -1373,6 +1375,7 @@ function subscribeBrowserSocket(
         'sse-drop',
         `browser socket closed (code ${code}); ${connectionLoad()}`,
       )
+      workload.browserReconnects++
       // Input produced while disconnected is dropped, never queued for replay.
       socket = undefined
       handlers.onStreamState?.('stale')

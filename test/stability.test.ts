@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
+import { BrowserMetrics } from '../server/features/browser/metrics.ts'
 import { TerminalMetrics } from '../server/features/terminal/metrics.ts'
 import {
   type BrowserCaptureSample,
@@ -32,15 +33,18 @@ function monitorFixture(samples: () => BrowserCaptureSample[] = () => []) {
   const loopDelay = new FakeHistogram()
   let now = 0
   const metrics = new TerminalMetrics()
+  const browser = new BrowserMetrics(() => now)
   const monitor = new StabilityMonitor({
     sampleTerminals: () => metrics.drain(),
     sink: (kind, fields) => logged.push({ kind, fields }),
     sampleBrowsers: samples,
+    sampleBrowserActivity: () => browser.drain(),
     loopDelay,
     now: () => now,
   })
   return {
     monitor,
+    browser,
     metrics,
     logged,
     loopDelay,
@@ -114,33 +118,41 @@ test('logs event-loop lag only for windows at or above the threshold', () => {
 
 test('turns browser counters into per-window capture, state changes, and minute summaries', () => {
   const session = {}
-  let sample: BrowserCaptureSample = {
+  let sample: BrowserCaptureSample | undefined = {
     session,
     state: 'starting',
     viewerCount: 0,
-    capturedFrames: 0,
-    capturedBytes: 0,
   }
-  const { monitor, logged } = monitorFixture(() => [sample])
+  const { monitor, logged, browser, advance } = monitorFixture(() => sample ? [sample] : [])
   monitor.sample()
-  sample = { ...sample, state: 'live', viewerCount: 1, capturedFrames: 120, capturedBytes: 2_400 }
+  sample = { ...sample, state: 'live', viewerCount: 1 }
+  browser.start(false)
+  Object.assign(browser.window, { frames: 120, bytes: 2400, sentFrames: 130, ackMaxMs: 8 })
+  advance(10_000)
   monitor.sample()
-  assert.deepEqual(monitor.snapshotState().recent.at(-1)?.browser, {
-    live: 1,
-    viewers: 1,
-    frames: 120,
-    bytes: 2_400,
-  })
+  const recent = monitor.snapshotState().recent.at(-1)!.browser
+  assert.equal(recent.live, 1)
+  assert.equal(recent.viewers, 1)
+  assert.equal(recent.frames, 120)
+  assert.equal(recent.bytes, 2400)
+  assert.equal(recent.captureActiveMs, 10_000)
   assert.deepEqual(logged.find(({ kind }) => kind === 'browser-state')?.fields, {
     from: 'starting',
     to: 'live',
   })
 
-  // A restarted capture resets its counters; the smaller value starts a new count.
-  sample = { ...sample, capturedFrames: 30, capturedBytes: 600 }
+  // A page removed before the next tick must not take the last interval's work with it.
+  sample = undefined
+  advance(500)
+  browser.stop()
+  Object.assign(browser.window, { frames: 30, sentFrames: 50, ackMaxMs: 7 })
   for (let window = 0; window < 4; window++) monitor.sample()
   const activity = logged.filter(({ kind }) => kind === 'browser-activity')
   assert.equal(activity.length, 1)
   assert.equal(activity[0]?.fields.frames, 150)
+  assert.equal(activity[0]?.fields.captureActiveMs, 10500)
+  assert.equal(activity[0]?.fields.sentFrames, 180)
+  assert.equal(activity[0]?.fields.ackMaxMs, 8)
+  assert.equal(monitor.snapshotState().recent.at(-1)?.browser.live, 0)
   assert.equal(activity[0]?.fields.maxViewers, 1)
 })

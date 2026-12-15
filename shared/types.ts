@@ -533,7 +533,7 @@ export interface StabilityWindow {
   /** Streams open at the end of the window. */
   streams: Record<StabilityStreamKind, number>
   /** Observed browser-page capture during the window, summed over pages. */
-  browser: { live: number; viewers: number; frames: number; bytes: number }
+  browser: import('./browser-activity.ts').BrowserActivity
   terminal: TerminalActivity
 }
 

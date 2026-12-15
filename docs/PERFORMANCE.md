@@ -160,6 +160,10 @@ Ranked by expected effect. None has an owner or a date.
 
 ## Measuring
 
+For browser capture, input and frame delivery see the [browser baseline and commands](/plans/investigations/browser-1a-baseline.md).
+Compare per-page capture with per-viewer sends and ACKs, then client decode and host responsiveness.
+A large frame gap on a static page is not evidence of a stall.
+
 For embedded terminal load, run `npm run --silent bench:terminal` and compare with the
 [1A baseline and production comparison protocol](/plans/investigations/terminal-1a-baseline.md).
 Correlate `terminal-activity` with `performance-summary` and the same tab's `client-performance`

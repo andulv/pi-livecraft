@@ -4,6 +4,7 @@ import type {
   BrowserPageUi,
   BrowserSessionStatus,
 } from '../../../shared/types.ts'
+import type { BrowserMetrics } from './metrics.ts'
 import {
   parseBrowserDialogAnswer,
   parseBrowserInputEvent,
@@ -20,6 +21,7 @@ export const maxQueuedSocketInput = 256
 
 /** The subset of `ws` the viewer session needs; a fake in tests implements the same. */
 export interface ViewerSocket {
+  readonly bufferedAmount?: number
   send(data: string | Buffer, options?: { binary?: boolean }): void
   close(code?: number, reason?: string): void
   on(event: 'message', listener: (data: string) => void): void
@@ -30,6 +32,7 @@ export interface ViewerSocket {
 
 /** The subset of `BrowserSession` the viewer session needs. */
 export interface ViewerSession {
+  readonly metrics?: BrowserMetrics
   status(): BrowserSessionStatus
   ui(): BrowserPageUi
   currentFrame(): Buffer | undefined
@@ -66,7 +69,9 @@ export function attachViewerSocket(
   const pingIntervalMs = options.pingIntervalMs ?? socketPingIntervalMs
   const maxQueuedInput = options.maxQueuedInput ?? maxQueuedSocketInput
 
+  const metrics = session.metrics
   let closed = false
+  let sentAt = 0
   let awaitingAck = false
   let viewportGeneration = 0
   let sentGeneration = -1
@@ -85,6 +90,7 @@ export function attachViewerSocket(
     const point = cursorPending
     cursorPending = null
     cursorRunning = true
+    const started = metrics?.now()
     void session
       .cursorAt(point.x, point.y)
       .then((cursor) => {
@@ -92,6 +98,10 @@ export function attachViewerSocket(
       })
       .catch(() => {})
       .finally(() => {
+        if (metrics && started !== undefined) {
+          metrics.window.hoverQueries++
+          metrics.window.hoverMs += metrics.now() - started
+        }
         cursorRunning = false
         runCursorQuery()
       })
@@ -103,13 +113,22 @@ export function attachViewerSocket(
 
   const sendFrame = (buffer: Buffer): void => {
     awaitingAck = true
+    if (metrics) sentAt = metrics.now()
     sentGeneration = viewportGeneration
     ackTimer = setTimeout(() => {
       // Never restore credit: the visibility-aware reconnect establishes fresh state.
+      if (metrics) metrics.window.ackTimeouts++
       socket.close(4004, 'Frame acknowledgement timed out')
     }, ackTimeoutMs)
     ackTimer.unref?.()
-    if (!closed) socket.send(buffer, { binary: true })
+    if (closed) return
+    socket.send(buffer, { binary: true })
+    if (metrics) {
+      const activity = metrics.window
+      activity.sentFrames++
+      activity.sentBytes += buffer.byteLength
+      activity.socketPeakBytes = Math.max(activity.socketPeakBytes, socket.bufferedAmount ?? 0)
+    }
   }
 
   const dispatchInput = (): void => {
@@ -119,10 +138,20 @@ export function attachViewerSocket(
     if (next.type === 'mousePressed') heldButtons.add(next.button)
     if (next.type === 'mouseReleased') heldButtons.delete(next.button)
     dispatching = true
+    const started = metrics?.now()
     void session
       .dispatchInput(next)
-      .catch(() => {})
+      .catch(() => {
+        if (metrics) metrics.window.discardedInputs++
+      })
       .finally(() => {
+        if (metrics && started !== undefined) {
+          const elapsed = metrics.now() - started
+          const activity = metrics.window
+          activity.inputDispatches++
+          activity.inputDispatchMs += elapsed
+          activity.inputDispatchMaxMs = Math.max(activity.inputDispatchMaxMs, elapsed)
+        }
         dispatching = false
         if (!closed && inputQueue.length > 0) dispatchInput()
       })
@@ -131,17 +160,23 @@ export function attachViewerSocket(
   const unsubscribe = session.subscribe((event) => {
     if (closed) return
     if (event.type === 'frame') {
-      if (awaitingAck) pending = event.buffer
-      else sendFrame(event.buffer)
+      if (awaitingAck) {
+        if (!pending) metrics?.pending(1)
+        else if (metrics) metrics.window.supersededFrames++
+        pending = event.buffer
+      } else sendFrame(event.buffer)
       return
     }
     if (event.type === 'viewport') {
       // An old in-flight frame may still be acknowledged after this point.
       viewportGeneration++
+      if (pending) metrics?.pending(-1)
       pending = null
+      const queued = inputQueue.length
       inputQueue = inputQueue.filter(event =>
         !('x' in event) || (event.type === 'mouseReleased' && heldButtons.has(event.button))
       )
+      if (metrics) metrics.window.discardedInputs += queued - inputQueue.length
       return
     }
     if (event.type === 'status') sendJson({ type: 'status', status: event.status })
@@ -165,15 +200,24 @@ export function attachViewerSocket(
       x?: unknown
       y?: unknown
     }
+    if (closed) return
     if (message.type === 'frameAck') {
       // Only a frame outstanding can be acknowledged; anything else is ignored, which by
       // itself makes duplicate or stale acknowledgements harmless.
       if (!awaitingAck) return
       awaitingAck = false
+      if (metrics) {
+        const elapsed = metrics.now() - sentAt
+        const activity = metrics.window
+        activity.acknowledgedFrames++
+        activity.ackMs += elapsed
+        activity.ackMaxMs = Math.max(activity.ackMaxMs, elapsed)
+      }
       decodedGeneration = sentGeneration
       if (ackTimer !== undefined) clearTimeout(ackTimer)
       if (pending) {
         const queued = pending
+        metrics?.pending(-1)
         pending = null
         sendFrame(queued)
       }
@@ -182,23 +226,38 @@ export function attachViewerSocket(
     if (message.type === 'input') {
       const input = parseBrowserInputEvent(message.event)
       if (!input) {
+        if (metrics) metrics.window.discardedInputs++
         socket.close(4003, 'Invalid browser input event')
         return
       }
       // Never send the release half of a press discarded at a geometry boundary.
-      if (
-        input.type === 'mouseReleased' && !heldButtons.has(input.button)
+      const orphanRelease = input.type === 'mouseReleased' && !heldButtons.has(input.button)
         && !inputQueue.some(event => event.type === 'mousePressed' && event.button === input.button)
-      ) return
       // A release must still clear a held button, even if the page resized mid-drag.
       if (
-        'x' in input && input.type !== 'mouseReleased' && decodedGeneration !== viewportGeneration
-      ) return
+        orphanRelease
+        || ('x' in input && input.type !== 'mouseReleased'
+          && decodedGeneration !== viewportGeneration)
+      ) {
+        if (metrics) metrics.window.discardedInputs++
+        return
+      }
       if (inputQueue.length + (dispatching ? 1 : 0) >= maxQueuedInput) {
+        if (metrics) metrics.window.discardedInputs++
         socket.close(4008, 'Input backlog exceeded')
         return
       }
       inputQueue.push(input)
+      if (metrics) {
+        const activity = metrics.window
+        if (input.type === 'mouseWheel') activity.wheelInputs++
+        else if ('x' in input) activity.pointerInputs++
+        else activity.keyInputs++
+        activity.inputQueuePeak = Math.max(
+          activity.inputQueuePeak,
+          inputQueue.length + Number(dispatching),
+        )
+      }
       dispatchInput()
       return
     }
@@ -209,6 +268,7 @@ export function attachViewerSocket(
       ) {
         return
       }
+      if (cursorPending && metrics) metrics.window.coalescedHovers++
       cursorPending = { x, y }
       runCursorQuery()
       return
@@ -224,8 +284,11 @@ export function attachViewerSocket(
     }
   })
   socket.on('close', () => {
+    if (closed) return
     closed = true
     if (ackTimer !== undefined) clearTimeout(ackTimer)
+    if (pending) metrics?.pending(-1)
+    if (metrics) metrics.window.discardedInputs += inputQueue.length
     pending = null
     inputQueue = []
     unsubscribe()
