@@ -9,11 +9,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
-  answerBrowserDialog,
   navigateBrowser,
   reloadBrowser,
-  sendBrowserHover,
-  sendBrowserInput,
+  type BrowserViewerConnection,
   setBrowserViewport,
   subscribeBrowserEvents,
   type BrowserStreamState,
@@ -258,6 +256,7 @@ export function BrowserPageView(
   const [zoom, setZoom] = useState<'auto' | number>('auto')
   const [zoomPercent, setZoomPercent] = useState(100)
   const [viewportChoice, setViewportChoice] = useState(readStoredViewportChoice)
+  const viewerRef = useRef<BrowserViewerConnection | null>(null)
   const frameImageRef = useRef<HTMLImageElement>(null)
   const firstFrameRef = useRef<{ src: string; acknowledge?: (decoded?: boolean) => void } | null>(
     null,
@@ -363,7 +362,7 @@ export function BrowserPageView(
     setActionError('')
     setUi({ loading: false })
     const framedImage = frameImageRef.current
-    const unsubscribe = subscribeBrowserEvents(target, {
+    const viewer = subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
         const image = frameImageRef.current
         if (image) {
@@ -390,8 +389,11 @@ export function BrowserPageView(
       },
       onStreamState: setStreamState,
     })
+    viewerRef.current = viewer
     return () => {
-      unsubscribe()
+      viewerRef.current = null
+      firstFrameRef.current = null
+      viewer.dispose()
       // A stale page cursor must not survive the stream that reported it.
       if (framedImage) framedImage.style.cursor = ''
     }
@@ -399,7 +401,8 @@ export function BrowserPageView(
 
   useEffect(() => {
     const element = liveSurfaceRef.current
-    if (!browserInteractive || !element) return
+    const viewer = viewerRef.current
+    if (!browserInteractive || !element || !viewer) return
     const pending = { x: 0, y: 0, deltaX: 0, deltaY: 0 }
     let wheelFlushTimer: number | null = null
     const handleWheel = (nativeEvent: WheelEvent): void => {
@@ -422,7 +425,7 @@ export function BrowserPageView(
       }
       wheelFlushTimer = window.setTimeout(() => {
         wheelFlushTimer = null
-        sendBrowserInput(target, {
+        viewer.sendInput({
           type: 'mouseWheel',
           x: pending.x,
           y: pending.y,
@@ -441,7 +444,7 @@ export function BrowserPageView(
       // Send any coalesced delta the timer had not flushed yet, so a teardown right
       // after scrolling does not drop the user's last input.
       if (pending.deltaX !== 0 || pending.deltaY !== 0) {
-        sendBrowserInput(target, {
+        viewer.sendInput({
           type: 'mouseWheel',
           x: pending.x,
           y: pending.y,
@@ -453,7 +456,7 @@ export function BrowserPageView(
       pending.deltaX = 0
       pending.deltaY = 0
     }
-  }, [browserInteractive, target, status.viewport])
+  }, [browserInteractive, target, status.viewport, viewRefreshKey])
 
   function navigateWhenReady(next: string): void {
     if (!browserInteractive) return
@@ -486,9 +489,9 @@ export function BrowserPageView(
   }
 
   function answerDialog(answer: BrowserDialogAnswer): void {
-    answerBrowserDialog(target, answer)
+    viewerRef.current?.answerDialog(answer)
     // Return the keyboard to the page the dialog interrupted.
-    if (browserInteractive) composeInputRef.current?.focus()
+    if (browserInteractive) composeInputRef.current?.focus({ preventScroll: true })
   }
 
   function workingInPage(): boolean {
@@ -516,7 +519,7 @@ export function BrowserPageView(
   ): void {
     if (!browserInteractive) return
     const { x, y } = pageCoordinates(event)
-    sendBrowserInput(target, {
+    viewerRef.current?.sendInput({
       type,
       x,
       y,
@@ -534,7 +537,8 @@ export function BrowserPageView(
     // input keeps focus and receives typing for IME composition.
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    composeInputRef.current?.focus()
+    // Focusing the hidden input must not scroll a tall frame before we map the press.
+    composeInputRef.current?.focus({ preventScroll: true })
     // Hover before pressing so hover-gated controls (menus, banners) react.
     dispatchMouse(event, 'mouseMoved')
     dispatchMouse(event, 'mousePressed')
@@ -556,7 +560,7 @@ export function BrowserPageView(
     if (now - lastHoverSentRef.current < hoverFlushIntervalMs) return
     lastHoverSentRef.current = now
     const { x, y } = pageCoordinates(event)
-    sendBrowserHover(target, x, y)
+    viewerRef.current?.hover(x, y)
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLImageElement>): void {
@@ -589,24 +593,24 @@ export function BrowserPageView(
       modifiers: cdpModifiers(event),
     }
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      sendBrowserInput(target, { ...common, type: 'keyDown', text: event.key })
-      sendBrowserInput(target, { ...common, type: 'keyUp' })
+      viewerRef.current?.sendInput({ ...common, type: 'keyDown', text: event.key })
+      viewerRef.current?.sendInput({ ...common, type: 'keyUp' })
       return
     }
-    sendBrowserInput(target, { ...common, type: 'keyDown' })
-    sendBrowserInput(target, { ...common, type: 'keyUp' })
+    viewerRef.current?.sendInput({ ...common, type: 'keyDown' })
+    viewerRef.current?.sendInput({ ...common, type: 'keyUp' })
   }
 
   function handleCompositionEnd(event: CompositionEvent<HTMLDivElement>): void {
     if (!browserInteractive || !event.data) return
-    sendBrowserInput(target, { type: 'insertText', text: event.data })
+    viewerRef.current?.sendInput({ type: 'insertText', text: event.data })
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLDivElement>): void {
     if (!browserInteractive) return
     event.preventDefault()
     const text = event.clipboardData.getData('text')
-    if (text) sendBrowserInput(target, { type: 'insertText', text: text.slice(0, 10_000) })
+    if (text) viewerRef.current?.sendInput({ type: 'insertText', text: text.slice(0, 10_000) })
   }
 
   return (
@@ -708,7 +712,7 @@ export function BrowserPageView(
           if (browserInteractive && event.target === event.currentTarget)
             composeInputRef
               .current
-              ?.focus()
+              ?.focus({ preventScroll: true })
         }}
         ref={liveSurfaceRef}
         tabIndex={browserInteractive ? 0 : -1}

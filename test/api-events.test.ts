@@ -3,10 +3,8 @@ import { getEventListeners } from 'node:events'
 import { encodeTerminalFrame } from '../shared/terminal-output.ts'
 import test from 'node:test'
 import {
-  answerBrowserDialog,
   managerEventStreamState,
   parseManagerEvent,
-  sendBrowserInput,
   subscribeBrowserEvents,
   subscribeManagerEvents,
   subscribeTerminalOutput,
@@ -235,96 +233,137 @@ test('names the sessions the tab shows, on change and whenever its stream opens'
   }
 })
 
-test('browser viewer socket streams status, forwards input, and reports closes', async () => {
-  class FakeWebSocket {
-    static latest: FakeWebSocket | undefined
-    readyState = 0
-    binaryType = 'blob'
-    onopen: (() => void) | null = null
-    onclose: ((event: { code: number }) => void) | null = null
-    onmessage: ((event: { data: unknown }) => void) | null = null
-    readonly sent: string[] = []
-    readonly url: string
+const pageTarget = { browserId: 'main', pageId: 'page-1', workspacePath: '/workspace' }
 
-    constructor(url: string) {
-      this.url = url
-      FakeWebSocket.latest = this
-    }
+test('same-page viewers own their input, controls, retries and stream lifetimes', t => {
+  const { sockets, logs } = viewerSockets(t)
+  const statuses: string[] = []
+  const uis: unknown[] = []
+  const a = subscribeBrowserEvents(pageTarget, {
+    onStatus: status => statuses.push(status.state),
+    onUi: ui => uis.push(ui),
+  })
+  const b = subscribeBrowserEvents(pageTarget, {})
+  t.after(a.dispose)
+  t.after(b.dispose)
+  const [first, second] = sockets
+  assert.equal(
+    first.url,
+    'ws://127.0.0.1:5173/api/browser/sessions/main/tabs/page-1/socket?workspacePath=%2Fworkspace',
+  )
+  assert.equal(second.url, first.url)
+  second.open()
+  const event = { type: 'insertText', text: 'hi' } as const
+  a.sendInput(event) // Still connecting, must not reach b.
+  first.open()
+  first.receive({ type: 'status', status: { state: 'live' } })
+  const ui = { loading: false, dialog: { id: 3, type: 'alert', message: 'Saved' } }
+  first.receive({ type: 'ui', ui })
+  assert.deepEqual(statuses, ['live'])
+  assert.deepEqual(uis, [ui])
+  const answer = { dialogId: 3, accept: true }
+  a.sendInput(event)
+  b.answerDialog(answer)
+  b.hover(4, 7)
+  assert.deepEqual(first.sent, [{ type: 'input', event }])
+  assert.deepEqual(second.sent, [{ type: 'dialog', answer }, { type: 'hover', x: 4, y: 7 }])
 
-    send(data: string): void {
-      this.sent.push(data)
-    }
+  first.close()
+  assert.equal(logs.length, 1)
+  assert.equal(logs[0].source, 'sse-drop')
+  assert.match(logs[0].message, /browser socket closed .*; streams=/)
+  a.sendInput(event)
+  a.hover(1, 2)
+  a.answerDialog(answer)
+  t.mock.timers.tick(600)
+  const reopened = sockets[2]
+  reopened.open()
+  assert.deepEqual(reopened.sent, [])
+  first.open() // Late callbacks from the replaced socket cannot steal the viewer.
+  first.receive({ type: 'status', status: { state: 'crashed' } })
+  first.close()
+  assert.deepEqual(statuses, ['live'])
+  a.sendInput(event)
+  assert.deepEqual(reopened.sent, [{ type: 'input', event }])
+  assert.equal(second.sent.length, 2)
+  a.dispose()
+  a.dispose()
+  a.sendInput(event)
+  assert.equal(reopened.readyState, 3)
+  b.sendInput(event)
+  assert.equal(second.sent.length, 3)
+  assert.match(connectionLoad(), /\/f1\//)
+  second.close()
+  b.dispose()
+  t.mock.timers.tick(60_000)
+  assert.equal(sockets.length, 3)
+  assert.match(connectionLoad(), /\/f0\//)
+})
 
-    close(): void {
-      this.readyState = 3
-      this.onclose?.({ code: 1006 })
-    }
-  }
+test('frame URLs and decode callbacks cannot outlive their socket or grant credit twice', t => {
+  const { sockets } = viewerSockets(t)
+  const urls: string[] = []
+  const released: string[] = []
+  t.mock.method(URL, 'revokeObjectURL', (src: string) => released.push(src))
+  t.mock.method(URL, 'createObjectURL', () => 'blob:' + urls.length)
+  const acks: ((decoded?: boolean) => void)[] = []
+  const viewer = subscribeBrowserEvents(pageTarget, {
+    onFrame: (src, ack) => {
+      urls.push(src)
+      acks.push(ack!)
+    },
+  })
+  t.after(viewer.dispose)
+  const [old] = sockets
+  old.open()
+  old.frame()
+  acks[0]()
+  old.frame()
+  acks[0]()
+  assert.deepEqual(old.sent, [{ type: 'frameAck' }])
+  old.close()
+  assert.deepEqual(released, urls)
+  t.mock.timers.tick(600)
+  const current = sockets[1]
+  current.open()
+  current.frame()
+  acks[1](false)
+  assert.equal(current.readyState, 1)
+  assert.deepEqual(current.sent, [])
+  acks[2]()
+  current.frame()
+  acks[3](false)
+  assert.equal(current.readyState, 3)
+  assert.deepEqual(current.sent, [{ type: 'frameAck' }])
+  t.mock.timers.tick(600)
+  sockets[2].open()
+  sockets[2].frame()
+  viewer.dispose()
+  acks[4]()
+  assert.deepEqual(sockets[2].sent, [])
+  assert.deepEqual(released, urls)
+})
 
-  const originalWebSocket = (globalThis as { WebSocket?: unknown }).WebSocket
-  const originalLocation = (globalThis as { location?: unknown }).location
-  const originalFetch = globalThis.fetch
-  const logs: Array<{ source: string; message: string }> = []
-  ;(globalThis as { WebSocket?: unknown }).WebSocket = FakeWebSocket
-  ;(globalThis as { location?: unknown }).location = {
-    protocol: 'http:',
-    host: '127.0.0.1:5173',
-  }
-  globalThis.fetch = (async (_input, init) => {
-    logs.push(JSON.parse(String(init?.body)))
-    return new Response(null, { status: 202 })
-  }) as typeof fetch
-
-  try {
-    const statuses: string[] = []
-    const uis: unknown[] = []
-    const target = { browserId: 'main', pageId: 'page-1', workspacePath: '/workspace' }
-    const unsubscribe = subscribeBrowserEvents(target, {
-      onStatus: (status) => statuses.push(status.state),
-      onUi: (ui) => uis.push(ui),
-    })
-    const ws = FakeWebSocket.latest!
-    assert.equal(
-      ws.url,
-      'ws://127.0.0.1:5173/api/browser/sessions/main/tabs/page-1/socket?workspacePath=%2Fworkspace',
-    )
-
-    ws.readyState = 1
-    ws.onopen?.()
-    ws.onmessage?.({ data: JSON.stringify({ type: 'status', status: { state: 'live' } }) })
-    assert.deepEqual(statuses, ['live'])
-
-    sendBrowserInput(target, { type: 'insertText', text: 'hi' })
-    assert.deepEqual(ws.sent, ['{"type":"input","event":{"type":"insertText","text":"hi"}}'])
-
-    const ui = { loading: false, dialog: { id: 3, type: 'alert', message: 'Saved' } }
-    ws.onmessage?.({ data: JSON.stringify({ type: 'ui', ui }) })
-    assert.deepEqual(uis, [ui])
-    answerBrowserDialog(target, { dialogId: 3, accept: true })
-    assert.equal(ws.sent.pop(), '{"type":"dialog","answer":{"dialogId":3,"accept":true}}')
-
-    ws.close()
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    const drops = logs.filter(({ source }) => source === 'sse-drop')
-    assert.equal(drops.length, 1)
-    assert.match(drops[0]!.message, /browser socket closed \(code 1006\); streams=/)
-
-    // Input while disconnected is dropped, but the sender is restored on reconnect.
-    sendBrowserInput(target, { type: 'insertText', text: 'dropped' })
-    assert.equal(ws.sent.length, 1)
-    await new Promise((resolve) => setTimeout(resolve, 650))
-    const reopened = FakeWebSocket.latest!
-    assert.notEqual(reopened, ws)
-    reopened.readyState = 1
-    reopened.onopen?.()
-    sendBrowserInput(target, { type: 'insertText', text: 'after reconnect' })
-    assert.equal(reopened.sent.length, 1)
-    unsubscribe()
-  } finally {
-    ;(globalThis as { WebSocket?: unknown }).WebSocket = originalWebSocket
-    ;(globalThis as { location?: unknown }).location = originalLocation
-    globalThis.fetch = originalFetch
-  }
+test('heartbeats keep only their viewer alive and every retry gets a fresh deadline', t => {
+  const { sockets } = viewerSockets(t)
+  const a = subscribeBrowserEvents(pageTarget, {})
+  const b = subscribeBrowserEvents(pageTarget, {})
+  t.after(a.dispose)
+  t.after(b.dispose)
+  sockets[0].open()
+  sockets[1].open()
+  t.mock.timers.tick(25_000)
+  sockets[0].receive({ type: 'heartbeat' })
+  t.mock.timers.tick(5_000)
+  assert.equal(sockets[0].readyState, 1)
+  assert.equal(sockets[1].readyState, 3)
+  t.mock.timers.tick(2_000)
+  assert.equal(sockets[2].readyState, 0)
+  sockets[2].open()
+  a.dispose()
+  b.dispose()
+  t.mock.timers.tick(60_000)
+  assert.equal(sockets.length, 3)
 })
 
 test('rejects malformed or unknown manager events', () => {
@@ -355,8 +394,9 @@ test('accepts a provider_failure event carrying the session and safe failure det
   assert.equal(event?.sessionId, 'session-1')
 })
 
-function terminalSockets(t: test.TestContext) {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+function viewerSockets(t: test.TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const logs: { source: string; message: string }[] = []
   const sockets: FakeWebSocket[] = []
   class FakeWebSocket {
     readyState = 0
@@ -375,6 +415,14 @@ function terminalSockets(t: test.TestContext) {
     open(): void {
       this.readyState = 1
       this.onopen?.()
+    }
+
+    receive(message: unknown): void {
+      this.onmessage?.({ data: JSON.stringify(message) })
+    }
+
+    frame(): void {
+      this.onmessage?.({ data: new ArrayBuffer(3) })
     }
 
     output(id: number, data: string): void {
@@ -397,7 +445,10 @@ function terminalSockets(t: test.TestContext) {
     WebSocket: FakeWebSocket,
     location: { protocol: 'http:', host: '127.0.0.1:5173' },
     document: page,
-    fetch: async () => new Response(null, { status: 202 }),
+    fetch: async (_input: unknown, init: RequestInit) => {
+      logs.push(JSON.parse(String(init.body)))
+      return new Response(null, { status: 202 })
+    },
   }
   for (const [key, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -408,6 +459,11 @@ function terminalSockets(t: test.TestContext) {
     })
   }
 
+  return { sockets, page, logs }
+}
+
+function terminalSockets(t: test.TestContext) {
+  const { sockets, page } = viewerSockets(t)
   function attach(workspacePath = '/workspace') {
     const outputs: Uint8Array[] = []
     const connection = subscribeTerminalOutput({ terminalId: 'main', workspacePath }, {

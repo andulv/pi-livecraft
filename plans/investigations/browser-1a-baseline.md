@@ -19,6 +19,20 @@ Three desktop runs, one mobile check. Nearest-rank percentiles pooled over 12 cl
 
 Desktop first decoded frame took 51–64 ms from socket attempt. The largest ACK took 30 ms. No extra frames during the static typing phase, superseded frames, decode failures or ACK timeouts. Desktop backend loop p95 was 10.61–10.68 ms with a 10 ms probe. On this fixture, delivery kept up with capture. This is not a recommendation to raise capture rate without measuring other pages and host impact.
 
+## Browser 1B — viewer-owned connections
+
+Repeated the same client probe after replacing target-keyed senders. Three desktop runs:
+12.11–12.18 decoded FPS, click-to-decoded response 104.0 / 123.6 ms p50 / p95, static /
+animated typing p95 15.3 / 13.5 ms. First decoded frame 70–102 ms (slower than 1A).
+All 114 desktop frames were acknowledged. One mobile check: 12.26 FPS, 93.8 / 122.8 ms
+click response, 36/36 acknowledged. No decode failures or timeouts. Throughput was similar;
+these short, sequential runs do not establish a latency improvement or isolate startup noise.
+The reason to keep 1B is correct same-page routing and teardown, not speed.
+
+The separate Chromium pane test exposed a pre-existing mobile click error on both versions:
+focus scrolled the tall image before press mapping (y=32 became 586). Preventing hidden
+keyboard input focus from scrolling restored clicks at both zoom modes.
+
 ## Full-application comparison
 
 Not measured by these isolated fixtures. In a disposable production workspace hold conversation, browser, viewport and build fixed. Compare closed, static and scrolling views while typing the same unsent draft, then repeat with a streaming turn, a second visible viewer and the [terminal fixture](terminal-1a-baseline.md#production-host-impact-comparison-not-measured-here). Compare overlapping `browser-activity`, `terminal-activity`, `performance-summary` and per-view `client-performance` windows. Separate capture CPU from other process work and decoded frames from paints. Never record typed values, page URLs or pixels in telemetry.

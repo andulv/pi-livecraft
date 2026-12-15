@@ -48,7 +48,12 @@ diagnostics panel.
   backend's one-second sample. Selection
   remounts the viewer's tab reader so a newly listed tab cannot be rejected by stale data.
 - `BrowserPageView.tsx` reuses the bounded WebSocket frame/input transport in
-  `src/api.ts`. Frames bypass React state and acknowledge after decoding. Hiding the
+  `src/api.ts`. Each visible page view owns the `BrowserViewerConnection` returned by
+  `subscribeBrowserEvents`, even when another view targets the same page. Input, dialog
+  answers and hover use only that connection; disconnected actions are dropped, never
+  replayed. Each socket attempt owns its decode acknowledgements. Closing or disposing
+  releases blob URLs even if a decode never settles. Disposal also cancels retries and the
+  heartbeat watchdog. Frames bypass React state and acknowledge after decoding. Hiding the
   document or the page surface (including the app's existing small-screen pane
   breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not

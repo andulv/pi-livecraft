@@ -1135,49 +1135,6 @@ export async function closeBrowserSession(
   })
 }
 
-function browserSenderKey(target: BrowserInstanceTarget): string {
-  return `${target.workspacePath}\0${target.browserId}\0${target.pageId}`
-}
-
-/** Input senders for open browser viewer sockets, keyed per page. */
-const browserSocketSenders = new Map<
-  string,
-  {
-    send(event: BrowserInputEvent): void
-    answerDialog(answer: BrowserDialogAnswer): void
-    hover(x: number, y: number): void
-  }
->()
-
-/**
- * Forwards one input event to the shared browser over its viewer socket, in order with
- * other input. Events produced while the socket is disconnected are dropped, never queued
- * for replay; the backend's sequential dispatch preserves ordering.
- */
-export function sendBrowserInput(target: BrowserInstanceTarget, event: BrowserInputEvent): void {
-  browserSocketSenders.get(browserSenderKey(target))?.send(event)
-}
-
-/** Answers the page's open JavaScript dialog over its viewer socket; dropped if offline. */
-export function answerBrowserDialog(
-  target: BrowserInstanceTarget,
-  answer: BrowserDialogAnswer,
-): void {
-  browserSocketSenders.get(browserSenderKey(target))?.answerDialog(answer)
-}
-
-/**
- * Reports the viewer pointer's page position so the backend can answer with the page's
- * cursor there. Throttled by the caller; dropped while the socket is disconnected.
- */
-export function sendBrowserHover(
-  target: BrowserInstanceTarget,
-  x: number,
-  y: number,
-): void {
-  browserSocketSenders.get(browserSenderKey(target))?.hover(x, y)
-}
-
 /** Lists the workspace's embedded terminals, in creation order. */
 export async function listTerminalInstances(
   workspacePath: string,
@@ -1255,7 +1212,7 @@ const browserStreamHeartbeatTimeoutMs = 30_000
 const browserStreamWatchdogIntervalMs = 1_000
 
 export interface BrowserEventHandlers {
-  /** `src` is a complete image URL (data: or blob:); `acknowledge` reports it displayed. */
+  /** The viewer reports decode completion, not paint, once for this blob URL. */
   onFrame?: (src: string, acknowledge?: (decoded?: boolean) => void) => void
   onUrl?: (url: string) => void
   onStatus?: (status: BrowserSessionStatus) => void
@@ -1284,32 +1241,39 @@ function openTabWebSocket(url: string): BrowserViewerSocket {
     .WebSocket(url)
 }
 
-/** Subscribes to one browser instance's livecast frame, url, and status streams. */
+/** One visible viewer. Disconnected input, including hover and dialog answers, is never replayed. */
+export interface BrowserViewerConnection {
+  sendInput(event: BrowserInputEvent): void
+  answerDialog(answer: BrowserDialogAnswer): void
+  hover(x: number, y: number): void
+  dispose(): void
+}
+
 export function subscribeBrowserEvents(
   target: BrowserInstanceTarget,
   handlers: BrowserEventHandlers,
-): () => void {
-  return subscribeBrowserSocket(target, handlers)
-}
-
-function subscribeBrowserSocket(
-  target: BrowserInstanceTarget,
-  handlers: BrowserEventHandlers,
-): () => void {
+): BrowserViewerConnection {
   let disposed = false
   let retryMs = 500
   let reopenTimer: ReturnType<typeof setTimeout> | undefined
-  let watchdog: ReturnType<typeof setInterval> | undefined
   let lastHeartbeatAt = Date.now()
-  let lastObjectUrl: string | undefined
   let socket: BrowserViewerSocket | undefined
-  const key = browserSenderKey(target)
+  // A decode may never settle after a switch or disconnect. Keep at most the currently
+  // displayed URL and one in-flight replacement; cleanup must not depend on its promise.
+  let displayed: string | undefined
+  let decoding: string | undefined
+  const releaseFrames = (): void => {
+    if (displayed) URL.revokeObjectURL(displayed)
+    if (decoding) URL.revokeObjectURL(decoding)
+    displayed = decoding = undefined
+  }
   handlers.onStreamState?.('connecting')
 
   const location = (globalThis as { location?: { protocol: string; host: string } }).location
   const open = (): void => {
     if (disposed || !location) return
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+    lastHeartbeatAt = Date.now()
     const frames = new BrowserFrameMetrics()
     const ws = openTabWebSocket(
       `${scheme}://${location.host}${browserInstanceUrl(target, 'socket')}?${
@@ -1320,31 +1284,34 @@ function subscribeBrowserSocket(
     socket = ws
     trackedStreams.set(ws, 'frames')
     ws.onopen = () => {
+      if (disposed || socket !== ws || ws.readyState !== 1) return
       retryMs = 500
       lastHeartbeatAt = Date.now()
-      browserSocketSenders.set(key, sender)
       handlers.onStreamState?.('connected')
     }
     ws.onmessage = ({ data }) => {
-      if (disposed) return
+      if (disposed || socket !== ws || ws.readyState !== 1) return
       if (typeof data !== 'string') {
         if (!(data instanceof ArrayBuffer)) return
         frames.receive(data.byteLength)
-        const objectUrls = globalThis as unknown as {
-          URL: { createObjectURL(blob: Blob): string; revokeObjectURL(url: string): void }
+        if (decoding) {
+          // Two unacknowledged images violate the one-credit protocol.
+          ws.close()
+          return
         }
-        const url = objectUrls.URL.createObjectURL(
-          new Blob([data as ArrayBuffer], { type: 'image/jpeg' }),
-        )
-        const previous = lastObjectUrl
-        lastObjectUrl = url
+        const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }))
+        decoding = url
         handlers.onFrame?.(url, (decoded = true) => {
-          if (ws.readyState === 1) {
-            frames.complete(decoded)
-            if (decoded) ws.send('{"type":"frameAck"}')
-            else ws.close() // Reconnect rather than unlock input over an undecodable frame.
+          if (disposed || socket !== ws || ws.readyState !== 1 || decoding !== url) return
+          frames.complete(decoded)
+          if (!decoded) {
+            ws.close() // Never unlock input over an undecodable frame.
+            return
           }
-          if (previous !== undefined) objectUrls.URL.revokeObjectURL(previous)
+          if (displayed) URL.revokeObjectURL(displayed)
+          displayed = url
+          decoding = undefined
+          ws.send('{"type":"frameAck"}')
         })
         return
       }
@@ -1370,51 +1337,55 @@ function subscribeBrowserSocket(
     }
     ws.onclose = ({ code }) => {
       trackedStreams.delete(ws)
-      if (disposed) return
+      if (disposed || socket !== ws) return
+      releaseFrames()
+      socket = undefined
       void postClientLog(
         'sse-drop',
         `browser socket closed (code ${code}); ${connectionLoad()}`,
       )
       workload.browserReconnects++
-      // Input produced while disconnected is dropped, never queued for replay.
-      socket = undefined
-      handlers.onStreamState?.('stale')
-      if (browserSocketSenders.get(key) === sender) browserSocketSenders.delete(key)
+
       const delay = retryMs + Math.floor(Math.random() * 100)
       retryMs = Math.min(retryMs * 2, 30_000)
       reopenTimer = setTimeout(open, delay)
+      handlers.onStreamState?.('stale')
     }
   }
 
-  const markStale = (): void => {
-    handlers.onStreamState?.('stale')
-    socket?.close()
-  }
-  watchdog = setInterval(() => {
-    if (Date.now() - lastHeartbeatAt >= browserStreamHeartbeatTimeoutMs) markStale()
+  const watchdog = setInterval(() => {
+    if (
+      socket && socket.readyState < 2
+      && Date.now() - lastHeartbeatAt >= browserStreamHeartbeatTimeoutMs
+    ) {
+      handlers.onStreamState?.('stale')
+      socket.close()
+    }
   }, browserStreamWatchdogIntervalMs)
 
-  const sender = {
-    send(event: BrowserInputEvent): void {
+  open()
+  return {
+    sendInput(event) {
       if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'input', event }))
     },
-    answerDialog(answer: BrowserDialogAnswer): void {
+    answerDialog(answer) {
       if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'dialog', answer }))
     },
-    hover(x: number, y: number): void {
+    hover(x, y) {
       if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'hover', x, y }))
     },
-  }
-  browserSocketSenders.set(key, sender)
-  open()
-
-  return () => {
-    disposed = true
-    if (reopenTimer !== undefined) clearTimeout(reopenTimer)
-    if (watchdog !== undefined) clearInterval(watchdog)
-    if (browserSocketSenders.get(key) === sender) browserSocketSenders.delete(key)
-    if (lastObjectUrl !== undefined) URL.revokeObjectURL(lastObjectUrl)
-    socket?.close()
+    dispose() {
+      if (disposed) return
+      disposed = true
+      if (reopenTimer !== undefined) clearTimeout(reopenTimer)
+      clearInterval(watchdog)
+      releaseFrames()
+      if (socket) {
+        trackedStreams.delete(socket)
+        socket.close()
+        socket = undefined
+      }
+    },
   }
 }
 
