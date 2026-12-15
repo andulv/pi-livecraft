@@ -18,6 +18,7 @@ import {
   parseOpenAiUsage,
   parseOpenCodeGoUsage,
   parseOpenRouterCredits,
+  parseQuotaPlans,
   parseQwenUsage,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
@@ -507,6 +508,7 @@ test('confirms the primary quota for the provider selected by the model', () => 
       stale: false,
     },
     openrouter: { data: [{ totalCredits: 110, totalUsage: 9.74 }], stale: true },
+    plans: {},
     refreshing: false,
     sessionRequired: false,
   }
@@ -963,6 +965,40 @@ test('reads OpenRouter credit totals and the key spend periods', () => {
   ])
   assert.deepEqual(parseOpenRouterCredits({ data: { total_credits: 5 } }), [])
   assert.deepEqual(parseOpenRouterCredits({ error: { code: 401 } }), [])
+})
+
+test('reads provider plans and keeps a known plan when a later read omits it', () => {
+  assert.deepEqual(
+    parseQuotaPlans({
+      openai: { id: 'plus' },
+      anthropic: { id: 'claude_pro', detail: 'active' },
+      copilot: { id: 'individual_pro', detail: 'plus_yearly_subscriber_quota' },
+      glm: { id: 'pro', detail: '<b>' },
+      other: { id: 'x' },
+    }),
+    {
+      openai: { id: 'plus' },
+      anthropic: { id: 'claude_pro', detail: 'active' },
+      copilot: { id: 'individual_pro', detail: 'plus_yearly_subscriber_quota' },
+      glm: { id: 'pro' },
+    },
+  )
+  assert.equal(parseQuotaPlans({ openai: { id: 'has space' } }), undefined)
+
+  const cache = new QuotaCache()
+  const report = (refreshedAt: number, plans?: unknown) =>
+    statusEvent({
+      protocol: 'pi-livecraft.quotas',
+      version: 1,
+      refreshedAt,
+      openai: { ok: true, data: [] },
+      copilot: { ok: true, data: [] },
+      ...(plans ? { plans } : {}),
+    })
+  cache.receiveManagerEvent(report(1, { openai: { id: 'plus' }, glm: { id: 'pro' } }))
+  cache.receiveManagerEvent(report(2, { glm: { id: 'max' } }))
+  cache.receiveManagerEvent(report(3))
+  assert.deepEqual(cache.snapshot(false).plans, { openai: { id: 'plus' }, glm: { id: 'max' } })
 })
 
 test('carries OpenCode Go meters through the quota snapshot and keeps them when stale', () => {

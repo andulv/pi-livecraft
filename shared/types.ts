@@ -887,6 +887,19 @@ export interface OpenRouterQuotaReading {
   keyLimitRemaining?: number
 }
 
+/**
+ * The plan a provider reports for the signed-in account, as the provider spells it (for example
+ * `plus`, `claude_pro`, `individual_pro`, `pro`); `detail` carries a second identifier when the
+ * provider gives one (Anthropic's subscription status, Copilot's access SKU).
+ */
+export interface QuotaPlan {
+  id: string
+  detail?: string
+}
+
+/** Plans keyed by quota provider; a provider whose plan read failed is absent. */
+export type QuotaPlans = Partial<Record<'openai' | 'anthropic' | 'copilot' | 'glm', QuotaPlan>>
+
 /** One model the Basalt server is configured to serve, as its model list reports it. */
 export interface BasaltServerModel {
   id: string
@@ -1002,6 +1015,8 @@ export interface QuotaSnapshot {
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
   opencodeGo: QuotaProviderSnapshot<OpenCodeGoQuotaWindow>
   openrouter: QuotaProviderSnapshot<OpenRouterQuotaReading>
+  /** The last plan each provider reported; kept when a later read fails. */
+  plans: QuotaPlans
   /** Absent until a session with a configured Basalt provider reports it. */
   basalt?: BasaltQuotaSnapshot
   refreshing: boolean
@@ -1025,6 +1040,7 @@ export interface QuotaReport {
   qwen?: QuotaProviderReport<QwenQuotaWindow>
   opencodeGo?: QuotaProviderReport<OpenCodeGoQuotaWindow>
   openrouter?: QuotaProviderReport<OpenRouterQuotaReading>
+  plans?: QuotaPlans
   /** Omitted when the Basalt provider is not configured. */
   basalt?: BasaltQuotaReport
 }

@@ -14,6 +14,7 @@ import {
 import { type ProviderComponentProps, providerComponent } from './provider-components.ts'
 import { formatNow, formatNowDate, formatRelativeDate } from './quota/quota-format.ts'
 import { useCurrentTime } from './quota/quota-hooks.ts'
+import { providerPlanLabel } from './quota/quota-plans.ts'
 import { QuotaSettings } from './quota/QuotaParts.tsx'
 
 /** Quota data and actions forwarded from `App.tsx` to provider-specific components. */
@@ -327,6 +328,7 @@ function ProviderCard({
   const Specific = specific?.default
   const Icon = specific?.Icon
   const contentId = `provider-card-content-${provider.id}`
+  const plan = broken ? undefined : providerPlanLabel(provider.id, componentProps.quotas)
   const subtitle = `${provider.id} · ${provider.modelCount} model${
     provider.modelCount === 1 ? '' : 's'
   }`
@@ -377,7 +379,7 @@ function ProviderCard({
                   onClick={onToggle}
                   type='button'
                 >
-                  {provider.name}
+                  <span>{provider.name}</span>
                   <ChevronIcon />
                 </button>
               )
@@ -386,10 +388,11 @@ function ProviderCard({
           <span>{subtitle}</span>
         </div>
         <span
-          className={`provider-card-badge${broken ? ' alert' : ''}`}
-          title={authDescription(provider)}
+          className={`provider-card-badge${broken ? ' alert' : ''}${plan ? ' with-plan' : ''}`}
+          title={plan ? `${plan.title}\n${authDescription(provider)}` : authDescription(provider)}
         >
           {broken ? 'Not resolving' : authKind(provider)}
+          {plan && <b>{plan.short}</b>}
         </span>
         <div className='provider-card-actions'>
           <Tooltip

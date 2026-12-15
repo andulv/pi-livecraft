@@ -22,6 +22,7 @@ import {
   parseOpenCodeGoUsage,
   parseOpenRouterCredits,
   parseQwenUsage,
+  quotaPlan,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
 } from '../shared/quota-parsers.ts'
@@ -37,6 +38,8 @@ import type {
   OpenAiQuotaReport,
   OpenCodeGoQuotaWindow,
   OpenRouterQuotaReading,
+  QuotaPlan,
+  QuotaPlans,
   QuotaProviderReport,
   QuotaReport,
   QwenQuotaWindow,
@@ -103,12 +106,14 @@ export default function registerQuotas(pi: ExtensionAPI): void {
 }
 
 async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
+  // Readers add the plan found in a response they already fetch; Anthropic adds one profile read.
+  const plans: QuotaPlans = {}
   const [openai, anthropic, copilot, glm, qwen, opencodeGo, openrouter, basalt] = await Promise
     .all([
-      fetchOpenAiQuotas(ctx),
-      fetchAnthropicQuotas(ctx),
-      fetchCopilotQuotas(ctx),
-      fetchGlmQuotas(ctx),
+      fetchOpenAiQuotas(ctx, plans),
+      fetchAnthropicQuotas(ctx, plans),
+      fetchCopilotQuotas(ctx, plans),
+      fetchGlmQuotas(ctx, plans),
       fetchQwenQuotas(),
       fetchOpenCodeGoQuotas(ctx),
       fetchOpenRouterCredits(ctx),
@@ -125,6 +130,7 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
     qwen,
     opencodeGo,
     openrouter,
+    ...(Object.keys(plans).length > 0 ? { plans } : {}),
     ...(basalt ? { basalt } : {}),
   }
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
@@ -132,11 +138,16 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
 }
 
 /** Resolves OAuth through Pi before calling the Codex usage endpoint. */
-async function fetchOpenAiQuotas(ctx: ExtensionContext): Promise<OpenAiQuotaReport> {
+async function fetchOpenAiQuotas(
+  ctx: ExtensionContext,
+  plans: QuotaPlans,
+): Promise<OpenAiQuotaReport> {
   try {
     const credential = await openAiCredential(ctx)
     if (!credential) return failure('OpenAI Codex connection is unavailable in Pi.')
     const data = await fetchJson('https://chatgpt.com/backend-api/wham/usage', credential.headers)
+    const plan = quotaPlan(isObject(data) ? data.plan_type : undefined)
+    if (plan) plans.openai = plan
     // The credits endpoint is the authoritative reset source; the usage summary
     // field is not returned for every client, so it only serves as a fallback.
     const detail = await fetchJson(
@@ -291,11 +302,16 @@ async function consumeOpenAiReset(ctx: ExtensionContext): Promise<string> {
  * while 2.2.0 is the lowest version observed to return them. The UA therefore
  * states that floor, not the installed CLI version.
  */
-async function fetchAnthropicQuotas(ctx: ExtensionContext): Promise<AnthropicQuotaReport> {
+async function fetchAnthropicQuotas(
+  ctx: ExtensionContext,
+  plans: QuotaPlans,
+): Promise<AnthropicQuotaReport> {
   try {
     const auth = await ctx.modelRegistry.getProviderAuth('anthropic')
     const token = auth?.auth.apiKey
     if (!token) return failure('Claude Pro connection is unavailable in Pi.')
+    const plan = await readAnthropicPlan(token)
+    if (plan) plans.anthropic = plan
     const data = await fetchJson('https://api.anthropic.com/api/oauth/usage?cedar_ember=1', {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
@@ -363,9 +379,40 @@ async function fetchOpenRouterCredits(
   }
 }
 
+/** The Claude plan changes rarely, so the profile is read at most once an hour per process. */
+const anthropicPlanTtlMs = 60 * 60_000
+let anthropicPlan: { plan: QuotaPlan; token: string; at: number } | undefined
+
+/**
+ * Reads the Claude plan from the OAuth profile (`organization.organization_type`, such as
+ * `claude_pro`, with `subscription_status` as detail). A failed read only omits the plan.
+ */
+async function readAnthropicPlan(token: string): Promise<QuotaPlan | undefined> {
+  if (
+    anthropicPlan && anthropicPlan.token === token
+    && Date.now() - anthropicPlan.at < anthropicPlanTtlMs
+  ) return anthropicPlan.plan
+  try {
+    const profile = await fetchJson('https://api.anthropic.com/api/oauth/profile', {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      'anthropic-beta': 'oauth-2025-04-20',
+    })
+    const organization = isObject(profile) && isObject(profile.organization)
+      ? profile.organization
+      : undefined
+    const plan = quotaPlan(organization?.organization_type, organization?.subscription_status)
+    anthropicPlan = plan ? { plan, token, at: Date.now() } : undefined
+    return plan
+  } catch {
+    return anthropicPlan?.token === token ? anthropicPlan.plan : undefined
+  }
+}
+
 /** Uses the GitHub OAuth token held by Pi, not the Copilot proxy token. */
 async function fetchCopilotQuotas(
   ctx: ExtensionContext,
+  plans: QuotaPlans,
 ): Promise<QuotaProviderReport<CopilotQuotaWindow>> {
   try {
     await ctx.modelRegistry.getProviderAuth('github-copilot')
@@ -380,6 +427,8 @@ async function fetchCopilotQuotas(
       'Editor-Plugin-Version': 'copilot-chat/0.35.0',
       'Copilot-Integration-Id': 'vscode-chat',
     })
+    const plan = isObject(data) ? quotaPlan(data.copilot_plan, data.access_type_sku) : undefined
+    if (plan) plans.copilot = plan
     return { ok: true, data: parseCopilotUsage(data) }
   } catch (error) {
     return failure(fetchError(error, 'Unable to fetch Copilot quotas.'))
@@ -393,7 +442,7 @@ async function fetchCopilotQuotas(
  * `getApiKeyForProvider`, falling back to the stored credential when resolved auth is unavailable.
  * The China (open.bigmodel.cn) station authenticates with the raw key; z.ai uses `Bearer {key}`.
  */
-async function fetchGlmQuotas(ctx: ExtensionContext): Promise<GlmQuotaReport> {
+async function fetchGlmQuotas(ctx: ExtensionContext, plans: QuotaPlans): Promise<GlmQuotaReport> {
   try {
     let apiKey = await ctx.modelRegistry.getApiKeyForProvider('zai')
     // env-key providers hold the usable key on the credential itself; read it directly when the
@@ -410,6 +459,9 @@ async function fetchGlmQuotas(ctx: ExtensionContext): Promise<GlmQuotaReport> {
     })
     const businessError = glmBusinessError(data)
     if (businessError) return failure(businessError)
+    const level = isObject(data) && isObject(data.data) ? data.data.level : undefined
+    const plan = quotaPlan(level)
+    if (plan) plans.glm = plan
     // Reset cards live in the ZCode account service behind its own credentials.
     const { resets, resetsError } = await readGlmResets()
     return {

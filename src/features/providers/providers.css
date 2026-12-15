@@ -86,7 +86,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.provider-card-title span {
+.provider-card-title > span {
   overflow: hidden;
   color: var(--muted);
   font-size: 10px;
@@ -101,6 +101,18 @@
   color: var(--accent-hover);
   font-size: 9px;
   font-weight: 700;
+}
+/* With a known plan the chip stacks the credential kind over the plan, so it grows taller
+   instead of wider and the provider name keeps its room. */
+.provider-card-badge.with-plan {
+  display: inline-grid;
+  justify-items: center;
+  padding: 2px 6px;
+  line-height: 1.15;
+}
+.provider-card-badge.with-plan b {
+  font-size: 10px;
+  font-weight: 800;
 }
 .provider-card-badge.alert {
   background: var(--danger-soft);
@@ -239,6 +251,12 @@
   letter-spacing: inherit;
   cursor: pointer;
   transition: color 180ms ease;
+}
+.provider-card-toggle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .provider-card-toggle::after {
   position: absolute;

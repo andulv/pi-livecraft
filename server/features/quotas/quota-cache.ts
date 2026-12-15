@@ -1,5 +1,6 @@
 import { parseBasaltServerStatus } from '../../../shared/basalt-status.ts'
 import { isObject } from '../../../shared/is-object.ts'
+import { parseQuotaPlans } from '../../../shared/quota-parsers.ts'
 import type {
   AnthropicQuotaCredits,
   AnthropicQuotaReport,
@@ -26,6 +27,7 @@ import type {
   QuotaSnapshot,
   OpenCodeGoQuotaWindow,
   OpenRouterQuotaReading,
+  QuotaPlans,
   QwenQuotaWindow,
 } from '../../../shared/types.ts'
 
@@ -40,6 +42,7 @@ export class QuotaCache {
   #qwen = emptyProvider<QwenQuotaWindow>()
   #opencodeGo = emptyProvider<OpenCodeGoQuotaWindow>()
   #openrouter = emptyProvider<OpenRouterQuotaReading>()
+  #plans: QuotaPlans = {}
   #basalt: BasaltQuotaSnapshot | undefined
   #refreshing = false
   #reportWaiters = new Set<() => void>()
@@ -53,6 +56,7 @@ export class QuotaCache {
       qwen: this.#qwen,
       opencodeGo: this.#opencodeGo,
       openrouter: this.#openrouter,
+      plans: this.#plans,
       ...(this.#basalt ? { basalt: this.#basalt } : {}),
       refreshing: this.#refreshing,
       sessionRequired,
@@ -99,6 +103,8 @@ export class QuotaCache {
     this.#copilot = mergeProvider(this.#copilot, report.copilot, report.refreshedAt)
     if (report.glm) this.#glm = mergeGlm(this.#glm, report.glm, report.refreshedAt)
     if (report.qwen) this.#qwen = mergeProvider(this.#qwen, report.qwen, report.refreshedAt)
+    // A plan read that failed is absent from the report, so it never erases a known plan.
+    if (report.plans) this.#plans = { ...this.#plans, ...report.plans }
     if (report.openrouter) {
       this.#openrouter = mergeProvider(this.#openrouter, report.openrouter, report.refreshedAt)
     }
@@ -197,6 +203,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
   const qwen = parseProvider(report.qwen, parseQwenWindow)
   const opencodeGo = parseProvider(report.opencodeGo, parseOpenCodeGoWindow)
   const openrouter = parseProvider(report.openrouter, parseOpenRouterReading)
+  const plans = parseQuotaPlans(report.plans)
   const basalt = parseBasaltReport(report.basalt)
   return {
     protocol: 'pi-livecraft.quotas',
@@ -209,6 +216,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
     ...(qwen ? { qwen } : {}),
     ...(opencodeGo ? { opencodeGo } : {}),
     ...(openrouter ? { openrouter } : {}),
+    ...(plans ? { plans } : {}),
     ...(basalt ? { basalt } : {}),
   }
 }

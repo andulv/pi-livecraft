@@ -10,6 +10,8 @@ import type {
   OpenAiQuotaWindow,
   OpenCodeGoQuotaWindow,
   OpenRouterQuotaReading,
+  QuotaPlan,
+  QuotaPlans,
   QwenQuotaWindow,
 } from './types.ts'
 import { isObject } from './is-object.ts'
@@ -598,4 +600,32 @@ export function parseOpenRouterCredits(
     if (value !== undefined) reading[name] = value
   }
   return [reading]
+}
+
+const planIdPattern = /^[A-Za-z0-9][\w.-]{0,59}$/
+
+/** A provider plan identifier, accepted only as a short identifier-like string. */
+export function parsePlanId(value: unknown): string | undefined {
+  return typeof value === 'string' && planIdPattern.test(value) ? value : undefined
+}
+
+/** Builds a plan from a provider's identifier and optional second identifier. */
+export function quotaPlan(id: unknown, detail?: unknown): QuotaPlan | undefined {
+  const planId = parsePlanId(id)
+  if (!planId) return undefined
+  const planDetail = parsePlanId(detail)
+  return planDetail ? { id: planId, detail: planDetail } : { id: planId }
+}
+
+/** Reads `plans` from a quota report, dropping unknown providers and malformed entries. */
+export function parseQuotaPlans(value: unknown): QuotaPlans | undefined {
+  const plans = object(value)
+  if (!plans) return undefined
+  const parsed: QuotaPlans = {}
+  for (const provider of ['openai', 'anthropic', 'copilot', 'glm'] as const) {
+    const plan = object(plans[provider])
+    const read = plan && quotaPlan(plan.id, plan.detail)
+    if (read) parsed[provider] = read
+  }
+  return Object.keys(parsed).length > 0 ? parsed : undefined
 }
