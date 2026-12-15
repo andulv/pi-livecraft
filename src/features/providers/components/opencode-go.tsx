@@ -45,3 +45,17 @@ export default function OpencodeGo({ now, quotas }: ProviderComponentProps) {
     </QuotaReading>
   )
 }
+
+/** OpenCode's mark from its site favicon: a frame with a lighter lower block, in theme colour. */
+export function Icon() {
+  return (
+    <svg aria-hidden='true' fill='currentColor' height='13' viewBox='96 96 320 320' width='13'>
+      <path d='M320 224V352H192V224H320Z' opacity='0.45' />
+      <path
+        clipRule='evenodd'
+        d='M384 416H128V96H384V416ZM320 160H192V352H320V160Z'
+        fillRule='evenodd'
+      />
+    </svg>
+  )
+}
