@@ -111,7 +111,6 @@ function GlmPeakHoursBar({ now }: { now: number }) {
   const markers = hourMarkers(dayStart, peakSegments)
   return (
     <div className='quota-peak'>
-      <h3>Pricing</h3>
       <div aria-hidden='true' className='quota-peak-labels'>
         {markers.map((marker) => (
           <span
@@ -147,19 +146,8 @@ function GlmPeakHoursBar({ now }: { now: number }) {
         ))}
         <span className='quota-peak-now' style={{ left: `${nowFraction * 100}%` }} />
       </div>
-      <div aria-hidden='true' className='quota-peak-labels'>
-        {peakSegments.map((segment) => (
-          <span
-            className='quota-peak-word'
-            key={`${segment.start}-${segment.end}`}
-            style={{ left: `${(segment.start + segment.end) / 2 * 100}%` }}
-          >
-            peak
-          </span>
-        ))}
-      </div>
       {/* The panel footer states the timezone once, so the note only needs local times. */}
-      <small className='quota-peak-note'>Peak hours: Mon-Fri, {windowLabel}.</small>
+      <small className='quota-peak-note'>Peak pricing ×3: Mon-Fri, {windowLabel}.</small>
     </div>
   )
 }

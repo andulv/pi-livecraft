@@ -241,7 +241,9 @@ function ProviderCard({
         </span>
         <div className='provider-card-title'>
           <h2>{provider.name}</h2>
-          <span>{provider.id}</span>
+          <span>
+            {provider.id} · {provider.modelCount} model{provider.modelCount === 1 ? '' : 's'}
+          </span>
         </div>
         <span
           className={`provider-card-badge${broken ? ' alert' : ''}`}
@@ -249,35 +251,73 @@ function ProviderCard({
         >
           {broken ? 'Not resolving' : authKind(provider)}
         </span>
-      </div>
-      <dl className='provider-card-facts'>
-        <div>
-          <dt>Models</dt>
-          <dd>{provider.modelCount}</dd>
-        </div>
-      </dl>
-      {Specific && <Specific {...componentProps} provider={provider} />}
-      <div className='provider-card-actions'>
-        <button
-          className='providers-action'
-          disabled={busy !== null}
-          onClick={() => onLogin(provider.id)}
-          type='button'
-        >
-          {busy === `login:${provider.id}` ? 'Opening…' : broken ? 'Log in' : 'Log in again'}
-        </button>
-        {provider.authSource === 'stored' && (
-          <button
-            className='providers-action danger'
-            disabled={busy !== null}
-            onClick={() => onLogout(provider)}
-            type='button'
+        <div className='provider-card-actions'>
+          <Tooltip
+            label={broken ? `Log in to ${provider.name}` : `Log in to ${provider.name} again`}
           >
-            {busy === `logout:${provider.id}` ? 'Logging out…' : 'Log out'}
-          </button>
-        )}
+            <button
+              aria-label={broken
+                ? `Log in to ${provider.name}`
+                : `Log in to ${provider.name} again`}
+              className='provider-card-action'
+              disabled={busy !== null}
+              onClick={() => onLogin(provider.id)}
+              type='button'
+            >
+              <LoginIcon />
+            </button>
+          </Tooltip>
+          {provider.authSource === 'stored' && (
+            <Tooltip label={`Log out of ${provider.name}`}>
+              <button
+                aria-label={`Log out of ${provider.name}`}
+                className='provider-card-action danger'
+                disabled={busy !== null}
+                onClick={() => onLogout(provider)}
+                type='button'
+              >
+                <LogoutIcon />
+              </button>
+            </Tooltip>
+          )}
+        </div>
       </div>
+      {Specific && <Specific {...componentProps} provider={provider} />}
     </section>
+  )
+}
+
+/** Arrow entering a door: start Pi's login flow. */
+function LoginIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.8'
+      viewBox='0 0 24 24'
+    >
+      <path d='M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4' />
+    </svg>
+  )
+}
+
+/** Arrow leaving a door: remove the stored credential. */
+function LogoutIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      fill='none'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='1.8'
+      viewBox='0 0 24 24'
+    >
+      <path d='M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 16l4-4-4-4M20 12H10' />
+    </svg>
   )
 }
 

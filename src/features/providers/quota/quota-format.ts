@@ -21,6 +21,21 @@ export function formatReset(timestamp: number): string {
     .format(timestamp)
 }
 
+/**
+ * Reset time short enough to sit beside its bar: weekday and time within the coming week,
+ * where the weekday is unambiguous, otherwise day and month. The full time is the row's hover text.
+ */
+export function formatShortReset(timestamp: number, now = Date.now()): string {
+  const withinWeek = timestamp - now < 6 * dayMs
+  return new Intl.DateTimeFormat(
+    navigator.language,
+    withinWeek
+      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+      : { day: 'numeric', month: 'short' },
+  )
+    .format(timestamp)
+}
+
 export function formatNow(timestamp: number): string {
   return new Intl.DateTimeFormat(navigator.language, {
     hour: '2-digit',

@@ -31,11 +31,11 @@
 }
 .provider-card {
   display: grid;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 7px 8px;
+  padding: 6px 7px;
   background: color-mix(in srgb, var(--surface) 88%, var(--canvas));
 }
 .provider-card-heading {
@@ -77,7 +77,6 @@
 .provider-card-title span {
   overflow: hidden;
   color: var(--muted);
-  font-family: ui-monospace, monospace;
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -94,34 +93,6 @@
 .provider-card-badge.alert {
   background: var(--danger-soft);
   color: var(--danger);
-}
-.provider-card-facts {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  font-size: 11px;
-}
-.provider-card-facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.provider-card-facts dt {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-.provider-card-facts dd {
-  margin: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.provider-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .providers-action {
   flex: 0 0 auto;
@@ -143,16 +114,9 @@
   background: var(--accent-soft);
   color: var(--accent-hover);
 }
-.providers-action.danger {
-  color: var(--danger);
-}
 .providers-action:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-.providers-action.danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  background: var(--danger-soft);
 }
 .providers-action:focus-visible,
 .providers-add select:focus-visible {
@@ -199,4 +163,52 @@
 }
 .providers-add select:hover:not(:disabled) {
   border-color: var(--accent);
+}
+.provider-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+/* Icon actions share the heading row so a card spends no extra line on them. */
+.provider-card-action {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+.provider-card-action svg {
+  width: 14px;
+  height: 14px;
+}
+.provider-card-action:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.provider-card-action.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line-strong));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.provider-card-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.provider-card-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.provider-card-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none;
 }

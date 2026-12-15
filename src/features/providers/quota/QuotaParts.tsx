@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { quotaAutostartEnvironment } from '../../../../shared/quota-autostart.ts'
 import { Tooltip } from '../../../components/Tooltip.tsx'
 import type { QuotaProviderSnapshot, QuotaSnapshot } from '../../../../shared/types.ts'
-import { formatPercent, formatReset } from './quota-format.ts'
+import { formatPercent, formatReset, formatShortReset } from './quota-format.ts'
 import {
   quotaUsagePace,
   quotaUsagePaceBands,
@@ -37,14 +37,14 @@ export function QuotaReading(
 
 /**
  * One usage window: title, value, a bar whose colour bands follow the elapsed period when one is
- * known, the reset time, and any provider-specific notes and actions.
+ * known with the reset time beside it, and any provider-specific notes and actions.
  */
 export function QuotaWindowRow(
   { actions, barLabel, children, periodProgress, resetsAt, title, usedPercent, valueText }: {
-    /** Rendered after the reset time, such as a reset redemption row. */
+    /** Rendered after the notes, such as a reset redemption row. */
     actions?: ReactNode
     barLabel: string
-    /** Notes rendered between the bar and the reset time. */
+    /** Notes rendered under the bar. */
     children?: ReactNode
     /** Percentage of the period elapsed; absent when the period is unknown. */
     periodProgress?: number
@@ -64,15 +64,25 @@ export function QuotaWindowRow(
         <strong>{title}</strong>
         <b className={pace ? `quota-value-${pace}` : undefined}>{valueText}</b>
       </div>
-      <QuotaBar
-        label={barLabel}
-        pace={pace}
-        paceBands={paceBands}
-        periodProgress={periodProgress}
-        value={usedPercent}
-      />
+      <div className='quota-bar-line'>
+        <QuotaBar
+          label={barLabel}
+          pace={pace}
+          paceBands={paceBands}
+          periodProgress={periodProgress}
+          value={usedPercent}
+        />
+        {resetsAt && (
+          <time
+            className='quota-reset-time'
+            dateTime={new Date(resetsAt).toISOString()}
+            title={`Resets ${formatReset(resetsAt)}`}
+          >
+            ↻ {formatShortReset(resetsAt)}
+          </time>
+        )}
+      </div>
       {children}
-      {resetsAt && <small>Reset {formatReset(resetsAt)}</small>}
       {actions}
     </div>
   )
@@ -193,9 +203,20 @@ export function QuotaSettings(
     }
   }
 
+  // The standard explanation is the hover text; only a state worth noticing takes a line.
+  const note = autostart?.overridden
+    ? `Controlled by ${quotaAutostartEnvironment}`
+    : !autostart?.available
+    ? 'Open a Pi session once to make this setting available.'
+    : autostart.running
+    ? 'Starting one inactive provider period…'
+    : undefined
   return (
-    <>
-      <label className='quota-autostart'>
+    <div className='quota-toolbar'>
+      <label
+        className='quota-autostart'
+        title='Uses one minimal request per inactive 5-hour or weekly plan.'
+      >
         <input
           checked={autostart?.enabled ?? false}
           disabled={saving || !autostart?.available || autostart.overridden}
@@ -203,16 +224,8 @@ export function QuotaSettings(
           type='checkbox'
         />
         <span>
-          <strong>Autostart unused period limits</strong>
-          <small>
-            {autostart?.overridden
-              ? `Controlled by ${quotaAutostartEnvironment}`
-              : !autostart?.available
-              ? 'Open a Pi session once to make this setting available.'
-              : autostart.running
-              ? 'Starting one inactive provider period…'
-              : 'Uses one minimal request per inactive 5-hour or weekly plan.'}
-          </small>
+          <strong>Autostart unused periods</strong>
+          {note && <small>{note}</small>}
         </span>
       </label>
       {autostart?.error && <p className='quota-autostart-error' role='status'>{autostart.error}</p>}
@@ -221,9 +234,10 @@ export function QuotaSettings(
           <i className='quota-legend-usage' />Usage
         </span>
         <span>
-          <i className='quota-legend-period' />Period elapsed
+          <i className='quota-legend-period' />Elapsed
         </span>
       </div>
-    </>
+      {autostart?.error && <p className='quota-autostart-error' role='status'>{autostart.error}</p>}
+    </div>
   )
 }

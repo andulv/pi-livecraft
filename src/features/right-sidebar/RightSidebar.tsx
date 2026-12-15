@@ -374,6 +374,29 @@ export function RightSidebar({
           </Tooltip>
         </div>
         <div aria-label='Global' className='right-sidebar-rail-group' role='group'>
+          <Tooltip label={providersTooltip}>
+            <button
+              aria-controls={activeWidget === 'providers' ? 'providers-panel' : undefined}
+              aria-expanded={activeWidget === 'providers'}
+              aria-label={`${
+                activeWidget === 'providers' ? 'Collapse' : 'Expand'
+              } providers and logins${quotaSummary ? `. ${quotaSummary.label}` : ''}`}
+              className='rail-tab'
+              onClick={() => onWidgetSelect('providers')}
+              type='button'
+            >
+              <span aria-hidden='true' className='rail-tab-face'>
+                <ProvidersIcon />
+                {quotaSummary && (
+                  <span className='rail-tab-value'>
+                    <span>{quotaSummary.value}</span>
+                    {quotaSummary.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
+                  </span>
+                )}
+              </span>
+              {quotaSummary?.stale && <small className='warn'>!</small>}
+            </button>
+          </Tooltip>
           <Tooltip label='Processes and sessions'>
             <button
               aria-controls={activeWidget === 'processes' ? 'processes-panel' : undefined}
@@ -412,29 +435,6 @@ export function RightSidebar({
               type='button'
             >
               <PiExtensionsIcon />
-            </button>
-          </Tooltip>
-          <Tooltip label={providersTooltip}>
-            <button
-              aria-controls={activeWidget === 'providers' ? 'providers-panel' : undefined}
-              aria-expanded={activeWidget === 'providers'}
-              aria-label={`${
-                activeWidget === 'providers' ? 'Collapse' : 'Expand'
-              } providers and logins${quotaSummary ? `. ${quotaSummary.label}` : ''}`}
-              className='rail-tab'
-              onClick={() => onWidgetSelect('providers')}
-              type='button'
-            >
-              <span aria-hidden='true' className='rail-tab-face'>
-                <ProvidersIcon />
-                {quotaSummary && (
-                  <span className='rail-tab-value'>
-                    <span>{quotaSummary.value}</span>
-                    {quotaSummary.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
-                  </span>
-                )}
-              </span>
-              {quotaSummary?.stale && <small className='warn'>!</small>}
             </button>
           </Tooltip>
           <Tooltip label='Settings'>
