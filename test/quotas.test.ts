@@ -16,6 +16,7 @@ import {
   parseOpenAiResetSummary,
   parseOpenAiResets,
   parseOpenAiUsage,
+  parseOpenCodeGoUsage,
   parseQwenUsage,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
@@ -497,6 +498,13 @@ test('confirms the primary quota for the provider selected by the model', () => 
       ],
       stale: false,
     },
+    opencodeGo: {
+      data: [
+        { period: '7d' as const, usedPercent: 50 },
+        { period: '5h' as const, usedPercent: 30 },
+      ],
+      stale: false,
+    },
     refreshing: false,
     sessionRequired: false,
   }
@@ -508,6 +516,7 @@ test('confirms the primary quota for the provider selected by the model', () => 
   assert.equal(quotaProviderForModel('qwen-token-plan'), 'qwen')
   assert.equal(quotaProviderForModel('qwen-token-plan-cn'), 'qwen')
   assert.equal(quotaProviderForModel('qwen-token-plan-individual'), 'qwen')
+  assert.equal(quotaProviderForModel('opencode-go'), 'opencodeGo')
   const formattedPercent = new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 1 })
   assert.deepEqual(railQuota(quotas, 'openai'), {
     label: `OpenAI Codex quota: ${formattedPercent.format(25.4)} % used`,
@@ -536,6 +545,11 @@ test('confirms the primary quota for the provider selected by the model', () => 
     label: `Qwen Token Plan quota: ${formattedPercent.format(12.5)} % used`,
     stale: false,
     value: '13%',
+  })
+  assert.deepEqual(railQuota(quotas, 'opencodeGo'), {
+    label: `OpenCode Go quota: ${formattedPercent.format(30)} % used`,
+    stale: false,
+    value: '30%',
   })
 })
 
@@ -881,6 +895,56 @@ test('parses the Qwen quota report alongside OpenAI and Copilot', () => {
     stale: true,
     error: 'Qwen gateway timed out.',
   })
+})
+
+test('reads the documented OpenCode Go usage meters', () => {
+  assert.deepEqual(
+    parseOpenCodeGoUsage({
+      usage: {
+        rolling: { status: 'ok', percent: 30, resetsAt: '2026-11-21T15:00:00.000Z' },
+        weekly: { status: 'rate-limited', percent: 100, resetsAt: '2026-11-23T00:00:00.000Z' },
+        monthly: { status: 'ok', percent: 50, resetsAt: '2026-12-01T00:00:00.000Z' },
+      },
+    }),
+    [
+      { period: '5h', usedPercent: 30, resetsAt: Date.parse('2026-11-21T15:00:00.000Z') },
+      {
+        period: '7d',
+        usedPercent: 100,
+        resetsAt: Date.parse('2026-11-23T00:00:00.000Z'),
+        limited: true,
+      },
+      { period: 'monthly', usedPercent: 50, resetsAt: Date.parse('2026-12-01T00:00:00.000Z') },
+    ],
+  )
+  // A meter without a numeric percent is left out rather than read as zero.
+  assert.deepEqual(parseOpenCodeGoUsage({ usage: { rolling: { status: 'ok' } } }), [])
+  assert.deepEqual(parseOpenCodeGoUsage({ error: { type: 'AuthError' } }), [])
+})
+
+test('carries OpenCode Go meters through the quota snapshot and keeps them when stale', () => {
+  const cache = new QuotaCache()
+  const report = (refreshedAt: number, opencodeGo: unknown) =>
+    statusEvent({
+      protocol: 'pi-livecraft.quotas',
+      version: 1,
+      refreshedAt,
+      openai: { ok: true, data: [] },
+      copilot: { ok: true, data: [] },
+      opencodeGo,
+    })
+  cache.receiveManagerEvent(report(400, {
+    ok: true,
+    data: [{ period: '5h', usedPercent: 130, resetsAt: 1_784_479_200_000, limited: true }],
+  }))
+  assert.deepEqual(cache.snapshot(false).opencodeGo, {
+    data: [{ period: '5h', usedPercent: 100, resetsAt: 1_784_479_200_000, limited: true }],
+    updatedAt: 400,
+    stale: false,
+  })
+  cache.receiveManagerEvent(report(500, { ok: false, error: 'Unable to fetch OpenCode Go usage.' }))
+  assert.equal(cache.snapshot(false).opencodeGo.stale, true)
+  assert.equal(cache.snapshot(false).opencodeGo.data.length, 1)
 })
 
 test('keeps older reports that omit Anthropic and GLM sections', () => {

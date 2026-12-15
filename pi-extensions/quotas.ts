@@ -19,6 +19,7 @@ import {
   parseOpenAiResetSummary,
   parseOpenAiResets,
   parseOpenAiUsage,
+  parseOpenCodeGoUsage,
   parseQwenUsage,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
@@ -33,6 +34,7 @@ import type {
   GlmQuotaReport,
   GlmQuotaResets,
   OpenAiQuotaReport,
+  OpenCodeGoQuotaWindow,
   QuotaProviderReport,
   QuotaReport,
   QwenQuotaWindow,
@@ -99,12 +101,13 @@ export default function registerQuotas(pi: ExtensionAPI): void {
 }
 
 async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
-  const [openai, anthropic, copilot, glm, qwen, basalt] = await Promise.all([
+  const [openai, anthropic, copilot, glm, qwen, opencodeGo, basalt] = await Promise.all([
     fetchOpenAiQuotas(ctx),
     fetchAnthropicQuotas(ctx),
     fetchCopilotQuotas(ctx),
     fetchGlmQuotas(ctx),
     fetchQwenQuotas(),
+    fetchOpenCodeGoQuotas(ctx),
     fetchBasaltStatus(ctx),
   ])
   const report: QuotaReport = {
@@ -116,6 +119,7 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
     copilot,
     glm,
     qwen,
+    opencodeGo,
     ...(basalt ? { basalt } : {}),
   }
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
@@ -305,6 +309,28 @@ async function fetchAnthropicQuotas(ctx: ExtensionContext): Promise<AnthropicQuo
     }
   } catch (error) {
     return failure(fetchError(error, 'Unable to fetch Claude Pro quotas.'))
+  }
+}
+
+/**
+ * Reads OpenCode Go's documented usage meters with the Go API key Pi resolves for the
+ * `opencode-go` provider. Without that key no request is made.
+ */
+async function fetchOpenCodeGoQuotas(
+  ctx: ExtensionContext,
+): Promise<QuotaProviderReport<OpenCodeGoQuotaWindow>> {
+  try {
+    const apiKey = await ctx.modelRegistry.getApiKeyForProvider('opencode-go')
+    if (!apiKey) return failure('OpenCode Go connection is unavailable in Pi.')
+    const data = await fetchJson('https://opencode.ai/inference/go/v1/usage', {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json',
+    })
+    return { ok: true, data: parseOpenCodeGoUsage(data) }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'HTTP 403')
+      return failure('This OpenCode key has no OpenCode Go subscription.')
+    return failure(fetchError(error, 'Unable to fetch OpenCode Go usage.'))
   }
 }
 

@@ -829,6 +829,18 @@ export interface QwenQuotaWindow {
   started?: boolean
 }
 
+/**
+ * One OpenCode Go usage meter from `GET /inference/go/v1/usage`: the rolling 5-hour, weekly,
+ * and monthly limits, each reported as a whole percent used with its reset time.
+ */
+export interface OpenCodeGoQuotaWindow {
+  period: '5h' | '7d' | 'monthly'
+  usedPercent: number
+  resetsAt?: number
+  /** OpenCode reports `rate-limited` once the limit is used up. */
+  limited?: boolean
+}
+
 /** One model the Basalt server is configured to serve, as its model list reports it. */
 export interface BasaltServerModel {
   id: string
@@ -942,6 +954,7 @@ export interface QuotaSnapshot {
   copilot: QuotaProviderSnapshot<CopilotQuotaWindow>
   glm: GlmQuotaSnapshot
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
+  opencodeGo: QuotaProviderSnapshot<OpenCodeGoQuotaWindow>
   /** Absent until a session with a configured Basalt provider reports it. */
   basalt?: BasaltQuotaSnapshot
   refreshing: boolean
@@ -963,6 +976,7 @@ export interface QuotaReport {
   anthropic?: AnthropicQuotaReport
   glm?: GlmQuotaReport
   qwen?: QuotaProviderReport<QwenQuotaWindow>
+  opencodeGo?: QuotaProviderReport<OpenCodeGoQuotaWindow>
   /** Omitted when the Basalt provider is not configured. */
   basalt?: BasaltQuotaReport
 }

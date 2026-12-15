@@ -24,6 +24,7 @@ import type {
   QuotaProviderSnapshot,
   QuotaReport,
   QuotaSnapshot,
+  OpenCodeGoQuotaWindow,
   QwenQuotaWindow,
 } from '../../../shared/types.ts'
 
@@ -36,6 +37,7 @@ export class QuotaCache {
   #copilot = emptyProvider<CopilotQuotaWindow>()
   #glm: GlmQuotaSnapshot = emptyProvider<GlmQuotaWindow>()
   #qwen = emptyProvider<QwenQuotaWindow>()
+  #opencodeGo = emptyProvider<OpenCodeGoQuotaWindow>()
   #basalt: BasaltQuotaSnapshot | undefined
   #refreshing = false
   #reportWaiters = new Set<() => void>()
@@ -47,6 +49,7 @@ export class QuotaCache {
       copilot: this.#copilot,
       glm: this.#glm,
       qwen: this.#qwen,
+      opencodeGo: this.#opencodeGo,
       ...(this.#basalt ? { basalt: this.#basalt } : {}),
       refreshing: this.#refreshing,
       sessionRequired,
@@ -93,6 +96,9 @@ export class QuotaCache {
     this.#copilot = mergeProvider(this.#copilot, report.copilot, report.refreshedAt)
     if (report.glm) this.#glm = mergeGlm(this.#glm, report.glm, report.refreshedAt)
     if (report.qwen) this.#qwen = mergeProvider(this.#qwen, report.qwen, report.refreshedAt)
+    if (report.opencodeGo) {
+      this.#opencodeGo = mergeProvider(this.#opencodeGo, report.opencodeGo, report.refreshedAt)
+    }
     if (report.basalt) this.#basalt = mergeBasalt(this.#basalt, report.basalt, report.refreshedAt)
     this.#refreshing = false
     for (const settle of [...this.#reportWaiters]) settle()
@@ -183,6 +189,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
   if (!openai || !copilot) return undefined
   const glm = parseGlmReport(report.glm)
   const qwen = parseProvider(report.qwen, parseQwenWindow)
+  const opencodeGo = parseProvider(report.opencodeGo, parseOpenCodeGoWindow)
   const basalt = parseBasaltReport(report.basalt)
   return {
     protocol: 'pi-livecraft.quotas',
@@ -193,6 +200,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
     ...(anthropic ? { anthropic } : {}),
     ...(glm ? { glm } : {}),
     ...(qwen ? { qwen } : {}),
+    ...(opencodeGo ? { opencodeGo } : {}),
     ...(basalt ? { basalt } : {}),
   }
 }
@@ -417,6 +425,21 @@ function parseQwenWindow(value: unknown): QwenQuotaWindow | undefined {
     usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
     ...(resetsAt ? { resetsAt } : {}),
     ...(window.started === false ? { started: false } : {}),
+  }
+}
+
+function parseOpenCodeGoWindow(value: unknown): OpenCodeGoQuotaWindow | undefined {
+  const window = object(value)
+  if (
+    !window || (window.period !== '5h' && window.period !== '7d' && window.period !== 'monthly')
+    || !finiteNumber(window.usedPercent)
+  ) return undefined
+  const resetsAt = finiteNumber(window.resetsAt) ? window.resetsAt : undefined
+  return {
+    period: window.period,
+    usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+    ...(resetsAt ? { resetsAt } : {}),
+    ...(window.limited === true ? { limited: true } : {}),
   }
 }
 

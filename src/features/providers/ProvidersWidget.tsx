@@ -366,6 +366,7 @@ function quotaUpdatedAt(quotas: QuotaSnapshot | null): number {
     quotas.copilot.updatedAt ?? 0,
     quotas.glm.updatedAt ?? 0,
     quotas.qwen.updatedAt ?? 0,
+    quotas.opencodeGo.updatedAt ?? 0,
     quotas.basalt?.updatedAt ?? 0,
   )
 }

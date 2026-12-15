@@ -1,7 +1,7 @@
 import type { QuotaSnapshot } from '../../../../shared/types.ts'
 import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../../shared/quota-window-labels.ts'
 
-export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm' | 'qwen'
+export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm' | 'qwen' | 'opencodeGo'
 
 export interface RailQuota {
   label: string
@@ -142,6 +142,7 @@ export function quotaProviderForModel(provider: unknown): QuotaProvider | undefi
     provider === 'qwen-token-plan' || provider === 'qwen-token-plan-cn'
     || provider === 'qwen-token-plan-individual'
   ) return 'qwen'
+  if (provider === 'opencode-go') return 'opencodeGo'
   return undefined
 }
 
@@ -208,6 +209,17 @@ export function railQuota(
     return {
       label: `Qwen Token Plan quota: ${formatPercent(window.usedPercent)} used`,
       stale: quotas.qwen.stale,
+      value: `${Math.round(Math.max(0, Math.min(100, window.usedPercent)))}%`,
+    }
+  }
+
+  if (provider === 'opencodeGo') {
+    const window = quotas.opencodeGo.data.find(({ period }) => period === '5h')
+      ?? quotas.opencodeGo.data[0]
+    if (!window) return undefined
+    return {
+      label: `OpenCode Go quota: ${formatPercent(window.usedPercent)} used`,
+      stale: quotas.opencodeGo.stale,
       value: `${Math.round(Math.max(0, Math.min(100, window.usedPercent)))}%`,
     }
   }

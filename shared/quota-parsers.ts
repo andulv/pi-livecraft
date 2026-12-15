@@ -8,6 +8,7 @@ import type {
   GlmQuotaWindow,
   OpenAiQuotaResets,
   OpenAiQuotaWindow,
+  OpenCodeGoQuotaWindow,
   QwenQuotaWindow,
 } from './types.ts'
 import { isObject } from './is-object.ts'
@@ -535,4 +536,29 @@ function numberField(value: unknown, key: string): number | undefined {
 
 function clamp(value: number): number {
   return Math.min(100, Math.max(0, value))
+}
+
+/** OpenCode Go meter names mapped to the shared periods, in display order. */
+const OPENCODE_GO_METERS = [['rolling', '5h'], ['weekly', '7d'], ['monthly', 'monthly']] as const
+
+/**
+ * Reads OpenCode Go's documented usage response: `usage.rolling|weekly|monthly`, each with
+ * `percent` (0–100 used), `status` (`ok` or `rate-limited`), and an ISO `resetsAt`. A meter
+ * without a numeric percent is omitted rather than read as zero.
+ */
+export function parseOpenCodeGoUsage(value: unknown): OpenCodeGoQuotaWindow[] {
+  const usage = object(object(value)?.usage)
+  if (!usage) return []
+  return OPENCODE_GO_METERS.flatMap(([meter, period]) => {
+    const window = object(usage[meter])
+    const percent = window && numberField(window, 'percent')
+    if (percent === undefined) return []
+    const resetsAt = dateValue(window?.resetsAt)
+    return [{
+      period,
+      usedPercent: clamp(percent),
+      ...(resetsAt ? { resetsAt } : {}),
+      ...(window?.status === 'rate-limited' ? { limited: true } : {}),
+    }]
+  })
 }
