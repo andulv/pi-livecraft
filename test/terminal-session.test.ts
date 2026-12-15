@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import { TerminalMetrics } from '../server/features/terminal/metrics.ts'
 import { attachTerminalSocket } from '../server/features/terminal/socket.ts'
+import { decodeTerminalFrame } from '../shared/terminal-output.ts'
 import { parseSseLastEventId } from '../server/sse-response.ts'
 import {
   parseTerminalId,
@@ -161,8 +162,8 @@ function sessionWithFake(): { pty: FakePty; session: TerminalSession } {
 
 class ViewerSocket extends EventEmitter {
   bufferedAmount = 0
-  messages: string[] = []
-  send(data: string): void {
+  messages: (string | Uint8Array)[] = []
+  send(data: string | Uint8Array): void {
     this.messages.push(data)
   }
   close(): void {
@@ -180,15 +181,16 @@ test('terminal metrics distinguish unwatched output, replay, live fan-out and pr
   const second = new ViewerSocket()
   try {
     await session.start()
-    pty.emitData('ø')
+    // A redundant reset is absent from the serialized mirror but counts in the PTY offset.
+    pty.emitData('\x1b[0mø')
     await session.settledMirror()
     const idle = metrics.drain()
     assert.equal(idle.live, 1)
     assert.equal(idle.unwatched, 1)
-    assert.equal(idle.ptyBytes, 2)
+    assert.equal(idle.ptyBytes, 6)
     assert.equal(idle.ptyChunks, 1)
-    assert.equal(idle.unwatchedBytes, 2)
-    assert.equal(idle.mirrorPeakBytes, 2)
+    assert.equal(idle.unwatchedBytes, 6)
+    assert.equal(idle.mirrorPeakBytes, 6)
     assert.equal(idle.mirrorPendingBytes, 0)
     assert.equal(idle.outputMessages, 0)
     assert.equal(idle.liveEncodes, 0)
@@ -201,30 +203,34 @@ test('terminal metrics distinguish unwatched output, replay, live fan-out and pr
     assert.equal(replay.restores, 1)
     assert.equal(replay.resumes, 1)
     assert.equal(replay.replayBytes, first.messages[1].length + second.messages[1].length)
-    assert.deepEqual(JSON.parse(first.messages[0]), { type: 'status', status: session.status() })
-    assert.deepEqual(JSON.parse(first.messages[1]), { type: 'output', id: 2, data: 'w7g=' })
-    const snapshot = JSON.parse(second.messages[1])
-    assert.equal(snapshot.type, 'output')
-    assert.equal(snapshot.id, 2)
-    assert.deepEqual(await renderInFreshTerminal(Buffer.from(snapshot.data, 'base64').toString()), [
-      'ø',
-    ])
+    assert.equal(first.messages[0], JSON.stringify({ type: 'status', status: session.status() }))
+    assert.deepEqual(
+      first.messages[1],
+      Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 6, 27, 91, 48, 109, 195, 184),
+    )
+    const frame = second.messages[1]
+    assert.ok(frame instanceof Uint8Array)
+    const snapshot = decodeTerminalFrame(frame.slice().buffer)
+    assert.ok(snapshot)
+    assert.equal(snapshot.id, 6)
+    assert.notEqual(snapshot.bytes.length, snapshot.id)
+    assert.deepEqual(await renderInFreshTerminal(new TextDecoder().decode(snapshot.bytes)), ['ø'])
     first.bufferedAmount = 600_000
     pty.emitData('abc')
     await session.settledMirror()
     assert.ok(pty.paused)
     const output = first.messages.at(-1)!
     assert.equal(second.messages.at(-1), output)
-    assert.deepEqual(JSON.parse(output), { type: 'output', id: 5, data: 'YWJj' })
+    assert.deepEqual(output, Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 9, 97, 98, 99))
     now = 50
     const live = metrics.drain()
     assert.equal(live.liveEncodes, 1)
     session.setName('A "quoted" name')
     assert.equal(first.messages.at(-1), second.messages.at(-1))
-    assert.deepEqual(JSON.parse(first.messages.at(-1)!), {
-      type: 'status',
-      status: session.status(),
-    })
+    assert.equal(
+      first.messages.at(-1),
+      JSON.stringify({ type: 'status', status: session.status() }),
+    )
     assert.equal(live.outputBytes, output.length * 2)
     assert.equal(live.outputMessages, 2)
     assert.equal(live.replayBytes, 0)

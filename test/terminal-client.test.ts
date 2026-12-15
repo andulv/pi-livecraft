@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decodeTerminalFrame, encodeTerminalFrame } from '../shared/terminal-output.ts'
 import {
   cwdFromOsc3008,
   cwdFromOsc7,
@@ -37,21 +38,20 @@ test('terminal metadata resolves only path-like working directories', () => {
   assert.equal(cwdFromTerminalTitle('vim: README.md'), null)
 })
 
-test('output messages are validated from the terminal socket', async () => {
-  const { parseTerminalOutputMessage } = await import('../src/api.ts')
-  const b64 = Buffer.from('hello world').toString('base64')
-  assert.deepEqual(parseTerminalOutputMessage({ type: 'output', id: 41, data: b64 }), {
-    id: 41,
-    data: b64,
-  })
-  // The regression: the raw JSON reached atob instead of the extracted field.
-  assert.deepEqual(parseTerminalOutputMessage({ type: 'output', id: 7, data: 'x' }), {
-    id: 7,
-    data: 'x',
-  })
-  assert.equal(parseTerminalOutputMessage({ type: 'output', data: 'x' }), null)
-  assert.equal(parseTerminalOutputMessage({ type: 'output', id: -1, data: 'x' }), null)
-  assert.equal(parseTerminalOutputMessage({ type: 'status', state: 'live' }), null)
-  assert.equal(parseTerminalOutputMessage('{broken'), null)
-  assert.equal(parseTerminalOutputMessage(null), null)
+test('binary output preserves arbitrary bytes and large big-endian offsets without copying on decode', () => {
+  const bytes = Uint8Array.of(0, 0x1b, 0xff, 0xe2)
+  const frame = encodeTerminalFrame(2 ** 32 + 3, bytes)
+  assert.deepEqual([...frame], [0, 0, 0, 1, 0, 0, 0, 3, ...bytes])
+  const decoded = decodeTerminalFrame(frame.buffer)
+  assert.deepEqual(decoded, { id: 2 ** 32 + 3, bytes })
+  assert.equal(decoded.bytes.buffer, frame.buffer)
+  for (const id of [0, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(decodeTerminalFrame(encodeTerminalFrame(id, bytes).buffer)?.id, id)
+  }
+  assert.equal(decodeTerminalFrame(new ArrayBuffer(7)), null)
+  assert.equal(decodeTerminalFrame(new ArrayBuffer(8)), null)
+  frame[0] = 255
+  assert.equal(decodeTerminalFrame(frame.buffer), null)
+  assert.throws(() => encodeTerminalFrame(-1, bytes), RangeError)
+  assert.throws(() => encodeTerminalFrame(1, new Uint8Array()), RangeError)
 })

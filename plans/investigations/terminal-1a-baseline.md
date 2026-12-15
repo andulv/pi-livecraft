@@ -46,6 +46,27 @@ One viewer was mixed: CPU/MiB rose 9.1% with counters on but fell 8.3% with them
 No median crossed the review thresholds. The single-viewer spread and higher loop p95
 do not support a general responsiveness claim.
 
+## Binary output comparison — 2026-12-15
+
+Fresh JSON controls used the socket adapter and fixture from `0ff0d00c`, loaded in memory.
+The binary fixture counts frame bytes instead of JSON characters and checks the eight-byte
+overhead per flush per viewer. All other workload parameters match. Same host and Node version
+as above, three invocations per variant (JSON, binary, binary, JSON, JSON, binary). Medians
+of 15 instrumented runs per case, with binary throughput ranges.
+
+| Viewers | MiB/s, JSON → binary | CPU ms/MiB, JSON → binary | Loop p95 ms, JSON → binary |
+|---:|---:|---:|---:|
+| 0 | 22.84 → 22.19 [18.29–24.23] | 18.56 → 20.41 | 3.97 → 4.47 |
+| 1 | 20.97 → 21.48 [18.84–23.89] | 24.80 → 23.36 | 3.84 → 4.65 |
+| 2 | 20.44 → 21.46 [18.70–23.87] | 23.21 → 20.86 | 4.23 → 4.36 |
+
+For 5 MiB of PTY output with one viewer the median submitted payload fell from 6,991,572 to
+5,243,096 bytes (−25.0%). The two-viewer binary runs built 406 live frames for 812 deliveries.
+No-viewer runs did no encoding in either variant, so variation there (including 13.6% higher
+CPU/MiB in the uninstrumented control) cannot be attributed to framing work. Median CPU/MiB
+fell with viewers, but event-loop p95 did not improve. These are backend measurements; the
+Chromium two-viewer check verified functionality, not end-to-end responsiveness.
+
 ## Production host-impact comparison (not measured here)
 
 Use a disposable workspace and the same production build, browser, viewport, conversation and visible windows on both revisions. Keep agent streams and Browser activity fixed. Record `page-start` and compare overlapping `client-performance`, `terminal-activity`, `performance-summary` and lag windows. The client and server clocks are not synchronized to interval boundaries. Do not sum viewer bytes as if they were PTY bytes.

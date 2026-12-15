@@ -503,8 +503,9 @@ export interface TerminalActivity {
   flushes: number
   /** Raw bytes flushed with no subscribers. */
   unwatchedBytes: number
+  /** Live binary frames built, not per-viewer sends. */
   liveEncodes: number
-  /** JSON payload bytes submitted across all viewers, live and replay separately. */
+  /** Binary bytes including offsets, across all viewers. Live and replay counted separately. */
   outputBytes: number
   outputMessages: number
   replayBytes: number

@@ -1,3 +1,4 @@
+import { encodeTerminalFrame } from '../../../shared/terminal-output.ts'
 import {
   parseTerminalInput,
   parseTerminalResize,
@@ -16,7 +17,7 @@ export const terminalPingIntervalMs = 30_000
 
 /** The subset of `ws` the terminal session needs; a fake in tests implements the same. */
 export interface TerminalSocket {
-  send(data: string): void
+  send(data: string | Uint8Array): void
   close(code?: number, reason?: string): void
   on(event: 'message', listener: (data: string) => void): void
   on(event: 'close', listener: () => void): void
@@ -33,9 +34,10 @@ export type TerminalSocketSession = Pick<
 
 // Each live fan-out uses one short-lived event object. Key by that object, never the
 // ring-buffer chunk: the session retains no encoded payloads after delivery.
-const livePayloads = new WeakMap<TerminalEvent, string>()
+type Payload = string | Uint8Array
+const livePayloads = new WeakMap<TerminalEvent, Payload>()
 
-function encode(event: TerminalEvent, liveSession?: TerminalSocketSession): string {
+function encode(event: TerminalEvent, liveSession?: TerminalSocketSession): Payload {
   if (liveSession) {
     const cached = livePayloads.get(event)
     if (cached !== undefined) return cached
@@ -43,7 +45,7 @@ function encode(event: TerminalEvent, liveSession?: TerminalSocketSession): stri
   }
   const payload = event.type === 'status'
     ? JSON.stringify(event)
-    : JSON.stringify({ type: 'output', id: event.id, data: event.bytes.toString('base64') })
+    : encodeTerminalFrame(event.id, event.bytes)
   if (liveSession) livePayloads.set(event, payload)
   return payload
 }
@@ -98,10 +100,10 @@ export function attachTerminalSocket(
     if (closed) return
     const payload = encode(event, subscription ? session : undefined)
     socket.send(payload)
-    if (event.type === 'status') return
+    if (typeof payload === 'string') return
     const activity = session.metrics?.window
     if (activity) {
-      // Output envelopes contain only ASCII (base64 and a numeric offset). Replay precedes subscribe.
+      // Count the binary frame including its offset. Replay precedes subscribe.
       if (subscription) {
         activity.outputMessages++
         activity.outputBytes += payload.length

@@ -50,7 +50,7 @@ Client diagnostics use `POST /api/client-log` via `src/api.ts`; structured field
 
 `shared/session-image.ts` defines how Pi image parts are carried as a `data` attachment or a content-addressed `imageRef`; the latter is an HTTP contract between the snapshot/event reader and the image route.
 
-`shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly.
+`shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly. [Terminal output](../server/features/terminal/README.md#binary-output) uses binary messages with a byte offset; terminal control messages remain JSON. The frontend and backend must agree on the output format.
 
 ## Main flows
 

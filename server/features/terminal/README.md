@@ -10,8 +10,8 @@ HTTP routing and working-directory resolution remain in `server/backend.ts`. Mai
 
 `session.ts` owns workspace-scoped shells inside the viewer pane — a different answer than the external launcher above, which opens the platform's own terminal app. A `TerminalSession` spawns one real PTY (`@lydell/node-pty`, prebuilt-only; the spawn seam also accepts a tmux-backed variant later) with `cwd` = the route-validated workspace, `TERM=xterm-256color`, and `COLORTERM=truecolor`. The pane drives it over one WebSocket (`GET .../socket?workspacePath=…&lastEventId=…`, owned by `socket.ts`):
 
-- output: `pty.onData` chunks coalesce on an 8 ms flush window, land in a 256 KB ring buffer of whole chunks, and fan out to socket subscribers as base64 `output` messages tagged with `id` = cumulative byte offset. A reconnect resumes from a `lastEventId` query param on the upgrade and replays only whole chunks after that offset, so a resume never duplicates output and never begins mid-escape-sequence. Subscribers without an offset get the mirror's state instead (below).
-- encoding: `session.ts` emits typed status or raw bytes and their cumulative PTY offset. `socket.ts` encodes the complete JSON envelope on first delivery and shares it across live viewers of that event. The replay ring holds raw chunks only. Unwatched shells still update the mirror and ring but do no live encoding. Replay and mirror restoration encode only for the attaching viewer, synchronously before live subscription.
+- output: `pty.onData` chunks coalesce on an 8 ms flush window, land in a 256 KB ring buffer of whole chunks, and fan out to socket subscribers as output messages tagged with `id` = cumulative byte offset. A reconnect resumes from a `lastEventId` query param on the upgrade and replays only whole chunks after that offset, so a resume never duplicates output and never begins mid-escape-sequence. Subscribers without an offset get the mirror's state instead (below).
+- encoding: `session.ts` emits typed status or raw bytes and their cumulative PTY offset. `socket.ts` builds the [binary frame](#binary-output) once per live output event and shares it among viewers using that format. The replay ring holds raw chunks only. Unwatched shells still update the mirror and ring but do no live encoding. Replay and mirror restoration encode only for the attaching viewer, synchronously before live subscription.
 - mirror: `mirror.ts` keeps one `@xterm/headless` emulator per shell, fed every flushed chunk from spawn and every resize, with 2000 scrollback lines. It is the authoritative screen: a fresh viewer receives its serialized state (`@xterm/addon-serialize`: both buffers, cursor, and modes) as one `output` message whose `id` is the mirror's parsed offset, then the chunks it has not parsed yet, so a full-screen program restores correctly even after its first paint has left the replay buffer. A resume whose offset predates the buffer, or predates a query the mirror answered, gets RIS (`ESC c`) plus that state instead of raw chunks. While no viewer is attached the mirror answers terminal queries (cursor position, device attributes), so a shell such as `brush` that waits for one survives without the tab; with a viewer attached it stays silent, since the viewer's xterm answers. The cost is parsing all output once more in the backend, on the order of 10 MB/s per CPU-second; a chunk stays pending for the watermark gate until the mirror has parsed it, so a flood the mirror cannot keep up with pauses the shell rather than growing its queue. OSC 7 and title metadata are not part of the serialized state, so a restored pane's status line shows the workspace path until the shell's next prompt.
 - backpressure: a watermark gate pauses (`pty.pause()`) past 512 KB of unflushed output or while a viewer's socket buffers more than 512 KB (polled until it drains below half), and resumes once every socket drains.
 - input/resize: arrive on the same socket; `pty.write` / `pty.resize` with validated payloads (`data` ≤ 10 000 chars; `cols`/`rows` integers 1–1000; invalid messages close the socket). Resize before start is remembered and applied at spawn.
@@ -20,6 +20,18 @@ HTTP routing and working-directory resolution remain in `server/backend.ts`. Mai
 - settings: `POST .../settings` (`{ workspacePath, name?, shared? }`) renames a terminal (1–40 characters, no control characters) or shares it with agents. Every status carries `name`, `shared`, and the latest `agentActivity`, so viewers in every window follow. Sharing is the user's consent, so this route also refuses requests without an `Origin` header — the local, non-browser clients agents can run; the request guard already refuses foreign origins. Origin is not authentication: a determined local process can forge it.
 
 A shell keeps producing while nobody watches — unlike the browser screencast, releasing the last viewer pauses nothing. Sessions die with the backend; tmux backing is the named durability path. HTTP routing, workspace resolution, and the upgrade (origin/host guard, replay offset) stay in `server/backend.ts`.
+
+## Binary output
+
+One binary WebSocket message is an unsigned 64-bit big-endian cumulative PTY byte offset
+(restricted to JavaScript safe integers), followed by nonempty raw bytes. This also frames
+replay and mirror snapshots: **never** derive the offset from snapshot length. The viewer
+requests ArrayBuffers and passes a byte view to xterm. Invalid frames trigger a reconnect
+without advancing the cursor. The [shared codec](../../../shared/terminal-output.ts) defines
+the format. Status, input and resize remain JSON text.
+
+This replaces the old base64 JSON output protocol, without negotiation. Upgrade or roll back
+both ends together, and reload open tabs. Plan for running PTYs to end on a backend restart.
 
 ## Observability
 
@@ -31,11 +43,11 @@ the metrics. No additional polling, process reads, timers or log writes per chun
 - `live` and `unwatched` are running shells and the subset without subscribers at sample time.
   Viewer count is already in `streams.terminal`. Minute summaries take sampled maxima of these gauges.
 - `ptyBytes` and `ptyChunks` count incoming UTF-8 data. `flushes` counts batches, `unwatchedBytes`
-  raw bytes flushed without subscribers, `liveEncodes` non-replay base64 conversions (one per
+  raw bytes flushed without subscribers, `liveEncodes` non-replay binary frames built (one per
   flush delivered to any number of sockets, zero without viewers).
 - `outputMessages` and `outputBytes` count live output sent across **all** viewers. `replayBytes`
-  counts socket catch-up separately. These are ASCII JSON envelope sizes, excluding status and
-  WebSocket framing, not proof of receipt. `restores` counts mirror serializations; `resumes`
+  counts socket catch-up separately. Both include the eight-byte offset but exclude status and
+  WebSocket framing. They measure bytes submitted, not receipt. `restores` counts mirror serializations; `resumes`
   counts offset requests served without a mirror restore.
 - `mirrorPendingBytes` is the end-of-window sum waiting for parsing; `mirrorPeakBytes` is its
   high point. `socketPeakBytes` is the largest individual post-send socket backlog observed.

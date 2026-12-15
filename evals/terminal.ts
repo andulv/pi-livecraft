@@ -17,12 +17,12 @@ const bursts = 128
 const bytes = Buffer.byteLength(chunk) * 8 * bursts
 const repeats = 5
 
-/** A draining socket: exercise real replay, JSON and fan-out, but no network or renderer. */
+/** A draining socket: exercise real replay, framing and fan-out, but no network or renderer. */
 class Viewer extends EventEmitter {
   bufferedAmount = 0
   bytes = 0
-  send(payload: string): void {
-    if (payload.startsWith('{"type":"output"')) this.bytes += payload.length
+  send(payload: string | Uint8Array): void {
+    if (typeof payload !== 'string') this.bytes += payload.byteLength
   }
   ping(): void {}
   close(): void {
@@ -94,6 +94,8 @@ async function run(
       assert.equal(activity.ptyBytes, inputBytes)
       assert.equal(activity.mirrorPendingBytes, 0)
       assert.equal(activity.outputBytes, sockets.reduce((n, s) => n + s.bytes, 0))
+      assert.equal(activity.liveEncodes, viewers ? activity.flushes : 0)
+      assert.equal(activity.outputBytes, viewers * (inputBytes + 8 * activity.flushes))
     }
     for (const socket of sockets) assert.equal(socket.bytes, sockets[0].bytes)
     return {

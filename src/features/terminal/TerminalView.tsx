@@ -71,10 +71,7 @@ export function TerminalView({
     let active = true
     const writes = new TerminalWriteMetrics()
     const connection = subscribeTerminalOutput(target, {
-      onOutput: (base64) => {
-        const bytes = base64ToBytes(base64)
-        terminal.write(bytes, writes.submit(bytes.byteLength))
-      },
+      onOutput: (bytes) => terminal.write(bytes, writes.submit(bytes.byteLength)),
       onStatus: (next) => {
         if (
           (previousStateRef.current === 'exited' || previousStateRef.current === 'crashed'
@@ -261,13 +258,6 @@ function AgentActivity({ activity, describeSession }: {
       {who ? `${who} ${activity.action}` : `Agent ${activity.action}`} · {when}
     </span>
   )
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
-  return bytes
 }
 
 /** Reads theme variables so the terminal matches both themes without hard-coded colors. */

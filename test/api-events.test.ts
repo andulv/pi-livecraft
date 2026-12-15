@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
+import { encodeTerminalFrame } from '../shared/terminal-output.ts'
 import test from 'node:test'
 import {
   answerBrowserDialog,
@@ -359,6 +360,7 @@ function terminalSockets(t: test.TestContext) {
   const sockets: FakeWebSocket[] = []
   class FakeWebSocket {
     readyState = 0
+    binaryType = 'blob'
     onopen: (() => void) | null = null
     onclose: ((event: { code: number }) => void) | null = null
     onmessage: ((event: { data: unknown }) => void) | null = null
@@ -376,7 +378,7 @@ function terminalSockets(t: test.TestContext) {
     }
 
     output(id: number, data: string): void {
-      this.onmessage?.({ data: JSON.stringify({ type: 'output', id, data }) })
+      this.onmessage?.({ data: encodeTerminalFrame(id, new TextEncoder().encode(data)).buffer })
     }
 
     send(data: string): void {
@@ -407,7 +409,7 @@ function terminalSockets(t: test.TestContext) {
   }
 
   function attach(workspacePath = '/workspace') {
-    const outputs: string[] = []
+    const outputs: Uint8Array[] = []
     const connection = subscribeTerminalOutput({ terminalId: 'main', workspacePath }, {
       onOutput: data => outputs.push(data),
       onStatus: () => undefined,
@@ -443,8 +445,8 @@ test('two viewers of one terminal own independent senders, offsets and lifetimes
     type: 'input',
     data: 'b',
   }])
-  first.output(41, 'YQ==')
-  second.output(42, 'Yg==')
+  first.output(41, 'a')
+  second.output(42, 'b')
   hide(true)
   hide(false)
   const [, , resumedA, resumedB] = sockets
@@ -457,11 +459,31 @@ test('two viewers of one terminal own independent senders, offsets and lifetimes
   a.connection.sendInput('discard')
   b.connection.sendInput('\x03')
   assert.deepEqual(resumedB.sent, [{ type: 'input', data: '\x03' }])
-  assert.deepEqual(a.outputs, ['YQ=='])
-  assert.deepEqual(b.outputs, ['Yg=='])
+  assert.deepEqual(a.outputs, [Uint8Array.of(97)])
+  assert.deepEqual(b.outputs, [Uint8Array.of(98)])
   b.connection.dispose()
   assert.equal(getEventListeners(page, 'visibilitychange').length, 0)
   assert.match(connectionLoad(), /t0;/)
+})
+
+test('binary terminal output resumes from the last valid offset after a bad frame', t => {
+  const { attach, sockets } = terminalSockets(t)
+  const { connection, outputs } = attach()
+  const first = sockets[0]
+  assert.equal(first.binaryType, 'arraybuffer')
+  first.open()
+  const bytes = Uint8Array.of(0, 255, 13)
+  first.onmessage?.({ data: encodeTerminalFrame(900, bytes).buffer })
+  first.onmessage?.({ data: new ArrayBuffer(7) })
+  assert.equal(first.readyState, 3)
+  t.mock.timers.tick(600)
+  const second = sockets[1]
+  assert.equal(second.binaryType, 'arraybuffer')
+  assert.match(second.url, /workspacePath=%2Fworkspace&lastEventId=900$/)
+  second.open()
+  second.output(901, 'a')
+  assert.deepEqual(outputs, [bytes, Uint8Array.of(97)])
+  connection.dispose()
 })
 
 test('terminal reconnect preserves bounded ordered input and ignores a late close after hiding', t => {
@@ -473,7 +495,7 @@ test('terminal reconnect preserves bounded ordered input and ignores a late clos
     'ws://127.0.0.1:5173/api/terminal/instances/main/socket?workspacePath=%2Fworkspace',
   )
   first.open()
-  first.output(41, 'aGk=')
+  first.output(41, 'hi')
   first.close()
   for (let i = 0; i < 64; i++) connection.sendInput(String(i))
   connection.resize(90, 30)
@@ -490,14 +512,14 @@ test('terminal reconnect preserves bounded ordered input and ignores a late clos
   ])
   hide(true)
   assert.equal(second.readyState, 3)
-  second.output(42, 'YQ==')
+  second.output(42, 'a')
   hide(false)
   const resumed = sockets[2]
   assert.match(resumed.url, /lastEventId=41$/)
   resumed.open()
   second.onclose?.({ code: 1000 })
-  resumed.output(42, 'YQ==')
-  assert.deepEqual(outputs, ['aGk=', 'YQ=='])
+  resumed.output(42, 'a')
+  assert.deepEqual(outputs, [Uint8Array.of(104, 105), Uint8Array.of(97)])
   connection.dispose()
   t.mock.timers.tick(30_000)
   assert.equal(sockets.length, 3)
@@ -507,7 +529,7 @@ test('switching workspaces discards queued input and cancels the previous retry'
   const { attach, sockets, hide, page } = terminalSockets(t)
   const old = attach()
   sockets[0].open()
-  sockets[0].output(10, 'YQ==')
+  sockets[0].output(10, 'a')
   sockets[0].close()
   old.connection.sendInput('discard')
   old.connection.dispose()

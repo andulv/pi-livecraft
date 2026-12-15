@@ -63,6 +63,7 @@ import type {
   WorkspaceFileListing,
 } from '../shared/types.ts'
 import { isObject } from '../shared/is-object.ts'
+import { decodeTerminalFrame } from '../shared/terminal-output.ts'
 import { requestCauseHeader, requestIdHeader } from '../shared/types.ts'
 import { isClientFault, type ClientLogFields } from '../shared/client-log.ts'
 import { workload } from './features/diagnostics/workload.ts'
@@ -1424,16 +1425,8 @@ export interface TerminalViewerConnection {
 }
 
 export interface TerminalStreamHandlers {
-  onOutput: (base64: string) => void
+  onOutput: (bytes: Uint8Array) => void
   onStatus: (status: TerminalSessionStatus) => void
-}
-
-/** Validates one terminal output message from the socket. Pure. */
-export function parseTerminalOutputMessage(value: unknown): { id: number; data: string } | null {
-  return isObject(value) && value.type === 'output' && typeof value.id === 'number'
-      && Number.isSafeInteger(value.id) && value.id >= 0 && typeof value.data === 'string'
-    ? { id: value.id, data: value.data }
-    : null
 }
 
 /** One viewer owns its socket, input queue and resume offset, even when another viewer
@@ -1469,6 +1462,7 @@ export function subscribeTerminalOutput(
     const ws = openTabWebSocket(
       `${scheme}://${location.host}${terminalInstanceUrl(target, 'socket')}?${query}`,
     )
+    ws.binaryType = 'arraybuffer'
     socket = ws
     trackedStreams.set(ws, 'terminal')
     ws.onopen = () => {
@@ -1478,23 +1472,27 @@ export function subscribeTerminalOutput(
       queue.length = 0
     }
     ws.onmessage = ({ data }) => {
-      if (disposed || socket !== ws || typeof data !== 'string') return
-      let value: unknown
-      try {
-        value = JSON.parse(data)
-      } catch {
+      if (disposed || socket !== ws || ws.readyState !== 1) return
+      if (typeof data === 'string') {
+        let value: unknown
+        try {
+          value = JSON.parse(data)
+        } catch {
+          return
+        }
+        if (isObject(value) && value.type === 'status' && isObject(value.status)) {
+          handlers.onStatus(value.status as unknown as TerminalSessionStatus)
+        }
         return
       }
-      if (!isObject(value)) return
-      if (value.type === 'status' && isObject(value.status)) {
-        handlers.onStatus(value.status as unknown as TerminalSessionStatus)
+      const output = data instanceof ArrayBuffer ? decodeTerminalFrame(data) : null
+      if (!output) {
+        // Never skip a corrupt chunk and advance the resume cursor past the gap.
+        ws.close()
         return
       }
-      const output = parseTerminalOutputMessage(value)
-      if (output) {
-        lastSeenId = output.id
-        handlers.onOutput(output.data)
-      }
+      lastSeenId = output.id
+      handlers.onOutput(output.bytes)
     }
     ws.onclose = ({ code }) => {
       trackedStreams.delete(ws)
