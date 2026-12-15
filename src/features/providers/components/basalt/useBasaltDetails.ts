@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BasaltDetailsReport } from '../../../../shared/basalt-details.ts'
-import type { RequestCause } from '../../../api.ts'
+import type { BasaltDetailsReport } from '../../../../../shared/basalt-details.ts'
+import type { RequestCause } from '../../../../api.ts'
 import { liveBusy } from './basalt-format.ts'
 
 export type BasaltDetailsReader = (

@@ -1,5 +1,5 @@
-import type { QuotaSnapshot } from '../../../shared/types.ts'
-import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../shared/quota-window-labels.ts'
+import type { QuotaSnapshot } from '../../../../shared/types.ts'
+import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../../shared/quota-window-labels.ts'
 
 export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm' | 'qwen'
 

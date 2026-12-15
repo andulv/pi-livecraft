@@ -1,7 +1,6 @@
 export const rightWidgetDefinitions = [
   { id: 'analysis', label: 'Session analysis' },
   { id: 'environment', label: 'Session environment' },
-  { id: 'quotas', label: 'Quotas' },
   { id: 'processes', label: 'Processes and sessions' },
   { id: 'diagnostics', label: 'Diagnostics' },
   { id: 'pi-extensions', label: 'Pi extensions' },
@@ -14,11 +13,15 @@ export function isRightWidget(value: string | null): value is RightWidget {
   return rightWidgetDefinitions.some(({ id }) => id === value)
 }
 
-/** Restores saved right-side tools; a moved or retired widget stays collapsed. */
+/**
+ * Restores saved right-side tools; a moved or retired widget stays collapsed. The retired
+ * Quotas widget now lives in Providers and logins, so it opens that panel instead.
+ */
 export function readActiveRightWidget(
   value: string | null,
   _legacyGitSidebarCollapsed: string | null,
 ): RightWidget | null {
+  if (value === 'quotas') return 'providers'
   return isRightWidget(value) ? value : null
 }
 

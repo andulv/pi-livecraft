@@ -7,8 +7,6 @@
 @import "./features/workspace/project-picker.css";
 @import "./features/right-sidebar/right-sidebar.css";
 @import "./features/git/git.css";
-@import "./features/quotas/quotas.css";
-@import "./features/quotas/basalt/basalt-details.css";
 @import "./features/session-environment/session-environment.css";
 @import "./features/conversation/conversation.css";
 @import "./features/conversation/messages.css";
@@ -27,6 +25,8 @@
 @import "./features/dialogs/dialogs.css";
 @import "./features/settings/settings.css";
 @import "./features/pi-extensions/pi-extensions.css";
+@import "./features/providers/quota/quota.css";
+@import "./features/providers/components/basalt/basalt-details.css";
 @import "./features/providers/providers.css";
 @import "./features/composer/composer.css";
 @import "./features/notifications/notifications.css";

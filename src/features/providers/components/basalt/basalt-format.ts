@@ -1,4 +1,4 @@
-import type { BasaltLive } from '../../../../shared/basalt-details.ts'
+import type { BasaltLive } from '../../../../../shared/basalt-details.ts'
 
 /** 950 → "950", 12_345 → "12.3k", 262_144 → "262k", 1_250_000 → "1.25M". */
 export function formatTokens(value: number): string {

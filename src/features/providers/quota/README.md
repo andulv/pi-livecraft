@@ -1,6 +1,6 @@
-# Provider quotas widget
+# Provider quotas
 
-The quotas widget gives a quick answer to a practical question: how much of the current provider allowance is used? The rail shows the selected model provider's primary usage percentage, while the panel keeps both supported providers available for comparison. Each provider sits in its own bordered card with a small provider icon, so windows, periods, and errors group visually by provider.
+Provider quotas answer a practical question: how much of the current provider allowance is used? They are rendered by the provider-specific components of the [Providers and logins widget](/src/features/providers/README.md), inside each provider's card, so windows, periods, and errors group by provider. The Providers and logins rail tab shows the selected model provider's primary usage percentage.
 
 ## What it shows
 
@@ -20,19 +20,19 @@ The quotas widget gives a quick answer to a practical question: how much of the 
 
 The widget never invents a missing limit or treats absent data as zero. An open Pi session is required to request a fresh reading. The last valid snapshot can remain visible while stale, which is more useful than replacing known data with an empty panel.
 
-At the top of the panel, **Autostart unused period limits** is an application-wide Pi extension setting. When enabled, the backend recognizes only provider windows whose reset timestamp is explicitly `null`, chooses the cheapest available model in that provider family, and sends one no-tools, no-context prompt in an isolated Pi process. It never guesses from zero usage or a missing field. One server-owned in-flight run deduplicates browser tabs; each provider is retried at most once per ten minutes if activation or verification fails. Claude model-scoped weekly windows and calendar/monthly quotas are deliberately excluded.
+At the top of the Providers and logins panel, shown when any card has a provider component, **Autostart unused period limits** is an application-wide Pi extension setting. When enabled, the backend recognizes only provider windows whose reset timestamp is explicitly `null`, chooses the cheapest available model in that provider family, and sends one no-tools, no-context prompt in an isolated Pi process. It never guesses from zero usage or a missing field. One server-owned in-flight run deduplicates browser tabs; each provider is retried at most once per ten minutes if activation or verification fails. Claude model-scoped weekly windows and calendar/monthly quotas are deliberately excluded.
 
 ## Refresh behavior
 
 The elapsed-time clock stops while the page is hidden and catches up on return. A Basalt card reads details on mount or a new quota reading and repeats only while the server reports work. Errors stop card retries until the next trigger; the open details dialog continues its own refresh schedule. Neither schedules repeated wakeups while hidden.
 
-The refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart. A successful autostart runs the same refresh once to verify that the provider now reports an active reset time.
+The panel's refresh button asks Pi for a new provider report and remains disabled while that request is running. The backend deduplicates concurrent refreshes and restores cached readings after its own restart. A successful autostart runs the same refresh once to verify that the provider now reports an active reset time.
 
 For the rail summary, Codex and Claude prefer their five-hour windows. GLM shows its five-hour and weekly usage together when both are available. Qwen prefers its five-hour window. Copilot uses the first quota category returned by its provider report. The percentage is expressed as used quota. A stale rail value carries an additional warning marker.
 
 ## Ownership and data flow
 
-`App.tsx` owns the shared quota snapshot. `QuotaWidget` renders it, and `quota-display.ts` derives the compact rail value for the active provider.
+`App.tsx` owns the shared quota snapshot and passes it through `RightSidebar` and `ProvidersWidget` to every provider component (`components/<provider-id>.tsx`): `openai-codex`, `anthropic`, `github-copilot`, `zai`, `qwen-token-plan` (and its `-cn`, `-individual`, `-individual-cn` variants, which reuse it), and `basalt`. This folder holds what they share: `QuotaParts.tsx` (reading frame, window row, pace-banded bar, reset row, autostart setting and legend), `quota-hooks.ts` (reset redemption, minute clock), `quota-format.ts`, and `quota-display.ts`, which also derives the compact rail value for the active provider. A provider's quota appears only when Pi lists that provider as configured.
 
 Window titles come from one shared vocabulary in `shared/quota-window-labels.ts`, used by both the parsers and the panel: `5-hour limit` and `Weekly limit`, qualified when a provider splits a window (`Weekly limit · Sonnet`, `Monthly web searches`). Provider kinds and periods stay provider-shaped in the data; only the label is standard, so an older quota extension keeps rendering its own wording until it reloads.
 

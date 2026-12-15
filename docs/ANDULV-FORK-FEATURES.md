@@ -52,7 +52,7 @@ For context, the official project is [sebastienservouze/pi-livecraft](https://gi
 
 ### Provider quotas
 
-- Add the quota rail summary and a provider quota panel.
+- Add the quota rail summary and provider quota components inside the Providers and logins cards.
 - Add OpenAI Codex usage windows and elapsed-period comparison.
 - Add GitHub Copilot usage and period comparison.
 - Add Z.AI/GLM Coding Plan quota support, including elapsed periods and provider errors.
@@ -111,7 +111,7 @@ This document should be updated when a fork-specific feature is merged, and comp
 ## Fork implementation references
 
 - [Workspace fork contract](/src/features/workspace/README.md)
-- [Quota fork contract](/src/features/quotas/README.md)
+- [Quota fork contract](/src/features/providers/quota/README.md)
 - [Session index fork contract](/src/features/session-index/README.md)
 - [Compaction cards](/src/features/conversation/README.md) and [compaction telemetry extension](/pi-extensions/README.md)
 - [Session environment fork contract](/src/features/session-environment/README.md)

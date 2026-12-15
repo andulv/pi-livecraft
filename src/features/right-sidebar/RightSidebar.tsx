@@ -16,10 +16,9 @@ import type {
   SessionStats,
   TerminalInstanceInfo,
 } from '../../../shared/types.ts'
-import { QuotaWidget } from '../quotas/QuotaWidget.tsx'
-import type { BasaltDetailsReader } from '../quotas/basalt/useBasaltDetails.ts'
+import type { BasaltDetailsReader } from '../providers/components/basalt/useBasaltDetails.ts'
 import { SessionEnvironmentWidget } from '../session-environment/SessionEnvironmentWidget.tsx'
-import { railQuota, type QuotaProvider } from '../quotas/quota-display.ts'
+import { railQuota, type QuotaProvider } from '../providers/quota/quota-display.ts'
 import type { QuotaResetTarget } from '../../api.ts'
 import { formatSessionStats } from '../composer/composer-utils.ts'
 import type { ConversationNavigationTarget } from '../conversation/conversation-navigation.ts'
@@ -179,9 +178,9 @@ export function RightSidebar({
       sessionToolFailures === 1 ? '' : 's'
     }`
     : 'Session analysis'
-  const quotaTooltip = quotaSummary
-    ? `Quotas · ${quotaSummary.label}${quotaSummary.stale ? ' · data is stale' : ''}`
-    : 'Provider quotas'
+  const providersTooltip = quotaSummary
+    ? `Providers and logins · ${quotaSummary.label}${quotaSummary.stale ? ' · data is stale' : ''}`
+    : 'Providers and logins'
 
   /** Installs temporary listeners needed for panel pointer resizing. */
   function startResize(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -283,15 +282,6 @@ export function RightSidebar({
                     : <p className='analysis-empty'>Select a session to analyze.</p>}
                 </WidgetLayout>
               ))}
-            {activeWidget === 'quotas' && (
-              <QuotaWidget
-                onAutostartChange={onQuotaAutostartChange}
-                onBasaltDetails={onBasaltDetails}
-                onRefresh={onQuotaRefresh}
-                onReset={onQuotaReset}
-                quotas={quotas}
-              />
-            )}
             {activeWidget === 'environment' && (
               <SessionEnvironmentWidget
                 commands={sessionCommands}
@@ -324,7 +314,12 @@ export function RightSidebar({
             )}
             {activeWidget === 'providers' && (
               <ProvidersWidget
+                onBasaltDetails={onBasaltDetails}
                 onOpenTerminal={onOpenTerminal}
+                onQuotaAutostartChange={onQuotaAutostartChange}
+                onQuotaRefresh={onQuotaRefresh}
+                onQuotaReset={onQuotaReset}
+                quotas={quotas}
                 sessionId={activeSessionId}
                 workspacePath={workspacePath}
               />
@@ -379,29 +374,6 @@ export function RightSidebar({
           </Tooltip>
         </div>
         <div aria-label='Global' className='right-sidebar-rail-group' role='group'>
-          <Tooltip label={quotaTooltip}>
-            <button
-              aria-controls={activeWidget === 'quotas' ? 'quotas-panel' : undefined}
-              aria-expanded={activeWidget === 'quotas'}
-              aria-label={`${activeWidget === 'quotas' ? 'Collapse' : 'Expand'} quotas${
-                quotaSummary ? `. ${quotaSummary.label}` : ''
-              }`}
-              className='rail-tab'
-              onClick={() => onWidgetSelect('quotas')}
-              type='button'
-            >
-              <span aria-hidden='true' className='rail-tab-face'>
-                <QuotaRailIcon />
-                {quotaSummary && (
-                  <span className='rail-tab-value'>
-                    <span>{quotaSummary.value}</span>
-                    {quotaSummary.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
-                  </span>
-                )}
-              </span>
-              {quotaSummary?.stale && <small className='warn'>!</small>}
-            </button>
-          </Tooltip>
           <Tooltip label='Processes and sessions'>
             <button
               aria-controls={activeWidget === 'processes' ? 'processes-panel' : undefined}
@@ -442,18 +414,27 @@ export function RightSidebar({
               <PiExtensionsIcon />
             </button>
           </Tooltip>
-          <Tooltip label='Providers and logins'>
+          <Tooltip label={providersTooltip}>
             <button
               aria-controls={activeWidget === 'providers' ? 'providers-panel' : undefined}
               aria-expanded={activeWidget === 'providers'}
               aria-label={`${
                 activeWidget === 'providers' ? 'Collapse' : 'Expand'
-              } providers and logins`}
+              } providers and logins${quotaSummary ? `. ${quotaSummary.label}` : ''}`}
               className='rail-tab'
               onClick={() => onWidgetSelect('providers')}
               type='button'
             >
-              <ProvidersIcon />
+              <span aria-hidden='true' className='rail-tab-face'>
+                <ProvidersIcon />
+                {quotaSummary && (
+                  <span className='rail-tab-value'>
+                    <span>{quotaSummary.value}</span>
+                    {quotaSummary.secondaryValue && <span>{quotaSummary.secondaryValue}</span>}
+                  </span>
+                )}
+              </span>
+              {quotaSummary?.stale && <small className='warn'>!</small>}
             </button>
           </Tooltip>
           <Tooltip label='Settings'>
@@ -488,26 +469,6 @@ function AnalysisIcon() {
     >
       <path d='M3.5 20.5h17' />
       <path d='M7 20.5v-5.5M12 20.5V5.5M17 20.5v-8.5' />
-    </svg>
-  )
-}
-
-/** Gauge: how much of the provider's window is used. */
-function QuotaRailIcon() {
-  return (
-    <svg
-      aria-hidden='true'
-      fill='none'
-      height='17'
-      stroke='currentColor'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      strokeWidth='1.7'
-      viewBox='0 0 24 24'
-      width='17'
-    >
-      <path d='M4.6 18.2a9.2 9.2 0 1 1 14.8 0' />
-      <path d='M12 12.7 15.8 8.4' />
     </svg>
   )
 }
@@ -634,8 +595,6 @@ function ProcessesAndSessionsIcon() {
 function panelLabel(activeWidget: RightWidget | null): string {
   return activeWidget === 'analysis'
     ? 'Session analysis'
-    : activeWidget === 'quotas'
-    ? 'Provider quotas'
     : activeWidget === 'processes'
     ? 'Processes and sessions'
     : activeWidget === 'diagnostics'

@@ -38,6 +38,11 @@ test('restores saved sidebar tools while keeping the moved outline collapsed', (
   assert.equal(readActiveRightWidget('none', null), null)
   assert.equal(readActiveRightWidget('index', null), null)
   assert.equal(readActiveRightWidget('git', null), null)
+  assert.equal(
+    readActiveRightWidget('quotas', null),
+    'providers',
+    'quotas moved into providers and logins',
+  )
 })
 
 test('parse un diff unifié sans ses métadonnées Git', () => {

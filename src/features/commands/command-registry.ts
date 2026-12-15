@@ -94,7 +94,7 @@ export const defaultShortcuts: Partial<Record<CommandId, string>> = {
   'previous-session': 'alt+arrowleft',
   'open-explorer': 'alt+o',
   'open-widget-analysis': 'alt+a',
-  'open-widget-quotas': 'alt+q',
+  'open-widget-providers': 'alt+q',
 }
 
 /** Gives every sidebar widget a stable command without duplicating its identity. */

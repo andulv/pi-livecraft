@@ -5,7 +5,7 @@ import type {
   BasaltGpu,
   BasaltLogLine,
   BasaltRequestRow,
-} from '../../../../shared/basalt-details.ts'
+} from '../../../../../shared/basalt-details.ts'
 import {
   formatBytes,
   formatClock,

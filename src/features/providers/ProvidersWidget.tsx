@@ -1,23 +1,39 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ProviderInfo, ProvidersSnapshot } from '../../../shared/providers.ts'
-import type { TerminalInstanceInfo } from '../../../shared/types.ts'
+import type { QuotaSnapshot, TerminalInstanceInfo } from '../../../shared/types.ts'
 import { getProviders, loginProvider, logoutProvider, refreshProviders } from '../../api.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
+import { type ProviderComponentProps, providerComponent } from './provider-components.ts'
+import { formatNow, formatNowDate, formatRelativeDate } from './quota/quota-format.ts'
+import { useCurrentTime } from './quota/quota-hooks.ts'
+import { QuotaSettings } from './quota/QuotaParts.tsx'
+
+/** Quota data and actions forwarded from `App.tsx` to provider-specific components. */
+type QuotaProps = Omit<ProviderComponentProps, 'provider' | 'now'> & {
+  onQuotaAutostartChange: (enabled: boolean) => Promise<void>
+}
 
 /**
  * Every provider Pi holds a credential for, one card each. Login runs Pi's own
- * `pi auth login` in an embedded terminal; logout removes the stored credential.
+ * `pi auth login` in an embedded terminal; logout removes the stored credential. A card also
+ * renders the provider's own component from `components/<provider-id>.tsx` when one exists.
  */
 export function ProvidersWidget({
+  onBasaltDetails,
   onOpenTerminal,
+  onQuotaAutostartChange,
+  onQuotaRefresh,
+  onQuotaReset,
+  quotas,
   sessionId,
   workspacePath,
-}: {
+}: QuotaProps & {
   onOpenTerminal: (terminal: TerminalInstanceInfo) => void
   sessionId: string
   workspacePath: string
 }) {
+  const now = useCurrentTime()
   const [snapshot, setSnapshot] = useState<ProvidersSnapshot | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -35,9 +51,18 @@ export function ProvidersWidget({
     }
   }, [])
 
+  // One button refreshes both the provider inventory and the provider quota readings.
+  const quotaRefreshAvailable = Boolean(quotas && !quotas.sessionRequired)
   const refresh = useCallback(
-    () => run('refresh', async () => setSnapshot(await refreshProviders(sessionId || undefined))),
-    [run, sessionId],
+    () =>
+      run('refresh', async () => {
+        const [providers] = await Promise.all([
+          refreshProviders(sessionId || undefined),
+          quotaRefreshAvailable ? onQuotaRefresh() : undefined,
+        ])
+        setSnapshot(providers)
+      }),
+    [onQuotaRefresh, quotaRefreshAvailable, run, sessionId],
   )
 
   useEffect(() => {
@@ -86,6 +111,15 @@ export function ProvidersWidget({
     : !snapshot.refreshedAt
     ? snapshot.sessionsAvailable ? 'No report yet' : 'Open a Pi session to read providers'
     : `${cards.length} configured`
+  const quotasUpdatedAt = quotaUpdatedAt(quotas)
+  const hasQuotaComponent = cards.some((provider) => providerComponent(provider.id))
+  const componentProps = {
+    quotas,
+    now,
+    onBasaltDetails,
+    onQuotaRefresh,
+    onQuotaReset,
+  } satisfies Omit<ProviderComponentProps, 'provider'>
 
   return (
     <WidgetLayout
@@ -93,13 +127,17 @@ export function ProvidersWidget({
         <div className='providers-header'>
           <div>
             <strong>Providers and logins</strong>
-            <span>{subtitle}</span>
+            <span>
+              {subtitle}
+              {quotasUpdatedAt ? ` · quotas ${formatRelativeDate(quotasUpdatedAt)}` : ''}
+            </span>
           </div>
-          <Tooltip label='Refresh providers'>
+          <Tooltip label='Refresh providers and quotas'>
             <button
-              aria-label='Refresh providers'
+              aria-label='Refresh providers and quotas'
               className='icon-button providers-refresh'
-              disabled={busy !== null || snapshot?.sessionsAvailable === false}
+              disabled={busy !== null || quotas?.refreshing
+                || snapshot?.sessionsAvailable === false}
               onClick={() => void refresh()}
               type='button'
             >
@@ -119,14 +157,21 @@ export function ProvidersWidget({
         </div>
       }
     >
-      <div aria-busy={busy !== null} className='providers-content'>
+      <div aria-busy={busy !== null || quotas?.refreshing} className='providers-content'>
         {error && <p className='providers-error' role='alert'>{error}</p>}
+        {quotas && hasQuotaComponent && (
+          <QuotaSettings onAutostartChange={onQuotaAutostartChange} quotas={quotas} />
+        )}
+        {quotas?.sessionRequired && hasQuotaComponent && (
+          <p className='providers-empty'>Open a Pi session to read quotas.</p>
+        )}
         {snapshot?.refreshedAt && cards.length === 0 && (
           <p className='providers-empty'>No provider has a login or API key yet.</p>
         )}
         {cards.map((provider) => (
           <ProviderCard
             busy={busy}
+            componentProps={componentProps}
             key={provider.id}
             onLogin={login}
             onLogout={logout}
@@ -163,6 +208,9 @@ export function ProvidersWidget({
             </div>
           </form>
         )}
+        {hasQuotaComponent && (
+          <p className='quota-now'>Now {formatNowDate(now)} · {formatNow(now)}</p>
+        )}
       </div>
     </WidgetLayout>
   )
@@ -170,21 +218,26 @@ export function ProvidersWidget({
 
 function ProviderCard({
   busy,
+  componentProps,
   onLogin,
   onLogout,
   provider,
 }: {
   busy: string | null
+  componentProps: Omit<ProviderComponentProps, 'provider'>
   onLogin: (provider: string) => void
   onLogout: (provider: ProviderInfo) => void
   provider: ProviderInfo
 }) {
   const broken = !provider.configured
+  const specific = providerComponent(provider.id)
+  const Specific = specific?.default
+  const Icon = specific?.Icon
   return (
     <section aria-label={provider.name} className='provider-card'>
       <div className='provider-card-heading'>
         <span aria-hidden='true' className='provider-card-icon'>
-          {provider.name.slice(0, 1).toUpperCase()}
+          {Icon ? <Icon /> : provider.name.slice(0, 1).toUpperCase()}
         </span>
         <div className='provider-card-title'>
           <h2>{provider.name}</h2>
@@ -203,6 +256,7 @@ function ProviderCard({
           <dd>{provider.modelCount}</dd>
         </div>
       </dl>
+      {Specific && <Specific {...componentProps} provider={provider} />}
       <div className='provider-card-actions'>
         <button
           className='providers-action'
@@ -262,4 +316,16 @@ function authDescription(provider: ProviderInfo): string {
     ? 'Ambient credentials'
     : 'Configured'
   return provider.authLabel ? `${source} · ${provider.authLabel}` : source
+}
+
+function quotaUpdatedAt(quotas: QuotaSnapshot | null): number {
+  if (!quotas) return 0
+  return Math.max(
+    quotas.openai.updatedAt ?? 0,
+    quotas.anthropic.updatedAt ?? 0,
+    quotas.copilot.updatedAt ?? 0,
+    quotas.glm.updatedAt ?? 0,
+    quotas.qwen.updatedAt ?? 0,
+    quotas.basalt?.updatedAt ?? 0,
+  )
 }

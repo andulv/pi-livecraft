@@ -130,7 +130,7 @@ import {
 } from './features/right-sidebar/right-sidebar.ts'
 import { RightSidebar } from './features/right-sidebar/RightSidebar.tsx'
 import type { BrowserInventoryProject } from './features/browser/browser-inventory.ts'
-import { quotaProviderForModel } from './features/quotas/quota-display.ts'
+import { quotaProviderForModel } from './features/providers/quota/quota-display.ts'
 import { SessionLibraryPage } from './features/session-library/SessionLibraryPage.tsx'
 import { SessionIndexOverlay } from './features/session-index/SessionIndexWidget.tsx'
 import { ProjectHome } from './features/workspace/ProjectHome.tsx'
@@ -2050,7 +2050,7 @@ function LivecraftProjectApp(
   }, [changeConversationView])
 
   // Application layout
-  const rightPanelVisible = activeRightWidget === 'quotas' || activeRightWidget === 'environment'
+  const rightPanelVisible = activeRightWidget === 'environment'
     || activeRightWidget === 'processes' || activeRightWidget === 'analysis'
     || activeRightWidget === 'diagnostics' || activeRightWidget === 'pi-extensions'
     || activeRightWidget === 'providers'

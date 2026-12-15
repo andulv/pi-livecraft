@@ -36,7 +36,7 @@ import {
   quotaUsagePace,
   quotaUsagePaceBands,
   railQuota,
-} from '../src/features/quotas/quota-display.ts'
+} from '../src/features/providers/quota/quota-display.ts'
 
 test('normalizes the Codex five-hour and weekly windows', () => {
   assert.deepEqual(
