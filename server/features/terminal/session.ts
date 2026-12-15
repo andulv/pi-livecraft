@@ -184,26 +184,13 @@ export class WatermarkGate {
   }
 }
 
-/** Live delivery encodes once per chunk. Replay is measured separately at the socket. */
-export function wireOutputChunk(chunk: TerminalChunk, liveMetrics?: TerminalMetrics): {
-  name: 'output'
-  json: string
-  id: number
-} {
-  if (liveMetrics) liveMetrics.window.liveEncodes++
-  return {
-    name: 'output',
-    json: JSON.stringify({ data: chunk.bytes.toString('base64') }),
-    id: chunk.start + chunk.bytes.length,
-  }
-}
+/** The offset belongs to the PTY stream, not to the size of a serialized mirror snapshot. */
+export type TerminalEvent =
+  | { type: 'output'; bytes: Buffer; id: number }
+  | { type: 'status'; status: TerminalSessionStatus }
 
-/** Serializes a status payload for socket delivery. Pure. */
-export function wireTerminalStatus(status: TerminalSessionStatus): {
-  name: 'status'
-  json: string
-} {
-  return { name: 'status', json: JSON.stringify(status) }
+function outputEvent(chunk: TerminalChunk): TerminalEvent {
+  return { type: 'output', bytes: chunk.bytes, id: chunk.start + chunk.bytes.length }
 }
 
 /** Minimal PTY surface the session needs; satisfied by the PTY addon and test doubles. */
@@ -263,12 +250,7 @@ export function defaultPtySpawner(options: PtySpawnOptions): TerminalPty {
   })
 }
 
-/** Receives serialized terminal events; `id` is present only for output events. */
-export type TerminalSubscriber = (
-  event: 'output' | 'status',
-  json: string,
-  id?: number,
-) => void
+export type TerminalSubscriber = (event: TerminalEvent) => void
 
 export interface TerminalSubscription {
   unsubscribe(): void
@@ -469,43 +451,32 @@ export class TerminalSession {
   }
 
   /**
-   * Wire-ready events a connecting subscriber should receive before live output: the current
+   * Events a connecting subscriber should receive before live output: the current
    * status, then output. A fresh viewer gets the mirror's serialized state followed by the
    * chunks it has not parsed yet, so it starts from what the shell has drawn rather than
    * from whatever output still fits the replay buffer. A resuming viewer gets only the chunks
    * after its exclusive offset, unless those were lost or held queries the mirror already
    * answered; then it is reset (RIS) and restored the same way.
    */
-  replay(lastEventId?: number): Array<{ name: 'output' | 'status'; json: string; id?: number }> {
-    const status = { name: 'status' as const, json: wireTerminalStatus(this.status()).json }
+  replay(lastEventId?: number): TerminalEvent[] {
+    const events: TerminalEvent[] = [{ type: 'status', status: this.status() }]
     const mirror = this.#mirror
     const restore = mirror !== null
       && mirror.parsedOffset >= this.#buffer.startOffset
       && (lastEventId === undefined
         || lastEventId < this.#buffer.startOffset
         || lastEventId < this.#mirrorAnsweredOffset)
-    if (!restore) {
-      if (lastEventId !== undefined && this.metrics) this.metrics.window.resumes++
-      return [status, ...this.#rawReplay(lastEventId)]
+    let offset = lastEventId
+    if (restore) {
+      if (this.metrics) this.metrics.window.restores++
+      offset = mirror.parsedOffset
+      const state = (lastEventId === undefined ? '' : '\x1bc') + mirror.serialize()
+      if (state) events.push({ type: 'output', bytes: Buffer.from(state), id: offset })
+    } else if (lastEventId !== undefined && this.metrics) {
+      this.metrics.window.resumes++
     }
-    if (this.metrics) this.metrics.window.restores++
-    const parsedOffset = mirror.parsedOffset
-    const state = (lastEventId === undefined ? '' : '\x1bc') + mirror.serialize()
-    return [
-      status,
-      ...(state
-        ? [{
-          name: 'output' as const,
-          json: JSON.stringify({ data: Buffer.from(state, 'utf8').toString('base64') }),
-          id: parsedOffset,
-        }]
-        : []),
-      ...this.#rawReplay(parsedOffset),
-    ]
-  }
-
-  #rawReplay(lastEventId?: number): Array<{ name: 'output'; json: string; id: number }> {
-    return this.#buffer.resumeAfter(lastEventId).map((chunk) => wireOutputChunk(chunk))
+    for (const chunk of this.#buffer.resumeAfter(offset)) events.push(outputEvent(chunk))
+    return events
   }
 
   /**
@@ -580,10 +551,7 @@ export class TerminalSession {
       this.metrics.window.flushes++
       if (!this.#subscribers.size) this.metrics.window.unwatchedBytes += bytes.length
     }
-    const wired = wireOutputChunk(chunk, this.metrics)
-    for (const subscriber of this.#subscribers.keys()) {
-      subscriber(wired.name, wired.json, wired.id)
-    }
+    if (this.#subscribers.size) this.#emit(outputEvent(chunk))
     // Output stays pending for flow control until the mirror has parsed it, so a flood the
     // mirror cannot keep up with pauses the shell instead of growing its parse queue.
     const mirror = this.#mirror
@@ -682,8 +650,11 @@ export class TerminalSession {
   }
 
   #emitStatus(): void {
-    const wired = wireTerminalStatus(this.status())
-    for (const subscriber of this.#subscribers.keys()) subscriber(wired.name, wired.json)
+    if (this.#subscribers.size) this.#emit({ type: 'status', status: this.status() })
+  }
+
+  #emit(event: TerminalEvent): void {
+    for (const subscriber of this.#subscribers.keys()) subscriber(event)
   }
 }
 

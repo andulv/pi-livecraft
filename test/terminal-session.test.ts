@@ -4,7 +4,6 @@ import test from 'node:test'
 import { TerminalMetrics } from '../server/features/terminal/metrics.ts'
 import { attachTerminalSocket } from '../server/features/terminal/socket.ts'
 import { parseSseLastEventId } from '../server/sse-response.ts'
-import type { TerminalSessionStatus } from '../shared/types.ts'
 import {
   parseTerminalId,
   parseTerminalName,
@@ -13,10 +12,9 @@ import {
   TerminalChunkBuffer,
   TerminalService,
   TerminalSession,
-  wireOutputChunk,
+  type TerminalEvent,
   WatermarkGate,
   type TerminalPty,
-  type TerminalSubscription,
 } from '../server/features/terminal/session.ts'
 import xtermHeadless from '@xterm/headless'
 import {
@@ -73,12 +71,6 @@ test('the ring buffer drops whole oldest chunks and stays bounded', () => {
   // A whole chunk drops at a time; a single oversized chunk is kept whole.
   assert.ok(buffer.totalBytes <= 120, `bounded, was ${buffer.totalBytes}`)
   assert.ok(buffer.totalBytes > 80, 'keeps the newest chunk even over target')
-})
-
-test('wire output serializes base64 once with the chunk-end id', () => {
-  const wired = wireOutputChunk({ start: 2, bytes: Buffer.from('hi') })
-  assert.equal(wired.id, 4)
-  assert.deepEqual(JSON.parse(wired.json), { data: Buffer.from('hi').toString('base64') })
 })
 
 test('last-event-id parsing accepts only non-negative safe integers', () => {
@@ -199,15 +191,24 @@ test('terminal metrics distinguish unwatched output, replay, live fan-out and pr
     assert.equal(idle.mirrorPeakBytes, 2)
     assert.equal(idle.mirrorPendingBytes, 0)
     assert.equal(idle.outputMessages, 0)
+    assert.equal(idle.liveEncodes, 0)
     attachTerminalSocket(first, session, { lastEventId: 0 })
     attachTerminalSocket(second, session)
     const replay = metrics.drain()
     assert.equal(replay.live, 1)
     assert.equal(replay.unwatched, 0)
+    assert.equal(replay.liveEncodes, 0)
     assert.equal(replay.restores, 1)
     assert.equal(replay.resumes, 1)
     assert.equal(replay.replayBytes, first.messages[1].length + second.messages[1].length)
+    assert.deepEqual(JSON.parse(first.messages[0]), { type: 'status', status: session.status() })
     assert.deepEqual(JSON.parse(first.messages[1]), { type: 'output', id: 2, data: 'w7g=' })
+    const snapshot = JSON.parse(second.messages[1])
+    assert.equal(snapshot.type, 'output')
+    assert.equal(snapshot.id, 2)
+    assert.deepEqual(await renderInFreshTerminal(Buffer.from(snapshot.data, 'base64').toString()), [
+      'ø',
+    ])
     first.bufferedAmount = 600_000
     pty.emitData('abc')
     await session.settledMirror()
@@ -218,6 +219,12 @@ test('terminal metrics distinguish unwatched output, replay, live fan-out and pr
     now = 50
     const live = metrics.drain()
     assert.equal(live.liveEncodes, 1)
+    session.setName('A "quoted" name')
+    assert.equal(first.messages.at(-1), second.messages.at(-1))
+    assert.deepEqual(JSON.parse(first.messages.at(-1)!), {
+      type: 'status',
+      status: session.status(),
+    })
     assert.equal(live.outputBytes, output.length * 2)
     assert.equal(live.outputMessages, 2)
     assert.equal(live.replayBytes, 0)
@@ -274,24 +281,6 @@ test('stopping a flooded shell clears queued mirror bytes and ends just one paus
   assert.equal(metrics.drain().mirrorPeakBytes, 0)
 })
 
-function collect(): {
-  outputs: Array<{ json: string; id?: number }>
-  statuses: string[]
-  subscription: (session: TerminalSession) => TerminalSubscription
-} {
-  const outputs: Array<{ json: string; id?: number }> = []
-  const statuses: string[] = []
-  return {
-    outputs,
-    statuses,
-    subscription: (session) =>
-      session.subscribe((event, json, id) => {
-        if (event === 'output') outputs.push({ json, id })
-        else statuses.push(json)
-      }),
-  }
-}
-
 test('a session starts, forwards write and resize, and reports live', async () => {
   const { pty, session } = sessionWithFake()
   const start = session.start()
@@ -315,26 +304,20 @@ test('a session starts, forwards write and resize, and reports live', async () =
 test('output chunks reach subscribers once with increasing ids', async () => {
   const { pty, session } = sessionWithFake()
   await session.start()
-  const collected = collect()
-  collected.subscription(session)
+  const events: TerminalEvent[] = []
+  session.subscribe(event => events.push(event))
 
   pty.emitData('hello ')
   pty.emitData('world')
   await new Promise((resolve) => setTimeout(resolve, 30))
 
-  assert.equal(collected.outputs.length, 1, 'bursts coalesce into one chunk')
-  assert.equal(collected.outputs[0]?.id, 11)
-  assert.deepEqual(
-    JSON.parse(collected.outputs[0]?.json ?? '{}'),
-    { data: Buffer.from('hello world').toString('base64') },
-  )
+  assert.deepEqual(events, [{ type: 'output', bytes: Buffer.from('hello world'), id: 11 }])
 })
 
 test('congestion pauses the PTY and drain resumes it', async () => {
   const { pty, session } = sessionWithFake()
   await session.start()
-  const collected = collect()
-  const subscription = collected.subscription(session)
+  const subscription = session.subscribe(() => {})
 
   subscription.setCongested(true)
   assert.equal(pty.paused, true)
@@ -358,9 +341,7 @@ test('exit marks the session ended and a restart spawns a fresh epoch', async ()
 
   const start = session.start()
   assert.equal((await start).state, 'live')
-  const replayed = session.replay()
-  assert.deepEqual(replayed.filter((item) => item.name === 'output'), [])
-  assert.equal(replayed[0]?.name, 'status')
+  assert.deepEqual(session.replay(), [{ type: 'status', status: session.status() }])
 })
 
 test('a signal kill is reported as crashed; signal 0 is a normal exit; stop is off', async () => {
@@ -381,9 +362,9 @@ test('a signal kill is reported as crashed; signal 0 is a normal exit; stop is o
   session.stop()
 })
 
-/** Decodes one wire output item back into text. */
-function outputText(item: { json: string } | undefined): string {
-  return Buffer.from((JSON.parse(item?.json ?? '{}') as { data: string }).data, 'base64').toString()
+function outputText(item: TerminalEvent | undefined): string {
+  assert.ok(item?.type === 'output')
+  return item.bytes.toString()
 }
 
 /** Plain-text screen of `bytes` written into a fresh headless terminal of the given size. */
@@ -408,13 +389,15 @@ test('a fresh viewer starts from the mirror state; a resume gets only later chun
   await session.settledMirror()
 
   const full = session.replay()
-  assert.deepEqual(full.map((item) => item.name), ['status', 'output'])
-  assert.equal(full[1]?.id, 12)
+  assert.deepEqual(full.map((item) => item.type), ['status', 'output'])
+  assert.ok(full[1]?.type === 'output' && full[1].id === 12)
   assert.deepEqual(await renderInFreshTerminal(outputText(full[1])), ['abcdefghijkl'])
 
   const resumed = session.replay(6)
-  assert.deepEqual(resumed.map((item) => item.id), [undefined, 12])
-  assert.equal(outputText(resumed[1]), 'ghijkl')
+  assert.deepEqual(resumed, [
+    { type: 'status', status: session.status() },
+    { type: 'output', bytes: Buffer.from('ghijkl'), id: 12 },
+  ])
 })
 
 test('a full-screen program stays readable after its first paint left the replay buffer', async () => {
@@ -464,8 +447,7 @@ test('the mirror answers terminal queries only while no viewer is attached', asy
   await session.start()
   pty.emitData('$ ')
   await session.settledMirror()
-  const viewer = collect()
-  const subscription = viewer.subscription(session)
+  const subscription = session.subscribe(() => {})
   pty.emitData('\x1b[6n')
   await session.settledMirror()
   assert.deepEqual(pty.written, [], 'an attached viewer answers instead')
@@ -478,7 +460,7 @@ test('the mirror answers terminal queries only while no viewer is attached', asy
   // A viewer resuming from before the answered query is reset and restored, not replayed.
   const resumed = session.replay(2)
   assert.ok(outputText(resumed[1]).startsWith('\x1bc'))
-  assert.ok(!resumed.some((item) => item.name === 'output' && outputText(item).includes('\x1b[6n')))
+  assert.ok(!resumed.some((item) => item.type === 'output' && outputText(item).includes('\x1b[6n')))
 })
 
 test('agent keys and text are encoded for the modes the program set', () => {
@@ -562,12 +544,14 @@ test('terminals get free default names, list in creation order, and close for go
 test('names, sharing, and agent activity reach every viewer', async () => {
   const { session } = sessionWithFake()
   await session.start()
-  const viewer = collect()
-  viewer.subscription(session)
+  const events: TerminalEvent[] = []
+  session.subscribe(event => events.push(event))
   session.setName('Dev server')
   session.setShared(true)
   session.noteAgentActivity('typed', 'session-1')
-  const last = JSON.parse(viewer.statuses.at(-1) ?? '{}') as TerminalSessionStatus
+  const latest = events.at(-1)
+  assert.ok(latest?.type === 'status')
+  const last = latest.status
   assert.equal(last.name, 'Dev server')
   assert.equal(last.shared, true)
   assert.equal(last.agentActivity?.action, 'typed')

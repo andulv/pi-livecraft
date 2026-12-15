@@ -1,5 +1,9 @@
-import type { TerminalMetrics } from './metrics.ts'
-import { parseTerminalInput, parseTerminalResize } from './session.ts'
+import {
+  parseTerminalInput,
+  parseTerminalResize,
+  type TerminalEvent,
+  type TerminalSession,
+} from './session.ts'
 
 /**
  * An unacknowledged-but-congested socket is polled at this interval until the tab drains;
@@ -22,15 +26,26 @@ export interface TerminalSocket {
 }
 
 /** The subset of `TerminalSession` the terminal socket needs. */
-export interface TerminalSocketSession {
-  readonly metrics?: TerminalMetrics
-  replay(lastEventId?: number): Array<{ name: 'output' | 'status'; json: string; id?: number }>
-  subscribe(subscriber: (event: 'output' | 'status', json: string, id?: number) => void): {
-    unsubscribe(): void
-    setCongested(blocked: boolean): void
+export type TerminalSocketSession = Pick<
+  TerminalSession,
+  'metrics' | 'replay' | 'subscribe' | 'write' | 'resize'
+>
+
+// Each live fan-out uses one short-lived event object. Key by that object, never the
+// ring-buffer chunk: the session retains no encoded payloads after delivery.
+const livePayloads = new WeakMap<TerminalEvent, string>()
+
+function encode(event: TerminalEvent, liveSession?: TerminalSocketSession): string {
+  if (liveSession) {
+    const cached = livePayloads.get(event)
+    if (cached !== undefined) return cached
+    if (event.type === 'output' && liveSession.metrics) liveSession.metrics.window.liveEncodes++
   }
-  write(data: string): void
-  resize(cols: number, rows: number): void
+  const payload = event.type === 'status'
+    ? JSON.stringify(event)
+    : JSON.stringify({ type: 'output', id: event.id, data: event.bytes.toString('base64') })
+  if (liveSession) livePayloads.set(event, payload)
+  return payload
 }
 
 export interface TerminalSocketOptions {
@@ -77,20 +92,13 @@ export function attachTerminalSocket(
     congestionTimer.unref?.()
   }
 
-  const deliver = (event: 'output' | 'status', json: string, id?: number): void => {
+  const deliver = (event: TerminalEvent): void => {
     if (closed) return
-    if (event === 'status') {
-      socket.send(JSON.stringify({ type: 'status', status: JSON.parse(json) }))
-      return
-    }
-    pauseIfCongested()
+    if (event.type === 'output') pauseIfCongested()
     if (closed) return
-    const payload = JSON.stringify({
-      type: 'output',
-      id,
-      ...(JSON.parse(json) as { data: string }),
-    })
+    const payload = encode(event, subscription ? session : undefined)
     socket.send(payload)
+    if (event.type === 'status') return
     const activity = session.metrics?.window
     if (activity) {
       // Output envelopes contain only ASCII (base64 and a numeric offset). Replay precedes subscribe.
@@ -150,8 +158,6 @@ export function attachTerminalSocket(
 
   // Replay the buffered tail after the client's resume offset first; both this loop and
   // the subscribe below are synchronous, so no live event can slip between them.
-  for (const item of session.replay(options.lastEventId)) {
-    deliver(item.name, item.json, item.id)
-  }
-  subscription = session.subscribe((event, json, id) => deliver(event, json, id))
+  for (const event of session.replay(options.lastEventId)) deliver(event)
+  subscription = session.subscribe(deliver)
 }

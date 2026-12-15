@@ -26,6 +26,26 @@ Medians across 15 runs per row. Brackets are min–max. CPU is process CPU per i
 - Instrumented throughput medians were 0.7–1.8% lower than controls; median CPU/MiB was 0.2–7.1% higher. Ranges overlap. These runs do not establish zero overhead or isolate the cost of real socket getters, log I/O, or frontend callbacks.
 - For 1B, investigate a repeatable median throughput loss above 5%, CPU/MiB increase above 10% or loop p95 increase above 1 ms against fresh same-machine controls. These are review thresholds above the observed median instrumentation differences, not CI timing assertions. Require exact output and replay correctness regardless of speed.
 
+## 1B comparison — 2026-12-15
+
+Repeated the protocol above before and after moving encoding to the socket adapter, using fresh
+`c03bd622` controls rather than the earlier table. Same fixture, machine and runtime, 15 runs
+per condition per revision, counters on. Numbers are medians; brackets show the 1B range.
+
+| Viewers | MiB/s, 1A → 1B | CPU ms/MiB, 1A → 1B | Loop p95 ms, 1A → 1B |
+|---:|---:|---:|---:|
+| 0 | 20.02 → 20.92 [16.48–23.92] | 23.58 → 22.87 [15.69–39.48] | 4.21 → 4.59 |
+| 1 | 19.07 → 18.88 [13.45–21.61] | 27.13 → 29.58 [19.04–61.23] | 4.07 → 4.57 |
+| 2 | 17.90 → 19.74 [16.00–22.04] | 30.75 → 27.20 [20.81–37.46] | 4.36 → 4.41 |
+
+Unwatched output: 75 MiB each, 402 live encodes before and **zero** after (427 flushes).
+Two viewers: 417 flushes, 417 full output encodes and 834 deliveries after the change.
+Batch counts vary with timer scheduling. There were no pauses with draining socket doubles.
+The two-viewer result improved with counters off too (+9.3% throughput, −9.8% CPU/MiB).
+One viewer was mixed: CPU/MiB rose 9.1% with counters on but fell 8.3% with them off.
+No median crossed the review thresholds. The single-viewer spread and higher loop p95
+do not support a general responsiveness claim.
+
 ## Production host-impact comparison (not measured here)
 
 Use a disposable workspace and the same production build, browser, viewport, conversation and visible windows on both revisions. Keep agent streams and Browser activity fixed. Record `page-start` and compare overlapping `client-performance`, `terminal-activity`, `performance-summary` and lag windows. The client and server clocks are not synchronized to interval boundaries. Do not sum viewer bytes as if they were PTY bytes.
