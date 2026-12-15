@@ -56,22 +56,21 @@
   margin-bottom: -6px;
   border-bottom: 0;
 }
+/* The mark stands on its own, sized to the two-line title beside it. */
 .provider-card-icon {
   display: inline-grid;
-  flex: 0 0 22px;
+  flex: 0 0 24px;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  width: 24px;
+  height: 24px;
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 1;
 }
 .provider-card-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 22px;
+  height: 22px;
 }
 .provider-card-title {
   display: grid;
