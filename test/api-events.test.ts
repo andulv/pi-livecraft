@@ -305,41 +305,49 @@ test('frame URLs and decode callbacks cannot outlive their socket or grant credi
   const urls: string[] = []
   const released: string[] = []
   t.mock.method(URL, 'revokeObjectURL', (src: string) => released.push(src))
-  t.mock.method(URL, 'createObjectURL', () => 'blob:' + urls.length)
-  const acks: ((decoded?: boolean) => void)[] = []
+  const received: Blob[] = []
+  t.mock.method(URL, 'createObjectURL', (data: Blob) => {
+    received.push(data)
+    return 'blob:' + urls.length
+  })
+  const acks: ((decoded?: boolean) => boolean)[] = []
   const viewer = subscribeBrowserEvents(pageTarget, {
     onFrame: (src, ack) => {
       urls.push(src)
-      acks.push(ack!)
+      acks.push(ack)
     },
   })
   t.after(viewer.dispose)
   const [old] = sockets
   old.open()
+  assert.equal(old.binaryType, 'blob')
+  const jpeg = old.frame()
+  assert.equal(received[0], jpeg, 'the socket Blob is used directly, without rewrapping')
+  assert.equal(acks[0](), true)
   old.frame()
-  acks[0]()
-  old.frame()
-  acks[0]()
+  assert.equal(acks[0](), false)
   assert.deepEqual(old.sent, [{ type: 'frameAck' }])
   old.close()
   assert.deepEqual(released, urls)
   t.mock.timers.tick(600)
   const current = sockets[1]
   current.open()
+  assert.equal(current.binaryType, 'blob')
   current.frame()
-  acks[1](false)
+  assert.equal(acks[1](), false)
+  assert.equal(acks[1](false), false)
   assert.equal(current.readyState, 1)
   assert.deepEqual(current.sent, [])
-  acks[2]()
+  assert.equal(acks[2](), true)
   current.frame()
-  acks[3](false)
+  assert.equal(acks[3](false), false)
   assert.equal(current.readyState, 3)
   assert.deepEqual(current.sent, [{ type: 'frameAck' }])
   t.mock.timers.tick(600)
   sockets[2].open()
   sockets[2].frame()
   viewer.dispose()
-  acks[4]()
+  assert.equal(acks[4](), false)
   assert.deepEqual(sockets[2].sent, [])
   assert.deepEqual(released, urls)
 })
@@ -400,7 +408,7 @@ function viewerSockets(t: test.TestContext) {
   const sockets: FakeWebSocket[] = []
   class FakeWebSocket {
     readyState = 0
-    binaryType = 'blob'
+    binaryType = ''
     onopen: (() => void) | null = null
     onclose: ((event: { code: number }) => void) | null = null
     onmessage: ((event: { data: unknown }) => void) | null = null
@@ -421,8 +429,10 @@ function viewerSockets(t: test.TestContext) {
       this.onmessage?.({ data: JSON.stringify(message) })
     }
 
-    frame(): void {
-      this.onmessage?.({ data: new ArrayBuffer(3) })
+    frame(): Blob {
+      const data = new Blob([new Uint8Array([0xff, 0xd8, 0xff])])
+      this.onmessage?.({ data })
+      return data
     }
 
     output(id: number, data: string): void {

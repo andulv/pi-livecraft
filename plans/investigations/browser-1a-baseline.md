@@ -33,6 +33,37 @@ The separate Chromium pane test exposed a pre-existing mobile click error on bot
 focus scrolled the tall image before press mapping (y=32 became 586). Preventing hidden
 keyboard input focus from scrolling restored clicks at both zoom modes.
 
+## Browser 1C — frame decoding
+
+2026-12-15. Fresh runs on the same host, capture parameters and fixture. Compare within this
+series, not against older runs at different load. Three desktop runs per variant, rotating
+the starting variant, plus one mobile check each. Decode and ACK are pooled means from
+the existing counters; click and animated key statistics are nearest-rank as above.
+
+| Desktop renderer | Receipt → decode | Send → ACK | Click p50 / p95 | Typing p95 | Decoded FPS |
+|---|---:|---:|---:|---:|---:|
+| ArrayBuffer → Blob → img (f910f5f7) | 11.12 ms | 14.17 ms | 100.9 / 147.4 ms | 15.8 ms | 12.15 |
+| Socket Blob → img | 9.30 ms | 12.56 ms | 101.9 / 131.7 ms | 16.1 ms | 12.13 |
+| Socket Blob → ImageBitmap → canvas | 8.99 ms | 12.39 ms | 100.7 / 118.2 ms | 15.5 ms | 12.11 |
+| Final Blob → img verification | 8.34 ms | 11.46 ms | 98.4 / 124.6 ms | 14.3 ms | 12.15 |
+
+Reproduce the control at f910f5f7 and the final path with `npm run --silent bench:browser:live`.
+The middle rows used temporary Vite build substitutions against the control, not runtime
+switches. For direct receipt, set the viewer socket's `binaryType` to `blob`, count `data.size`
+and pass the received Blob straight to `URL.createObjectURL`. For canvas, pass the Blob
+instead of a URL to the probe, replace its image with a canvas, await `createImageBitmap(blob)`,
+resize only on a dimension change and use `bitmaprenderer.transferFromImageBitmap` before
+ACK. Read the same test pixel from the canvas. Neither decode nor transfer proves paint.
+The benchmark has an already-mounted element; it **does not measure React mount latency**.
+
+Mobile receipt → decode was 5.06, 3.86, 2.85 and 4.11 ms respectively. No decode failures,
+ACK timeouts, superseded frames or reconnects. Desktop frames averaged about 202 KiB each.
+Direct Blob avoids constructing an ArrayBuffer and copying it back into a Blob in app code.
+The canvas difference on desktop (~0.3 ms) is small compared with run-to-run variability,
+and would require changing zoom, cursor, accessibility and pointer handling. Keep the image.
+The capture limit still determines throughput. These short Chromium runs do not establish
+a typing or click latency improvement in Livecraft or performance in Firefox.
+
 ## Full-application comparison
 
 Not measured by these isolated fixtures. In a disposable production workspace hold conversation, browser, viewport and build fixed. Compare closed, static and scrolling views while typing the same unsent draft, then repeat with a streaming turn, a second visible viewer and the [terminal fixture](terminal-1a-baseline.md#production-host-impact-comparison-not-measured-here). Compare overlapping `browser-activity`, `terminal-activity`, `performance-summary` and per-view `client-performance` windows. Separate capture CPU from other process work and decoded frames from paints. Never record typed values, page URLs or pixels in telemetry.

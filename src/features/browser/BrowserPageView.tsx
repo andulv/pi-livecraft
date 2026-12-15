@@ -258,9 +258,6 @@ export function BrowserPageView(
   const [viewportChoice, setViewportChoice] = useState(readStoredViewportChoice)
   const viewerRef = useRef<BrowserViewerConnection | null>(null)
   const frameImageRef = useRef<HTMLImageElement>(null)
-  const firstFrameRef = useRef<{ src: string; acknowledge?: (decoded?: boolean) => void } | null>(
-    null,
-  )
   const viewportRef = useRef<BrowserViewport | undefined>(undefined)
   const composeInputRef = useRef<HTMLInputElement>(null)
   const addressInputRef = useRef<HTMLInputElement>(null)
@@ -296,15 +293,6 @@ export function BrowserPageView(
     )
     return () => onInteractionChange(undefined)
   }, [browserInteractive, target.browserId, target.pageId, onInteractionChange])
-
-  useEffect(() => {
-    const image = frameImageRef.current
-    const first = firstFrameRef.current
-    if (!image || !first) return
-    firstFrameRef.current = null
-    image.src = first.src
-    void image.decode().then(() => first.acknowledge?.(), () => first.acknowledge?.(false))
-  }, [hasFrame])
 
   // Report the effective zoom whenever the rendered frame size changes.
   useEffect(() => {
@@ -361,17 +349,20 @@ export function BrowserPageView(
     setStreamState('connecting')
     setActionError('')
     setUi({ loading: false })
-    const framedImage = frameImageRef.current
+    // Mount the image with the surface. The first frame can start decoding immediately,
+    // without parking a URL and its credit until a second React effect.
+    const image = frameImageRef.current
+    if (!image) return
+    let firstFrame = true
     const viewer = subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
-        const image = frameImageRef.current
-        if (image) {
-          image.src = src
-          if (acknowledge) void image.decode().then(() => acknowledge(), () => acknowledge(false))
-        } else {
-          firstFrameRef.current = { src, acknowledge }
-          setHasFrame(true)
-        }
+        image.src = src
+        void image.decode().then(() => {
+          if (acknowledge() && firstFrame) {
+            firstFrame = false
+            setHasFrame(true)
+          }
+        }, () => acknowledge(false))
       },
       onUrl: (url) => {
         currentUrlRef.current = url
@@ -384,18 +375,16 @@ export function BrowserPageView(
       },
       onUi: setUi,
       onCursor: (cursor) => {
-        const image = frameImageRef.current
-        if (image) image.style.cursor = cursor
+        image.style.cursor = cursor
       },
       onStreamState: setStreamState,
     })
     viewerRef.current = viewer
     return () => {
       viewerRef.current = null
-      firstFrameRef.current = null
       viewer.dispose()
       // A stale page cursor must not survive the stream that reported it.
-      if (framedImage) framedImage.style.cursor = ''
+      image.style.cursor = ''
     }
   }, [documentVisible, surfaceVisible, target, viewRefreshKey])
 
@@ -717,40 +706,36 @@ export function BrowserPageView(
         ref={liveSurfaceRef}
         tabIndex={browserInteractive ? 0 : -1}
       >
-        {hasFrame
-          ? (
-            <img
-              alt='Live browser view'
-              className='browser-frame'
-              style={zoom === 'auto'
-                ? undefined
-                : { zoom: zoom / 100, width: 'auto', maxWidth: 'none' }}
-              decoding='async'
-              draggable={false}
-              onAuxClick={handleAuxClick}
-              onContextMenu={(event) => event.preventDefault()}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerLeave={() => {
-                const image = frameImageRef.current
-                if (image) image.style.cursor = ''
-              }}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={releasePointer}
-              onLostPointerCapture={releasePointer}
-              ref={frameImageRef}
-              src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-            />
-          )
-          : (
-            <p className='browser-hint' role='status'>
-              {status.state === 'stopped'
-                ? 'This tab has closed.'
-                : waitingForDialog
-                ? 'The page is waiting for its dialog. Answer it below to show the page.'
-                : 'Connecting to the page…'}
-            </p>
-          )}
+        <img
+          alt='Live browser view'
+          className='browser-frame'
+          style={!hasFrame ? { display: 'none' } : zoom === 'auto'
+            ? undefined
+            : { zoom: zoom / 100, width: 'auto', maxWidth: 'none' }}
+          decoding='async'
+          draggable={false}
+          onAuxClick={handleAuxClick}
+          onContextMenu={(event) => event.preventDefault()}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => {
+            const image = frameImageRef.current
+            if (image) image.style.cursor = ''
+          }}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={releasePointer}
+          onLostPointerCapture={releasePointer}
+          ref={frameImageRef}
+        />
+        {!hasFrame && (
+          <p className='browser-hint' role='status'>
+            {status.state === 'stopped'
+              ? 'This tab has closed.'
+              : waitingForDialog
+              ? 'The page is waiting for its dialog. Answer it below to show the page.'
+              : 'Connecting to the page…'}
+          </p>
+        )}
         {hasFrame && !connected && (
           <div className='browser-stream-overlay' role='status'>
             {waitingForDialog

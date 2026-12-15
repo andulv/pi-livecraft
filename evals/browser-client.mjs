@@ -20,7 +20,7 @@ const viewer = subscribeBrowserEvents(target, {
       ack(false)
       return
     }
-    ack()
+    if (!ack()) return
     decoded++
     if (sentAt === undefined) return
     pixel.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1)

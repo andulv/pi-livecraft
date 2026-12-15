@@ -53,7 +53,12 @@ diagnostics panel.
   answers and hover use only that connection; disconnected actions are dropped, never
   replayed. Each socket attempt owns its decode acknowledgements. Closing or disposing
   releases blob URLs even if a decode never settles. Disposal also cancels retries and the
-  heartbeat watchdog. Frames bypass React state and acknowledge after decoding. Hiding the
+  heartbeat watchdog. JPEGs arrive as WebSocket Blobs and become object URLs directly;
+  the terminal's binary path still uses ArrayBuffers. The image mounts hidden with the
+  surface so the first JPEG can decode without waiting for another React render. Only
+  successful decode of the current outstanding frame returns credit and reveals the
+  image; subsequent frames bypass React state. See the [renderer comparison](/plans/investigations/browser-1a-baseline.md#browser-1c--frame-decoding).
+  Hiding the
   document or the page surface (including the app's existing small-screen pane
   breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not

@@ -1212,8 +1212,8 @@ const browserStreamHeartbeatTimeoutMs = 30_000
 const browserStreamWatchdogIntervalMs = 1_000
 
 export interface BrowserEventHandlers {
-  /** The viewer reports decode completion, not paint, once for this blob URL. */
-  onFrame?: (src: string, acknowledge?: (decoded?: boolean) => void) => void
+  /** Report decode completion, not paint. Only a successful, current decode returns true. */
+  onFrame?: (src: string, acknowledge: (decoded?: boolean) => boolean) => void
   onUrl?: (url: string) => void
   onStatus?: (status: BrowserSessionStatus) => void
   /** Browser UI the frames cannot show: a complete snapshot on attach and each change. */
@@ -1280,7 +1280,8 @@ export function subscribeBrowserEvents(
         browserWorkspaceQuery(target)
       }`,
     )
-    ws.binaryType = 'arraybuffer'
+    // The image decoder consumes a blob URL. Keep JPEG bytes out of a JS ArrayBuffer.
+    ws.binaryType = 'blob'
     socket = ws
     trackedStreams.set(ws, 'frames')
     ws.onopen = () => {
@@ -1292,26 +1293,27 @@ export function subscribeBrowserEvents(
     ws.onmessage = ({ data }) => {
       if (disposed || socket !== ws || ws.readyState !== 1) return
       if (typeof data !== 'string') {
-        if (!(data instanceof ArrayBuffer)) return
-        frames.receive(data.byteLength)
+        if (!(data instanceof Blob)) return
+        frames.receive(data.size)
         if (decoding) {
           // Two unacknowledged images violate the one-credit protocol.
           ws.close()
           return
         }
-        const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }))
+        const url = URL.createObjectURL(data)
         decoding = url
         handlers.onFrame?.(url, (decoded = true) => {
-          if (disposed || socket !== ws || ws.readyState !== 1 || decoding !== url) return
+          if (disposed || socket !== ws || ws.readyState !== 1 || decoding !== url) return false
           frames.complete(decoded)
           if (!decoded) {
             ws.close() // Never unlock input over an undecodable frame.
-            return
+            return false
           }
           if (displayed) URL.revokeObjectURL(displayed)
           displayed = url
           decoding = undefined
           ws.send('{"type":"frameAck"}')
+          return true
         })
         return
       }
