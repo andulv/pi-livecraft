@@ -73,6 +73,7 @@
   height: 22px;
 }
 .provider-card-title {
+  position: relative;
   display: grid;
   flex: 1;
   min-width: 0;
@@ -222,4 +223,95 @@
   cursor: not-allowed;
   opacity: 0.45;
   transform: none;
+}
+/* Cards with provider content collapse from their title; the button's hit area covers the
+   name and the subtitle under it. */
+.provider-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+.provider-card-toggle::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.provider-card-toggle:hover {
+  color: var(--accent-hover);
+}
+.provider-card-toggle:focus-visible {
+  outline: none;
+}
+.provider-card-title:has(.provider-card-toggle:focus-visible) {
+  border-radius: 5px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.provider-card-chevron {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: transform 180ms ease;
+}
+.provider-card-toggle[aria-expanded="false"] .provider-card-chevron {
+  transform: rotate(-90deg);
+}
+/* The grip stays quiet until the card is pointed at or the grip has focus. */
+.provider-card-grip {
+  display: inline-grid;
+  flex: 0 0 10px;
+  place-items: center;
+  width: 10px;
+  height: 24px;
+  margin-right: -3px;
+  border-radius: 4px;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: grab;
+  transition: opacity 180ms ease, color 180ms ease;
+}
+.provider-card-grip svg {
+  width: 8px;
+  height: 13px;
+}
+.provider-card:hover .provider-card-grip,
+.provider-card-grip:focus-visible {
+  opacity: 1;
+}
+.provider-card-grip:hover {
+  color: var(--ink);
+}
+.provider-card-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.provider-card-grip:active {
+  cursor: grabbing;
+}
+.provider-card.dragging {
+  opacity: 0.5;
+}
+/* The drop line sits in the gap above or below the card under the pointer. */
+.provider-card.drop-before {
+  box-shadow: 0 -6px 0 -3px var(--accent), var(--shadow-soft);
+}
+.provider-card.drop-after {
+  box-shadow: 0 6px 0 -3px var(--accent), var(--shadow-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .provider-card-chevron,
+  .provider-card-toggle,
+  .provider-card-grip {
+    transition: none;
+  }
 }

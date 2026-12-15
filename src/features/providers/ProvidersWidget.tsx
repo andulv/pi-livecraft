@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type DragEvent, type KeyboardEvent, useCallback, useEffect, useState } from 'react'
 import type { ProviderInfo, ProvidersSnapshot } from '../../../shared/providers.ts'
 import type { QuotaSnapshot, TerminalInstanceInfo } from '../../../shared/types.ts'
 import { getProviders, loginProvider, logoutProvider, refreshProviders } from '../../api.ts'
 import { Tooltip } from '../../components/Tooltip.tsx'
 import { WidgetLayout } from '../right-sidebar/WidgetLayout.tsx'
+import {
+  moveProviderCard,
+  orderProviderCards,
+  parseProviderCardLayout,
+  PROVIDER_CARD_LAYOUT_KEY,
+  type ProviderCardLayout,
+} from './provider-card-layout.ts'
 import { type ProviderComponentProps, providerComponent } from './provider-components.ts'
 import { formatNow, formatNowDate, formatRelativeDate } from './quota/quota-format.ts'
 import { useCurrentTime } from './quota/quota-hooks.ts'
@@ -38,6 +45,16 @@ export function ProvidersWidget({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [addProvider, setAddProvider] = useState('')
+  const [layout, setLayout] = useState<ProviderCardLayout>(() =>
+    parseProviderCardLayout(window.localStorage.getItem(PROVIDER_CARD_LAYOUT_KEY))
+  )
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
+
+  function saveLayout(next: ProviderCardLayout): void {
+    setLayout(next)
+    window.localStorage.setItem(PROVIDER_CARD_LAYOUT_KEY, JSON.stringify(next))
+  }
 
   const run = useCallback(async (label: string, action: () => Promise<void>) => {
     setBusy(label)
@@ -88,6 +105,50 @@ export function ProvidersWidget({
     provider.configured || provider.authSource === 'stored'
   )
   const unconfigured = providers.filter((provider) => !cards.includes(provider))
+  const orderedCards = orderProviderCards(cards, layout.order)
+  const visibleIds = orderedCards.map(({ id }) => id)
+
+  function move(id: string, targetId: string, after: boolean): void {
+    saveLayout({
+      ...layout,
+      order: moveProviderCard(visibleIds, layout.order, id, targetId, after),
+    })
+  }
+
+  function toggleCollapsed(id: string): void {
+    saveLayout({
+      ...layout,
+      collapsed: layout.collapsed.includes(id)
+        ? layout.collapsed.filter((other) => other !== id)
+        : [...layout.collapsed, id],
+    })
+  }
+
+  /** Alt+ArrowUp/Down on a card's grip moves it one place, so reordering works without a mouse. */
+  function moveWithKeyboard(event: KeyboardEvent, id: string): void {
+    const index = visibleIds.indexOf(id)
+    const delta = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    const target = visibleIds[index + delta]
+    if (!delta || !target) return
+    event.preventDefault()
+    move(id, target, delta > 0)
+  }
+
+  function dragOver(event: DragEvent<HTMLElement>, id: string): void {
+    if (!dragging) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const box = event.currentTarget.getBoundingClientRect()
+    const after = event.clientY > box.top + box.height / 2
+    if (dropTarget?.id !== id || dropTarget.after !== after) setDropTarget({ id, after })
+  }
+
+  function drop(event: DragEvent<HTMLElement>): void {
+    event.preventDefault()
+    if (dragging && dropTarget) move(dragging, dropTarget.id, dropTarget.after)
+    setDragging(null)
+    setDropTarget(null)
+  }
 
   function login(provider: string): void {
     void run(`login:${provider}`, async () => {
@@ -168,13 +229,27 @@ export function ProvidersWidget({
         {snapshot?.refreshedAt && cards.length === 0 && (
           <p className='providers-empty'>No provider has a login or API key yet.</p>
         )}
-        {cards.map((provider) => (
+        {orderedCards.map((provider) => (
           <ProviderCard
             busy={busy}
+            collapsed={layout.collapsed.includes(provider.id)}
             componentProps={componentProps}
+            dragging={dragging === provider.id}
+            dropIndicator={dragging && dragging !== provider.id && dropTarget?.id === provider.id
+              ? dropTarget.after ? 'after' : 'before'
+              : undefined}
             key={provider.id}
+            onDragEnd={() => {
+              setDragging(null)
+              setDropTarget(null)
+            }}
+            onDragOver={(event) => dragOver(event, provider.id)}
+            onDragStart={() => setDragging(provider.id)}
+            onDrop={drop}
+            onGripKeyDown={(event) => moveWithKeyboard(event, provider.id)}
             onLogin={login}
             onLogout={logout}
+            onToggle={() => toggleCollapsed(provider.id)}
             provider={provider}
           />
         ))}
@@ -218,32 +293,97 @@ export function ProvidersWidget({
 
 function ProviderCard({
   busy,
+  collapsed,
   componentProps,
+  dragging,
+  dropIndicator,
+  onDragEnd,
+  onDragOver,
+  onDragStart,
+  onDrop,
+  onGripKeyDown,
   onLogin,
   onLogout,
+  onToggle,
   provider,
 }: {
   busy: string | null
+  collapsed: boolean
   componentProps: Omit<ProviderComponentProps, 'provider'>
+  dragging: boolean
+  dropIndicator?: 'before' | 'after'
+  onDragEnd: () => void
+  onDragOver: (event: DragEvent<HTMLElement>) => void
+  onDragStart: () => void
+  onDrop: (event: DragEvent<HTMLElement>) => void
+  onGripKeyDown: (event: KeyboardEvent) => void
   onLogin: (provider: string) => void
   onLogout: (provider: ProviderInfo) => void
+  onToggle: () => void
   provider: ProviderInfo
 }) {
   const broken = !provider.configured
   const specific = providerComponent(provider.id)
   const Specific = specific?.default
   const Icon = specific?.Icon
+  const contentId = `provider-card-content-${provider.id}`
+  const subtitle = `${provider.id} · ${provider.modelCount} model${
+    provider.modelCount === 1 ? '' : 's'
+  }`
   return (
-    <section aria-label={provider.name} className='provider-card'>
+    <section
+      aria-label={provider.name}
+      className={`provider-card${dragging ? ' dragging' : ''}${
+        dropIndicator ? ` drop-${dropIndicator}` : ''
+      }`}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
       <div className='provider-card-heading'>
+        <Tooltip label='Drag to reorder · Alt+↑/↓ moves it'>
+          <span
+            aria-label={`Reorder ${provider.name}; Alt+Up or Alt+Down moves it`}
+            className='provider-card-grip'
+            draggable
+            onDragEnd={onDragEnd}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', provider.id)
+              const card = event.currentTarget.closest('.provider-card')
+              if (card) event.dataTransfer.setDragImage(card, 16, 16)
+              // Re-rendering the dragged element inside dragstart makes Chromium cancel the drag.
+              window.setTimeout(onDragStart, 0)
+            }}
+            onKeyDown={(event) => {
+              if (event.altKey) onGripKeyDown(event)
+            }}
+            role='button'
+            tabIndex={0}
+          >
+            <GripIcon />
+          </span>
+        </Tooltip>
         <span aria-hidden='true' className='provider-card-icon'>
           {Icon ? <Icon /> : provider.name.slice(0, 1).toUpperCase()}
         </span>
         <div className='provider-card-title'>
-          <h2>{provider.name}</h2>
-          <span>
-            {provider.id} · {provider.modelCount} model{provider.modelCount === 1 ? '' : 's'}
-          </span>
+          <h2>
+            {Specific
+              ? (
+                <button
+                  aria-controls={contentId}
+                  aria-expanded={!collapsed}
+                  className='provider-card-toggle'
+                  onClick={onToggle}
+                  type='button'
+                >
+                  {provider.name}
+                  <ChevronIcon />
+                </button>
+              )
+              : provider.name}
+          </h2>
+          <span>{subtitle}</span>
         </div>
         <span
           className={`provider-card-badge${broken ? ' alert' : ''}`}
@@ -282,8 +422,44 @@ function ProviderCard({
           )}
         </div>
       </div>
-      {Specific && <Specific {...componentProps} provider={provider} />}
+      {Specific && !collapsed && (
+        <div className='provider-card-content' id={contentId}>
+          <Specific {...componentProps} provider={provider} />
+        </div>
+      )}
     </section>
+  )
+}
+
+/** Six dots: the card can be dragged. */
+function GripIcon() {
+  return (
+    <svg aria-hidden='true' fill='currentColor' viewBox='0 0 10 16'>
+      <circle cx='3' cy='3' r='1.3' />
+      <circle cx='7' cy='3' r='1.3' />
+      <circle cx='3' cy='8' r='1.3' />
+      <circle cx='7' cy='8' r='1.3' />
+      <circle cx='3' cy='13' r='1.3' />
+      <circle cx='7' cy='13' r='1.3' />
+    </svg>
+  )
+}
+
+/** Points down while the card is expanded and right while collapsed (rotated in CSS). */
+function ChevronIcon() {
+  return (
+    <svg
+      aria-hidden='true'
+      className='provider-card-chevron'
+      fill='none'
+      stroke='currentColor'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      strokeWidth='2'
+      viewBox='0 0 24 24'
+    >
+      <path d='m6 9 6 6 6-6' />
+    </svg>
   )
 }
 

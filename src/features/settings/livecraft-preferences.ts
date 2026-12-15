@@ -109,6 +109,12 @@ export const livecraftPreferences: LivecraftPreference[] = [
     section: 'layout',
   },
   {
+    key: 'pi-livecraft.provider-cards',
+    label: 'Provider card layout',
+    description: 'Order and collapsed cards in Providers and logins.',
+    section: 'layout',
+  },
+  {
     key: 'pi-livecraft.workspace-viewer-state',
     label: 'Workspace viewer tabs',
     description: 'Open file tabs, active view, and browser/terminal state per workspace.',
