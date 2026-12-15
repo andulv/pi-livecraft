@@ -17,6 +17,7 @@ import {
   parseOpenAiResets,
   parseOpenAiUsage,
   parseOpenCodeGoUsage,
+  parseOpenRouterCredits,
   parseQwenUsage,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
@@ -505,6 +506,7 @@ test('confirms the primary quota for the provider selected by the model', () => 
       ],
       stale: false,
     },
+    openrouter: { data: [{ totalCredits: 110, totalUsage: 9.74 }], stale: true },
     refreshing: false,
     sessionRequired: false,
   }
@@ -517,6 +519,7 @@ test('confirms the primary quota for the provider selected by the model', () => 
   assert.equal(quotaProviderForModel('qwen-token-plan-cn'), 'qwen')
   assert.equal(quotaProviderForModel('qwen-token-plan-individual'), 'qwen')
   assert.equal(quotaProviderForModel('opencode-go'), 'opencodeGo')
+  assert.equal(quotaProviderForModel('openrouter'), 'openrouter')
   const formattedPercent = new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 1 })
   assert.deepEqual(railQuota(quotas, 'openai'), {
     label: `OpenAI Codex quota: ${formattedPercent.format(25.4)} % used`,
@@ -550,6 +553,16 @@ test('confirms the primary quota for the provider selected by the model', () => 
     label: `OpenCode Go quota: ${formattedPercent.format(30)} % used`,
     stale: false,
     value: '30%',
+  })
+  const dollars = new Intl.NumberFormat(navigator.language, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: 'narrowSymbol',
+  })
+  assert.deepEqual(railQuota(quotas, 'openrouter'), {
+    label: `OpenRouter credit: ${dollars.format(100.26)} left of ${dollars.format(110)}`,
+    stale: true,
+    value: '$100',
   })
 })
 
@@ -920,6 +933,36 @@ test('reads the documented OpenCode Go usage meters', () => {
   // A meter without a numeric percent is left out rather than read as zero.
   assert.deepEqual(parseOpenCodeGoUsage({ usage: { rolling: { status: 'ok' } } }), [])
   assert.deepEqual(parseOpenCodeGoUsage({ error: { type: 'AuthError' } }), [])
+})
+
+test('reads OpenRouter credit totals and the key spend periods', () => {
+  assert.deepEqual(
+    parseOpenRouterCredits(
+      { data: { total_credits: 110, total_usage: 9.735970684 } },
+      {
+        data: {
+          usage_daily: 0,
+          usage_weekly: 0.5,
+          usage_monthly: 1.645e-05,
+          limit: null,
+          limit_remaining: null,
+        },
+      },
+    ),
+    [{
+      totalCredits: 110,
+      totalUsage: 9.735970684,
+      usageDaily: 0,
+      usageWeekly: 0.5,
+      usageMonthly: 1.645e-05,
+    }],
+  )
+  // Without the key read the credit totals still stand; without totals there is no reading.
+  assert.deepEqual(parseOpenRouterCredits({ data: { total_credits: 5, total_usage: 1 } }), [
+    { totalCredits: 5, totalUsage: 1 },
+  ])
+  assert.deepEqual(parseOpenRouterCredits({ data: { total_credits: 5 } }), [])
+  assert.deepEqual(parseOpenRouterCredits({ error: { code: 401 } }), [])
 })
 
 test('carries OpenCode Go meters through the quota snapshot and keeps them when stale', () => {

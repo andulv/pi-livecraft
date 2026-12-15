@@ -872,6 +872,21 @@ export interface OpenCodeGoQuotaWindow {
   limited?: boolean
 }
 
+/**
+ * OpenRouter's prepaid credit (`GET /api/v1/credits`, account-wide) and the spend of the key Pi
+ * uses (`GET /api/v1/key`). Amounts are USD; key fields are absent when that read fails.
+ */
+export interface OpenRouterQuotaReading {
+  totalCredits: number
+  totalUsage: number
+  usageDaily?: number
+  usageWeekly?: number
+  usageMonthly?: number
+  /** The key's own spending limit, when one is set. */
+  keyLimit?: number
+  keyLimitRemaining?: number
+}
+
 /** One model the Basalt server is configured to serve, as its model list reports it. */
 export interface BasaltServerModel {
   id: string
@@ -986,6 +1001,7 @@ export interface QuotaSnapshot {
   glm: GlmQuotaSnapshot
   qwen: QuotaProviderSnapshot<QwenQuotaWindow>
   opencodeGo: QuotaProviderSnapshot<OpenCodeGoQuotaWindow>
+  openrouter: QuotaProviderSnapshot<OpenRouterQuotaReading>
   /** Absent until a session with a configured Basalt provider reports it. */
   basalt?: BasaltQuotaSnapshot
   refreshing: boolean
@@ -1008,6 +1024,7 @@ export interface QuotaReport {
   glm?: GlmQuotaReport
   qwen?: QuotaProviderReport<QwenQuotaWindow>
   opencodeGo?: QuotaProviderReport<OpenCodeGoQuotaWindow>
+  openrouter?: QuotaProviderReport<OpenRouterQuotaReading>
   /** Omitted when the Basalt provider is not configured. */
   basalt?: BasaltQuotaReport
 }

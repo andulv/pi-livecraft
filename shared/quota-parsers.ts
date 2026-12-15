@@ -9,6 +9,7 @@ import type {
   OpenAiQuotaResets,
   OpenAiQuotaWindow,
   OpenCodeGoQuotaWindow,
+  OpenRouterQuotaReading,
   QwenQuotaWindow,
 } from './types.ts'
 import { isObject } from './is-object.ts'
@@ -561,4 +562,40 @@ export function parseOpenCodeGoUsage(value: unknown): OpenCodeGoQuotaWindow[] {
       ...(window?.status === 'rate-limited' ? { limited: true } : {}),
     }]
   })
+}
+
+/**
+ * Combines OpenRouter's `{ data: { total_credits, total_usage } }` credit response with the
+ * optional `{ data: { usage_daily, usage_weekly, usage_monthly, limit, limit_remaining } }` key
+ * response. Without both credit totals there is no reading; key fields are kept only when numeric.
+ */
+export function parseOpenRouterCredits(
+  credits: unknown,
+  key?: unknown,
+): OpenRouterQuotaReading[] {
+  const totals = object(object(credits)?.data)
+  const totalCredits = numberField(totals, 'total_credits')
+  const totalUsage = numberField(totals, 'total_usage')
+  if (totalCredits === undefined || totalUsage === undefined) return []
+  const keyData = object(object(key)?.data)
+  const optional = (field: string) => {
+    const value = numberField(keyData, field)
+    return value === undefined ? undefined : Math.max(0, value)
+  }
+  const reading: OpenRouterQuotaReading = {
+    totalCredits: Math.max(0, totalCredits),
+    totalUsage: Math.max(0, totalUsage),
+  }
+  const fields = [
+    ['usageDaily', 'usage_daily'],
+    ['usageWeekly', 'usage_weekly'],
+    ['usageMonthly', 'usage_monthly'],
+    ['keyLimit', 'limit'],
+    ['keyLimitRemaining', 'limit_remaining'],
+  ] as const
+  for (const [name, field] of fields) {
+    const value = optional(field)
+    if (value !== undefined) reading[name] = value
+  }
+  return [reading]
 }

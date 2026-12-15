@@ -25,6 +25,7 @@ import type {
   QuotaReport,
   QuotaSnapshot,
   OpenCodeGoQuotaWindow,
+  OpenRouterQuotaReading,
   QwenQuotaWindow,
 } from '../../../shared/types.ts'
 
@@ -38,6 +39,7 @@ export class QuotaCache {
   #glm: GlmQuotaSnapshot = emptyProvider<GlmQuotaWindow>()
   #qwen = emptyProvider<QwenQuotaWindow>()
   #opencodeGo = emptyProvider<OpenCodeGoQuotaWindow>()
+  #openrouter = emptyProvider<OpenRouterQuotaReading>()
   #basalt: BasaltQuotaSnapshot | undefined
   #refreshing = false
   #reportWaiters = new Set<() => void>()
@@ -50,6 +52,7 @@ export class QuotaCache {
       glm: this.#glm,
       qwen: this.#qwen,
       opencodeGo: this.#opencodeGo,
+      openrouter: this.#openrouter,
       ...(this.#basalt ? { basalt: this.#basalt } : {}),
       refreshing: this.#refreshing,
       sessionRequired,
@@ -96,6 +99,9 @@ export class QuotaCache {
     this.#copilot = mergeProvider(this.#copilot, report.copilot, report.refreshedAt)
     if (report.glm) this.#glm = mergeGlm(this.#glm, report.glm, report.refreshedAt)
     if (report.qwen) this.#qwen = mergeProvider(this.#qwen, report.qwen, report.refreshedAt)
+    if (report.openrouter) {
+      this.#openrouter = mergeProvider(this.#openrouter, report.openrouter, report.refreshedAt)
+    }
     if (report.opencodeGo) {
       this.#opencodeGo = mergeProvider(this.#opencodeGo, report.opencodeGo, report.refreshedAt)
     }
@@ -190,6 +196,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
   const glm = parseGlmReport(report.glm)
   const qwen = parseProvider(report.qwen, parseQwenWindow)
   const opencodeGo = parseProvider(report.opencodeGo, parseOpenCodeGoWindow)
+  const openrouter = parseProvider(report.openrouter, parseOpenRouterReading)
   const basalt = parseBasaltReport(report.basalt)
   return {
     protocol: 'pi-livecraft.quotas',
@@ -201,6 +208,7 @@ function parseQuotaReport(value: unknown): QuotaReport | undefined {
     ...(glm ? { glm } : {}),
     ...(qwen ? { qwen } : {}),
     ...(opencodeGo ? { opencodeGo } : {}),
+    ...(openrouter ? { openrouter } : {}),
     ...(basalt ? { basalt } : {}),
   }
 }
@@ -441,6 +449,31 @@ function parseOpenCodeGoWindow(value: unknown): OpenCodeGoQuotaWindow | undefine
     ...(resetsAt ? { resetsAt } : {}),
     ...(window.limited === true ? { limited: true } : {}),
   }
+}
+
+function parseOpenRouterReading(value: unknown): OpenRouterQuotaReading | undefined {
+  const reading = object(value)
+  if (
+    !reading || !finiteNumber(reading.totalCredits) || !finiteNumber(reading.totalUsage)
+    || reading.totalCredits < 0 || reading.totalUsage < 0
+  ) return undefined
+  const parsed: OpenRouterQuotaReading = {
+    totalCredits: reading.totalCredits,
+    totalUsage: reading.totalUsage,
+  }
+  for (
+    const field of [
+      'usageDaily',
+      'usageWeekly',
+      'usageMonthly',
+      'keyLimit',
+      'keyLimitRemaining',
+    ] as const
+  ) {
+    const amount = reading[field]
+    if (finiteNumber(amount) && amount >= 0) parsed[field] = amount
+  }
+  return parsed
 }
 
 function object(value: unknown): JsonObject | undefined {

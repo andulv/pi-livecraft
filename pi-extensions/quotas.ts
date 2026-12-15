@@ -20,6 +20,7 @@ import {
   parseOpenAiResets,
   parseOpenAiUsage,
   parseOpenCodeGoUsage,
+  parseOpenRouterCredits,
   parseQwenUsage,
   qwenConsoleSessionExpired,
   qwenSignInRequired,
@@ -35,6 +36,7 @@ import type {
   GlmQuotaResets,
   OpenAiQuotaReport,
   OpenCodeGoQuotaWindow,
+  OpenRouterQuotaReading,
   QuotaProviderReport,
   QuotaReport,
   QwenQuotaWindow,
@@ -101,15 +103,17 @@ export default function registerQuotas(pi: ExtensionAPI): void {
 }
 
 async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
-  const [openai, anthropic, copilot, glm, qwen, opencodeGo, basalt] = await Promise.all([
-    fetchOpenAiQuotas(ctx),
-    fetchAnthropicQuotas(ctx),
-    fetchCopilotQuotas(ctx),
-    fetchGlmQuotas(ctx),
-    fetchQwenQuotas(),
-    fetchOpenCodeGoQuotas(ctx),
-    fetchBasaltStatus(ctx),
-  ])
+  const [openai, anthropic, copilot, glm, qwen, opencodeGo, openrouter, basalt] = await Promise
+    .all([
+      fetchOpenAiQuotas(ctx),
+      fetchAnthropicQuotas(ctx),
+      fetchCopilotQuotas(ctx),
+      fetchGlmQuotas(ctx),
+      fetchQwenQuotas(),
+      fetchOpenCodeGoQuotas(ctx),
+      fetchOpenRouterCredits(ctx),
+      fetchBasaltStatus(ctx),
+    ])
   const report: QuotaReport = {
     protocol: 'pi-livecraft.quotas',
     version: 1,
@@ -120,6 +124,7 @@ async function publishQuotaReport(ctx: ExtensionContext): Promise<QuotaReport> {
     glm,
     qwen,
     opencodeGo,
+    openrouter,
     ...(basalt ? { basalt } : {}),
   }
   ctx.ui.setStatus(statusKey, JSON.stringify(report))
@@ -331,6 +336,30 @@ async function fetchOpenCodeGoQuotas(
     if (error instanceof Error && error.message === 'HTTP 403')
       return failure('This OpenCode key has no OpenCode Go subscription.')
     return failure(fetchError(error, 'Unable to fetch OpenCode Go usage.'))
+  }
+}
+
+/**
+ * Reads OpenRouter's account-wide prepaid credit and the spend of the key Pi holds for
+ * `openrouter`. The credit read decides success; the key read only adds spend periods.
+ */
+async function fetchOpenRouterCredits(
+  ctx: ExtensionContext,
+): Promise<QuotaProviderReport<OpenRouterQuotaReading>> {
+  try {
+    const apiKey = await ctx.modelRegistry.getApiKeyForProvider('openrouter')
+    if (!apiKey) return failure('OpenRouter connection is unavailable in Pi.')
+    const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+    const [credits, key] = await Promise.all([
+      fetchJson('https://openrouter.ai/api/v1/credits', headers),
+      fetchJson('https://openrouter.ai/api/v1/key', headers).catch(() => undefined),
+    ])
+    const data = parseOpenRouterCredits(credits, key)
+    return data.length > 0
+      ? { ok: true, data }
+      : failure('OpenRouter returned no credit balance.')
+  } catch (error) {
+    return failure(fetchError(error, 'Unable to fetch OpenRouter credits.'))
   }
 }
 

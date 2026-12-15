@@ -543,6 +543,7 @@ function quotaUpdatedAt(quotas: QuotaSnapshot | null): number {
     quotas.glm.updatedAt ?? 0,
     quotas.qwen.updatedAt ?? 0,
     quotas.opencodeGo.updatedAt ?? 0,
+    quotas.openrouter.updatedAt ?? 0,
     quotas.basalt?.updatedAt ?? 0,
   )
 }

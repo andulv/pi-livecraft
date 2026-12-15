@@ -1,7 +1,14 @@
 import type { QuotaSnapshot } from '../../../../shared/types.ts'
 import { fiveHourLimitLabel, weeklyLimitLabel } from '../../../../shared/quota-window-labels.ts'
 
-export type QuotaProvider = 'openai' | 'anthropic' | 'copilot' | 'glm' | 'qwen' | 'opencodeGo'
+export type QuotaProvider =
+  | 'openai'
+  | 'anthropic'
+  | 'copilot'
+  | 'glm'
+  | 'qwen'
+  | 'opencodeGo'
+  | 'openrouter'
 
 export interface RailQuota {
   label: string
@@ -143,6 +150,7 @@ export function quotaProviderForModel(provider: unknown): QuotaProvider | undefi
     || provider === 'qwen-token-plan-individual'
   ) return 'qwen'
   if (provider === 'opencode-go') return 'opencodeGo'
+  if (provider === 'openrouter') return 'openrouter'
   return undefined
 }
 
@@ -221,6 +229,25 @@ export function railQuota(
       label: `OpenCode Go quota: ${formatPercent(window.usedPercent)} used`,
       stale: quotas.opencodeGo.stale,
       value: `${Math.round(Math.max(0, Math.min(100, window.usedPercent)))}%`,
+    }
+  }
+
+  if (provider === 'openrouter') {
+    const reading = quotas.openrouter.data[0]
+    if (!reading) return undefined
+    const remaining = Math.max(0, reading.totalCredits - reading.totalUsage)
+    const dollars = new Intl.NumberFormat(navigator.language, {
+      style: 'currency',
+      currency: 'USD',
+      currencyDisplay: 'narrowSymbol',
+    })
+    return {
+      label: `OpenRouter credit: ${dollars.format(remaining)} left of ${
+        dollars.format(reading.totalCredits)
+      }`,
+      stale: quotas.openrouter.stale,
+      // The rail cell is narrow, so whole dollars; the panel shows cents.
+      value: `$${Math.floor(remaining)}`,
     }
   }
 
