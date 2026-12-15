@@ -13,9 +13,9 @@
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 6px 10px;
+  padding: 8px 6px 10px;
 }
 .providers-error,
 .providers-empty {
@@ -33,16 +33,28 @@
   display: grid;
   gap: 5px;
   min-width: 0;
-  border: 1px solid var(--line);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
-  padding: 6px 7px;
-  background: color-mix(in srgb, var(--surface) 88%, var(--canvas));
+  padding: 0 7px 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
 }
+/* A tinted heading band marks where each card starts. */
 .provider-card-heading {
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  margin: 0 -7px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 7px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+/* A card without provider content is its heading alone. */
+.provider-card-heading:last-child {
+  margin-bottom: -6px;
+  border-bottom: 0;
 }
 .provider-card-icon {
   display: inline-grid;

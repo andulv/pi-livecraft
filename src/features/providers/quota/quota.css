@@ -98,8 +98,7 @@
 .quota-reading {
   display: grid;
   min-width: 0;
-  border-top: 1px solid var(--line);
-  padding-top: 5px;
+  padding-top: 1px;
 }
 .quota-stale {
   justify-self: start;
