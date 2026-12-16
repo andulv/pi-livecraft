@@ -1,6 +1,7 @@
 // Loaded only by bench:browser:live in a disposable Chromium. Exercise the production
 // client and image decoder; reading one pixel is a benchmark probe, not a paint signal.
 import { subscribeBrowserEvents } from '../src/api.ts'
+import { decodeBrowserFrame } from '../src/features/browser/browser-frame.ts'
 import { maxima, workload } from '../src/features/diagnostics/workload.ts'
 
 const target = { workspacePath: '/', browserId: location.pathname.slice(1), pageId: 'fixture' }
@@ -13,9 +14,8 @@ let sentAt
 const latencies = []
 const viewer = subscribeBrowserEvents(target, {
   async onFrame(src, ack) {
-    image.src = src
     try {
-      await image.decode()
+      await decodeBrowserFrame(image, src)
     } catch {
       ack(false)
       return

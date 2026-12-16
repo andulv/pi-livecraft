@@ -64,9 +64,15 @@ diagnostics panel.
   the terminal's binary path still uses ArrayBuffers. The image mounts hidden with the
   surface so the first JPEG can decode without waiting for another React render. Only
   successful decode of the current outstanding frame returns credit and reveals the
-  image; subsequent frames bypass React state. See the [renderer comparison](/plans/investigations/browser-1a-baseline.md#browser-1c--frame-decoding).
+  image; subsequent frames bypass React state. Firefox can reject a loaded JPEG with
+  `EncodingError`. [The decoder](browser-frame.ts) retries the same image once before
+  reporting a failure. A failed retry closes the socket without granting credit.
+  See the [renderer comparison](/plans/investigations/browser-1a-baseline.md#browser-1c--frame-decoding).
   Hiding the document or the page surface (including the app's existing small-screen pane
-  breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
+  breakpoint) releases capture; returning reconnects. The last image stays undimmed
+  while reconnecting after a visibility change or restarting capture for a resize.
+  Input still requires a live capture. A stale socket or failed/stopped capture shows
+  the disconnect overlay over the last image.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
   a lock against simultaneous agent input: coordinate with the agent. The tab picker menu also
   opens a tab (**New tab**) and closes the viewed one (**Close tab**).

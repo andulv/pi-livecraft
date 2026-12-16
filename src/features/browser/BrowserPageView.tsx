@@ -25,6 +25,7 @@ import type {
 } from '../../../shared/types.ts'
 import { workload } from '../diagnostics/workload.ts'
 import { BrowserPageNotices } from './BrowserPageNotices.tsx'
+import { decodeBrowserFrame } from './browser-frame.ts'
 import { normalizeBrowserUrl } from './browser-url.ts'
 import { browserMouseButton, cdpModifiers, mapPointerToPage } from './coordinates.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
@@ -286,6 +287,10 @@ export function BrowserPageView(
   const streamOpen = documentVisible && surfaceVisible && streamState === 'connected'
   const connected = streamOpen && status.state === 'live'
   const waitingForDialog = streamOpen && !connected && ui.dialog !== undefined
+  // Restarting capture for a resize or returning to a visible pane is not a drop.
+  // Keep the last image undimmed, but don't forward input until capture is live.
+  const showOverlay = hasFrame && (waitingForDialog || streamState === 'stale'
+    || status.state === 'stopped' || status.state === 'crashed')
   const browserInteractive = connected && interactive
   interactiveRef.current = browserInteractive
 
@@ -367,8 +372,7 @@ export function BrowserPageView(
     let firstFrame = true
     const viewer = subscribeBrowserEvents(target, {
       onFrame: (src, acknowledge) => {
-        image.src = src
-        void image.decode().then(() => {
+        void decodeBrowserFrame(image, src).then(() => {
           if (acknowledge() && firstFrame) {
             firstFrame = false
             setHasFrame(true)
@@ -704,7 +708,7 @@ export function BrowserPageView(
       <div
         aria-busy={connected && ui.loading}
         aria-label={browserInteractive ? 'Interactive browser page' : 'Read-only browser page'}
-        className={`browser-live${connected ? '' : ' unavailable'}`}
+        className={`browser-live${showOverlay ? ' unavailable' : ''}`}
         onCompositionEnd={handleCompositionEnd}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
@@ -747,7 +751,7 @@ export function BrowserPageView(
               : 'Connecting to the page…'}
           </p>
         )}
-        {hasFrame && !connected && (
+        {showOverlay && (
           <div className='browser-stream-overlay' role='status'>
             {waitingForDialog
               ? (

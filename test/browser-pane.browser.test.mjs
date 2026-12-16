@@ -142,6 +142,56 @@ test(
           assert.equal(JSON.parse(String(result)), `${width}x${height}`, step)
         }
       }
+      await t.test('transient decode failure and viewport restart do not flash a disconnect', async () => {
+        await cli(
+          'run-code',
+          `async page => {
+          await page.locator('.browser-frame').evaluate(image => {
+            const probe = window.decodeProbe = { attempts: [], warnings: 0 };
+            const observer = new MutationObserver(records => {
+              for (const record of records) for (const node of record.addedNodes) {
+                if (node.classList?.contains('browser-stream-overlay')) probe.warnings++;
+              }
+            });
+            observer.observe(image.parentElement, { childList: true });
+            probe.stop = () => observer.disconnect();
+            const decode = image.decode.bind(image);
+            image.decode = async () => {
+              probe.attempts.push(image.src);
+              await decode();
+              if (probe.attempts.length === 1) throw new DOMException('Invalid image request.', 'EncodingError');
+            };
+          });
+          await page.getByLabel('Browser viewport size').click();
+          await page.locator('[data-viewport-key="1024x768"]').click();
+          await page.waitForFunction(() => window.decodeProbe.attempts.length >= 2, null, {timeout:4000});
+          await page.waitForFunction(${showsTally}, {width:1024,height:768,tally:${tally}}, {timeout:4000});
+          await page.evaluate(() => {
+            const { attempts, warnings } = window.decodeProbe;
+            if (attempts[0] !== attempts[1] || warnings) throw new Error('Expected one silent retry of the same JPEG');
+            window.decodeProbe.attempts = [];
+            const image = document.querySelector('.browser-frame');
+            image.decode = () => {
+              window.decodeProbe.attempts.push(image.src);
+              return Promise.reject(new DOMException('Bad JPEG', 'EncodingError'));
+            };
+          });
+          await page.getByLabel('Browser viewport size').click();
+          await page.locator('[data-viewport-key="1280x900"]').click();
+          await page.waitForFunction(() => document.querySelector('.browser-stream-overlay')?.textContent.includes('View disconnected')
+            && document.querySelector('[aria-label="Interact"]')?.disabled, null, {timeout:4000});
+          await page.evaluate(() => {
+            const { attempts, stop } = window.decodeProbe;
+            stop();
+            delete document.querySelector('.browser-frame').decode;
+            delete window.decodeProbe;
+            if (attempts.length !== 2 || attempts[0] !== attempts[1]) throw new Error('Expected a bounded retry');
+          });
+          await page.waitForFunction(${showsTally}, {width:1280,height:900,tally:${tally}}, {timeout:8000});
+          await page.waitForFunction(() => !document.querySelector('[aria-label="Browser viewport size"]').disabled);
+        }`,
+        )
+      })
       await t.test('unavailable viewer cannot silently accept a preset', async () => {
         const result = await cli(
           'run-code',
