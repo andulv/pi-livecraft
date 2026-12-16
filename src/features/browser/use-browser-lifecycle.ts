@@ -20,7 +20,8 @@ export type BrowserActionKey =
  * lifecycle; these calls only report which action is running and what failed.
  */
 export function useBrowserLifecycle(
-  { workspacePath, sessionId, onPageCreated }: {
+  { workspacePath, sessionId, onPageCreated, onSessionClosed }: {
+    onSessionClosed?: (browserId: string) => void
     workspacePath: string
     /** The Pi session the new browser is named after; browsers need one to be taken over. */
     sessionId?: string
@@ -57,8 +58,11 @@ export function useBrowserLifecycle(
       async () => selectCreated(await createBrowserTab(workspacePath, browserId)),
     )
 
-  const closeTab = (target: BrowserInstanceTarget) =>
-    run(`close-tab:${target.pageId}`, () => closeBrowserTab(target))
+  const closeTab = (target: BrowserInstanceTarget, onClosed?: () => void) =>
+    run(`close-tab:${target.pageId}`, async () => {
+      await closeBrowserTab(target)
+      onClosed?.()
+    })
 
   /** Closing a browser also stops its agent's tabs, so it asks first. */
   const closeSession = (browserId: string, onClosed?: () => void) => {
@@ -72,6 +76,7 @@ export function useBrowserLifecycle(
     }
     return run(`close-session:${browserId}`, async () => {
       await closeBrowserSession(workspacePath, browserId)
+      onSessionClosed?.(browserId)
       onClosed?.()
     })
   }

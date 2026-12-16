@@ -20,6 +20,7 @@ import type {
   BrowserDialogAnswer,
   BrowserInstanceTarget,
   BrowserPageUi,
+  BrowserSessionInfo,
   BrowserSessionStatus,
   BrowserViewport,
 } from '../../../shared/types.ts'
@@ -227,23 +228,23 @@ function BrowserViewportPicker(
 export function BrowserPageView(
   {
     target,
-    sessionName,
+    session,
     sessionNames,
     attention,
     lifecycle,
     onChooseTab,
     onSelectBrowser,
-    onObservedChange,
+    onUnavailableChange,
     onInteractionChange,
   }: {
     target: BrowserInstanceTarget
-    sessionName: string
+    session?: BrowserSessionInfo
     sessionNames: ReadonlyMap<string, string>
     /** A page the user opened here: it starts interactive with its address selected. */
     attention?: boolean
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onChooseTab: () => void
-    onObservedChange: (target: BrowserInstanceTarget | undefined) => void
+    onUnavailableChange: (target: BrowserInstanceTarget | undefined) => void
     onSelectBrowser: (selection: BrowserSelection) => void
     onInteractionChange: (selection: BrowserSelection | undefined) => void
   },
@@ -301,14 +302,15 @@ export function BrowserPageView(
     return () => onInteractionChange(undefined)
   }, [browserInteractive, target.browserId, target.pageId, onInteractionChange])
 
-  // The page socket delivers stopped on close/disconnect. Keep observing through a
-  // viewport restart or blocking dialog, neither of which needs a new tab inventory.
-  const observing = streamOpen && (status.state === 'live' || status.state === 'starting')
+  // A pending attach, intentionally hidden surface or resizing capture does not
+  // need an inventory. Keep recovery active even if the last tab disappears.
   useEffect(() => {
-    if (!observing) return
-    onObservedChange(target)
-    return () => onObservedChange(undefined)
-  }, [observing, target, onObservedChange])
+    if (streamState === 'stale' || status.state === 'stopped' || status.state === 'crashed') {
+      onUnavailableChange(target)
+    } else if (streamOpen && (status.state === 'starting' || status.state === 'live')) {
+      onUnavailableChange(undefined)
+    }
+  }, [streamState, status.state, streamOpen, target, onUnavailableChange])
 
   // Report the effective zoom whenever the rendered frame size changes.
   useEffect(() => {
@@ -625,7 +627,7 @@ export function BrowserPageView(
         )}
         <BrowserTabPicker
           target={target}
-          sessionName={sessionName}
+          session={session}
           sessionNames={sessionNames}
           interactive={browserInteractive}
           lifecycle={lifecycle}

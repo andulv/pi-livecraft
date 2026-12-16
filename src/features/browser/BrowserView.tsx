@@ -34,17 +34,21 @@ export function BrowserView(
     onPageCreated: (selection: BrowserSelection) => void
   },
 ) {
-  const [observed, setObserved] = useState<BrowserInstanceTarget>()
-  const watching = observed?.workspacePath === workspacePath
-    && observed.browserId === selection?.browserId && observed.pageId === selection.pageId
+  const [unavailable, setUnavailable] = useState<BrowserInstanceTarget>()
+  const recovering = unavailable?.workspacePath === workspacePath
+    && unavailable.browserId === selection?.browserId && unavailable.pageId === selection.pageId
   const { sessions, error, refresh } = useBrowserSessions(workspacePath, {
     provisional: provisionalBrowser,
     selectedId: selection?.browserId,
-    paused: watching,
+    paused: !!selection && !recovering,
   })
   const lifecycle = useBrowserLifecycle({
     workspacePath,
     sessionId,
+    onSessionClosed: id => {
+      // The picker has its own list. A close there must also retire our selection.
+      if (selection?.browserId === id) refresh(id)
+    },
     onPageCreated: (page) => {
       // Discovery already knows a create succeeded; refresh so this surface lists it too.
       refresh()
@@ -58,18 +62,18 @@ export function BrowserView(
 
   return (
     <div className='browser-view' aria-label='Browser'>
-      {selected && selection
+      {selection && (selected || !sessions)
         ? (
           <>
             {error && <p className='browser-session-error' role='alert'>{error}</p>}
             <SelectedBrowserPage
-              key={`${workspacePath}:${selected.id}:${selection.pageId}`}
+              key={`${workspacePath}:${selection.browserId}:${selection.pageId}`}
               workspacePath={workspacePath}
-              sessionName={browserSessionLabel(selected.name, sessionNames)}
+              session={selected ?? provisionalBrowser}
               sessionNames={sessionNames}
               selection={selection}
-              watching={watching}
-              onObservedChange={setObserved}
+              recovering={recovering}
+              onUnavailableChange={setUnavailable}
               attention={pageAttention}
               lifecycle={lifecycle}
               onSelectBrowser={onSelectBrowser}
@@ -92,26 +96,27 @@ export function BrowserView(
   )
 }
 
-// Remount for each selection: a newly listed sidebar tab must not be rejected by an older viewer sample.
+// Attach by opaque IDs immediately. Only a failed or stopped stream needs a
+// tab sample, and a late sample from a previous selection must never redirect it.
 function SelectedBrowserPage(
   {
     workspacePath,
-    sessionName,
+    session,
     sessionNames,
     selection,
-    watching,
-    onObservedChange,
+    recovering,
+    onUnavailableChange,
     attention,
     lifecycle,
     onSelectBrowser,
     onInteractionChange,
   }: {
     workspacePath: string
-    sessionName: string
+    session?: BrowserSessionInfo
     sessionNames: ReadonlyMap<string, string>
     selection: BrowserSelection
-    watching: boolean
-    onObservedChange: (target: BrowserInstanceTarget | undefined) => void
+    recovering: boolean
+    onUnavailableChange: (target: BrowserInstanceTarget | undefined) => void
     attention?: BrowserSelection
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelectBrowser: (selection: BrowserSelection | undefined) => void
@@ -124,13 +129,14 @@ function SelectedBrowserPage(
     browserId,
     'browser:tabs',
     0,
-    watching ? null : 3_000,
+    recovering ? 3_000 : null,
   )
-  const page = tabs?.find((tab) => tab.id === pageId) ?? tabs?.[0]
+  const missing = recovering && tabs && !tabs.some(tab => tab.id === pageId)
+  const fallback = missing ? tabs[0]?.id : undefined
   useEffect(() => {
-    if (page && page.id !== pageId) onSelectBrowser({ browserId, pageId: page.id })
-  }, [page, pageId, browserId, onSelectBrowser])
-  const selectedPageId = page?.id
+    if (fallback) onSelectBrowser({ browserId, pageId: fallback })
+  }, [fallback, browserId, onSelectBrowser])
+  const selectedPageId = missing ? undefined : pageId
   const target = useMemo(
     () => selectedPageId ? { workspacePath, browserId, pageId: selectedPageId } : undefined,
     [
@@ -152,10 +158,10 @@ function SelectedBrowserPage(
           <BrowserPageView
             key={target.pageId}
             target={target}
-            sessionName={sessionName}
+            session={session}
             sessionNames={sessionNames}
             attention={attentionHere}
-            onObservedChange={onObservedChange}
+            onUnavailableChange={onUnavailableChange}
             lifecycle={lifecycle}
             onChooseTab={onChooseTab}
             onSelectBrowser={onSelectBrowser}
@@ -168,7 +174,9 @@ function SelectedBrowserPage(
               <button className='browser-control' type='button' onClick={onChooseTab}>
                 ← Sessions
               </button>
-              <strong className='browser-session-name' title={sessionName}>{sessionName}</strong>
+              <strong className='browser-session-name' title={session?.name}>
+                {session ? browserSessionLabel(session.name, sessionNames) : 'Browser'}
+              </strong>
               <button
                 className='browser-control'
                 type='button'

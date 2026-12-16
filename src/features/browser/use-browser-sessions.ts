@@ -28,7 +28,9 @@ export function useBrowserSessions(
   const current = state.workspacePath === workspacePath ? state : undefined
   // Finish confirming a just-created browser even if the socket wins the race.
   const confirming = provisional !== undefined && current?.confirmedId !== provisional.id
-  const suspended = paused && !confirming
+  const data = current?.data
+  const listed = data?.some(entry => entry.id === selectedId)
+  const suspended = paused && listed && !confirming
 
   useEffect(() => {
     if (!visible || suspended) return
@@ -77,8 +79,20 @@ export function useBrowserSessions(
     }
   }, [workspacePath, selectedId, suspended, visible, revision])
 
-  const data = current?.data
-  const listed = data?.some(entry => entry.id === selectedId)
+  const refresh = (closedId?: string): void => {
+    if (closedId) {
+      setState(previous =>
+        previous.workspacePath !== workspacePath ? previous : {
+          ...previous,
+          data: previous.data?.filter(session => session.id !== closedId),
+          checkedId: selectedId,
+          confirmedId: closedId === selectedId ? closedId : previous.confirmedId,
+        }
+      )
+    }
+    setRevision(value => value + 1)
+  }
+
   // The picker or sidebar may have selected a browser added while this reader was paused.
   // Only a sample checked for this selection may reject it. A provisional browser must
   // not reappear as a ghost after discovery has confirmed it and it later closes.
@@ -87,5 +101,5 @@ export function useBrowserSessions(
     : selectedId && !listed && current?.checkedId !== selectedId
     ? undefined
     : data
-  return { sessions, error: current?.error, refresh: () => setRevision(value => value + 1) }
+  return { sessions, error: current?.error, refresh }
 }

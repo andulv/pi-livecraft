@@ -274,9 +274,26 @@ test(
           await extra.setViewportSize({ width: 960, height: 540 });
           await extra.setContent('<title>Temporary tab</title>');
           await page.bringToFront();
-          await page.getByRole('button', { name: 'Choose browser tab' }).click();
-          await page.getByText('Temporary tab', {exact:true}).click({timeout:8000});
-          await page.waitForFunction(() => document.querySelector('.browser-frame')?.naturalWidth === 960, null, {timeout:8000});
+          // A busy CLI must not block the connected browser's tab list. Once a tab
+          // is known the viewer must not await another inventory before attaching.
+          let release;
+          const gate = new Promise(resolve => { release = resolve; });
+          const listing = '**/api/browser/sessions?*';
+          const titles = '**/api/browser/sessions/*/tabs?*';
+          const hold = async route => { await gate; await route.continue(); };
+          await page.route(listing, hold);
+          try {
+            await page.getByRole('button', { name: 'Choose browser tab' }).click();
+            const extraTab = page.getByText('Temporary tab', {exact:true});
+            await extraTab.waitFor({timeout:8000});
+            await page.route(titles, hold);
+            await extraTab.click();
+            await page.waitForFunction(() => document.querySelector('.browser-frame')?.naturalWidth === 960, null, {timeout:8000});
+          } finally {
+            release();
+            await page.unroute(listing, hold);
+            await page.unroute(titles, hold);
+          }
           await extra.close();
           await page.waitForFunction(${showsTally}, {width:390,height:844,tally:${tally}}, {timeout:8000});
         }`,

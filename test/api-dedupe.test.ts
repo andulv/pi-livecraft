@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  closeBrowserSession,
+  getBrowserSessions,
   getBrowserTabs,
   getGitProject,
   getQuotas,
@@ -86,6 +88,30 @@ test('shares concurrent identical GET requests and refetches after they settle',
       assert.equal(calls, 2)
     },
   )
+})
+
+test('a browser close separates inventory reads without an older completion evicting the new read', async () => {
+  const pending: Array<() => void> = []
+  await withFetch(async (_, init) => {
+    if (init?.method === 'POST') return new Response('{}')
+    await new Promise<void>(resolve => pending.push(resolve))
+    return new Response('[]')
+  }, async () => {
+    const read = () =>
+      Promise.all([getBrowserSessions('/workspace'), getBrowserTabs('/workspace', 'a')])
+    const before = read()
+    await closeBrowserSession('/workspace', 'a')
+    const after = read()
+    assert.equal(pending.length, 4)
+    pending[0]()
+    pending[1]()
+    await before
+    const shared = read()
+    assert.equal(pending.length, 4)
+    pending[2]()
+    pending[3]()
+    await Promise.all([after, shared])
+  })
 })
 
 test('a timed-out browser inventory read releases all subscribers and the next poll retries', async t => {

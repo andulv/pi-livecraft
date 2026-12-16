@@ -22,6 +22,7 @@ export function BrowserSessions(
     heading = 'Browser sessions',
     refreshRevision = 0,
     compactEmpty = false,
+    discovering = false,
   }: {
     workspacePath: string
     sessions: BrowserSessionInfo[] | undefined
@@ -33,7 +34,8 @@ export function BrowserSessions(
     /** Create/close actions for these sessions; naming a browser needs a selected session. */
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelect: (selection: BrowserSelection) => void
-    onRefresh?: () => void
+    onRefresh?: (closedId?: string) => void
+    discovering?: boolean
     heading?: string
     refreshRevision?: number
     compactEmpty?: boolean
@@ -108,12 +110,15 @@ export function BrowserSessions(
             selection={selection}
             interactivePage={interactivePage}
             lifecycle={lifecycle}
-            onSessionClosed={onRefresh}
+            onSessionClosed={() => onRefresh?.(session.id)}
             onSelect={onSelect}
             revision={revision + refreshRevision}
           />
         ))}
       </ul>
+      {discovering && sessions && (
+        <p className='browser-hint' role='status'>Looking for other browsers…</p>
+      )}
     </div>
   )
 }
@@ -143,7 +148,7 @@ function BrowserSessionTabs(
 ) {
   // The viewed browser stays fresh at the default cadence; unviewed ones only need
   // to track the agent's tab changes, so they poll more slowly.
-  const { tabs, error } = useBrowserTabs(
+  const { tabs, error, removeTab } = useBrowserTabs(
     workspacePath,
     session.id,
     'browser:inventory-tabs',
@@ -239,7 +244,7 @@ function BrowserSessionTabs(
                     workspacePath,
                     browserId: session.id,
                     pageId: tab.id,
-                  })}
+                  }, () => removeTab(tab.id))}
               >
                 {closingTab ? '…' : '✕'}
               </button>

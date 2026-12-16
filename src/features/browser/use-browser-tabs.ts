@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getBrowserTabs, type RequestCause } from '../../api.ts'
 import type { BrowserTabInfo } from '../../../shared/types.ts'
 import { sameBrowserInventory } from './browser-inventory.ts'
@@ -19,14 +19,27 @@ export function useBrowserTabs(
     key,
   })
 
+  // A list started before a successful close must not put that row back.
+  const changes = useRef(0)
+  const removeTab = (id: string): void => {
+    changes.current++
+    setState(previous =>
+      previous.key !== key ? previous : {
+        ...previous,
+        tabs: previous.tabs?.filter(tab => tab.id !== id),
+      }
+    )
+  }
+
   useEffect(() => {
     if (!visible || intervalMs === null) return
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = async (): Promise<void> => {
+      const version = changes.current
       try {
         const tabs = await getBrowserTabs(workspacePath, browserId, cause)
-        if (active)
+        if (active && changes.current === version)
           setState(previous =>
             previous.key === key && previous.error === undefined
               && sameBrowserInventory(previous.tabs, tabs)
@@ -52,5 +65,5 @@ export function useBrowserTabs(
     }
   }, [workspacePath, browserId, cause, key, visible, revision, intervalMs])
 
-  return state.key === key ? state : { key }
+  return { ...(state.key === key ? state : { key }), removeTab }
 }

@@ -16,10 +16,12 @@ diagnostics panel.
   **Copy browser session ID** copies that CLI name; **Copy CLI command** copies a
   shell-quoted, workspace-scoped `playwright-cli -s=… tab-list` command, which does
   not launch or replace the browser. There is no CDP HTTP URL for these CLI servers.
-- `use-browser-sessions.ts` reads on mount, browser selection and manual refresh.
+- `use-browser-sessions.ts` reads on inventory mount, unconfirmed selection and manual refresh.
   Visible lists and the open picker wait five seconds after completion, then ten and
   fifteen seconds for repeated identical results. Changes, errors or a fresh mount
-  reset the delay. Closing a browser refreshes the requesting pane or picker. Shared browser
+  reset the delay. A confirmed close removes the row immediately. The requesting pane
+  or picker also refreshes its browser list. Reads after lifecycle mutations do not
+  join stale pre-mutation GETs. Shared browser
   inventory GETs have one 20-second deadline, not a timeout per subscriber. Session and tab
   polls retain the previous React state for identical ordered inventories or repeated errors;
   workspace changes and recovery from an error always publish. The global
@@ -42,16 +44,18 @@ diagnostics panel.
 - `BrowserTabPicker.tsx` opens a non-modal dropdown over the still-live page. It
   lists every session/tab and offers a separate **Session list** action. Escape
   returns focus to the trigger; clicking or tabbing outside dismisses it. Inventory
-  polling runs only while the dropdown is open.
+  polling runs only while the dropdown is open. The active browser's tabs load first
+  without waiting for installation-wide discovery. Its group stays first as others arrive.
   Missing tabs fall back to another existing tab without marking the browser crashed.
 - `use-browser-tabs.ts` reads listed tabs while visible: the selected browser every
   three seconds and unviewed ones every fifteen. Reads do not capture pages.
   Concurrent reads share the frontend request and the backend's one-second title sample
-  while page membership is unchanged. Each selection remounts the viewer's tab reader.
-- After selection, the pane pauses its own session and tab polls while the matching
-  socket observes a starting or live page. A provisional browser still needs discovery
-  confirmation. Lost streams, a stopped page or a released surface resume reconciliation
-  while the document is visible (immediate, then 5 s sessions / 3 s tabs). The open
+  while page membership is unchanged. Each selection remounts the viewer's recovery reader.
+- A selection opens its socket directly by browser and page ID without waiting for
+  session discovery or titles. The backend still checks workspace scope. An unknown
+  or provisional session is confirmed in parallel. A stale socket or stopped/crashed
+  page starts reconciliation while visible (immediate, then 5 s sessions / 3 s tabs).
+  Hiding the surface intentionally does not trigger discovery. The open
   picker and Processes panel remain independent. An old session list cannot reject
   a browser newly selected there before checking it. See [measurements](/plans/investigations/browser-1e-inventory.md).
 - `BrowserPageView.tsx` reuses the bounded WebSocket frame/input transport in

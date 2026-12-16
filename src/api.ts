@@ -1031,12 +1031,29 @@ function browserWorkspaceQuery(target: { workspacePath: string }): string {
   return `workspacePath=${encodeURIComponent(target.workspacePath)}`
 }
 
+function browserSessionsPath(workspacePath: string): string {
+  return `/api/browser/sessions?${browserWorkspaceQuery({ workspacePath })}`
+}
+
+function browserTabsPath(workspacePath: string, browserId: string): string {
+  return `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs?${
+    browserWorkspaceQuery({ workspacePath })
+  }`
+}
+
+// Do not let the refresh after a successful mutation join a pre-mutation read.
+// Existing callers keep their promises; the owning view guards stale responses.
+function invalidateBrowserLists(workspacePath: string): void {
+  inflightGet.delete(browserSessionsPath(workspacePath))
+  inflightGet.delete('/api/browser/workspaces')
+}
+
 export async function getBrowserSessions(
   workspacePath: string,
   cause: RequestCause = 'browser:list',
 ): Promise<BrowserSessionInfo[]> {
   return request<BrowserSessionInfo[]>(
-    `/api/browser/sessions?${browserWorkspaceQuery({ workspacePath })}`,
+    browserSessionsPath(workspacePath),
     { headers: causeHeaders(cause) },
   )
 }
@@ -1055,9 +1072,7 @@ export async function getBrowserTabs(
   cause: RequestCause = 'browser:tabs',
 ): Promise<BrowserTabInfo[]> {
   return request<BrowserTabInfo[]>(
-    `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs?${
-      browserWorkspaceQuery({ workspacePath })
-    }`,
+    browserTabsPath(workspacePath, browserId),
     { headers: causeHeaders(cause) },
   )
 }
@@ -1095,10 +1110,12 @@ export async function openBrowserSession(
   workspacePath: string,
   sessionId: string,
 ): Promise<BrowserCreatedPage> {
-  return request<BrowserCreatedPage>('/api/browser/sessions', {
+  const created = await request<BrowserCreatedPage>('/api/browser/sessions', {
     method: 'POST',
     body: JSON.stringify({ workspacePath, sessionId }),
   })
+  invalidateBrowserLists(workspacePath)
+  return created
 }
 
 /** Adds a tab to an existing browser, optionally at an HTTP(S) URL. */
@@ -1107,13 +1124,15 @@ export async function createBrowserTab(
   browserId: string,
   url?: string,
 ): Promise<BrowserCreatedPage> {
-  return request<BrowserCreatedPage>(
+  const created = await request<BrowserCreatedPage>(
     `/api/browser/sessions/${encodeURIComponent(browserId)}/tabs`,
     {
       method: 'POST',
       body: JSON.stringify({ workspacePath, ...(url ? { url } : {}) }),
     },
   )
+  inflightGet.delete(browserTabsPath(workspacePath, browserId))
+  return created
 }
 
 /** Closes one page. Its CLI browser and other tabs keep running. */
@@ -1122,6 +1141,7 @@ export async function closeBrowserTab(target: BrowserInstanceTarget): Promise<vo
     method: 'POST',
     body: JSON.stringify({ workspacePath: target.workspacePath }),
   })
+  inflightGet.delete(browserTabsPath(target.workspacePath, target.browserId))
 }
 
 /** Stops a CLI browser session and all its tabs. */
@@ -1133,6 +1153,8 @@ export async function closeBrowserSession(
     method: 'POST',
     body: JSON.stringify({ workspacePath }),
   })
+  invalidateBrowserLists(workspacePath)
+  inflightGet.delete(browserTabsPath(workspacePath, browserId))
 }
 
 /** Lists the workspace's embedded terminals, in creation order. */
@@ -1702,7 +1724,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const options = path.startsWith('/api/browser/')
     ? { ...init, signal: AbortSignal.timeout(20_000) }
     : init
-  const promise = performRequest<T>(path, options).finally(() => inflightGet.delete(path))
+  const promise = performRequest<T>(path, options).finally(() => {
+    if (inflightGet.get(path) === promise) inflightGet.delete(path)
+  })
   inflightGet.set(path, promise)
   return promise
 }

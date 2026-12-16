@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { BrowserInstanceTarget } from '../../../shared/types.ts'
+import type { BrowserInstanceTarget, BrowserSessionInfo } from '../../../shared/types.ts'
+import { browserSessionLabel } from './browser-session-names.ts'
 import { BrowserSessions, type BrowserSelection } from './BrowserSessions.tsx'
 import { useBrowserSessions } from './use-browser-sessions.ts'
 import type { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 
 /** Non-modal picker: leave the live page mounted while browsing its siblings. */
 export function BrowserTabPicker(
-  { target, sessionName, sessionNames, interactive, lifecycle, onSelect, onShowSessions }: {
+  { target, session, sessionNames, interactive, lifecycle, onSelect, onShowSessions }: {
     target: BrowserInstanceTarget
-    sessionName: string
+    session?: BrowserSessionInfo
     sessionNames: ReadonlyMap<string, string>
     interactive: boolean
     /** Shared with the viewer toolbar, so a create/close shows in both places. */
@@ -59,7 +60,9 @@ export function BrowserTabPicker(
         aria-haspopup='dialog'
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        title={`Browser sessions · ${sessionName}`}
+        title={session
+          ? `Browser sessions · ${browserSessionLabel(session.name, sessionNames)}`
+          : 'Browser sessions'}
       >
         ☰
       </button>
@@ -108,6 +111,7 @@ export function BrowserTabPicker(
           </button>
           <BrowserPickerInventory
             target={target}
+            session={session}
             sessionNames={sessionNames}
             interactive={interactive}
             lifecycle={lifecycle}
@@ -123,19 +127,28 @@ export function BrowserTabPicker(
   )
 }
 
-function BrowserPickerInventory({ target, sessionNames, interactive, lifecycle, onSelect }: {
-  target: BrowserInstanceTarget
-  sessionNames: ReadonlyMap<string, string>
-  interactive: boolean
-  lifecycle: ReturnType<typeof useBrowserLifecycle>
-  onSelect: (selection: BrowserSelection) => void
-}) {
+function BrowserPickerInventory(
+  { target, session, sessionNames, interactive, lifecycle, onSelect }: {
+    session?: BrowserSessionInfo
+    target: BrowserInstanceTarget
+    sessionNames: ReadonlyMap<string, string>
+    interactive: boolean
+    lifecycle: ReturnType<typeof useBrowserLifecycle>
+    onSelect: (selection: BrowserSelection) => void
+  },
+) {
   // Mount only while open; the picker adds no background inventory polling.
   const { sessions, error, refresh } = useBrowserSessions(target.workspacePath)
+  // Keep the active group under the pointer as the rest of discovery arrives.
+  const current = sessions?.find(item => item.id === target.browserId)
+  const inventory = sessions
+    ? current ? [current, ...sessions.filter(item => item !== current)] : sessions
+    : session && [session]
   return (
     <BrowserSessions
       workspacePath={target.workspacePath}
-      sessions={sessions}
+      sessions={inventory}
+      discovering={!sessions && !error}
       sessionNames={sessionNames}
       error={error}
       selection={target}
