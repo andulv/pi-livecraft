@@ -16,8 +16,11 @@ diagnostics panel.
   **Copy browser session ID** copies that CLI name; **Copy CLI command** copies a
   shell-quoted, workspace-scoped `playwright-cli -s=… tab-list` command, which does
   not launch or replace the browser. There is no CDP HTTP URL for these CLI servers.
-- `use-browser-sessions.ts` reads on mount/manual refresh and every five seconds
-  after the previous request settles, only while the document is visible. Session and tab
+- `use-browser-sessions.ts` reads on mount, browser selection and manual refresh.
+  Visible lists and the open picker wait five seconds after completion, then ten and
+  fifteen seconds for repeated identical results. Changes, errors or a fresh mount
+  reset the delay. A successful close refreshes the requesting list. Shared browser
+  inventory GETs have one 20-second deadline, not a timeout per subscriber. Session and tab
   polls retain the previous React state for identical ordered inventories or repeated errors;
   workspace changes and recovery from an error always publish. The global
   widget makes one inventory request, not one per project. It groups results with already-loaded
@@ -41,12 +44,16 @@ diagnostics panel.
   returns focus to the trigger; clicking or tabbing outside dismisses it. Inventory
   polling runs only while the dropdown is open.
   Missing tabs fall back to another existing tab without marking the browser crashed.
-- `use-browser-tabs.ts` reads each listed browser's tabs and the selected browser's
-  tabs while the document is visible: the viewed browser every three seconds, and
-  unviewed ones every fifteen (they only need to track the agent's tab changes).
-  Reads do not capture pages; concurrent reads share the frontend request and
-  backend's one-second sample. Selection
-  remounts the viewer's tab reader so a newly listed tab cannot be rejected by stale data.
+- `use-browser-tabs.ts` reads listed tabs while visible: the selected browser every
+  three seconds and unviewed ones every fifteen. Reads do not capture pages.
+  Concurrent reads share the frontend request and the backend's one-second title sample
+  while page membership is unchanged. Each selection remounts the viewer's tab reader.
+- After selection, the pane pauses its own session and tab polls while the matching
+  socket observes a starting or live page. A provisional browser still needs discovery
+  confirmation. Lost streams, a stopped page or a released surface resume reconciliation
+  while the document is visible (immediate, then 5 s sessions / 3 s tabs). The open
+  picker and Processes panel remain independent. An old session list cannot reject
+  a browser newly selected there before checking it. See [measurements](/plans/investigations/browser-1e-inventory.md).
 - `BrowserPageView.tsx` reuses the bounded WebSocket frame/input transport in
   `src/api.ts`. Each visible page view owns the `BrowserViewerConnection` returned by
   `subscribeBrowserEvents`, even when another view targets the same page. Input, dialog

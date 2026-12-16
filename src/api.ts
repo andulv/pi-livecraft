@@ -1697,7 +1697,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.signal || (method && method !== 'GET')) return performRequest<T>(path, init)
   const existing = inflightGet.get(path)
   if (existing) return existing as Promise<T>
-  const promise = performRequest<T>(path, init).finally(() => inflightGet.delete(path))
+  // A hung inventory GET would pin every later poll to this promise. Give the shared
+  // read (not each subscriber) room for CLI discovery, attach and a slow title RPC.
+  const options = path.startsWith('/api/browser/')
+    ? { ...init, signal: AbortSignal.timeout(20_000) }
+    : init
+  const promise = performRequest<T>(path, options).finally(() => inflightGet.delete(path))
   inflightGet.set(path, promise)
   return promise
 }

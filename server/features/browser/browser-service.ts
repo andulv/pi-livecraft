@@ -250,10 +250,7 @@ export class BrowserService {
       await this.#delay(createdRetryDelayMs)
       this.#syncPages(connection)
       const added = [...connection.pages.keys()].filter((id) => !known.has(id))
-      if (added.length > 0) {
-        connection.tabsSample = undefined
-        return { browserId, pageId: added[0] }
-      }
+      if (added.length > 0) return { browserId, pageId: added[0] }
     }
     return { browserId }
   }
@@ -313,10 +310,12 @@ export class BrowserService {
 
   async tabs(workspacePath: string, browserId: string): Promise<BrowserTabInfo[]> {
     const connection = await this.#connection(workspacePath, browserId)
+    // Playwright tracks membership locally. A socket close can prompt a read inside
+    // the title cache window; never reconcile selection against a removed page.
+    this.#syncPages(connection)
     if (connection.tabsSample && this.#now() < connection.tabsSample.expiresAt) {
       return connection.tabsSample.promise
     }
-    this.#syncPages(connection)
     const sample = {
       expiresAt: Infinity,
       promise: measureOperation('browser-sessions', 'tabs', () =>
@@ -358,12 +357,15 @@ export class BrowserService {
         entry.session?.dispose()
         if (entry.session) this.#sessions.delete(entry.session)
         connection.pages.delete(id)
+        connection.tabsSample = undefined
       } else {
         pages.delete(entry.page)
       }
     }
     for (const page of pages) {
-      if (!page.isClosed()) connection.pages.set(randomUUID(), { page })
+      if (page.isClosed()) continue
+      connection.pages.set(randomUUID(), { page })
+      connection.tabsSample = undefined
     }
   }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  browserDiscoveryCadence,
   matchWorkspaceProject,
   sameBrowserInventory,
 } from '../src/features/browser/browser-inventory.ts'
@@ -22,6 +23,19 @@ test('inventory polls preserve identical rows but detect changes, including tab 
   for (const key of ['id', 'title', 'url']) {
     assert.equal(sameBrowserInventory(tabs, tabs.map(tab => ({ ...tab, [key]: 'changed' }))), false)
   }
+})
+
+test('only stable session lists back off, never recovery or a fresh mount', () => {
+  const next = browserDiscoveryCadence()
+  const sessions = [{ id: 'a', name: 'first' }]
+  assert.deepEqual([next([]), next([]), next([]), next([])], [5000, 10000, 15000, 15000])
+  assert.equal(next(sessions), 5000)
+  assert.equal(next(structuredClone(sessions)), 10000)
+  assert.equal(next(undefined), 5000)
+  assert.equal(next(sessions), 5000)
+  assert.equal(browserDiscoveryCadence()(sessions), 5000)
+  const recover = browserDiscoveryCadence('a')
+  assert.deepEqual([recover(sessions), recover(sessions), recover(sessions)], [5000, 5000, 5000])
 })
 
 const projects = [

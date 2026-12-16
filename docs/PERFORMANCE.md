@@ -119,8 +119,10 @@ Ranked by expected effect. None has an owner or a date.
    the inventory (the shared sample used to stay pending forever and show "Loading tabs…"
    indefinitely). Discovery now caches for five seconds, covering the next three-second poll
    instead of spawning another `playwright-cli list` (~0.5 s in the 2026-12-11 sample).
-   Failed attaches now have a ten-second retry cooldown. Still open: frontend inventory
-   reads have no request timeout, and the tab picker refetches on every open.
+   Failed attaches have a ten-second retry cooldown. Shared inventory GETs time out after
+   20 seconds. [Viewer socket status replaces redundant polls](/plans/investigations/browser-1e-inventory.md);
+   stable lists back off to 15 seconds. The tab picker intentionally reads on open to
+   discover changes made by agents; active inventory surfaces still require CLI discovery.
 
 ## Suspected, not proven
 

@@ -207,6 +207,31 @@ test(
         }`,
         )
       })
+      await t.test('live page skips inventory polls, picker discovers a new tab and closure restores the first tab', async () => {
+        await cli(
+          'run-code',
+          `async page => {
+          const reads = [];
+          const count = request => {
+            if (request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/api/browser/')) reads.push(1);
+          };
+          page.on('request', count);
+          // Span both the three-second tab and five-second session polling deadlines.
+          await page.waitForTimeout(5500);
+          page.off('request', count);
+          if (reads.length) throw new Error('Live page polled inventory ' + reads.length + ' times');
+          const extra = await page.context().newPage();
+          await extra.setViewportSize({ width: 960, height: 540 });
+          await extra.setContent('<title>Temporary tab</title>');
+          await page.bringToFront();
+          await page.getByRole('button', { name: 'Choose browser tab' }).click();
+          await page.getByText('Temporary tab', {exact:true}).click({timeout:8000});
+          await page.waitForFunction(() => document.querySelector('.browser-frame')?.naturalWidth === 960, null, {timeout:8000});
+          await extra.close();
+          await page.waitForFunction(${showsTally}, {width:390,height:844,tally:${tally}}, {timeout:8000});
+        }`,
+        )
+      })
     } finally {
       if (opened) await cli('close').catch(() => {})
       backend?.kill()

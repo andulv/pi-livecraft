@@ -18,6 +18,20 @@ export function sameBrowserInventory(
   })
 }
 
+/** One visible discovery loop. A fresh loop, a changed result or a failed read
+ * resets the delay. While reconciling a lost selection never back off. */
+export function browserDiscoveryCadence(selectedId?: string) {
+  let last: BrowserSessionInfo[] | undefined
+  let delay = 5_000
+  return (sessions?: BrowserSessionInfo[]): number => {
+    delay = !selectedId && sessions && sameBrowserInventory(last, sessions)
+      ? Math.min(15_000, delay + 5_000)
+      : 5_000
+    last = sessions
+    return delay
+  }
+}
+
 export interface BrowserInventoryProject extends Pick<Project, 'id' | 'name' | 'root'> {
   workspaces: readonly GitWorkspace[]
 }

@@ -20,7 +20,7 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   to the same automation-marker configuration the agent identity extension sets. Closing a
   page uses the observer's own Playwright `page.close()`; closing a browser asks the CLI,
   which owns the session. Discovery is invalidated after a create or close, so the next
-  read reflects it instead of the two-second sample.
+  read reflects it instead of the five-second sample.
 - `playwright-browser.ts` follows upstream Playwright's `tools/utils/connect.ts`:
   load the descriptor's matching installed Playwright library and call
   `chromium.connect(endpoint)`. Native CLI socket endpoints are an upstream
@@ -32,6 +32,9 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   browser shared across surfaces and viewers. Tabs get
   backend-local opaque IDs; closure removes only that page. A browser disconnect
   drops the observer so refresh can reconnect. Tab reads share a one-second cache.
+  Check membership via Playwright's local page list before reusing it: additions and
+  closures invalidate the sample immediately, including when the viewer's existing
+  stopped notification triggers reconciliation. This adds no page RPC.
   Each tab's title is read through a bounded RPC (two seconds by default, injectable for
   tests): a busy or dialog-blocked renderer never answers `title()`, and an unbounded wait
   would leave the shared sample — and every read that reuses it — pending forever, so the

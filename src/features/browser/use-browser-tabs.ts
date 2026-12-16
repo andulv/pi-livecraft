@@ -5,13 +5,13 @@ import { sameBrowserInventory } from './browser-inventory.ts'
 import { useDocumentVisible } from './use-document-visible.ts'
 
 /** Inventory reads never start capture; backend tab samples share concurrent work.
- *  `intervalMs` lets callers slow the poll for browsers they are not viewing. */
+ *  A null interval preserves the selection while its socket observes the page. */
 export function useBrowserTabs(
   workspacePath: string,
   browserId: string,
   cause: RequestCause,
   revision = 0,
-  intervalMs = 3_000,
+  intervalMs: number | null = 3_000,
 ) {
   const visible = useDocumentVisible()
   const key = `${workspacePath}\0${browserId}`
@@ -20,7 +20,7 @@ export function useBrowserTabs(
   })
 
   useEffect(() => {
-    if (!visible) return
+    if (!visible || intervalMs === null) return
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const load = async (): Promise<void> => {

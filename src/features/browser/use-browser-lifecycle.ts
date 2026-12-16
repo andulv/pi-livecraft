@@ -61,7 +61,7 @@ export function useBrowserLifecycle(
     run(`close-tab:${target.pageId}`, () => closeBrowserTab(target))
 
   /** Closing a browser also stops its agent's tabs, so it asks first. */
-  const closeSession = (browserId: string) => {
+  const closeSession = (browserId: string, onClosed?: () => void) => {
     if (
       !window.confirm(
         'Close this browser? Its tabs and unsaved page state are lost.'
@@ -70,7 +70,10 @@ export function useBrowserLifecycle(
     ) {
       return Promise.resolve()
     }
-    return run(`close-session:${browserId}`, () => closeBrowserSession(workspacePath, browserId))
+    return run(`close-session:${browserId}`, async () => {
+      await closeBrowserSession(workspacePath, browserId)
+      onClosed?.()
+    })
   }
 
   const selectCreated = (created: BrowserCreatedPage): void => {

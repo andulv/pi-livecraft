@@ -1,11 +1,11 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { browserSessionLabel } from './browser-session-names.ts'
 import { BrowserPageView } from './BrowserPageView.tsx'
 import { BrowserSessions, type BrowserSelection } from './BrowserSessions.tsx'
 import { useBrowserSessions } from './use-browser-sessions.ts'
 import { useBrowserLifecycle } from './use-browser-lifecycle.ts'
 import { useBrowserTabs } from './use-browser-tabs.ts'
-import type { BrowserSessionInfo } from '../../../shared/types.ts'
+import type { BrowserInstanceTarget, BrowserSessionInfo } from '../../../shared/types.ts'
 
 /** Selection lives in App so the sidebar and viewer picker address the same page. */
 export function BrowserView(
@@ -34,7 +34,14 @@ export function BrowserView(
     onPageCreated: (selection: BrowserSelection) => void
   },
 ) {
-  const { sessions, error, refresh } = useBrowserSessions(workspacePath, provisionalBrowser)
+  const [observed, setObserved] = useState<BrowserInstanceTarget>()
+  const watching = observed?.workspacePath === workspacePath
+    && observed.browserId === selection?.browserId && observed.pageId === selection.pageId
+  const { sessions, error, refresh } = useBrowserSessions(workspacePath, {
+    provisional: provisionalBrowser,
+    selectedId: selection?.browserId,
+    paused: watching,
+  })
   const lifecycle = useBrowserLifecycle({
     workspacePath,
     sessionId,
@@ -61,6 +68,8 @@ export function BrowserView(
               sessionName={browserSessionLabel(selected.name, sessionNames)}
               sessionNames={sessionNames}
               selection={selection}
+              watching={watching}
+              onObservedChange={setObserved}
               attention={pageAttention}
               lifecycle={lifecycle}
               onSelectBrowser={onSelectBrowser}
@@ -90,6 +99,8 @@ function SelectedBrowserPage(
     sessionName,
     sessionNames,
     selection,
+    watching,
+    onObservedChange,
     attention,
     lifecycle,
     onSelectBrowser,
@@ -99,6 +110,8 @@ function SelectedBrowserPage(
     sessionName: string
     sessionNames: ReadonlyMap<string, string>
     selection: BrowserSelection
+    watching: boolean
+    onObservedChange: (target: BrowserInstanceTarget | undefined) => void
     attention?: BrowserSelection
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onSelectBrowser: (selection: BrowserSelection | undefined) => void
@@ -106,7 +119,13 @@ function SelectedBrowserPage(
   },
 ) {
   const { browserId, pageId } = selection
-  const { tabs, error } = useBrowserTabs(workspacePath, browserId, 'browser:tabs')
+  const { tabs, error } = useBrowserTabs(
+    workspacePath,
+    browserId,
+    'browser:tabs',
+    0,
+    watching ? null : 3_000,
+  )
   const page = tabs?.find((tab) => tab.id === pageId) ?? tabs?.[0]
   useEffect(() => {
     if (page && page.id !== pageId) onSelectBrowser({ browserId, pageId: page.id })
@@ -136,6 +155,7 @@ function SelectedBrowserPage(
             sessionName={sessionName}
             sessionNames={sessionNames}
             attention={attentionHere}
+            onObservedChange={onObservedChange}
             lifecycle={lifecycle}
             onChooseTab={onChooseTab}
             onSelectBrowser={onSelectBrowser}

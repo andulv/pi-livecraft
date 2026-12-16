@@ -88,6 +88,34 @@ test('shares concurrent identical GET requests and refetches after they settle',
   )
 })
 
+test('a timed-out browser inventory read releases all subscribers and the next poll retries', async t => {
+  const deadline = new AbortController()
+  const timeout = t.mock.method(
+    AbortSignal,
+    'timeout',
+    () => deadline.signal.aborted ? new AbortController().signal : deadline.signal,
+  )
+  let calls = 0
+  await withFetch(async (_url, init) => {
+    assert.equal(init?.signal?.aborted, false)
+    if (++calls > 1) return new Response('[]')
+    return new Promise<Response>((_, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+    })
+  }, async () => {
+    const first = getBrowserTabs('/workspace', 'a')
+    const second = getBrowserTabs('/workspace', 'a', 'browser:inventory-tabs')
+    assert.equal(timeout.mock.callCount(), 1)
+    deadline.abort()
+    await Promise.all([
+      assert.rejects(first, { name: 'AbortError' }),
+      assert.rejects(second, { name: 'AbortError' }),
+    ])
+    assert.deepEqual(await getBrowserTabs('/workspace', 'a'), [])
+    assert.equal(calls, 2)
+  })
+})
+
 test('browser inventory and viewer share tab reads and preserve trigger attribution', async () => {
   const calls: Array<{ url: string; cause: string | null }> = []
   const tabs = [{ id: 'page-1', title: 'Example', url: 'https://example.test/' }]

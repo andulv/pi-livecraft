@@ -108,6 +108,7 @@ export function BrowserSessions(
             selection={selection}
             interactivePage={interactivePage}
             lifecycle={lifecycle}
+            onSessionClosed={onRefresh}
             onSelect={onSelect}
             revision={revision + refreshRevision}
           />
@@ -118,13 +119,24 @@ export function BrowserSessions(
 }
 
 function BrowserSessionTabs(
-  { workspacePath, session, label, selection, interactivePage, lifecycle, onSelect, revision }: {
+  {
+    workspacePath,
+    session,
+    label,
+    selection,
+    interactivePage,
+    lifecycle,
+    onSessionClosed,
+    onSelect,
+    revision,
+  }: {
     workspacePath: string
     session: BrowserSessionInfo
     label: string
     selection?: BrowserSelection
     interactivePage?: BrowserSelection
     lifecycle: ReturnType<typeof useBrowserLifecycle>
+    onSessionClosed?: () => void
     onSelect: (selection: BrowserSelection) => void
     revision: number
   },
@@ -182,7 +194,7 @@ function BrowserSessionTabs(
             disabled={closingSession}
             aria-label={closingSession ? 'Closing this browser…' : 'Close this browser'}
             title='Close this browser and all its tabs'
-            onClick={() => void lifecycle.closeSession(session.id)}
+            onClick={() => void lifecycle.closeSession(session.id, onSessionClosed)}
           >
             {closingSession ? '…' : '✕'}
           </button>

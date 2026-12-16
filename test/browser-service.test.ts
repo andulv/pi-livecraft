@@ -209,9 +209,17 @@ test('scope is checked before connection, concurrent tab reads share work, and t
   browser.pages[0].closed = true
   browser.pages[0].emit('close')
   browser.pages.shift()
-  now = 1_001
+  now = 100 // immediate reconciliation inside the cached title window
   const remaining = await service.tabs('/workspace/a', id)
+  assert.equal(remaining.length, 1)
   assert.equal(remaining[0].id, first[1].id)
+  browser.pages.push(new FakePage())
+  const added = await service.tabs('/workspace/a', id)
+  assert.equal(added.length, 2)
+  assert.equal(added[0].id, remaining[0].id)
+  assert.notEqual(added[1].id, first[0].id)
+  await service.tabs('/workspace/a', id)
+  assert.equal(browser.pages[1].titleReads, 1)
   assert.equal(session.status().state, 'stopped')
   await assert.rejects(service.session('/workspace/a', id, first[0].id), /tab has closed/)
   assert.equal(browser.connected, true)

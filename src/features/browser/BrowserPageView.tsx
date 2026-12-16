@@ -232,6 +232,7 @@ export function BrowserPageView(
     lifecycle,
     onChooseTab,
     onSelectBrowser,
+    onObservedChange,
     onInteractionChange,
   }: {
     target: BrowserInstanceTarget
@@ -241,6 +242,7 @@ export function BrowserPageView(
     attention?: boolean
     lifecycle: ReturnType<typeof useBrowserLifecycle>
     onChooseTab: () => void
+    onObservedChange: (target: BrowserInstanceTarget | undefined) => void
     onSelectBrowser: (selection: BrowserSelection) => void
     onInteractionChange: (selection: BrowserSelection | undefined) => void
   },
@@ -293,6 +295,15 @@ export function BrowserPageView(
     )
     return () => onInteractionChange(undefined)
   }, [browserInteractive, target.browserId, target.pageId, onInteractionChange])
+
+  // The page socket delivers stopped on close/disconnect. Keep observing through a
+  // viewport restart or blocking dialog, neither of which needs a new tab inventory.
+  const observing = streamOpen && (status.state === 'live' || status.state === 'starting')
+  useEffect(() => {
+    if (!observing) return
+    onObservedChange(target)
+    return () => onObservedChange(undefined)
+  }, [observing, target, onObservedChange])
 
   // Report the effective zoom whenever the rendered frame size changes.
   useEffect(() => {
