@@ -18,7 +18,11 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   Creates are deduplicated per workspace and name, the workspace `.playwright` marker is
   ensured before `open` (CLI scope is not cwd-based), and `PLAYWRIGHT_MCP_CONFIG` defaults
   to the same automation-marker configuration the agent identity extension sets. Closing a
-  page uses the observer's own Playwright `page.close()`; closing a browser asks the CLI,
+  page uses the observer's own Playwright `page.close()`. Only actual closure signals
+  `stopped`, so a viewer's first reconciliation excludes that tab. Browser creation
+  reads page IDs without title RPCs. New tabs check local membership before launch
+  and immediately after, then up to four more times 250 ms apart if necessary.
+  Closing a browser asks the CLI,
   which owns the session. Discovery is invalidated after a create or close, so the next
   read reflects it instead of the five-second sample.
 - `playwright-browser.ts` follows upstream Playwright's `tools/utils/connect.ts`:
@@ -29,7 +33,11 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   page GUIDs. A connected browser's `close()` disconnects this observer; never
   close its contexts or pages as observer cleanup.
 - Connections open when a browser's tab inventory or viewer is requested, one per
-  browser shared across surfaces and viewers. Tabs get
+  browser shared across surfaces and viewers. A live or pending observer is bound
+  to its canonical workspace: tab reads, page actions and viewer upgrades there
+  do not rediscover it after the inventory TTL. A new connection still requires
+  discovery, as do CLI commands by name. Refresh releases observers whose descriptor
+  disappeared or changed workspace. Tabs get
   backend-local opaque IDs; closure removes only that page. A browser disconnect
   drops the observer so refresh can reconnect. Tab reads share a one-second cache.
   Check membership via Playwright's local page list before reusing it: additions and

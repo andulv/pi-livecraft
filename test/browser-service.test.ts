@@ -227,6 +227,36 @@ test('scope is checked before connection, concurrent tab reads share work, and t
   assert.equal(browser.pages[0].closed, false)
 })
 
+test('connected reads skip expired discovery but never cross workspace scope', async () => {
+  let now = 0
+  let lists = 0
+  let scope = '/workspace/a'
+  const browser = new FakeBrowser()
+  const service = new BrowserService({
+    now: () => now,
+    canonicalize: async path => path,
+    readListing: async () => {
+      lists++
+      return { servers: [descriptor('a', scope)] }
+    },
+    connect: async () => browser,
+  })
+  const [{ id }] = await service.list(scope)
+  const [tab] = await service.tabs(scope, id)
+  now = 6_000
+  await service.session(scope, id, tab.id)
+  await service.tabs(scope, id)
+  assert.equal(lists, 1)
+  await assert.rejects(service.tabs('/workspace/b', id), /workspace/)
+  assert.equal(browser.connected, true)
+  scope = '/workspace/b'
+  now = 12_000
+  await service.list(scope)
+  await settle()
+  assert.equal(browser.connected, false, 'a changed canonical scope releases the old observer')
+  await assert.rejects(service.session('/workspace/a', id, tab.id), /workspace/)
+})
+
 test('one unresponsive tab cannot stall the whole tab inventory', async () => {
   const browser = new FakeBrowser()
   const service = new BrowserService({
@@ -686,6 +716,7 @@ function lifecycleService(
   let now = 0
   const runs: Array<{ cwd: string; args: string[] }> = []
   const marks: string[] = []
+  const delays: number[] = []
   const browser = options.connect ? undefined : new FakeBrowser()
   const service = new BrowserService({
     readListing: async () => {
@@ -708,9 +739,11 @@ function lifecycleService(
     markWorkspace: async (cwd) => {
       marks.push(cwd)
     },
-    delay: async () => {},
+    delay: async ms => {
+      delays.push(ms)
+    },
   })
-  return { service, runs, marks, browser }
+  return { service, runs, marks, browser, delays }
 }
 
 test('a UI-opened browser is CLI-named for its Pi session, scoped to the workspace, and never replaces an open one', async () => {
@@ -744,16 +777,52 @@ test('concurrent creates start one browser, and another workspace may use the sa
 })
 
 test('a new tab is reported by its own ID, and a closed browser is not addressed by ID', async () => {
-  const { service, runs } = lifecycleService()
+  const { service, runs, browser, delays } = lifecycleService()
   const created = await service.createSession('/workspace/a', sessionId)
+  assert.equal(browser?.pages[0].titleReads, 0)
   const before = await service.tabs('/workspace/a', created.browserId as string)
-  await service.createTab('/workspace/a', created.browserId as string)
+  const external = new FakePage()
+  browser?.pages.push(external)
+  const first = await service.createTab('/workspace/a', created.browserId as string)
+  assert.deepEqual(delays, [])
+  const after = await service.tabs('/workspace/a', created.browserId as string)
+  assert.equal(
+    first.pageId,
+    after.at(-1)?.id,
+    'ignore a tab added by another client before tab-new',
+  )
   assert.deepEqual(runs.at(-1)?.args, ['-s', sessionId, 'tab-new'])
   const added = await service.createTab('/workspace/a', created.browserId as string)
   assert.ok(added.pageId)
   assert.ok(before.every((tab) => tab.id !== added.pageId))
   assert.equal(added.browserId, created.browserId)
   await assert.rejects(service.createTab('/workspace/b', created.browserId as string), /workspace/)
+})
+
+test('a stopped notification cannot reconcile the viewer to the tab being closed', async () => {
+  const { service, browser } = lifecycleService()
+  const { browserId, pageId } = await service.createSession('/workspace/a', sessionId)
+  assert.ok(browserId && pageId && browser)
+  const tabs = await service.tabs('/workspace/a', browserId)
+  const session = await service.session('/workspace/a', browserId, pageId)
+  const page = browser.pages[0]
+  let stopped = 0
+  session.subscribe(event => {
+    if (event.type === 'status' && event.status.state === 'stopped') {
+      stopped++
+      assert.ok(page.isClosed())
+    }
+  })
+  const close = page.close.bind(page)
+  page.close = async () => {
+    throw new Error('close failed')
+  }
+  await assert.rejects(service.closeTab('/workspace/a', browserId, pageId), /close failed/)
+  assert.equal(stopped, 0)
+  page.close = close
+  await service.closeTab('/workspace/a', browserId, pageId)
+  assert.equal(stopped, 1)
+  assert.deepEqual(await service.tabs('/workspace/a', browserId), [tabs[1]])
 })
 
 test('closing one tab leaves the CLI browser and its other tabs running', async () => {

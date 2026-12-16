@@ -161,7 +161,10 @@ export class BrowserService {
   readonly #markWorkspace: (workspacePath: string) => Promise<void>
   readonly #delay: (ms: number) => Promise<void>
   readonly #titleTimeoutMs: number
-  readonly #connections = new Map<string, Promise<ConnectedBrowser>>()
+  readonly #connections = new Map<string, {
+    workspacePath: string
+    promise: Promise<ConnectedBrowser>
+  }>()
   readonly #failedConnections = new Map<string, { cause: unknown; retryAt: number }>()
   /** One create per workspace and name: a second `open` would replace the browser. */
   readonly #creating = new Map<string, Promise<BrowserCreatedPage>>()
@@ -223,8 +226,10 @@ export class BrowserService {
         entry.name === sessionName && entry.workspacePath === workspacePath
       )
       if (created) {
-        const tabs = await this.tabs(workspacePath, created.id).catch(() => [])
-        return { browserId: created.id, pageId: tabs[0]?.id }
+        // Selection needs a page ID, not the titles of every tab.
+        const connection = await this.#connection(workspacePath, created.id).catch(() => undefined)
+        if (connection) this.#syncPages(connection)
+        return { browserId: created.id, pageId: connection?.pages.keys().next().value }
       }
       if (attempt + 1 < createdAttempts) await this.#delay(createdRetryDelayMs)
     }
@@ -240,17 +245,20 @@ export class BrowserService {
   ): Promise<BrowserCreatedPage> {
     const descriptor = await this.#descriptor(workspacePath, browserId)
     const connection = await this.#connection(workspacePath, browserId)
+    this.#syncPages(connection)
     const known = new Set(connection.pages.keys())
     await measureOperation(
       'browser-sessions',
       'tab-create',
       () => this.#runCli(workspacePath, ['-s', descriptor.name, 'tab-new', ...(url ? [url] : [])]),
     )
-    for (let attempt = 0; attempt < createdAttempts; attempt += 1) {
-      await this.#delay(createdRetryDelayMs)
+    // Usually the observer has already seen the tab by the time the CLI exits.
+    for (let attempt = 0; attempt <= createdAttempts; attempt += 1) {
+      if (attempt > 0) await this.#delay(createdRetryDelayMs)
       this.#syncPages(connection)
-      const added = [...connection.pages.keys()].filter((id) => !known.has(id))
-      if (added.length > 0) return { browserId, pageId: added[0] }
+      for (const id of connection.pages.keys()) {
+        if (!known.has(id)) return { browserId, pageId: id }
+      }
     }
     return { browserId }
   }
@@ -260,11 +268,10 @@ export class BrowserService {
     const connection = await this.#connection(workspacePath, browserId)
     const entry = connection.pages.get(pageId)
     if (!entry) throw new Error('This tab has closed. Select another tab.')
-    entry.session?.dispose()
-    if (entry.session) this.#sessions.delete(entry.session)
+    // The page close event notifies viewers. Publishing stopped before close() lets
+    // their immediate inventory read rediscover the dying tab and wait a retry cycle.
     await measureOperation('browser-sessions', 'tab-close', () => entry.page.close())
-    connection.pages.delete(pageId)
-    connection.tabsSample = undefined
+    this.#syncPages(connection)
   }
 
   /** Stops a CLI browser session through the CLI; its tabs and temporary state are lost. */
@@ -275,7 +282,7 @@ export class BrowserService {
       'close',
       () => this.#runCli(workspacePath, ['-s', descriptor.name, 'close']),
     )
-    const pending = this.#connections.get(browserId)
+    const pending = this.#connections.get(browserId)?.promise
     this.#failedConnections.delete(browserId)
     this.#connections.delete(browserId)
     if (pending) {
@@ -370,18 +377,27 @@ export class BrowserService {
   }
 
   async #connection(workspacePath: string, browserId: string): Promise<ConnectedBrowser> {
+    // A live observer is already bound to a canonical workspace. The discovery
+    // TTL governs the inventory, not operations on that Playwright connection.
+    const existing = this.#connections.get(browserId)
+    if (existing?.workspacePath === workspacePath) return existing.promise
     const descriptor = await this.#descriptor(workspacePath, browserId)
     const failure = this.#failedConnections.get(browserId)
     if (failure && this.#now() < failure.retryAt) throw failure.cause
     this.#failedConnections.delete(browserId)
-    let pending = this.#connections.get(browserId)
+    const concurrent = this.#connections.get(browserId)
+    if (concurrent && concurrent.workspacePath !== workspacePath) {
+      throw new Error('This browser is no longer available in this workspace')
+    }
+    let pending = concurrent?.promise
     if (!pending) {
       pending = measureOperation('browser-sessions', 'connect', async () => {
         const browser = await this.#connect(descriptor)
         if (!browser.isConnected()) throw new Error('Browser disconnected while attaching')
         const connection: ConnectedBrowser = { browser, pages: new Map() }
         browser.on('disconnected', () => {
-          if (this.#connections.get(browserId) === pending) this.#connections.delete(browserId)
+          if (this.#connections.get(browserId)?.promise === pending)
+            this.#connections.delete(browserId)
           for (const { session } of connection.pages.values()) {
             session?.dispose()
             if (session) this.#sessions.delete(session)
@@ -389,9 +405,12 @@ export class BrowserService {
         })
         return connection
       })
-      this.#connections.set(browserId, pending)
+      this.#connections.set(browserId, {
+        workspacePath: descriptor.workspacePath,
+        promise: pending,
+      })
       void pending.catch((cause: unknown) => {
-        if (this.#connections.get(browserId) !== pending) return
+        if (this.#connections.get(browserId)?.promise !== pending) return
         this.#connections.delete(browserId)
         this.#failedConnections.set(browserId, { cause, retryAt: this.#now() + connectRetryMs })
       })
@@ -428,14 +447,16 @@ export class BrowserService {
           }
           return { ...entry, workspacePath: await path }
         }))
-        const ids = new Set(resolved.map((entry) => entry.id))
+        // A create/close can invalidate a listing while the CLI is still running.
+        if (this.#sample !== sample) return resolved
+        const ids = new Map(resolved.map((entry) => [entry.id, entry.workspacePath]))
         for (const id of this.#failedConnections.keys()) {
           if (!ids.has(id)) this.#failedConnections.delete(id)
         }
         for (const [id, connection] of this.#connections) {
-          if (!ids.has(id)) {
+          if (ids.get(id) !== connection.workspacePath) {
             this.#connections.delete(id)
-            void connection.then((value) => this.#disconnect(value)).catch(() => {})
+            void connection.promise.then((value) => this.#disconnect(value)).catch(() => {})
           }
         }
         return resolved
@@ -475,7 +496,7 @@ export class BrowserService {
     this.#failedConnections.clear()
     this.#sample = undefined
     this.#creating.clear()
-    await Promise.allSettled(pending.map(async (connection) => this.#disconnect(await connection)))
+    await Promise.allSettled(pending.map(async ({ promise }) => this.#disconnect(await promise)))
     this.#sessions.clear()
   }
 }
