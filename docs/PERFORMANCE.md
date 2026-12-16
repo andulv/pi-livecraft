@@ -60,6 +60,7 @@ installed Chrome and `playwright-cli`; it creates and closes its own named brows
 | `npm run --silent bench:terminal` | Synthetic PTY output through mirror drain and socket doubles, with and without counters. No real shell, network or frontend. |
 | `npm run --silent bench:browser` | Synthetic frame fan-out, slow-viewer replacement and bounded input. No CDP or decoder. |
 | `npm run --silent bench:browser:live` | Local Chromium capture, WebSocket delivery, decoded click response, typing probe and passive tail. Append `-- --mobile` for mobile emulation. The normal probe uses a sibling textarea, not the full application. |
+| `npm run --silent bench:browser:lifecycle` | [Browser lifecycle and Processes probe](/plans/investigations/browser-2-lifecycle.md) with two temporary target browsers, a separate viewer, and simulated Pi and agent read delays. |
 
 Dated results are comparisons on one host, not universal targets:
 

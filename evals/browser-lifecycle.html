@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Browser lifecycle probe</title>
+  <div id="pane" style="display: flex; width: 800px; height: 600px"></div>
+  <script type="module">
+  import React, { useState } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { BrowserView } from '../src/features/browser/BrowserView.tsx'
+  import { useProcessPanelData } from '../src/features/processes/useProcessPanelData.ts'
+  import { browserCliSessionName } from '../shared/browser-session-name.ts'
+  import '../src/App.css'
+
+  const query = new URLSearchParams(location.search)
+  const sessionNames = new Map()
+  function Pane() {
+    const [selection, select] = useState()
+    const [created, setCreated] = useState()
+    const sessionId = query.get('session')
+    return React.createElement(BrowserView, {
+      workspacePath: query.get('workspace'),
+      sessionId,
+      sessionNames,
+      selection,
+      onSelectBrowser: select,
+      onInteractionChange: () => {},
+      onPageCreated: page => {
+        setCreated(page)
+        select(page)
+      },
+      provisionalBrowser: created && created.browserId === selection?.browserId
+        ? { id: created.browserId, name: browserCliSessionName(sessionId) }
+        : undefined,
+      pageAttention: created,
+    })
+  }
+  function Processes() {
+    const { browsers, scan, snapshot } = useProcessPanelData()
+    return React.createElement('output', {
+      'data-browsers': !!browsers,
+      'data-scan': !!scan,
+      'data-snapshot': !!snapshot,
+    })
+  }
+  createRoot(document.getElementById('pane')).render(
+    React.createElement(query.has('processes') ? Processes : Pane),
+  )
+  </script>
+</html>
