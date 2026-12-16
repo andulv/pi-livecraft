@@ -2,6 +2,9 @@
 
 2026-12-15, Linux i7-1355U, Node 22.23.4, installed Playwright CLI and Chrome, code in the commit introducing this file. No change to JPEG quality 60 or the 85 ms CDP credit interval. All commands emit JSON; no dependencies are installed.
 
+For the subsequent variable click cadence, passive tail, CPU and renderer measurements,
+see [Browser 1D](browser-1d-capture.md). Use the historical revision for fixed-rate 1A–1C comparisons.
+
 ## Transport
 
 `npm run --silent bench:browser` runs five repetitions with counters on and off after warmup. It fans out 12,000 references to preallocated 128 KiB buffers through the real viewer socket adapter. No actual CDP capture, encoding, network or decode. All draining viewers received 12,000 frames each (1, 2 and 5 viewers). One viewer acknowledging every fifth frame received 2,401 including final drain, superseded 9,599 and did not reduce its peer's delivery count (12,000). Zero viewers meant no delivery. Each run asserts cleanup and bounded input overflow. Three invocations, 15 runs per condition. Median process CPU milliseconds per run (off → on): one viewer 6.03 → 7.83, two 11.00 → 15.64, five 26.37 → 35.70, mixed-speed pair 7.51 → 9.44. That's a substantial percentage of this minimal adapter loop, but about 0.15–0.20 µs per fast-viewer delivery. This isolates adapter instrumentation, not capture, real socket backlog reads or client timing overhead.

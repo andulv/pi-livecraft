@@ -38,8 +38,17 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   inventory would show "Loading tabs…" indefinitely. A timed-out tab reports an empty title.
   Failed connections are retried after a ten-second cooldown. Registry refresh drops disappeared-browser connections without killing browsers.
 - `browser-session.ts` observes one page. A public Playwright CDP session captures
-  JPEG frames at quality 60, with acknowledgements paced to roughly 12 fps. Capture
-  starts for the first viewer and stops/detaches after the last viewer leaves.
+  JPEG frames at quality 60. Capture starts for the first viewer and stops/detaches
+  after the last viewer leaves. One page-wide timer returns one Chrome credit per
+  outstanding frame, even for repeated session IDs. It runs only with credits pending.
+  Passive pacing is 85 ms (~12 fps). Clicks, dragging, scrolling and keyboard/text
+  input can shorten it to 42 ms (~24 fps) for 300 ms from the last qualifying dispatch.
+  Hover and unpressed movement do not qualify. Changing pace never restarts capture.
+  The input sender must have decoded the current viewport, have no replacement frame
+  queued, and have both a last ACK and any outstanding frame age within 42 ms.
+  A slow viewer cannot renew that boost or veto another viewer's input. All viewers
+  share the resulting rate, with independent frame credit and latest-only buffering.
+  Detaching resets pacing and discards old credits. See the [rate comparison](../../../plans/investigations/browser-1d-capture.md).
   It never resizes or navigates the page on attachment; only the explicit viewport
   route emulates a device size. It stops the old capture and applies metrics on a separate,
   page-lifetime CDP session, so a reconnect cannot overwrite a later agent resize. Capture

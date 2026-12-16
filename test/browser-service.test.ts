@@ -314,20 +314,95 @@ test('capture starts only for viewers, is shared, forwards input, and detaches w
   await assert.rejects(session.navigate('https://example.test'), /tab has closed/)
 })
 
-test('overlapping screencast frames each return a Chrome frame credit', async () => {
+test('page credits accelerate during responsive input without skipping or duplicating overlapping frames', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  t.mock.method(performance, 'now', () => Date.now())
   const page = new FakePage()
   const session = new BrowserSession(page)
+  t.after(() => session.dispose())
+  session.addViewer()
   session.addViewer()
   await settle()
+  assert.equal(page.sessions.length, 1)
   const cdp = page.sessions[0]
-  try {
-    // Chrome can have multiple frames outstanding with the same screencast session id.
-    for (let i = 0; i < 3; i++) cdp.emit('Page.screencastFrame', { sessionId: 1 })
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    assert.equal(cdp.calls.filter(({ method }) => method === 'Page.screencastFrameAck').length, 3)
-  } finally {
-    session.dispose()
-  }
+  const tick = (ms: number) => t.mock.timers.tick(ms)
+  const frame = (sessionId: number) => cdp.emit('Page.screencastFrame', { sessionId })
+  const credits = () =>
+    cdp
+      .calls
+      .filter(call => call.method === 'Page.screencastFrameAck')
+      .map(call => call.params?.sessionId)
+  const move = {
+    type: 'mouseMoved',
+    x: 1,
+    y: 1,
+    button: 'none',
+    clickCount: 0,
+    modifiers: 0,
+  } as const
+  const key = { type: 'insertText', text: 'x' } as const
+
+  // Neither plain movement nor typing into an unmeasured or slow viewer should boost.
+  frame(1)
+  await session.dispatchInput(move, 5)
+  await session.dispatchInput(key)
+  await session.dispatchInput(key, 50)
+  tick(84)
+  assert.deepEqual(credits(), [])
+  tick(1)
+  assert.deepEqual(credits(), [1])
+
+  // Equal IDs still represent separate credits. Multiple viewers' inputs can shorten
+  // the first wait but cannot keep postponing it or drain all three credits at once.
+  frame(2)
+  frame(2)
+  frame(3)
+  tick(20)
+  await session.dispatchInput({ ...move, button: 'left' }, 10)
+  tick(21)
+  await session.dispatchInput(key, 5)
+  assert.deepEqual(credits(), [1])
+  tick(1)
+  assert.deepEqual(credits(), [1, 2])
+  tick(42)
+  assert.deepEqual(credits(), [1, 2, 2])
+  tick(42)
+  assert.deepEqual(credits(), [1, 2, 2, 3])
+  tick(300)
+  frame(4)
+  tick(84)
+  assert.deepEqual(credits(), [1, 2, 2, 3])
+  tick(1)
+  assert.deepEqual(credits(), [1, 2, 2, 3, 4])
+
+  // A wheel extends an active period; detach cancels both its queued credit and demand.
+  await session.dispatchInput(key, 4)
+  tick(250)
+  await session.dispatchInput({
+    type: 'mouseWheel',
+    x: 1,
+    y: 2,
+    deltaX: 0,
+    deltaY: 4,
+    modifiers: 0,
+  }, 5)
+  tick(100)
+  frame(5)
+  tick(42)
+  assert.deepEqual(credits(), [1, 2, 2, 3, 4, 5])
+  frame(6)
+  session.releaseViewer()
+  session.releaseViewer()
+  await settle()
+  session.addViewer()
+  await settle()
+  const restarted = page.sessions[1]
+  restarted.emit('Page.screencastFrame', { sessionId: 7 })
+  tick(84)
+  assert.equal(restarted.calls.some(call => call.method === 'Page.screencastFrameAck'), false)
+  assert.deepEqual(credits(), [1, 2, 2, 3, 4, 5])
+  tick(1)
+  assert.equal(restarted.calls.filter(call => call.method === 'Page.screencastFrameAck').length, 1)
 })
 
 test('an explicit resize without a viewer applies without starting capture', async () => {

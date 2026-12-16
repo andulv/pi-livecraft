@@ -79,6 +79,7 @@ try {
   assert.ok(viewer.browserId, 'CLI did not report the fixture viewer')
   service.metrics.drain()
   loop.enable()
+  const started = performance.now()
   const cpu = process.cpuUsage()
   const { stdout } = await cli('playwright-cli', [
     `-s=${name}`,
@@ -88,9 +89,18 @@ try {
       await page.evaluate(() => window.ready)
       await page.focus('textarea')
       await page.keyboard.type('x'.repeat(32), {delay: 25})
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Performance.enable')
+      const busy = async () => (await cdp.send('Performance.getMetrics')).metrics
+        .find(metric => metric.name === 'TaskDuration').value
+      const before = await busy()
+      const started = Date.now()
       await page.evaluate(() => {window.run = window.measure()})
       await page.keyboard.type('x'.repeat(32), {delay: 25})
-      return page.evaluate(() => window.run)
+      const measured = await page.evaluate(() => window.run)
+      const viewerBusyPercent = (await busy() - before) * 100000 / (Date.now() - started)
+      await cdp.detach()
+      return { ...measured, viewerBusyPercent }
     }`,
     '--json',
   ], { timeout: 30_000 })
@@ -107,6 +117,7 @@ try {
       node: process.version,
       viewport,
       cpuMs: (used.user + used.system) / 1000,
+      elapsedMs: performance.now() - started,
       loopP95Ms: loop.percentile(95) / 1e6,
       activity,
       client,

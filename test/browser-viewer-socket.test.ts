@@ -183,6 +183,47 @@ test('one slow viewer supersedes pending frames without delaying another or losi
   assert.equal(metrics.window.pendingFramesPeak, 0)
 })
 
+test('only current frame feedback from the input sender can request faster page capture', async () => {
+  let now = 0
+  const session = fakeSession(new BrowserMetrics(() => now))
+  const samples: Array<number | undefined> = []
+  session.dispatchInput = async (_, viewerFrameMs) => {
+    samples.push(viewerFrameMs)
+  }
+  const slow = new FakeSocket()
+  const fast = new FakeSocket()
+  attachViewerSocket(slow, session, fastOptions)
+  attachViewerSocket(fast, session, fastOptions)
+  const input = { type: 'input', event: { type: 'insertText', text: 'x' } }
+  const frame = () => session.emitEvent({ type: 'frame', buffer: Buffer.from([1]) })
+  const ack = { type: 'frameAck' }
+  frame()
+  now = 5
+  fast.receive(ack)
+  slow.receive(input)
+  fast.receive(input)
+  assert.deepEqual(samples, [undefined, 5])
+  await new Promise(resolve => setImmediate(resolve))
+
+  now = 70
+  slow.receive(ack)
+  slow.receive(input)
+  frame()
+  now = 130
+  fast.receive(input)
+  assert.deepEqual(samples.slice(-2), [70, 60]) // previous slow ACK and a currently delayed ACK
+  await new Promise(resolve => setImmediate(resolve))
+
+  frame()
+  fast.receive(input)
+  session.emitEvent({ type: 'viewport' })
+  slow.receive(ack)
+  slow.receive(input)
+  assert.deepEqual(samples.slice(-2), [undefined, undefined]) // pending frame or stale viewport
+  slow.close()
+  fast.close()
+})
+
 test('ignores acknowledgements with nothing outstanding', () => {
   const session = fakeSession()
   const socket = new FakeSocket()

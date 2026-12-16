@@ -23,6 +23,11 @@ export type BrowserSessionEvent =
   | { type: 'viewport' }
   | { type: 'ui'; ui: BrowserPageUi }
 
+// One page shares the same Chrome credits across all viewers. Never restart capture to change pace.
+const passiveCreditMs = 85
+const interactiveCreditMs = 42
+const interactionWindowMs = 300
+
 /** Lets a burst of viewer input produce one picker probe, after the page has handled it. */
 export const pickerProbeDelayMs = 150
 /** While a picker is open, notices a close not caused by viewer input (agent, script, blur). */
@@ -309,7 +314,9 @@ export class BrowserSession {
   readonly metrics?: BrowserMetrics
   #capturing = false
   #everCaptured = false
-  #ackTimer: ReturnType<typeof setInterval> | undefined
+  #ackTimer: ReturnType<typeof setTimeout> | undefined
+  #creditStartedAt = 0
+  #interactiveUntil = 0
   #pendingAcks: Array<number | string> = []
   #ui: BrowserPageUi = { loading: false }
   #dialog: PlaywrightDialog | undefined
@@ -431,23 +438,11 @@ export class BrowserSession {
             }
             this.#emit({ type: 'frame', buffer })
           }
-          // Bound Chrome encoding to about 12 fps, independently of viewer backpressure.
           const sessionId = params.sessionId
           if (typeof sessionId === 'number' || typeof sessionId === 'string') {
             // Each frame consumes a Chrome credit, even when its session id repeats.
             this.#pendingAcks.push(sessionId)
-            if (!this.#ackTimer) {
-              this.#ackTimer = setInterval(() => {
-                const next = this.#pendingAcks.shift()
-                if (this.#cdp === cdp && next !== undefined)
-                  void cdp.send('Page.screencastFrameAck', { sessionId: next }).catch(() => {})
-                if (!this.#pendingAcks.length) {
-                  clearInterval(this.#ackTimer)
-                  this.#ackTimer = undefined
-                }
-              }, 85)
-              this.#ackTimer.unref?.()
-            }
+            if (!this.#ackTimer) this.#scheduleCredit(cdp)
           }
         })
         cdp.on('Page.frameStartedLoading', (params) => this.#onFrameLoading(cdp, params, true))
@@ -468,6 +463,25 @@ export class BrowserSession {
         if (!this.#disposed)
           this.#setState('crashed', 'Unable to view this tab. Reconnect or select another tab.')
       })
+  }
+
+  /** One timer, only while Chrome credits are outstanding. A press can shorten the current
+   * passive wait, but repeated input cannot postpone a credit or create a catch-up burst. */
+  #scheduleCredit(cdp: PlaywrightCdpSession): void {
+    const now = performance.now()
+    if (this.#ackTimer) clearTimeout(this.#ackTimer)
+    else this.#creditStartedAt = now
+    const interval = now < this.#interactiveUntil ? interactiveCreditMs : passiveCreditMs
+    const remaining = Math.max(1, Math.ceil(this.#creditStartedAt + interval - now))
+    this.#ackTimer = setTimeout(() => {
+      if (this.#cdp !== cdp) return
+      this.#ackTimer = undefined
+      const sessionId = this.#pendingAcks.shift()
+      if (sessionId !== undefined)
+        void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+      if (this.#pendingAcks.length) this.#scheduleCredit(cdp)
+    }, remaining)
+    this.#ackTimer.unref?.()
   }
 
   /**
@@ -497,8 +511,18 @@ export class BrowserSession {
     }
   }
 
-  async dispatchInput(event: BrowserInputEvent): Promise<void> {
+  async dispatchInput(event: BrowserInputEvent, viewerFrameMs?: number): Promise<void> {
     if (this.#disposed || this.#state !== 'live' || !this.#cdp) return
+    // Mere hover must not turn a read-only animation into sustained high-rate capture.
+    if (
+      viewerFrameMs !== undefined && viewerFrameMs <= interactiveCreditMs
+      && (event.type !== 'mouseMoved' || event.button !== 'none')
+    ) {
+      const now = performance.now()
+      const passive = now >= this.#interactiveUntil
+      this.#interactiveUntil = now + interactionWindowMs
+      if (passive && this.#ackTimer) this.#scheduleCredit(this.#cdp)
+    }
     const { method, params } = cdpInputCommand(event)
     await this.#cdp.send(method, params)
     // Pointer movement cannot open or close a native picker; any other input may.
@@ -692,8 +716,9 @@ export class BrowserSession {
   async #detach(): Promise<void> {
     if (this.#capturing) this.metrics?.stop()
     this.#capturing = false
-    if (this.#ackTimer) clearInterval(this.#ackTimer)
+    if (this.#ackTimer) clearTimeout(this.#ackTimer)
     this.#ackTimer = undefined
+    this.#interactiveUntil = 0
     this.#pendingAcks = []
     if (this.#probeTimer) clearTimeout(this.#probeTimer)
     this.#probeTimer = undefined

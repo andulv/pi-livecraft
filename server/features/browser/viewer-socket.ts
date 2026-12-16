@@ -39,7 +39,7 @@ export interface ViewerSession {
   subscribe(listener: (event: BrowserSessionEvent) => void): () => void
   addViewer(): void
   releaseViewer(): void
-  dispatchInput(event: BrowserInputEvent): Promise<void>
+  dispatchInput(event: BrowserInputEvent, viewerFrameMs?: number): Promise<void>
   answerDialog(answer: BrowserDialogAnswer): Promise<void>
   cursorAt(x: number, y: number): Promise<string | undefined>
 }
@@ -70,6 +70,8 @@ export function attachViewerSocket(
   const maxQueuedInput = options.maxQueuedInput ?? maxQueuedSocketInput
 
   const metrics = session.metrics
+  const now = metrics?.now ?? (() => performance.now())
+  let lastAckMs: number | undefined
   let closed = false
   let sentAt = 0
   let awaitingAck = false
@@ -113,7 +115,7 @@ export function attachViewerSocket(
 
   const sendFrame = (buffer: Buffer): void => {
     awaitingAck = true
-    if (metrics) sentAt = metrics.now()
+    sentAt = now()
     sentGeneration = viewportGeneration
     ackTimer = setTimeout(() => {
       // Never restore credit: the visibility-aware reconnect establishes fresh state.
@@ -138,14 +140,20 @@ export function attachViewerSocket(
     if (next.type === 'mousePressed') heldButtons.add(next.button)
     if (next.type === 'mouseReleased') heldButtons.delete(next.button)
     dispatching = true
-    const started = metrics?.now()
+    const started = now()
+    // Only this viewer can request faster capture. Don't use another viewer's good
+    // decode times to boost a backed-up socket or an unacknowledged viewport.
+    const viewerFrameMs =
+      pending || decodedGeneration !== viewportGeneration || lastAckMs === undefined
+        ? undefined
+        : Math.max(lastAckMs, awaitingAck ? started - sentAt : 0)
     void session
-      .dispatchInput(next)
+      .dispatchInput(next, viewerFrameMs)
       .catch(() => {
         if (metrics) metrics.window.discardedInputs++
       })
       .finally(() => {
-        if (metrics && started !== undefined) {
+        if (metrics) {
           const elapsed = metrics.now() - started
           const activity = metrics.window
           activity.inputDispatches++
@@ -206,12 +214,12 @@ export function attachViewerSocket(
       // itself makes duplicate or stale acknowledgements harmless.
       if (!awaitingAck) return
       awaitingAck = false
+      lastAckMs = now() - sentAt
       if (metrics) {
-        const elapsed = metrics.now() - sentAt
         const activity = metrics.window
         activity.acknowledgedFrames++
-        activity.ackMs += elapsed
-        activity.ackMaxMs = Math.max(activity.ackMaxMs, elapsed)
+        activity.ackMs += lastAckMs
+        activity.ackMaxMs = Math.max(activity.ackMaxMs, lastAckMs)
       }
       decodedGeneration = sentGeneration
       if (ackTimer !== undefined) clearTimeout(ackTimer)

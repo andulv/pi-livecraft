@@ -105,7 +105,7 @@ Ranked by expected effect. None has an owner or a date.
    message holding hundreds of tool calls mounts as a single unit. The images themselves no longer
    repeat in snapshots, but code highlighting still creates thousands of syntax-token spans.
 6. **One backend event loop** serves the HTTP API, the event streams, the screencast relay (one base64 decode per
-   frame, capped near 12 fps), terminal I/O, and session scans. Windows with a worst delay of
+   frame, [paced near 12 fps passive or 24 fps during responsive interaction](/plans/investigations/browser-1d-capture.md)), terminal I/O, and session scans. Windows with a worst delay of
    1.5–2.9 s were recorded on 2026-11-27.
 7. **Firefox lacks Long Tasks in the measured build.** Use `page-start` capabilities, visible
    timer drift and the worst composer key's queue/handler/paint breakdown instead. Healthy

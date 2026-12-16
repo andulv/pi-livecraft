@@ -55,15 +55,25 @@ window.measure = async () => {
   phase = 'animated'
   const started = performance.now()
   const initial = decoded
+  const initialBytes = workload.browserBytes
   for (let i = 0; i < 12; i++) {
     sentAt = performance.now()
     for (const type of ['mousePressed', 'mouseReleased']) {
       viewer.sendInput({ type, x: 10, y: 10, button: 'left', clickCount: 1, modifiers: 0 })
     }
     await until(() => sentAt === undefined)
-    await wait(150)
+    // Don't phase-lock clicks to the capture interval being tested.
+    await wait(95 + (i * 47) % 130)
   }
   const elapsed = performance.now() - started
+  const animatedFps = (decoded - initial) * 1000 / elapsed
+  const animatedBytesPerSecond = (workload.browserBytes - initialBytes) * 1000 / elapsed
+  // The fixture keeps scrolling without input. Exclude the transition back to passive capture.
+  await wait(1000)
+  const idleStart = performance.now()
+  const passive = decoded
+  await wait(1000)
+  const passiveFps = (decoded - passive) * 1000 / (performance.now() - idleStart)
   viewer.dispose()
   const browser = Object.fromEntries(
     Object
@@ -72,7 +82,9 @@ window.measure = async () => {
   )
   return {
     staticFrames,
-    animatedFps: (decoded - initial) * 1000 / elapsed,
+    animatedFps,
+    animatedBytesPerSecond,
+    passiveFps,
     latencies,
     typing,
     ...browser,
