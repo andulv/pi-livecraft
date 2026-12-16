@@ -80,9 +80,13 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
     runs while a dialog is open, since evaluation would wait for it. Pickers opened without
     viewer input are noticed only after the next viewer input; cross-origin iframes are not
     probed.
-- `viewer-socket.ts` retains the existing binary-frame transport, one outstanding
-  frame credit per viewer, bounded ordered input, heartbeat, and acknowledgement
-  timeout. It sends the page's `ui` snapshot on attach and on each change, and accepts
+- `viewer-socket.ts` sends binary JPEGs and JSON controls. Each viewer may have
+  one unacknowledged frame. New frames replace only its pending image until the
+  viewer acknowledges a successful decode. After five seconds without an ACK the
+  socket closes instead of granting credit. A slow viewer cannot block another.
+  Input is ordered and bounded to 256 events including the in-flight dispatch.
+  Hover and dialog answers do not wait in that queue. The socket sends a heartbeat
+  every ten seconds and a `ui` snapshot on attach and on each change, and accepts
   validated `dialog` answers outside the input queue. Throttled `hover` positions answer
   with the page's computed CSS cursor there (`BrowserSession.cursorAt`, one `Runtime.evaluate`
   per query, one query in flight per viewer, latest position wins); malformed hovers are
@@ -111,8 +115,8 @@ processes, RPCs, payload logging or per-frame log writes.
   rejections, abandoned queued events and failed dispatches. Input and hover durations
   are completion totals, not CPU time. `coalescedHovers` counts replacements while busy.
 
-See the [browser baseline](../../../plans/investigations/browser-1a-baseline.md) for opt-in
-transport and local Chromium measurements.
+See [performance](../../../docs/PERFORMANCE.md#reproduce-and-interpret-the-measurements)
+for transport, local Chromium and inventory measurements.
 
 ## HTTP boundary
 

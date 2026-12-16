@@ -24,8 +24,8 @@ and work from that evidence instead of simulating heavy usage.
 | `operation-burst` | one operation kind other than backend Git reaches its threshold within 10 s (once per window) | `process`, `operation` (kind), `count`, `windowMs`, `topTriggers` (`route ← cause` with operation counts) |
 | `request-fanout` | one request performed ≥ 20 operations | `process`, `route`, `cause`, `operations`, `byKind`, `durationMs` |
 | `event-loop-lag` | a 10 s window whose worst backend event-loop delay is ≥ 200 ms | `p50Ms`, `p99Ms`, `maxMs`, `windowMs`, `streams` (open by kind), `browserFrames`, `browserSentBytes`, `browserSupersededFrames`, `browserAckMaxMs`, PTY `terminalBytes`, `terminalPausedMs`, `mirrorPeakBytes`, `socketPeakBytes` in that window |
-| `sse-close` | a manager event stream closed | `lifetimeMs`, `reason` (`transport-closed`; a WebSocket is never finished by the server), `open` (remaining streams by kind) |
-| `browser-state` | a shared-browser instance changed state between samples | `from`, `to` |
+| `sse-close` | a manager event stream closed | `lifetimeMs`, `reason` (`transport-closed`), `open` (remaining streams by kind) |
+| `browser-state` | an observed browser page changed state between samples | `from`, `to` |
 | `browser-activity` | once per six windows with viewers or browser work | [capture, delivery, ACK and input metrics](../browser/README.md#observability), sampled `maxViewers`, aggregate capture `fps`, `durationMs` |
 | `terminal-activity` | once per six windows with output, replay or pressure | [terminal counters](../terminal/README.md#observability), sampled maximum `maxViewers`, `durationMs` |
 | `performance-summary` | once per minute that had work or event-loop delay ≥ 200 ms | `process`, `windowMs`, `requests` and `operations` (per trigger: `count`, `failures`, `totalMs`, `maxMs`, latency `buckets`), `work` (named counters), `loopMaxMs`, `rssBytes`, `heapUsedBytes`, backend `cpuMs`, optional host `memory` (`availableBytes`, `swapUsedBytes`; occupancy, not paging rate), `peakInFlight` by operation kind, `logWrites` (append `count`, `failures`, `totalMs`, `maxMs`), `clientSuppressed` |
@@ -53,8 +53,9 @@ workspace, or Pi session. `page-start` reports browser family/major, Event Timin
 `client-performance` reports visible activity windows and partial windows on hide. Browser frames or terminal work alone qualify. `terminalBytes` counts decoded bytes submitted to xterm, `terminalWrites` the writes, `terminalParsedBytes` the bytes completed by parser callbacks (not paints). `terminalPendingBytes` and `terminalPeakBytes` are outstanding bytes at the end of the window and the high point. A write may complete in another window; disposing a surface discards unfinished work without counting it as parsed.
 
 Browser fields separate received JPEGs from `browserDecodedFrames` and `browserDecodeFailures`.
-`browserDecodeMs` (total) and `browserDecodeMaxMs` measure receipt to successful decode, including
-first-image mounting, not paint. `browserFirstFrameMaxMs` starts at the socket attempt.
+`browserDecodeMs` (total) and `browserDecodeMaxMs` measure receipt to successful decode,
+not paint. The image is already mounted. `browserFirstFrameMaxMs` measures from the socket
+attempt to its first successful decode.
 `browserFrameGapMaxMs` includes legitimate static-page pauses but not time between connections.
 `browserReconnects` counts unexpected closes scheduling a retry. Throttled moves and coalesced
 wheels are client-side counts before transmission. No input values, URLs or pixels are logged.

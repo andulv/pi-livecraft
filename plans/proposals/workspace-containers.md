@@ -18,21 +18,18 @@ shipping workspace containers**. Its implementation must not determine where Pi 
 
 - The manager owns persistent host-side Pi RPC processes. `server/pi-process.ts`
   launches Pi with the workspace as its working directory.
-- Browser and embedded-terminal processes belong to the HTTP backend and are lost
-  on backend restart; Pi sessions survive that restart.
-- The browser backend already groups instances by canonical workspace path and
-  browser ID. The viewer uses `main`, and each browser session attaches to one page
-  target rather than maintaining a selectable collection of tabs.
-- Pi sessions in the same workspace receive the same browser endpoint and
-  Playwright CLI session name. This invites accidental concurrent control.
+- The HTTP backend owns embedded PTYs. Its restart ends their shells but does not
+  stop Pi or Playwright CLI browsers.
+- The Browser pane discovers CLI sessions in the current workspace and can switch
+  between their tabs. The backend shares one capture per viewed page.
+- Each Pi session has its own default CLI session name. That name is not an access
+  control boundary; viewers and agents can interact with the same page.
 - Agents can use shell commands, automation libraries, and browser executables
   directly. Instructions discourage unmanaged browsers but do not prevent them.
 
 Existing contracts: [architecture](/docs/ARCHITECTURE.md),
 [manager lifecycle](/docs/MANAGER-LIFECYCLE.md), and
-[browser feature reference](/src/features/browser/README.md). Historical browser decisions
-are in [the archived plan](../archive/browser-bridge.md); the feature reference and source
-describe current behavior.
+[browser feature reference](/src/features/browser/README.md).
 
 ## Goals and scope
 

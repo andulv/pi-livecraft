@@ -30,7 +30,7 @@ server/backend.ts ─── JSON Lines over local TCP ──▶ server/manager.t
 
 Use the [`src/features/` map](/src/features/README.md) to locate frontend ownership. Features with non-obvious contracts add a short README beside their code rather than expanding this system overview.
 
-`src/api.ts` is the frontend's only HTTP and WebSocket boundary. It owns request encoding, error conversion, manager-event parsing and validation, and the long-lived sockets: manager events arrive on one WebSocket per tab at `/api/events`, browser and terminal viewers have their own, and each is reopened with bounded backoff when it closes. On its event socket a tab names the session it shows, and the backend withholds other sessions' stream deltas from it while delivering every other event to every tab (`server/event-scope.ts`). WebSockets hold none of the browser's six HTTP/1.1 connections per origin, so the number of open tabs never starves requests or keeps a new tab from loading; see [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections). A hidden tab sends empty focus. On return it requests a `stream_resume` baseline of in-progress output on the same socket, ordered before new deltas. This does not replay missed lifecycle events. After a detected reconnect or a return from a hidden tab, the selected conversation reconciles durable history against a Pi snapshot. A component does not communicate directly with the manager or a Pi process.
+`src/api.ts` is the frontend's only HTTP and WebSocket boundary. It owns request encoding, error conversion, manager-event parsing and validation, and the long-lived sockets: manager events arrive on one WebSocket per tab at `/api/events`, browser and terminal viewers have their own, and each is reopened with bounded backoff when it closes. On its event socket a tab names the session it shows, and the backend withholds other sessions' stream deltas from it while delivering every other event to every tab (`server/event-scope.ts`). Established WebSockets do not occupy the HTTP/1.1 request pool. The streams still share the frontend main thread and backend event loop; see [long-lived connections](/docs/DATA-FLOW.md#long-lived-connections) and [performance](/docs/PERFORMANCE.md). A hidden tab sends empty focus. On return it requests a `stream_resume` baseline of in-progress output on the same socket, ordered before new deltas. This does not replay missed lifecycle events. After a detected reconnect or a return from a hidden tab, the selected conversation reconciles durable history against a Pi snapshot. A component does not communicate directly with the manager or a Pi process.
 
 `src/App.css` orders the stylesheets. Global and responsive rules live in `src/styles/`; feature-specific rules are colocated with their feature.
 
@@ -50,7 +50,10 @@ Client diagnostics use `POST /api/client-log` via `src/api.ts`; structured field
 
 `shared/session-image.ts` defines how Pi image parts are carried as a `data` attachment or a content-addressed `imageRef`; the latter is an HTTP contract between the snapshot/event reader and the image route.
 
-`shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly. [Terminal output](../server/features/terminal/README.md#binary-output) uses binary messages with a byte offset; terminal control messages remain JSON. The frontend and backend must agree on the output format.
+`shared/` contains types and protocols exchanged between layers. HTTP, WebSocket, manager, and RPC formats are observable contracts: an internal move must not change them implicitly. Both viewers use binary WebSocket messages for output and JSON for controls, but not the same delivery rules:
+
+- [Browser](../server/features/browser/README.md) sends a JPEG per message. Each viewer returns one credit after decoding; the backend keeps only the newest pending image for that viewer. Capture pacing belongs to the page, not the socket.
+- [Terminal](../server/features/terminal/README.md#binary-output) sends ordered bytes with an eight-byte cumulative offset. Reconnection uses replay or a mirror restore, not a frame ACK. The frontend and backend must agree on this binary-only format.
 
 ## Main flows
 
@@ -66,11 +69,11 @@ The layers restart independently. What users lose depends on which layer restart
 
 | Event | Pi sessions | Browser instances | Embedded terminals | Manager event stream |
 |---|---|---|---|---|
-| Frontend reload | survive | survive; the pane reattaches | survive; the pane replays the session buffer | the event socket reconnects |
-| Backend restart | survive — the manager owns the processes | survive — Playwright CLI owns the browsers; viewers rediscover pages | restart with the backend; the shell state is lost | auto-reconnects |
+| Frontend reload | survive | survive; the pane reattaches | survive; a fresh viewer restores the mirror and catches up on output | the event socket reconnects |
+| Backend restart | survive — the manager owns the processes | survive — Playwright CLI owns the browsers; viewers rediscover pages | end; reopening starts a new shell without the previous state | auto-reconnects |
 | Accepted manager restart | active Pi sessions close (idle ones stay in history) | unaffected | unaffected | reconnects when the replacement starts |
 
-Embedded terminals are the one stateful surface that dies with the backend: unlike Pi sessions, a shell's process tree lives under the backend. Restart survival for terminals is a named future path — a tmux-backed session — not a manager concern.
+A terminal replay offset only applies to its shell. Replay protects against viewer disconnects, not a backend restart.
 
 ## Where to make a change
 

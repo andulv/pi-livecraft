@@ -141,7 +141,8 @@ To run a different Pi build instead of the npm-installed `pi`, start Livecraft w
 
 - **Provider quotas:** see OpenAI Codex and GitHub Copilot usage windows in one panel (I only use these, ahah. Feel free to add your provider.)
 
-- **Browser and terminal:** use a shared CDP browser or an embedded PTY terminal in the viewer pane; open a native terminal from the rail, palette, or a shortcut
+- **Browser:** view and interact with tabs in [workspace Playwright CLI sessions](/src/features/browser/README.md) without taking ownership of the browser process
+- **Terminal:** use [embedded workspace shells](/src/features/terminal/README.md), optionally shared with agents, or open a native terminal from the rail, palette, or a shortcut
 
 ### Shape the workbench
 
@@ -219,7 +220,7 @@ flowchart LR
     Manager <-->|"Pi public RPC"| Pi(["Pi<br/><code>pi --mode rpc</code>"])
 ```
 
-Vite can update the frontend while a session stays open. The backend can also restart without closing active Pi processes.
+Vite can update the frontend while a session stays open. Restarting the backend preserves Pi sessions and CLI-owned browsers but ends embedded terminal shells. The [performance guide](/docs/PERFORMANCE.md) explains what the viewers share and how to measure their impact.
 
 If manager code changes, Livecraft shows a persistent notice and waits. The manager is not replaced until you ask and Pi is idle. Sessions closed during the replacement remain available in history. That's the trick. Cool, right? :)
 

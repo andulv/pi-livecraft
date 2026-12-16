@@ -1,6 +1,10 @@
-# Terminal 1A — output and host-loop baseline
+# Terminal output and host-loop measurements
 
-2026-12-15, before the [1B output change](../proposals/terminal-subsystem-foundation.md). Source: `61a96546` plus the 1A instrumentation in the commit introducing this file. Linux, Intel Core i7-1355U, Node v22.23.4. This is a local backend benchmark, **not** a production browser or composer measurement.
+2026-12-15, Linux, Intel Core i7-1355U, Node v22.23.4. These are local backend
+measurements, **not** production browser or composer results. The initial control
+(`c03bd622`) predates shared encoding (`63464206`), viewer-owned connections
+(`0ff0d00c`) and [binary output](../../server/features/terminal/README.md#binary-output)
+(`05a71af2`). Only the binary variant describes the current wire format.
 
 ## Repeat
 
@@ -8,7 +12,7 @@ Run `npm run --silent bench:terminal` three times on an otherwise quiet machine.
 
 [Fixture](../../evals/terminal.ts): two warmups, then five repetitions per condition, alternating instrumentation order. The controls wait 300 ms without a shell and with an idle synthetic shell. Each output run injects 5 MiB in 128 paced bursts, 256 string callbacks, with ANSI escapes split across callbacks and multibyte characters. The PTY API already supplies decoded strings. Timing includes real batching, mirror parsing through final drain, serialization and delivery to zero, one or two instantly draining socket doubles. No shell process, disk logging, network, frontend, agent or user data. The monitor samples the shared Node loop at 2 ms resolution, not the 10 ms resolution used by Livecraft. It includes the probe interval; do not compare absolute values across the two monitors.
 
-## Results
+## Historical control before shared encoding
 
 Medians across 15 runs per row. Brackets are min–max. CPU is process CPU per input MiB. Loop columns are medians of each run's percentiles, not pooled percentiles. Each output run had 93–110 loop samples; the JSON only reports p99 for runs with at least 100. The pre-1B reference is **counters on**.
 
@@ -24,7 +28,7 @@ Medians across 15 runs per row. Brackets are min–max. CPU is process CPU per i
 - Loop p95 without a shell: 2.33 ms; idle shell: 2.34 ms. Load raises it even without a viewer. The zero-viewer case includes encoding, batching and buffering, **not** just the mirror.
 - The 15 unwatched instrumented runs encoded 378 batches (75 MiB raw) with no recipients. With one or two viewers, median payload per viewer was 6,991,532 bytes for 5,242,880 raw bytes. Peak outstanding mirror work reached 320 KiB. No socket backlogs are expected from draining doubles; stalled viewer and stop-during-pause behavior are tested separately in `test/terminal-session.test.ts`.
 - Instrumented throughput medians were 0.7–1.8% lower than controls; median CPU/MiB was 0.2–7.1% higher. Ranges overlap. These runs do not establish zero overhead or isolate the cost of real socket getters, log I/O, or frontend callbacks.
-- For 1B, investigate a repeatable median throughput loss above 5%, CPU/MiB increase above 10% or loop p95 increase above 1 ms against fresh same-machine controls. These are review thresholds above the observed median instrumentation differences, not CI timing assertions. Require exact output and replay correctness regardless of speed.
+- For same-machine comparisons, investigate a repeatable median throughput loss above 5%, CPU/MiB increase above 10% or loop p95 increase above 1 ms against fresh controls. These are review thresholds above the observed median instrumentation differences, not CI timing assertions. Require exact output and replay correctness regardless of speed.
 
 ## 1B comparison — 2026-12-15
 

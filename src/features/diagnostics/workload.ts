@@ -33,8 +33,8 @@ export const maxima = {
   browserFrameGapMaxMs: 0,
 }
 
-/** Per socket attempt. Receipt-to-decode includes first image mount, not paint. A static
- * page can legitimately have a large gap; this is not a stall detector. */
+/** Per socket attempt. The image is already mounted; decode completion is not paint.
+ * A static page can legitimately have a large gap; this is not a stall detector. */
 export class BrowserFrameMetrics {
   readonly #started = performance.now()
   #lastFrame: number | undefined

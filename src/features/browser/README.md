@@ -19,7 +19,7 @@ diagnostics panel.
 - `use-browser-sessions.ts` reads on mount, browser selection and manual refresh.
   Visible lists and the open picker wait five seconds after completion, then ten and
   fifteen seconds for repeated identical results. Changes, errors or a fresh mount
-  reset the delay. A successful close refreshes the requesting list. Shared browser
+  reset the delay. Closing a browser refreshes the requesting pane or picker. Shared browser
   inventory GETs have one 20-second deadline, not a timeout per subscriber. Session and tab
   polls retain the previous React state for identical ordered inventories or repeated errors;
   workspace changes and recovery from an error always publish. The global
@@ -65,8 +65,7 @@ diagnostics panel.
   surface so the first JPEG can decode without waiting for another React render. Only
   successful decode of the current outstanding frame returns credit and reveals the
   image; subsequent frames bypass React state. See the [renderer comparison](/plans/investigations/browser-1a-baseline.md#browser-1c--frame-decoding).
-  Hiding the
-  document or the page surface (including the app's existing small-screen pane
+  Hiding the document or the page surface (including the app's existing small-screen pane
   breakpoint) releases capture; returning reconnects. Lost streams disable interaction.
   **Interact** explicitly enables mouse, keyboard, paste, and IME input. It is not
   a lock against simultaneous agent input: coordinate with the agent. The tab picker menu also
@@ -120,4 +119,6 @@ checks workspace-scoped title lookup, resumed sessions, suffixes, and safe comma
 Run `LIVECRAFT_BROWSER_TEST=1 npm test -- test/browser-pane.browser.test.mjs` with the installed
 CLI and Chrome to exercise the actual pane against an isolated backend. It clicks a right-edge
 button through desktop → phone → desktop changes at Auto and 100% zoom, checking both the
-remote page's tally and the label pixels painted in the viewer.
+remote page's tally and the label pixels painted in the viewer. It also checks that
+a live page does not poll inventory, that the picker discovers a new tab, and that
+closing it externally restores the first available tab.
