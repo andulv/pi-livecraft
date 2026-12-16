@@ -838,6 +838,51 @@ test('closing one tab leaves the CLI browser and its other tabs running', async 
   await assert.rejects(service.closeTab('/workspace/a', browserId, tabs[0].id), /tab has closed/)
 })
 
+test('confirmed close removes only its descriptor without another list or extending discovery TTL', async () => {
+  let now = 0
+  let lists = 0
+  const service = new BrowserService({
+    readListing: async () => {
+      lists++
+      return { servers: [descriptor('a'), descriptor('b')] }
+    },
+    now: () => now,
+    canonicalize: async path => path,
+    runCli: async () => {},
+  })
+  const [a, b] = await service.list('/workspace/a')
+  now = 4_000
+  await service.closeSession('/workspace/a', a.id)
+  assert.deepEqual(await service.list('/workspace/a'), [b])
+  assert.deepEqual(await service.listWorkspaces(), [{
+    workspacePath: '/workspace/a',
+    sessions: [b],
+  }])
+  assert.equal(lists, 1)
+  now = 5_001
+  assert.deepEqual(await service.list('/workspace/a'), [a, b], 'external relaunch is discovered')
+  assert.equal(lists, 2)
+})
+
+test('a discovery racing a confirmed close is not reused as the next inventory', async () => {
+  let now = 0
+  let lists = 0
+  const service = new BrowserService({
+    readListing: async () => ({ servers: ++lists <= 2 ? [descriptor('a')] : [] }),
+    canonicalize: async path => path,
+    now: () => now,
+    runCli: async (): Promise<void> => {
+      // A second panel refreshes after expiry while the close is still in flight.
+      now = 6_000
+      assert.equal((await service.list('/workspace/a')).length, 1)
+    },
+  })
+  const [a] = await service.list('/workspace/a')
+  await service.closeSession('/workspace/a', a.id)
+  assert.deepEqual(await service.list('/workspace/a'), [])
+  assert.equal(lists, 3)
+})
+
 test('closing a browser stops it by its resolved CLI name and drops it from discovery', async () => {
   const { service, runs, browser } = lifecycleService()
   const created = await service.createSession('/workspace/a', sessionId)

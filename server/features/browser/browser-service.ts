@@ -277,6 +277,7 @@ export class BrowserService {
   /** Stops a CLI browser session through the CLI; its tabs and temporary state are lost. */
   async closeSession(workspacePath: string, browserId: string): Promise<void> {
     const descriptor = await this.#descriptor(workspacePath, browserId)
+    const sample = this.#sample
     await measureOperation(
       'browser-sessions',
       'close',
@@ -289,7 +290,16 @@ export class BrowserService {
       const connection = await pending.catch(() => undefined)
       if (connection) await this.#disconnect(connection).catch(() => {})
     }
-    this.#invalidate()
+    // A successful close tells us exactly what changed. Preserve the original
+    // expiry for all other browsers. A racing discovery might predate the close,
+    // so invalidate it instead of treating it as an authoritative result.
+    if (sample && sample === this.#sample && sample.expiresAt !== Infinity) {
+      sample.promise = sample.promise.then(entries =>
+        entries.filter(entry => entry.id !== browserId || entry.workspacePath !== workspacePath)
+      )
+    } else {
+      this.#invalidate()
+    }
   }
 
   async list(workspacePath: string): Promise<BrowserSessionInfo[]> {

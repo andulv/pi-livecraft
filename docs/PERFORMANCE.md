@@ -75,6 +75,11 @@ Dated results are comparisons on one host, not universal targets:
   went from nine inventory GETs and three CLI listings to zero of each with the picker closed.
   Stable lists trade freshness for fewer launches: the next automatic read can wait 15 seconds.
 
+- **Lifecycle, 2026-12-16:** [paired Chromium runs](/plans/investigations/browser-2-lifecycle.md#matched-lifecycle-comparison)
+  measured a median 3,065 → 98 ms to show the next page after closing a tab and
+  417 → 33 ms for the active browser's tabs with expired discovery. Browser launch
+  and cold discovery did not get measurably faster.
+
 ## Open questions
 
 - **Combined host impact.** Measure concurrent Pi streaming, Terminal output and Browser

@@ -23,8 +23,9 @@ backend starts and stops it through `playwright-cli`, and survives its own resta
   reads page IDs without title RPCs. New tabs check local membership before launch
   and immediately after, then up to four more times 250 ms apart if necessary.
   Closing a browser asks the CLI,
-  which owns the session. Discovery is invalidated after a create or close, so the next
-  read reflects it instead of the five-second sample.
+  which owns the session. A create forces fresh discovery. Successful close removes
+  just that browser from the shared discovery result without extending its expiry.
+  If another discovery raced the close, invalidate it instead.
 - `playwright-browser.ts` follows upstream Playwright's `tools/utils/connect.ts`:
   load the descriptor's matching installed Playwright library and call
   `chromium.connect(endpoint)`. Native CLI socket endpoints are an upstream

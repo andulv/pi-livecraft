@@ -76,7 +76,7 @@ large operation count.
 | backend | `manager-rpc` | `ManagerClient.request` (round trip, including the manager's work) | manager action, or `command:<type>` for Pi commands |
 | backend | `session-store` | `listRecentPiSessions` (whole scan), `loadPiSession` (one file) | `list-recent`, `load` |
 | backend | `prompt-templates` | `loadPromptTemplates` | `load` |
-| backend | `browser-sessions` | `BrowserService` (shared CLI discovery, lazy matching-client connection, cached tab reads) | `list`, `connect`, `tabs` |
+| backend | `browser-sessions` | `BrowserService` (shared CLI discovery, lazy matching-client connection, cached tab reads and lifecycle actions) | `list`, `connect`, `tabs`, `create`, `close`, `tab-create`, `tab-close` |
 | backend | `bailian-cli` | `readQwenTokenPlanUsage` in `server/features/quotas/qwen-cli.ts` (one per spawned process) | `usage` |
 | manager | `pi-rpc` | `PiProcess.request` (every Pi RPC, including the manager's own `get_state` reconciliation and isolated prompts) | Pi command type |
 | manager | `pi-process` | `PiProcess` constructor (one per started `pi --mode rpc`; duration is spawn latency only) | `session` or `isolated` |

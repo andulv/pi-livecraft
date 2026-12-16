@@ -60,6 +60,10 @@ async function exercise(phase) {
     0,
   )
   await show('open', one('[aria-label="Open a browser for the selected session"]'))
+  const create = performance.getEntriesByName(location.origin + '/api/browser/sessions').at(-1)
+  if (!create) throw new Error('Missing browser creation resource timing')
+  result.openRequest = Math.round(create.duration)
+  result.afterOpenResponse = Math.round(performance.now() - create.responseEnd)
   if (phase === 'first') {
     await picker('warmPicker', 1)
     await show('newTab', one('.browser-picker-actions button'))
@@ -157,6 +161,22 @@ try {
     }`,
     )
     milliseconds[phase] = JSON.parse(result)
+    if (phase !== 'processes') {
+      // Attribute the latest open without adding any instrumentation to the app.
+      const response = await fetch(`http://127.0.0.1:${backendPort}/api/diagnostics`)
+      const { operations } = await response.json()
+      const open = operations.recent.findLast(entry =>
+        entry.kind === 'browser-sessions' && entry.detail === 'create'
+      )
+      if (!open?.requestId) throw new Error('Missing browser creation operation')
+      const stages = operations.recent.filter(entry =>
+        entry.kind === 'browser-sessions' && entry.requestId === open.requestId
+      )
+      milliseconds[phase].openStages = stages.map(({ detail, durationMs }) => ({
+        detail,
+        durationMs,
+      }))
+    }
   }
   console.log(JSON.stringify({ milliseconds }))
 } finally {
