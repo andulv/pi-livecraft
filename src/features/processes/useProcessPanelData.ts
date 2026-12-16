@@ -37,6 +37,7 @@ export interface ProcessPanelState {
   refresh: (showProgress?: boolean) => Promise<void>
   /** Removes the pids a kill ended from the scan as displayed; nothing rescans implicitly. */
   dropScannedProcesses: (pids: readonly number[]) => void
+  dropBrowser: (id: string) => void
 }
 
 const scanCause = 'processes:scan'
@@ -56,6 +57,7 @@ export function useProcessPanelData(): ProcessPanelState {
   const [browsers, setBrowsers] = useState<BrowserWorkspaceSessions[] | null>(
     null,
   )
+  const browserRevision = useRef(0)
   const [scanSampledAt, setScanSampledAt] = useState<number | null>(null)
   const [errors, setErrors] = useState<{
     snapshot?: string
@@ -83,19 +85,33 @@ export function useProcessPanelData(): ProcessPanelState {
     const cycle = poll.start(showProgress)
     if (!cycle) return
     if (showProgress) setRefreshing(true)
-    const [piRead, scanRead, browserRead] = await Promise.allSettled([
-      getPiProcessSnapshot(),
-      scanAgentProcesses(scanCause),
-      getBrowserWorkspaceSessions(browserCause),
-    ])
-    if (!poll.finish(cycle)) return
-    const nextErrors: { snapshot?: string; scan?: string; browsers?: string } = {}
-    if (piRead.status === 'fulfilled') {
+    const revision = browserRevision.current
+    const publish = async <T>(
+      source: keyof ProcessPanelState['errors'],
+      read: Promise<T>,
+      update: (value: T) => void,
+      fallback: string,
+    ): Promise<void> => {
+      let value: T
+      try {
+        value = await read
+      } catch (reason) {
+        if (poll.current(cycle)) {
+          setErrors(previous => ({ ...previous, [source]: messageOf(reason, fallback) }))
+        }
+        return
+      }
+      if (!poll.current(cycle)) return
+      update(value)
+      setErrors(previous => previous[source] ? { ...previous, [source]: undefined } : previous)
+    }
+
+    const publishSnapshot = (snapshot: PiProcessSnapshot): void => {
       const previous = samplesRef.current
       const samples = new Map<string, CpuSample>()
       const percents = new Map<string, number>()
-      const at = piRead.value.sampledAt
-      for (const process of piRead.value.processes) {
+      const at = snapshot.sampledAt
+      for (const process of snapshot.processes) {
         if (process.cpuSeconds === undefined) continue
         const key = piSessionKey(process)
         const current: CpuSample = {
@@ -109,31 +125,26 @@ export function useProcessPanelData(): ProcessPanelState {
       }
       samplesRef.current = samples
       setPiCpuPercent(percents)
-      setSnapshot(piRead.value)
+      setSnapshot(snapshot)
       setSampledAt(at)
-    } else {
-      nextErrors.snapshot = messageOf(
-        piRead.reason,
+    }
+
+    await Promise.all([
+      publish(
+        'snapshot',
+        getPiProcessSnapshot(),
+        publishSnapshot,
         'Could not read Pi process diagnostics.',
-      )
-    }
-    if (scanRead.status === 'fulfilled') {
-      setScan(scanRead.value)
-      setScanSampledAt(scanRead.value.sampledAt)
-    } else {
-      nextErrors.scan = messageOf(
-        scanRead.reason,
-        'Could not scan for agent processes.',
-      )
-    }
-    if (browserRead.status === 'fulfilled') setBrowsers(browserRead.value)
-    else
-      nextErrors.browsers = messageOf(
-        browserRead.reason,
-        'Could not list browser sessions.',
-      )
-    setErrors(nextErrors)
-    setRefreshing(false)
+      ),
+      publish('scan', scanAgentProcesses(scanCause), scan => {
+        setScan(scan)
+        setScanSampledAt(scan.sampledAt)
+      }, 'Could not scan for agent processes.'),
+      publish('browsers', getBrowserWorkspaceSessions(browserCause), value => {
+        if (revision === browserRevision.current) setBrowsers(value)
+      }, 'Could not list browser sessions.'),
+    ])
+    if (poll.finish(cycle)) setRefreshing(false)
   }, [poll])
 
   useEffect(() => {
@@ -156,6 +167,16 @@ export function useProcessPanelData(): ProcessPanelState {
     setScan((current) => (current ? withoutProcesses(current, pids) : current))
   }, [])
 
+  const dropBrowser = useCallback((id: string): void => {
+    browserRevision.current++
+    setBrowsers(current =>
+      current?.map(group => ({
+        ...group,
+        sessions: group.sessions.filter(session => session.id !== id),
+      })) ?? null
+    )
+  }, [])
+
   const setIntervalSeconds = useCallback((value: number): void => {
     const clamped = clampScanSeconds(value)
     setSeconds(clamped)
@@ -165,6 +186,7 @@ export function useProcessPanelData(): ProcessPanelState {
   return {
     autoRefresh: autoRefreshEnabled,
     browsers,
+    dropBrowser,
     errors,
     intervalSeconds: seconds,
     piCpuPercent,

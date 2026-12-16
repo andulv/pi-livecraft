@@ -103,6 +103,7 @@ export function ProcessSessionWidget({
   const {
     autoRefresh,
     browsers,
+    dropBrowser,
     dropScannedProcesses,
     errors,
     intervalSeconds,
@@ -118,6 +119,7 @@ export function ProcessSessionWidget({
   } = useProcessPanelData()
   const lifecycle = useBrowserLifecycle({
     onPageCreated,
+    onSessionClosed: dropBrowser,
     sessionId,
     workspacePath,
   })
@@ -178,7 +180,7 @@ export function ProcessSessionWidget({
     [dropScannedProcesses],
   )
 
-  const groups: ProcessPanelGroups | null = snapshot
+  const groups: ProcessPanelGroups | null = snapshot || browsers
     ? groupProcessPanel({
       browsers: browsers ?? [],
       piCpuPercent,
@@ -188,7 +190,8 @@ export function ProcessSessionWidget({
       workspacePath,
     })
     : null
-  const totals = groups ? summarizeProcessPanel(groups) : null
+  const loading = refreshing && (!snapshot || !scan || !browsers)
+  const totals = groups && snapshot && !loading ? summarizeProcessPanel(groups) : null
   const allRows = snapshot
     ? flattenProcessRows(snapshot, scan, piCpuPercent)
     : []
@@ -465,7 +468,9 @@ export function ProcessSessionWidget({
               {visibleWorkspaces.length === 0
                 ? (
                   <p className='debug-empty'>
-                    {query
+                    {loading
+                      ? 'Reading processes…'
+                      : query
                       ? `No workspace has a process matching “${query.trim()}”.`
                       : 'No Pi process, agent process, or browser session is running.'}
                   </p>

@@ -87,7 +87,7 @@ export function groupProcessPanel({
   piCpuPercent,
   workspacePath,
 }: {
-  snapshot: PiProcessSnapshot
+  snapshot: PiProcessSnapshot | null
   scan: AgentProcessScan | null
   browsers: readonly BrowserWorkspaceSessions[]
   provisionalBrowser?: BrowserSessionInfo
@@ -135,8 +135,13 @@ export function groupProcessPanel({
   // Subprocesses first: their session metadata names a session the manager no longer owns.
   // The inventory's Pi pids drop the Pi processes out of the scan, which lists them as members
   // of their own scope.
-  const livePi = livePiProcesses(snapshot)
-  for (const group of scan ? groupAgentProcesses(scan, livePi) : []) {
+  // Browser rows can arrive first. Do not classify subprocesses until the Pi
+  // inventory can identify the manager's own PIDs.
+  for (
+    const group of scan && snapshot
+      ? groupAgentProcesses(scan, livePiProcesses(snapshot))
+      : []
+  ) {
     const session = sessionFor(group.key, group.cwd ?? '')
     session.title = group.title
     if (group.sessionFile) session.sessionFile = group.sessionFile
@@ -146,7 +151,7 @@ export function groupProcessPanel({
     session.subprocessRssBytes = group.rssBytes
   }
   // The Pi process then names the same session and decides which workspace row it belongs to.
-  for (const process of snapshot.processes) {
+  for (const process of snapshot?.processes ?? []) {
     const session = sessionFor(piSessionKey(process), process.cwd)
     session.piProcess = process
     session.title = process.sessionName || session.title
@@ -161,7 +166,7 @@ export function groupProcessPanel({
       workspaceFor(process.cwd).sessions.push(session)
     }
   }
-  for (const child of snapshot.children) {
+  for (const child of snapshot?.children ?? []) {
     workspaceFor(child.cwd).children.push(child)
   }
 
@@ -223,7 +228,7 @@ export function groupProcessPanel({
   }
 
   return {
-    livecraft: summarizeLivecraftGroup(snapshot.livecraft),
+    livecraft: summarizeLivecraftGroup(snapshot?.livecraft ?? []),
     workspaces: [...workspaces.values()]
       .filter(
         (group) =>

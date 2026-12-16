@@ -144,6 +144,20 @@ const browsers: BrowserWorkspaceSessions[] = [
   { workspacePath: '/home/dev/quiet', sessions: [{ id: 'b2', name: 'quiet-session' }] },
 ]
 
+test('browser groups do not wait for Pi or expose ambiguous scan PIDs before the snapshot', () => {
+  const groups = groupProcessPanel({
+    browsers,
+    piCpuPercent: new Map(),
+    scan,
+    snapshot: null,
+    workspacePath: projectRoot,
+  })
+  assert.equal(groups.workspaces.length, 2)
+  assert.deepEqual(groups.workspaces[0].browsers, browsers[0].sessions)
+  assert.ok(groups.workspaces.every(group => !group.sessions.length && !group.children.length))
+  assert.deepEqual(groups.livecraft.records, [])
+})
+
 test('a Pi session carries its own process and the processes it launched', () => {
   const groups = groupProcessPanel({
     browsers,

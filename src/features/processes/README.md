@@ -25,8 +25,11 @@ no source is re-derived:
 document is hidden. Ticks during a pending cycle are skipped. An explicit refresh can supersede
 a cycle, dropping its older response. Unchecking **Auto** leaves
 exactly one read — the one that opened the panel — and the ↻ button in the header is then the only
-refresh. Each source keeps its own error slot and its last good value, so a missing Playwright CLI
-or a manager on an older revision cannot empty the panel.
+refresh. Each source publishes as it settles, retaining its own error slot and last good
+value. The cycle stays pending until all three finish. Browser groups can appear before
+the first Pi snapshot; process trees need that snapshot to exclude Pi's own PIDs.
+A browser closed here disappears on confirmation, without starting another process scan
+or letting an older read restore the row.
 
 Current CPU for a Pi process is derived in the browser from two consecutive snapshots of the same
 pid (`cpuPercentFromDelta`), which is the only way to get the scan's unit for a Pi process without a

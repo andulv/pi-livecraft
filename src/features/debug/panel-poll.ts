@@ -9,9 +9,14 @@ export class PanelPoll {
     return this.#pending
   }
 
+  /** Sources can publish independently without releasing a still-pending cycle. */
+  current(cycle: symbol): boolean {
+    return cycle === this.#pending
+  }
+
   /** Only the newest cycle may publish its result or allow another automatic read. */
   finish(cycle: symbol): boolean {
-    if (cycle !== this.#pending) return false
+    if (!this.current(cycle)) return false
     this.#pending = undefined
     return true
   }
